@@ -1,6 +1,5 @@
 import { AssetKey, AssetManager } from '../assetManager';
-import { drawLayeredPlayerSprite, HAIR_COLOR_PALETTES } from '../characterCreator';
-import { OUTFIT_CATALOG } from '../data/shops';
+import { drawLayeredPlayerSprite } from '../characterCreator';
 import { TimeSnapshot } from '../time';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
@@ -1903,58 +1902,27 @@ export class Renderer {
     img: HTMLImageElement,
     x: number,
     y: number,
-    time: number,
-    fallbackPhase = 0,
+    _time: number,
+    _fallbackPhase = 0,
     npc?: NpcEntity
   ): void {
-    const phase = npc ? npc.phaseOffset : fallbackPhase;
-    const isMoving = npc?.isMoving ?? false;
-    const walkTimer = npc?.walkTimer ?? 0;
     const facingLeft = npc?.facingLeft ?? false;
-    const isExercising = npc?.isExercising ?? false;
-
     const footX = Math.round(x + 18);
     const footY = Math.round(y + 47);
 
-    let tilt = 0;
-    let hop = 0;
-    let scaleX = 1;
-    let scaleY = 1;
-
-    if (isMoving) {
-      // Organic walk-cycle step tilt, hop, and squash & stretch anchored at feet
-      tilt = Math.sin(walkTimer) * 0.075;
-      hop = Math.abs(Math.sin(walkTimer)) * 3.1;
-      const squashWave = Math.sin(walkTimer * 2);
-      scaleX = 1 + squashWave * 0.036;
-      scaleY = 1 - squashWave * 0.036;
-    } else if (isExercising) {
-      // Lively gym warm-up pulse for Camila & Mestre Bruto between patrol legs
-      const rep = Math.sin(time * 4.8 + phase);
-      hop = Math.max(0, rep) * 2.2;
-      scaleX = 1 - rep * 0.035;
-      scaleY = 1 + rep * 0.04;
-      tilt = Math.sin(time * 2.4 + phase) * 0.03;
-    } else {
-      // Asynchronous idle breathing (0.985..1.015 on Y, anchored cleanly at feet)
-      const breathe = Math.sin(time * 2.15 + phase);
-      scaleY = 1 + breathe * 0.015;
-      scaleX = 1 - breathe * 0.008;
-    }
-
-    // Dynamic elliptical shadow shrinking slightly at hop peak and expanding on foot contact
-    const shadowScale = Math.max(0.76, 1 - (hop / 3.5) * 0.22 - (scaleY - 1) * 1.4);
+    // Clean fixed elliptical shadow under the NPC's feet
     ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(footX, footY, 11 * shadowScale, 3.8 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Foot-anchored transform for crisp pixel-art 64x64 transparent PNG
+    // Strictly upright crisp 64x64 pixel-art PNG (zero tilt, zero squash & stretch)
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.translate(footX, footY - hop);
-    ctx.rotate(tilt);
-    ctx.scale((facingLeft ? -1 : 1) * scaleX, scaleY);
+    ctx.translate(footX, footY);
+    if (facingLeft) {
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, -22, -43, 44, 44);
     ctx.restore();
   }
@@ -4071,8 +4039,9 @@ export class Renderer {
   }
 
   /**
-   * Renders the protagonist with organic foot-anchored walk cycle (step tilt, hop, squash & stretch,
-   * reactive ground shadow), gentle idle breathing, and directional PNG tool/combat swing arcs.
+   * Renders the protagonist strictly upright using true frame-by-frame 4x4 spritesheet slicing
+   * (256x256 PNG, 64x64 frames: row 0=south, 1=west, 2=east, 3=north), clean fixed ground shadow,
+   * and directional PNG tool/combat swing arcs.
    */
   private drawPlayer(
     ctx: CanvasRenderingContext2D,
@@ -4086,131 +4055,103 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    let tilt = 0;
-    let hop = 0;
-    let scaleX = 1;
-    let scaleY = 1;
-
-    if (player.isMoving) {
-      // Organic step tilt (~4.5°), step bounce (3.5px), and subtle squash & stretch
-      tilt = Math.sin(player.walkTimer) * 0.08;
-      hop = Math.abs(Math.sin(player.walkTimer)) * 3.5;
-      const squashWave = Math.sin(player.walkTimer * 2);
-      scaleX = 1 + squashWave * 0.04;
-      scaleY = 1 - squashWave * 0.04;
-    } else {
-      // Smooth continuous idle breathing (scaleY 0.985..1.015 anchored at feet)
-      const breathe = Math.sin(time * 2.5);
-      scaleY = 1 + breathe * 0.015;
-      scaleX = 1 - breathe * 0.008;
-    }
-
-    // Extra leaning torque during an active tool/combat swing
-    if (player.actionTool && player.actionTimer > 0) {
-      const p = player.getActionProgress();
-      const swingBias = Math.sin(p * Math.PI);
-      const leanSign = player.actionFacing === 'west' ? -1 : 1;
-      tilt += leanSign * swingBias * 0.09;
-      scaleX += swingBias * 0.03;
-      scaleY -= swingBias * 0.02;
-    }
-
-    // Dynamic elliptical shadow shrinking at hop peak and expanding on foot contact
-    const shadowScale = Math.max(0.75, 1 - (hop / 3.5) * 0.24 - (scaleY - 1) * 1.4);
-
-    const playerAssetKey: AssetKey =
+    const sheetKey: AssetKey =
       player.appearance.gender === 'female'
-        ? 'playerFemale'
+        ? 'playerFemaleSheet'
         : player.appearance.gender === 'other'
-        ? 'playerOther'
-        : 'playerMale';
-    const playerImg = this.assets.getImage(playerAssetKey);
+        ? 'playerOtherSheet'
+        : 'playerMaleSheet';
+    const sheetImg = this.assets.getImage(sheetKey);
 
     const facingNorthAction =
       player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
 
     // When swinging north, draw tool slightly behind the protagonist for natural depth
     if (facingNorthAction) {
-      this.drawPlayerActionTool(ctx, player, footX, footY - hop);
+      this.drawPlayerActionTool(ctx, player, footX, footY);
     }
 
-    if (playerImg) {
-      // Soft dynamic ground shadow under protagonist's feet
+    if (sheetImg) {
+      // Clean fixed elliptical ground shadow under protagonist's feet
       ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
       ctx.beginPath();
-      ctx.ellipse(footX, footY, 10.8 * shadowScale, 3.9 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const drawW = 44;
-      const drawH = 44;
-      const facingLeft = player.facing === 'west';
+      // Map cardinal facing direction to exact 4x4 spritesheet row (64x64 px per frame)
+      const row =
+        player.facing === 'west'
+          ? 1
+          : player.facing === 'east'
+          ? 2
+          : player.facing === 'north'
+          ? 3
+          : 0; // 'south'
+      const col = player.isMoving ? player.animFrame % 4 : 0;
+
+      const drawX = Math.round(footX - 24);
+      const drawY = Math.round(footY - 46);
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.translate(footX, footY - hop);
-      ctx.rotate(tilt);
-      ctx.scale((facingLeft ? -1 : 1) * scaleX, scaleY);
-      ctx.drawImage(
-        playerImg,
-        0,
-        0,
-        playerImg.naturalWidth,
-        playerImg.naturalHeight,
-        -drawW * 0.5,
-        -drawH + 2,
-        drawW,
-        drawH
-      );
-
-      // Subtle visual reflection of chosen Hair Color & Tailor Shop Outfit locked to sprite transform
-      const hairPalette = HAIR_COLOR_PALETTES.find((p) => p.id === player.appearance.hairColor);
-      const outfitDef =
-        player.appearance.outfitId in OUTFIT_CATALOG
-          ? OUTFIT_CATALOG[player.appearance.outfitId as keyof typeof OUTFIT_CATALOG]
-          : undefined;
-      if (hairPalette) {
-        ctx.fillStyle = hairPalette.base;
-        ctx.fillRect(-6, -drawH + 8, 12, 2);
-        ctx.fillStyle = hairPalette.highlight;
-        ctx.fillRect(-4, -drawH + 7, 5, 1);
-      }
-      if (outfitDef && player.appearance.outfitId !== 'farm_default') {
-        ctx.fillStyle = outfitDef.swatchCoat;
-        ctx.fillRect(-8, -drawH + 25, 16, 4);
-        ctx.fillStyle = outfitDef.swatchScarf;
-        ctx.fillRect(-7, -drawH + 28, 14, 2);
-        ctx.fillStyle = outfitDef.swatchTrim;
-        ctx.fillRect(-2, -drawH + 25, 4, 5);
-      }
+      ctx.drawImage(sheetImg, col * 64, row * 64, 64, 64, drawX, drawY, 48, 48);
       ctx.restore();
     } else {
-      // Layered customizable procedural fallback with identical organic foot-pivot motion
-      ctx.save();
-      ctx.translate(footX, footY - hop);
-      ctx.rotate(tilt);
-      ctx.scale(scaleX, scaleY);
-      drawLayeredPlayerSprite(
-        ctx,
-        0,
-        1,
-        player.facing,
-        player.isMoving,
-        player.animFrame,
-        time,
-        player.appearance,
-        1
-      );
-      ctx.restore();
+      const staticKey: AssetKey =
+        player.appearance.gender === 'female'
+          ? 'playerFemale'
+          : player.appearance.gender === 'other'
+          ? 'playerOther'
+          : 'playerMale';
+      const fallbackImg = this.assets.getImage(staticKey);
+
+      if (fallbackImg) {
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(footX, footY);
+        if (player.facing === 'west') {
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(
+          fallbackImg,
+          0,
+          0,
+          fallbackImg.naturalWidth,
+          fallbackImg.naturalHeight,
+          -24,
+          -46,
+          48,
+          48
+        );
+        ctx.restore();
+      } else {
+        drawLayeredPlayerSprite(
+          ctx,
+          footX,
+          footY + 1,
+          player.facing,
+          player.isMoving,
+          player.animFrame,
+          time,
+          player.appearance,
+          1
+        );
+      }
     }
 
     // Draw held PNG tool in front for south / east / west actions
     if (!facingNorthAction && player.actionTool && player.actionTimer > 0) {
-      this.drawPlayerActionTool(ctx, player, footX, footY - hop);
+      this.drawPlayerActionTool(ctx, player, footX, footY);
     }
 
     // Automatically lit personal lantern starting at 18:30 (with soft nocturnal halo pulse)
     if (lanternActive) {
-      this.drawPlayerHeldLantern(ctx, player, px, py - Math.round(hop), time);
+      this.drawPlayerHeldLantern(ctx, player, px, py, time);
     }
   }
 

@@ -284,28 +284,28 @@ export class Player {
       const effectiveSpeed = dt > 0.0001 ? actualDist / dt : speed;
       this.currentSpeed = effectiveSpeed;
 
-      // Advance walkTimer proportionally to actual movement speed (faster when sprinting)
+      // Advance walkTimer for sprint footstep cadence
       const walkRate = Math.max(4.5, (effectiveSpeed / PLAYER_CONFIG.WALK_SPEED) * 10.6);
       this.walkTimer += dt * walkRate;
 
-      // Step frame timing for legacy procedural fallback
-      const animRate = this.isSprinting ? 10.5 : 6.8;
+      // True frame-by-frame 4x4 spritesheet cadence: 8 FPS walking, 11 FPS sprinting
+      const animRate = this.isSprinting ? 11 : 8;
       this.animTime += dt * animRate;
       this.animFrame = Math.floor(this.animTime) % 4;
 
-      // Spawn footstep dust/grass flecks on each footfall (every PI radians of walkTimer)
+      // Spawn discrete footstep dust particles only while sprinting (tool bursts fire in triggerAction)
       const stepCount = Math.floor(this.walkTimer / Math.PI);
-      if (stepCount > this.lastFootstepCount && actualDist > 0.15) {
+      if (stepCount > this.lastFootstepCount) {
         this.lastFootstepCount = stepCount;
-        this.spawnFootstepParticles(moveX, moveY, groundSurface, this.isSprinting);
+        if (this.isSprinting && actualDist > 0.15) {
+          this.spawnFootstepParticles(moveX, moveY, groundSurface, true);
+        }
       }
     } else {
       this.currentSpeed = 0;
-      // Smoothly relax walkTimer toward nearest rest angle (multiple of PI) so stopping feels grounded
-      const nearestRest = Math.round(this.walkTimer / Math.PI) * Math.PI;
-      this.walkTimer += (nearestRest - this.walkTimer) * Math.min(1, dt * 14);
-      this.lastFootstepCount = Math.floor(this.walkTimer / Math.PI);
-      this.animTime += dt * 2.2;
+      this.walkTimer = 0;
+      this.lastFootstepCount = 0;
+      this.animTime = 0;
       this.animFrame = 0;
     }
 

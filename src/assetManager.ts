@@ -232,6 +232,24 @@ export const ASSET_MANIFEST = {
     frameWidth: 64,
     frameHeight: 64,
   },
+  playerMaleSheet: {
+    path: '/assets/sprites/player_male_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  playerFemaleSheet: {
+    path: '/assets/sprites/player_female_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  playerOtherSheet: {
+    path: '/assets/sprites/player_other_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
 
   // ===== 4 Mine Enemies =====
   enemySlime: {
