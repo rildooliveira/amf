@@ -1,0 +1,511 @@
+import { ItemId } from '../game/farming';
+
+interface HotbarIconProps {
+  itemId: ItemId;
+  className?: string;
+}
+
+/**
+ * Crisp pixel-art SVG icons aligned strictly to the official Cozy-Gothic palette.
+ * Covers tools, Spring seeds, and harvested edible crops.
+ */
+export function HotbarItemIcon({
+  itemId,
+  className = 'w-6 h-6 sm:w-7 sm:h-7 pixel-canvas',
+}: HotbarIconProps) {
+  switch (itemId) {
+    case 'hoe':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="11" width="2" height="2" fill="#4A3528" />
+          <rect x="5" y="9" width="2" height="2" fill="#5C4232" />
+          <rect x="7" y="7" width="2" height="2" fill="#755640" />
+          <rect x="9" y="5" width="2" height="2" fill="#5C4232" />
+          <rect x="10" y="3" width="2" height="2" fill="#D9B45B" />
+          <rect x="7" y="2" width="5" height="2" fill="#808A99" />
+          <rect x="6" y="3" width="3" height="2" fill="#363D4A" />
+          <rect x="12" y="4" width="2" height="4" fill="#808A99" />
+          <rect x="11" y="6" width="2" height="3" fill="#4E5869" />
+        </svg>
+      );
+
+    case 'watering_can':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="11" y="5" width="3" height="1" fill="#808A99" />
+          <rect x="13" y="6" width="1" height="5" fill="#808A99" />
+          <rect x="11" y="10" width="3" height="1" fill="#4E5869" />
+          <rect x="5" y="6" width="7" height="7" fill="#363D4A" />
+          <rect x="6" y="7" width="5" height="5" fill="#4E5869" />
+          <rect x="6" y="7" width="2" height="4" fill="#808A99" />
+          <rect x="6" y="5" width="5" height="1" fill="#D9B45B" />
+          <rect x="3" y="7" width="2" height="2" fill="#4E5869" />
+          <rect x="2" y="5" width="2" height="2" fill="#808A99" />
+          <rect x="1" y="8" width="2" height="2" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'seed_mist_turnip':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="9" fill="#4A3528" />
+          <rect x="5" y="5" width="6" height="7" fill="#5C4232" />
+          <rect x="5" y="3" width="6" height="2" fill="#D9B45B" />
+          <rect x="7" y="5" width="2" height="2" fill="#3E6B48" />
+          <rect x="6" y="7" width="4" height="4" fill="#EFE4CE" />
+          <rect x="7" y="8" width="2" height="2" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'seed_golden_wheat':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="9" fill="#4A3528" />
+          <rect x="5" y="5" width="6" height="7" fill="#5C4232" />
+          <rect x="5" y="3" width="6" height="2" fill="#D9B45B" />
+          <rect x="7" y="6" width="2" height="5" fill="#E8A849" />
+          <rect x="6" y="6" width="1" height="3" fill="#FFF0B8" />
+          <rect x="9" y="6" width="1" height="3" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'seed_ash_fennel':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="9" fill="#4A3528" />
+          <rect x="5" y="5" width="6" height="7" fill="#5C4232" />
+          <rect x="5" y="3" width="6" height="2" fill="#D9B45B" />
+          <rect x="6" y="6" width="4" height="2" fill="#808A99" />
+          <rect x="7" y="8" width="2" height="3" fill="#EFE4CE" />
+          <rect x="7" y="5" width="2" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'seed_wall_strawberry':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="9" fill="#4A3528" />
+          <rect x="5" y="5" width="6" height="7" fill="#5C4232" />
+          <rect x="5" y="3" width="6" height="2" fill="#D9B45B" />
+          <rect x="6" y="6" width="4" height="1" fill="#3E6B48" />
+          <rect x="6" y="7" width="4" height="3" fill="#A65238" />
+          <rect x="7" y="10" width="2" height="1" fill="#A65238" />
+          <rect x="7" y="8" width="1" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'crop_mist_turnip':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Leafy emerald crown */}
+          <rect x="6" y="2" width="4" height="2" fill="#4C7E56" />
+          <rect x="5" y="3" width="6" height="2" fill="#3E6B48" />
+          {/* Plump luminous Mist-Turnip bulb */}
+          <rect x="4" y="5" width="8" height="6" fill="#5B587A" />
+          <rect x="5" y="5" width="6" height="6" fill="#EFE4CE" />
+          <rect x="6" y="6" width="3" height="3" fill="#A6FFE0" />
+          <rect x="8" y="8" width="2" height="2" fill="#3FE0A0" />
+          {/* Root tip */}
+          <rect x="7" y="11" width="2" height="3" fill="#EFE4CE" />
+          <rect x="7" y="13" width="1" height="1" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'crop_golden_wheat':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Tied sheaf of golden wheat */}
+          <rect x="6" y="10" width="4" height="4" fill="#9E7832" />
+          <rect x="5" y="9" width="6" height="2" fill="#A65238" />
+          <rect x="4" y="3" width="2" height="7" fill="#E8A849" />
+          <rect x="7" y="2" width="2" height="8" fill="#FFF0B8" />
+          <rect x="10" y="3" width="2" height="7" fill="#D9B45B" />
+          <rect x="5" y="4" width="2" height="4" fill="#FFF0B8" />
+          <rect x="9" y="4" width="2" height="4" fill="#E8A849" />
+        </svg>
+      );
+
+    case 'crop_ash_fennel':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Feathery silver-sage fronds + golden umbels */}
+          <rect x="4" y="3" width="2" height="2" fill="#D9B45B" />
+          <rect x="10" y="3" width="2" height="2" fill="#D9B45B" />
+          <rect x="7" y="2" width="2" height="2" fill="#D9B45B" />
+          <rect x="5" y="4" width="6" height="4" fill="#6C8478" />
+          <rect x="6" y="5" width="4" height="3" fill="#808A99" />
+          {/* Plump aromatic bulb */}
+          <rect x="4" y="8" width="8" height="5" fill="#646D7A" />
+          <rect x="5" y="8" width="6" height="4" fill="#EFE4CE" />
+          <rect x="6" y="9" width="2" height="2" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'crop_wall_strawberry':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Calyx leaves */}
+          <rect x="5" y="3" width="6" height="2" fill="#3E6B48" />
+          <rect x="7" y="2" width="2" height="2" fill="#4C7E56" />
+          {/* Ruby-terracotta berry body */}
+          <rect x="4" y="5" width="8" height="5" fill="#7C3A27" />
+          <rect x="5" y="5" width="6" height="6" fill="#A65238" />
+          <rect x="6" y="11" width="4" height="2" fill="#A65238" />
+          <rect x="7" y="13" width="2" height="1" fill="#7C3A27" />
+          {/* Highlight & golden seeds */}
+          <rect x="5" y="6" width="2" height="2" fill="#BF6446" />
+          <rect x="8" y="7" width="1" height="1" fill="#D9B45B" />
+          <rect x="6" y="9" width="1" height="1" fill="#D9B45B" />
+          <rect x="9" y="10" width="1" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'food_clara_bread':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Rising warm steam */}
+          <rect x="5" y="2" width="1" height="2" fill="#EFE4CE" opacity="0.7" />
+          <rect x="9" y="1" width="1" height="2" fill="#EFE4CE" opacity="0.7" />
+          {/* Rustic golden hearth-baked loaf */}
+          <rect x="2" y="7" width="12" height="6" fill="#7C3A27" />
+          <rect x="3" y="5" width="10" height="7" fill="#A65238" />
+          <rect x="4" y="6" width="8" height="4" fill="#E8A849" />
+          <rect x="5" y="6" width="5" height="2" fill="#FFF0B8" />
+          {/* Crust score slashes */}
+          <rect x="5" y="7" width="1" height="3" fill="#7C3A27" />
+          <rect x="8" y="7" width="1" height="3" fill="#7C3A27" />
+          <rect x="11" y="7" width="1" height="2" fill="#7C3A27" />
+          {/* Herbal infusion leaf garnish */}
+          <rect x="6" y="4" width="3" height="2" fill="#3E6B48" />
+          <rect x="7" y="4" width="2" height="1" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'proc_golden_flour':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Tied burlap flour sack */}
+          <rect x="5" y="2" width="6" height="2" fill="#D9B45B" />
+          <rect x="6" y="4" width="4" height="1" fill="#9E2A2B" />
+          <rect x="3" y="5" width="10" height="9" fill="#9C8365" />
+          <rect x="4" y="6" width="8" height="7" fill="#EFE4CE" />
+          {/* Golden wheat crest on sack */}
+          <rect x="7" y="7" width="2" height="5" fill="#D9B45B" />
+          <rect x="6" y="8" width="1" height="2" fill="#E8A849" />
+          <rect x="9" y="8" width="1" height="2" fill="#E8A849" />
+          <rect x="4" y="13" width="8" height="1" fill="#755640" />
+        </svg>
+      );
+
+    case 'food_strawberry_jam':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Gingham lid & gold tie */}
+          <rect x="4" y="2" width="8" height="3" fill="#EFE4CE" />
+          <rect x="5" y="2" width="2" height="2" fill="#9E2A2B" />
+          <rect x="9" y="2" width="2" height="2" fill="#9E2A2B" />
+          <rect x="5" y="5" width="6" height="1" fill="#D9B45B" />
+          {/* Glass jar filled with ruby strawberry preserve */}
+          <rect x="4" y="6" width="8" height="8" fill="#4E5869" />
+          <rect x="5" y="7" width="6" height="6" fill="#9E2A2B" />
+          <rect x="6" y="8" width="4" height="4" fill="#A65238" />
+          <rect x="6" y="8" width="1" height="3" fill="#EFE4CE" opacity="0.65" />
+          {/* Tiny cream label */}
+          <rect x="6" y="10" width="4" height="2" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'fert_organic_bio':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Moss-green compost pouch */}
+          <rect x="4" y="3" width="8" height="2" fill="#3E6B48" />
+          <rect x="3" y="5" width="10" height="9" fill="#4A3528" />
+          <rect x="4" y="6" width="8" height="7" fill="#5C4232" />
+          {/* Glowing organic leaf emblem */}
+          <rect x="7" y="7" width="2" height="5" fill="#3E6B48" />
+          <rect x="5" y="8" width="2" height="2" fill="#3FE0A0" />
+          <rect x="9" y="8" width="2" height="2" fill="#3FE0A0" />
+          <rect x="7" y="6" width="2" height="2" fill="#A6FFE0" />
+        </svg>
+      );
+
+    case 'fert_corrosive_silas':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          {/* Cork & alchemical flask neck */}
+          <rect x="6" y="2" width="4" height="2" fill="#755640" />
+          <rect x="6" y="4" width="4" height="2" fill="#808A99" />
+          {/* Dark glass flask */}
+          <rect x="4" y="6" width="8" height="8" fill="#363D4A" />
+          <rect x="3" y="8" width="10" height="5" fill="#363D4A" />
+          {/* Glowing emerald/amber corrosive reagent */}
+          <rect x="4" y="9" width="8" height="4" fill="#3FE0A0" />
+          <rect x="5" y="10" width="6" height="2" fill="#E8A849" />
+          <rect x="6" y="8" width="2" height="1" fill="#A6FFE0" />
+          {/* Crimson warning band */}
+          <rect x="5" y="6" width="6" height="1" fill="#9E2A2B" />
+        </svg>
+      );
+
+    case 'fishing_rod_basic':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#4A3528" />
+          <rect x="4" y="10" width="2" height="2" fill="#5C4232" />
+          <rect x="6" y="8" width="2" height="2" fill="#755640" />
+          <rect x="8" y="6" width="2" height="2" fill="#9A7952" />
+          <rect x="10" y="4" width="2" height="2" fill="#B8956A" />
+          <rect x="12" y="2" width="2" height="2" fill="#D9B45B" />
+          <rect x="13" y="4" width="1" height="7" fill="#EFE4CE" opacity="0.85" />
+          <rect x="12" y="11" width="2" height="2" fill="#9E2A2B" />
+          <rect x="12" y="13" width="2" height="1" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'fishing_rod_fiber':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#241E1C" />
+          <rect x="4" y="10" width="2" height="2" fill="#363D4A" />
+          <rect x="6" y="8" width="2" height="2" fill="#4E5869" />
+          <rect x="8" y="6" width="2" height="2" fill="#808A99" />
+          <rect x="10" y="4" width="2" height="2" fill="#D9B45B" />
+          <rect x="12" y="2" width="2" height="2" fill="#3FE0A0" />
+          <rect x="5" y="11" width="2" height="2" fill="#D9B45B" />
+          <rect x="13" y="4" width="1" height="7" fill="#A6FFE0" />
+          <rect x="12" y="11" width="2" height="2" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'bait_mist':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="9" fill="#2B3A4E" />
+          <rect x="5" y="5" width="6" height="7" fill="#363D4A" />
+          <rect x="5" y="3" width="6" height="2" fill="#D9B45B" />
+          <rect x="6" y="7" width="4" height="3" fill="#3FE0A0" />
+          <rect x="7" y="6" width="2" height="2" fill="#A6FFE0" />
+          <rect x="7" y="10" width="2" height="1" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'iron_pickaxe':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#4A3528" />
+          <rect x="4" y="10" width="2" height="2" fill="#5C4232" />
+          <rect x="6" y="8" width="2" height="2" fill="#755640" />
+          <rect x="8" y="6" width="2" height="2" fill="#5C4232" />
+          <rect x="10" y="4" width="2" height="2" fill="#D9B45B" />
+          <rect x="4" y="2" width="7" height="2" fill="#808A99" />
+          <rect x="3" y="3" width="3" height="2" fill="#4E5869" />
+          <rect x="11" y="3" width="2" height="7" fill="#808A99" />
+          <rect x="12" y="8" width="2" height="3" fill="#4E5869" />
+          <rect x="6" y="2" width="3" height="1" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'rusty_sword':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#4A3528" />
+          <rect x="3" y="11" width="2" height="2" fill="#5C4232" />
+          <rect x="3" y="8" width="5" height="2" fill="#D9B45B" />
+          <rect x="6" y="10" width="2" height="3" fill="#D9B45B" />
+          <rect x="6" y="7" width="2" height="2" fill="#808A99" />
+          <rect x="7" y="6" width="3" height="2" fill="#A65238" />
+          <rect x="8" y="5" width="3" height="2" fill="#808A99" />
+          <rect x="9" y="4" width="3" height="2" fill="#B8C4D4" />
+          <rect x="11" y="2" width="3" height="3" fill="#EFE4CE" />
+          <rect x="12" y="2" width="2" height="2" fill="#808A99" />
+        </svg>
+      );
+
+    case 'seed_eternal_pact_flower':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="9" fill="#1B2A38" />
+          <rect x="5" y="5" width="6" height="7" fill="#241E1C" />
+          <rect x="4" y="3" width="8" height="2" fill="#D9B45B" />
+          <rect x="7" y="6" width="2" height="5" fill="#3FE0A0" />
+          <rect x="6" y="7" width="4" height="3" fill="#D9B45B" />
+          <rect x="7" y="8" width="2" height="1" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'crop_eternal_pact_flower':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="7" y="9" width="2" height="5" fill="#3E6B48" />
+          <rect x="5" y="11" width="2" height="2" fill="#3FE0A0" />
+          <rect x="9" y="11" width="2" height="2" fill="#3FE0A0" />
+          <rect x="4" y="4" width="8" height="6" fill="#D9B45B" />
+          <rect x="6" y="2" width="4" height="9" fill="#E8A849" />
+          <rect x="5" y="5" width="6" height="4" fill="#3FE0A0" />
+          <rect x="7" y="6" width="2" height="2" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'fish_needle':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="7" width="3" height="2" fill="#4E5869" />
+          <rect x="5" y="6" width="7" height="4" fill="#7FB2C4" />
+          <rect x="6" y="7" width="6" height="2" fill="#EFE4CE" />
+          <rect x="12" y="7" width="3" height="2" fill="#808A99" />
+          <rect x="10" y="7" width="1" height="1" fill="#1B2A38" />
+          <rect x="1" y="6" width="2" height="4" fill="#3C6A82" />
+        </svg>
+      );
+
+    case 'fish_catfish':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="6" width="2" height="4" fill="#363D4A" />
+          <rect x="4" y="5" width="9" height="6" fill="#4E5869" />
+          <rect x="5" y="6" width="7" height="4" fill="#646D7A" />
+          <rect x="6" y="9" width="5" height="2" fill="#9EA8B5" />
+          <rect x="11" y="6" width="1" height="1" fill="#E8A849" />
+          <rect x="13" y="8" width="2" height="1" fill="#3FE0A0" />
+          <rect x="13" y="10" width="2" height="1" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'fish_ghost_salmon':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="1" y="5" width="3" height="6" fill="#3FE0A0" />
+          <rect x="4" y="4" width="9" height="8" fill="#5B587A" />
+          <rect x="5" y="5" width="7" height="6" fill="#3FE0A0" />
+          <rect x="6" y="6" width="5" height="4" fill="#A6FFE0" />
+          <rect x="11" y="6" width="1" height="2" fill="#1B2A38" />
+          <rect x="13" y="7" width="2" height="2" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'hardwood':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="6" width="12" height="6" fill="#4A3528" />
+          <rect x="3" y="5" width="10" height="6" fill="#5C4232" />
+          <rect x="4" y="6" width="8" height="2" fill="#755640" />
+          <rect x="11" y="6" width="3" height="5" fill="#9A7952" />
+          <rect x="12" y="7" width="1" height="3" fill="#D9B45B" />
+          <rect x="4" y="9" width="5" height="1" fill="#3E6B48" />
+        </svg>
+      );
+
+    case 'phosphor_mushroom':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="8" width="4" height="6" fill="#EFE4CE" />
+          <rect x="7" y="9" width="2" height="4" fill="#A6FFE0" />
+          <rect x="3" y="4" width="10" height="5" fill="#2E6F5E" />
+          <rect x="4" y="3" width="8" height="5" fill="#3FE0A0" />
+          <rect x="5" y="4" width="2" height="2" fill="#A6FFE0" />
+          <rect x="9" y="5" width="2" height="2" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'rare_herb':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="7" y="6" width="2" height="8" fill="#3E6B48" />
+          <rect x="4" y="7" width="3" height="3" fill="#4C7E56" />
+          <rect x="9" y="7" width="3" height="3" fill="#4C7E56" />
+          <rect x="5" y="4" width="6" height="3" fill="#3FE0A0" />
+          <rect x="7" y="2" width="2" height="3" fill="#D9B45B" />
+          <rect x="4" y="5" width="2" height="2" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'copper_ore':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="5" width="10" height="8" fill="#363D4A" />
+          <rect x="4" y="4" width="8" height="8" fill="#4E5869" />
+          <rect x="5" y="6" width="4" height="4" fill="#A65238" />
+          <rect x="9" y="5" width="3" height="3" fill="#E8A849" />
+          <rect x="6" y="7" width="2" height="2" fill="#E8A849" />
+        </svg>
+      );
+
+    case 'iron_ore':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="5" width="10" height="8" fill="#2A313D" />
+          <rect x="4" y="4" width="8" height="8" fill="#4E5869" />
+          <rect x="5" y="5" width="4" height="4" fill="#808A99" />
+          <rect x="9" y="7" width="3" height="3" fill="#B8C4D4" />
+          <rect x="6" y="6" width="2" height="2" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'gold_ore':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="5" width="10" height="8" fill="#363D4A" />
+          <rect x="4" y="4" width="8" height="8" fill="#5C4232" />
+          <rect x="5" y="5" width="5" height="5" fill="#D9B45B" />
+          <rect x="9" y="6" width="3" height="4" fill="#E8A849" />
+          <rect x="6" y="6" width="2" height="2" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'mist_quartz':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="2" width="4" height="11" fill="#7FB2C4" />
+          <rect x="4" y="5" width="8" height="7" fill="#A6D2E8" />
+          <rect x="7" y="3" width="2" height="8" fill="#EFE4CE" />
+          <rect x="5" y="8" width="2" height="4" fill="#5B587A" />
+        </svg>
+      );
+
+    case 'emerald_crystal':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="2" width="4" height="12" fill="#2E6F5E" />
+          <rect x="4" y="5" width="8" height="7" fill="#3FE0A0" />
+          <rect x="6" y="4" width="3" height="7" fill="#A6FFE0" />
+          <rect x="7" y="5" width="1" height="4" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'mist_essence':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="3" width="6" height="10" fill="#5B587A" />
+          <rect x="4" y="5" width="8" height="6" fill="#3FE0A0" />
+          <rect x="6" y="5" width="4" height="5" fill="#A6FFE0" />
+          <rect x="7" y="6" width="2" height="2" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'shadow_wing':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="5" width="11" height="4" fill="#241E1C" />
+          <rect x="3" y="4" width="9" height="5" fill="#5B587A" />
+          <rect x="4" y="9" width="3" height="3" fill="#363D4A" />
+          <rect x="8" y="9" width="3" height="2" fill="#363D4A" />
+          <rect x="5" y="5" width="6" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'ancient_bone':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="3" height="3" fill="#EFE4CE" />
+          <rect x="4" y="3" width="3" height="3" fill="#EFE4CE" />
+          <rect x="5" y="6" width="6" height="4" fill="#D8CCB4" />
+          <rect x="6" y="7" width="4" height="2" fill="#EFE4CE" />
+          <rect x="10" y="9" width="3" height="3" fill="#EFE4CE" />
+          <rect x="9" y="10" width="3" height="3" fill="#EFE4CE" />
+        </svg>
+      );
+  }
+}
+
+

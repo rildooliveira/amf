@@ -1,0 +1,1367 @@
+import { Language } from './config';
+import { SeasonId } from '../time';
+
+export interface TranslationDictionary {
+  gameTitle: string;
+  gameSubtitle: string;
+  selectLanguage: string;
+  languagePtBr: string;
+  languageEn: string;
+  playButton: string;
+  locationName: string;
+  inputXbox: string;
+  inputKeyboard: string;
+  langHudBadge: string;
+  langHudBadgeGamepad: string;
+  safeAreaHud: string;
+  safeAreaLabel: string;
+  npcGideonName: string;
+  npcGideonTitle: string;
+  titleHintXbox: string;
+  titleHintKeyboard: string;
+  controlsMoveXbox: string;
+  controlsSprintXbox: string;
+  controlsMoveKeyboard: string;
+  controlsSprintKeyboard: string;
+  debugAssetsSuffix: string;
+  // Stage 02: Spring Farming & 12 Cards
+  seasons: Record<SeasonId, string>;
+  civicWeekdays: readonly [string, string, string, string, string, string, string];
+  dayLabel: string;
+  goldLabel: string;
+  toolHoe: string;
+  toolWateringCan: string;
+  debugAdvanceTimeShort: string;
+  debugAdvanceTimeShortXbox: string;
+  debugAdvanceTimeTitle: string;
+  cardsHudLabel: string;
+  cardsAlbumTitle: string;
+  cardsAlbumSubtitle: string;
+  cardsAlbumClose: string;
+  cardsUndiscovered: string;
+  cardsDiscoveredToast: string;
+  pickupCardPromptXbox: string;
+  pickupCardPromptKeyboard: string;
+  regrowBadge: string;
+  daysUnit: string;
+  // Stage 03: Sleep, Day Summary & Card Lore Modal
+  sleepDoorPromptXbox: string;
+  sleepDoorPromptKeyboard: string;
+  sleepModalQuestion: string;
+  sleepYes: string;
+  sleepNo: string;
+  sleepHintXbox: string;
+  sleepHintKeyboard: string;
+  daySummaryTitle: string;
+  daySummaryClosedDay: string;
+  daySummaryGoldEarned: string;
+  daySummaryHarvests: string;
+  daySummaryShippedItems: string;
+  daySummaryExhaustedNote: string;
+  daySummaryWakeXbox: string;
+  daySummaryWakeKeyboard: string;
+  cardLoreContinueXbox: string;
+  cardLoreContinueKeyboard: string;
+  // Stage 04: Energy, Ledger Book (Inventory 12 Slots + 12 Cards), Shipping Box, Radial Wheel & Dynamic Prompts
+  energyLabel: string;
+  outOfEnergyWarning: string;
+  energyRestoredToast: string;
+  energyFullToast: string;
+  inventoryFullToast: string;
+  shippingBoxPromptXbox: string;
+  shippingBoxPromptKeyboard: string;
+  shippingBoxEmptyToast: string;
+  shippingBoxShippedLabel: string;
+  shippedPendingHud: string;
+  ledgerHudLabel: string;
+  ledgerTitle: string;
+  ledgerSubtitle: string;
+  ledgerTabInventory: string;
+  ledgerTabCards: string;
+  inventoryEmptySlot: string;
+  inventoryEmptyDesc: string;
+  inventorySellPrice: string;
+  inventoryEnergyRestore: string;
+  inventoryCategoryTool: string;
+  inventoryCategorySeed: string;
+  inventoryCategoryCrop: string;
+  inventoryEatAction: string;
+  inventoryEquipAction: string;
+  inventoryEquippedBadge: string;
+  inventorySwapHint: string;
+  cardRegionLabel: string;
+  cardHintLabel: string;
+  cardPassiveBonusLabel: string;
+  card01BonusTag: string;
+  radialTitle: string;
+  radialHintXbox: string;
+  radialHintKeyboard: string;
+  // Dynamic Control Legend labels
+  promptUse: string;
+  promptInteract: string;
+  promptLedger: string;
+  promptRadial: string;
+  promptSlots: string;
+  promptBack: string;
+  promptTabs: string;
+  promptEat: string;
+  promptEquip: string;
+  promptNav: string;
+  // Stage 05: Dialogue, Expressions, Affinity & Civic Reputation
+  archetypeEmpathetic: string;
+  archetypePragmatic: string;
+  archetypeSarcastic: string;
+  dialogueContinue: string;
+  dialogueChoose: string;
+  dialogueSkip: string;
+  npcTalkPromptXbox: string;
+  npcTalkPromptKeyboard: string;
+  toastAffinityWith: string;
+  toastWelcomeGift: string;
+  reputationBenefactor: string;
+  reputationTycoon: string;
+  reputationBalanced: string;
+  ledgerTabRelationships: string;
+  relationshipsSubtitle: string;
+  civicReputationTitle: string;
+  civicProfileLabel: string;
+  affinityHeartsLabel: string;
+  affinityPointsUnit: string;
+  npcNotMetYet: string;
+  // Stage 06: Central Square, Shop, Gifting & NPCs
+  locationSquareName: string;
+  exitToSquarePrompt: string;
+  exitToFarmPrompt: string;
+  npcBartolomeuName: string;
+  npcBartolomeuTitle: string;
+  npcClaraName: string;
+  npcClaraTitle: string;
+  bakeryCounterPromptXbox: string;
+  bakeryCounterPromptKeyboard: string;
+  noticeBoardPromptXbox: string;
+  noticeBoardPromptKeyboard: string;
+  inventoryCategoryFood: string;
+  shopTitle: string;
+  shopSubtitle: string;
+  shopTabBuy: string;
+  shopTabSell: string;
+  shopBuyAction: string;
+  shopSellOneAction: string;
+  shopSellAllAction: string;
+  shopOwnedLabel: string;
+  shopPriceLabel: string;
+  shopNoSellableCrops: string;
+  shopNotEnoughGold: string;
+  shopBoughtToast: string;
+  shopSoldToast: string;
+  npcActionTalk: string;
+  npcActionGiveGift: string;
+  npcGiftAlreadyGiven: string;
+  npcGiftHintXbox: string;
+  npcGiftHintKeyboard: string;
+  npcGiftedTodayBadge: string;
+  // Stage 07: Civic Seals, Crafting Stations, Fertilizers, Decrees & Public Works
+  civicSealsLabel: string;
+  civicSealsShort: string;
+  inventoryCategoryProcessed: string;
+  inventoryCategoryFertilizer: string;
+  inventoryGrowthBonus: string;
+  shopDiscountBadge: string;
+  daySummaryPassiveGold: string;
+  stationPromptMillXbox: string;
+  stationPromptMillKeyboard: string;
+  stationPromptOvenXbox: string;
+  stationPromptOvenKeyboard: string;
+  stationPromptAlchemyXbox: string;
+  stationPromptAlchemyKeyboard: string;
+  stationCollectPromptXbox: string;
+  stationCollectPromptKeyboard: string;
+  craftingIngredientsLabel: string;
+  craftingTimeLabel: string;
+  craftingStartAction: string;
+  craftingBusyTitle: string;
+  craftingRemainingLabel: string;
+  craftingMissingIngredients: string;
+  craftingStartedToast: string;
+  craftingCollectedToast: string;
+  fertilizerAppliedToast: string;
+  fertilizerAlreadyApplied: string;
+  civicBoardTitle: string;
+  civicBoardSubtitle: string;
+  civicBoardTabDecrees: string;
+  civicBoardTabWorks: string;
+  civicDecreeDeliverAction: string;
+  civicDecreeCompleted: string;
+  civicDecreeMissingItems: string;
+  civicDecreeRewardLabel: string;
+  civicDecreeDeliveredToast: string;
+  civicWorkBuildAction: string;
+  civicWorkBuiltBadge: string;
+  civicWorkNotEnoughResources: string;
+  civicWorkCostLabel: string;
+  civicWorkEffectLabel: string;
+  civicWorkBuiltToast: string;
+  ledgerCivicWorksTitle: string;
+  civicWorkStatusBuilt: string;
+  civicWorkStatusPending: string;
+  // Stage 08A: Character Creator, 5 Romanceable NPCs, Marriage, Adoption/Family & Xbox Achievements
+  creatorTitle: string;
+  creatorSubtitle: string;
+  creatorRowGender: string;
+  creatorRowBodyType: string;
+  creatorRowSkinTone: string;
+  creatorRowHairStyle: string;
+  creatorRowHairColor: string;
+  creatorPreviewTitle: string;
+  creatorPreviewHint: string;
+  creatorConfirmButton: string;
+  creatorHintXbox: string;
+  creatorHintKeyboard: string;
+  genderMale: string;
+  genderFemale: string;
+  genderOther: string;
+  bodySlim: string;
+  bodyStandard: string;
+  bodySturdy: string;
+  skinFair: string;
+  skinWarm: string;
+  skinOlive: string;
+  skinDeep: string;
+  hairShort: string;
+  hairLong: string;
+  hairCurly: string;
+  hairBun: string;
+  hairSpiky: string;
+  hairColorEbony: string;
+  hairColorChestnut: string;
+  hairColorAuburn: string;
+  hairColorGolden: string;
+  hairColorSilver: string;
+  npcHelenaName: string;
+  npcHelenaTitle: string;
+  npcSilasName: string;
+  npcSilasTitle: string;
+  npcLiviaName: string;
+  npcLiviaTitle: string;
+  npcCamilaName: string;
+  npcCamilaTitle: string;
+  npcMateusName: string;
+  npcMateusTitle: string;
+  romanceEligibleTag: string;
+  romanceFriendTag: string;
+  romanceDatingBadge: string;
+  romanceSpouseBadge: string;
+  romanceAskDateAction: string;
+  romanceProposeAction: string;
+  romanceAdoptionAction: string;
+  romanceChildAction: string;
+  romanceMarriedMorningToast: string;
+  cribInstallAction: string;
+  cribInstalledBadge: string;
+  cribNotEnoughGoldToast: string;
+  cribInstalledToast: string;
+  familyQuestTitle: string;
+  familyQuestCompletedBadge: string;
+  familyQuestRewardToast: string;
+  familyQuestNeedsCribHint: string;
+  ledgerTabAchievements: string;
+  achievementsTitle: string;
+  achievementsSubtitle: string;
+  achievementUnlockedBannerLabel: string;
+  achievementUnlockedTag: string;
+  achievementLockedLabel: string;
+  debugAffinityButton: string;
+  debugAffinityToast: string;
+  // Stage 08B: Church Square, 4 Shops, Gym, 6 Attributes, 5 Skills, Professions & 14-Day Family
+  locationHouseName: string;
+  locationChurchName: string;
+  locationGymName: string;
+  locationBeachName: string;
+  exitToChurchPrompt: string;
+  exitToGymPrompt: string;
+  exitToBeachPrompt: string;
+  exitToSquareSouthPrompt: string;
+  exitToSquareWestPrompt: string;
+  exitToSquareNorthPrompt: string;
+  enterHousePromptXbox: string;
+  enterHousePromptKeyboard: string;
+  exitHousePrompt: string;
+  sleepBedPromptXbox: string;
+  sleepBedPromptKeyboard: string;
+  npcTenorioName: string;
+  npcTenorioTitle: string;
+  npcMariaHelenaName: string;
+  npcMariaHelenaTitle: string;
+  npcBrutoName: string;
+  npcBrutoTitle: string;
+  npcLucasName: string;
+  npcLucasTitle: string;
+  npcRafaelName: string;
+  npcRafaelTitle: string;
+  npcBeatrizName: string;
+  npcBeatrizTitle: string;
+  npcSofiaName: string;
+  npcSofiaTitle: string;
+  npcArthurName: string;
+  npcArthurTitle: string;
+  shopOpenAction: string;
+  shopGeneralPromptXbox: string;
+  shopGeneralPromptKeyboard: string;
+  shopFurniturePromptXbox: string;
+  shopFurniturePromptKeyboard: string;
+  shopTailorPromptXbox: string;
+  shopTailorPromptKeyboard: string;
+  shopBeachPromptXbox: string;
+  shopBeachPromptKeyboard: string;
+  shopEquippedBadge: string;
+  shopOwnedBadge: string;
+  shopEquipOutfitAction: string;
+  shopFurnitureInstalledBadge: string;
+  shopBackpackUpgradedBadge: string;
+  shopCharismaDiscountNote: string;
+  shopOutfitEquippedToast: string;
+  shopFurnitureBoughtToast: string;
+  shopBackpackUpgradedToast: string;
+  inventoryCategoryBait: string;
+  churchCharityAction: string;
+  churchStudyAction: string;
+  churchLecternPromptXbox: string;
+  churchLecternPromptKeyboard: string;
+  mariaTaskAction: string;
+  mariaHintAction: string;
+  churchTaskDoneTodayToast: string;
+  gymWeightsPromptXbox: string;
+  gymWeightsPromptKeyboard: string;
+  gymMirrorPromptXbox: string;
+  gymMirrorPromptKeyboard: string;
+  gymRopesPromptXbox: string;
+  gymRopesPromptKeyboard: string;
+  gymLimitReachedToast: string;
+  gymNotEnoughEnergyToast: string;
+  gymWorkoutCompleteToast: string;
+  gymWorkoutsHudLabel: string;
+  ledgerTabCharacter: string;
+  characterSubtitle: string;
+  characterAttributesTitle: string;
+  characterSkillsTitle: string;
+  characterLevelShort: string;
+  characterProfessionNone: string;
+  professionModalTitle: string;
+  professionModalSubtitle: string;
+  professionChooseAction: string;
+  professionChosenToast: string;
+  debugSkillXpButton: string;
+  debugSkillXpToast: string;
+  familyPregnancyProgress: string;
+  familyAdoptionProgress: string;
+  familyDay7Note: string;
+  familyDay13Note: string;
+  familyNeedsFurnitureShopHint: string;
+  familyStartedToast: string;
+  familyDaysUnitOf14: string;
+  // Stage 08C: Mist Pier Fishing, Whispering Woods, Catacombs/Mines, Combat, 12/12 Cards & JSON Save/Load
+  locationWoodsName: string;
+  locationMinesName: string;
+  mineFloorBadge: string;
+  exitToWoodsPrompt: string;
+  exitFromWoodsToFarmPrompt: string;
+  inventoryCategoryFish: string;
+  inventoryCategoryForage: string;
+  inventoryCategoryOre: string;
+  inventoryCategoryDrop: string;
+  fishingPromptXbox: string;
+  fishingPromptKeyboard: string;
+  fishingTitle: string;
+  fishingHoldXbox: string;
+  fishingHoldKeyboard: string;
+  fishingCancelHint: string;
+  fishingCaughtToast: string;
+  fishingEscapedToast: string;
+  fishingNeedRodToast: string;
+  fishingCard10Toast: string;
+  foragePromptXbox: string;
+  foragePromptKeyboard: string;
+  forageCollectedToast: string;
+  barnHatchPromptXbox: string;
+  barnHatchPromptKeyboard: string;
+  minesEnterPromptXbox: string;
+  minesEnterPromptKeyboard: string;
+  minesUpLadderPromptXbox: string;
+  minesUpLadderPromptKeyboard: string;
+  minesDownLadderPromptXbox: string;
+  minesDownLadderPromptKeyboard: string;
+  minesElevatorPromptXbox: string;
+  minesElevatorPromptKeyboard: string;
+  minesVaultPromptXbox: string;
+  minesVaultPromptKeyboard: string;
+  minesHpLabel: string;
+  minesFaintedToast: string;
+  minesElevatorUnlockedToast: string;
+  minesLadderRevealedToast: string;
+  minesCard11Toast: string;
+  minesCard12Toast: string;
+  minesToolsReceivedToast: string;
+  minesDefeatEnemyToast: string;
+  minesNeedPickaxeToast: string;
+  elevatorModalTitle: string;
+  elevatorModalSubtitle: string;
+  elevatorFloorLabel: string;
+  elevatorLockedTag: string;
+  elevatorUnlockedTag: string;
+  all12CardsCompleteToast: string;
+  titleContinueButton: string;
+  titleNewGameButton: string;
+  pauseHudButton: string;
+  pauseTitle: string;
+  pauseSubtitle: string;
+  pauseResume: string;
+  pauseSaveNow: string;
+  pauseExportJson: string;
+  pauseImportJson: string;
+  pauseToggleLang: string;
+  pauseLastSaved: string;
+  pauseNeverSaved: string;
+  saveSuccessToast: string;
+  loadSuccessToast: string;
+  loadInvalidToast: string;
+  autoSaveToast: string;
+  // Protagonist Name & Xbox Virtual Keyboard
+  creatorRowName: string;
+  creatorNamePlaceholder: string;
+  creatorOpenVkbButton: string;
+  creatorVkbTitle: string;
+  creatorVkbHintXbox: string;
+  creatorVkbHintKeyboard: string;
+  creatorVkbSpace: string;
+  creatorVkbDel: string;
+  creatorVkbClear: string;
+  creatorVkbDone: string;
+  characterNameLabel: string;
+  characterPronounLabel: string;
+}
+
+export const DICTIONARY: Record<Language, TranslationDictionary> = {
+  'pt-BR': {
+    gameTitle: 'Aventura Mágica na Fazenda',
+    gameSubtitle: 'Raízes antigas, névoa serena e magia adormecida.',
+    selectLanguage: 'Escolha o idioma',
+    languagePtBr: 'Português (BR)',
+    languageEn: 'English',
+    playButton: 'Jogar',
+    locationName: 'Fazenda Raiz-Funda',
+    inputXbox: 'Controle Xbox',
+    inputKeyboard: 'Teclado',
+    langHudBadge: '[L] PT-BR',
+    langHudBadgeGamepad: '[View] PT-BR',
+    safeAreaHud: '[F1] Safe Area',
+    safeAreaLabel: '90% TITLE-SAFE (576×324)',
+    npcGideonName: 'Gideão',
+    npcGideonTitle: 'Guardião do Portão Leste',
+    titleHintXbox: 'D-Pad / LS: Navegar  ·  [A]: Confirmar  ·  [View]: Idioma',
+    titleHintKeyboard: 'WASD / Setas: Navegar  ·  Enter / Espaço: Confirmar  ·  [L]: Idioma',
+    controlsMoveXbox: 'LS / D-Pad: Mover',
+    controlsSprintXbox: 'RT: Correr',
+    controlsMoveKeyboard: 'WASD / Setas: Mover',
+    controlsSprintKeyboard: 'Shift: Correr',
+    debugAssetsSuffix: 'carregados',
+    seasons: {
+      spring: 'Primavera',
+      summer: 'Verão',
+      autumn: 'Outono',
+      winter: 'Inverno',
+    },
+    civicWeekdays: [
+      'Dia da Prefeitura',
+      'Dia do Foguista',
+      'Dia do Boticário',
+      'Dia da Feira Livre',
+      'Dia do Arquivo',
+      'Dia da Colheita',
+      'Dia das Sombras',
+    ],
+    dayLabel: 'Dia',
+    goldLabel: 'Ouro',
+    toolHoe: 'Enxada',
+    toolWateringCan: 'Regador',
+    debugAdvanceTimeShort: '[T] +2h',
+    debugAdvanceTimeShortXbox: '[Menu] +2h',
+    debugAdvanceTimeTitle: 'Acelerar Relógio (+2 horas · Teste)',
+    cardsHudLabel: 'Cartas',
+    cardsAlbumTitle: 'Álbum das 12 Cartas',
+    cardsAlbumSubtitle: 'A Lenda de Alistair Vane · Relíquias arcanas de Cinzaverde.',
+    cardsAlbumClose: 'Fechar',
+    cardsUndiscovered: 'Carta Selada',
+    cardsDiscoveredToast: 'Nova Carta Descoberta',
+    pickupCardPromptXbox: '[A] Pegar Carta',
+    pickupCardPromptKeyboard: '[E] Pegar Carta',
+    regrowBadge: 'Rebrota',
+    daysUnit: 'd',
+    sleepDoorPromptXbox: '[A] Dormir',
+    sleepDoorPromptKeyboard: '[E] Dormir',
+    sleepModalQuestion: 'Dormir e encerrar o dia?',
+    sleepYes: 'Sim',
+    sleepNo: 'Não',
+    sleepHintXbox: 'D-Pad / LS: Escolher  ·  [A]: Confirmar  ·  [B]: Cancelar',
+    sleepHintKeyboard: 'Setas / AD: Escolher  ·  Enter: Confirmar  ·  Esc: Cancelar',
+    daySummaryTitle: 'Balanço do Dia',
+    daySummaryClosedDay: 'Dia Encerrado',
+    daySummaryGoldEarned: 'Lucro da Caixa de Embarque',
+    daySummaryHarvests: 'Total de colheitas do dia',
+    daySummaryShippedItems: 'Safras embarcadas',
+    daySummaryExhaustedNote: 'Você adormeceu de exaustão às 02:00.',
+    daySummaryWakeXbox: '[A] Acordar (06:00)',
+    daySummaryWakeKeyboard: '[Enter] Acordar (06:00)',
+    cardLoreContinueXbox: '[A] Guardar no Álbum',
+    cardLoreContinueKeyboard: '[Enter] Guardar no Álbum',
+    energyLabel: 'Energia',
+    outOfEnergyWarning: 'Sem energia! Coma algo ou durma.',
+    energyRestoredToast: 'Energia',
+    energyFullToast: 'Energia já está cheia!',
+    inventoryFullToast: 'Inventário cheio!',
+    shippingBoxPromptXbox: '[A] Caixa de Embarque',
+    shippingBoxPromptKeyboard: '[E] Caixa de Embarque',
+    shippingBoxEmptyToast: 'Sem colheitas para embarcar.',
+    shippingBoxShippedLabel: 'Embarcado',
+    shippedPendingHud: 'Embarcado',
+    ledgerHudLabel: 'Livro-Caixa',
+    ledgerTitle: 'Livro-Caixa',
+    ledgerSubtitle: 'Registros, Provisões e a Lenda de Alistair Vane',
+    ledgerTabInventory: 'Inventário (12)',
+    ledgerTabCards: 'Álbum das 12 Cartas',
+    inventoryEmptySlot: 'Espaço Vazio',
+    inventoryEmptyDesc: 'Colha safras na Fazenda Raiz-Funda para guardar, comer ou vender na Caixa de Embarque.',
+    inventorySellPrice: 'Valor de venda',
+    inventoryEnergyRestore: 'Restaura energia',
+    inventoryCategoryTool: 'Ferramenta',
+    inventoryCategorySeed: 'Semente',
+    inventoryCategoryCrop: 'Safra Comestível',
+    inventoryEatAction: 'Comer',
+    inventoryEquipAction: 'Equipar na Barra',
+    inventoryEquippedBadge: 'Na Barra Rápida',
+    inventorySwapHint: 'Troca com o slot ativo da Barra Rápida',
+    cardRegionLabel: 'Região',
+    cardHintLabel: 'Pista',
+    cardPassiveBonusLabel: 'Bônus Passivo',
+    card01BonusTag: '+10% Carta #01',
+    radialTitle: 'Roda de Ferramentas',
+    radialHintXbox: 'Incline LS e solte [LT] para equipar',
+    radialHintKeyboard: 'Aponte com o Mouse e solte [Q] para equipar',
+    promptUse: 'Usar',
+    promptInteract: 'Colher / Interagir',
+    promptLedger: 'Livro-Caixa',
+    promptRadial: 'Roda',
+    promptSlots: 'Barra',
+    promptBack: 'Fechar',
+    promptTabs: 'Abas',
+    promptEat: 'Comer',
+    promptEquip: 'Equipar',
+    promptNav: 'Navegar',
+    archetypeEmpathetic: 'Empático',
+    archetypePragmatic: 'Pragmático',
+    archetypeSarcastic: 'Sarcástico',
+    dialogueContinue: 'Continuar',
+    dialogueChoose: 'Escolher',
+    dialogueSkip: 'Completar',
+    npcTalkPromptXbox: '[A] Conversar',
+    npcTalkPromptKeyboard: '[E] Conversar',
+    toastAffinityWith: 'Afinidade com',
+    toastWelcomeGift: 'Recebido',
+    reputationBenefactor: 'Benfeitor',
+    reputationTycoon: 'Magnata',
+    reputationBalanced: 'Equilibrado',
+    ledgerTabRelationships: 'Relações',
+    relationshipsSubtitle: 'Vínculos de afinidade em Raiz-Funda e reputação cívica em Cinzaverde.',
+    civicReputationTitle: 'Reputação Cívica',
+    civicProfileLabel: 'Perfil Atual',
+    affinityHeartsLabel: 'Afinidade',
+    affinityPointsUnit: 'pts',
+    npcNotMetYet: 'Ainda não conhecido',
+    locationSquareName: 'Praça Central de Cinzaverde',
+    exitToSquarePrompt: '→ Praça Central',
+    exitToFarmPrompt: '← Fazenda Raiz-Funda',
+    npcBartolomeuName: 'Prefeito Bartolomeu',
+    npcBartolomeuTitle: 'Prefeito de Cinzaverde',
+    npcClaraName: 'Dona Clara',
+    npcClaraTitle: 'Padeira da Praça Central',
+    bakeryCounterPromptXbox: '[A] Padaria & Sementes',
+    bakeryCounterPromptKeyboard: '[E] Padaria & Sementes',
+    noticeBoardPromptXbox: '[A] Mural de Avisos',
+    noticeBoardPromptKeyboard: '[E] Mural de Avisos',
+    inventoryCategoryFood: 'Alimento Assado',
+    shopTitle: 'Padaria & Empório de Sementes',
+    shopSubtitle: 'Dona Clara Moinho · Sementes de Primavera e pães quentes.',
+    shopTabBuy: 'Comprar',
+    shopTabSell: 'Vender Colheitas',
+    shopBuyAction: 'Comprar',
+    shopSellOneAction: 'Vender 1',
+    shopSellAllAction: 'Vender Tudo',
+    shopOwnedLabel: 'Na bolsa',
+    shopPriceLabel: 'Preço',
+    shopNoSellableCrops: 'Você não possui colheitas no inventário para vender.',
+    shopNotEnoughGold: 'Moedas insuficientes!',
+    shopBoughtToast: 'Comprado',
+    shopSoldToast: 'Vendido',
+    npcActionTalk: 'Conversar',
+    npcActionGiveGift: 'Dar Presente',
+    npcGiftAlreadyGiven: 'já recebeu um presente hoje.',
+    npcGiftHintXbox: '[A] Conversar · [X] Presentear',
+    npcGiftHintKeyboard: '[E] Conversar · [X] Presentear',
+    npcGiftedTodayBadge: 'Presenteado hoje',
+    civicSealsLabel: 'Selos Cívicos',
+    civicSealsShort: 'Selos',
+    inventoryCategoryProcessed: 'Item Processado',
+    inventoryCategoryFertilizer: 'Fertilizante',
+    inventoryGrowthBonus: 'Acelera crescimento',
+    shopDiscountBadge: '-15% Padaria Restaurada',
+    daySummaryPassiveGold: 'Renda da Destilaria da Névoa',
+    stationPromptMillXbox: '[A] Moinho de Pedra',
+    stationPromptMillKeyboard: '[E] Moinho de Pedra',
+    stationPromptOvenXbox: '[A] Forno Rústico',
+    stationPromptOvenKeyboard: '[E] Forno Rústico',
+    stationPromptAlchemyXbox: '[A] Mesa Alquímica',
+    stationPromptAlchemyKeyboard: '[E] Mesa Alquímica',
+    stationCollectPromptXbox: '[A] Coletar Pronto',
+    stationCollectPromptKeyboard: '[E] Coletar Pronto',
+    craftingIngredientsLabel: 'Ingredientes',
+    craftingTimeLabel: 'Tempo',
+    craftingStartAction: 'Produzir',
+    craftingBusyTitle: 'Em Processamento',
+    craftingRemainingLabel: 'Restante',
+    craftingMissingIngredients: 'Ingredientes insuficientes',
+    craftingStartedToast: 'Produção iniciada',
+    craftingCollectedToast: 'Coletado',
+    fertilizerAppliedToast: 'Solo adubado',
+    fertilizerAlreadyApplied: 'Este solo já está fertilizado.',
+    civicBoardTitle: 'Mural de Decretos & Obras Cívicas',
+    civicBoardSubtitle: 'Prefeitura de Cinzaverde · Missões municipais e reconstrução da vila.',
+    civicBoardTabDecrees: 'Decretos da Prefeitura',
+    civicBoardTabWorks: 'Obras Cívicas',
+    civicDecreeDeliverAction: 'Entregar Decreto',
+    civicDecreeCompleted: 'Cumprido',
+    civicDecreeMissingItems: 'Itens insuficientes',
+    civicDecreeRewardLabel: 'Recompensa',
+    civicDecreeDeliveredToast: 'Decreto cumprido',
+    civicWorkBuildAction: 'Autorizar Obra',
+    civicWorkBuiltBadge: 'Concluída',
+    civicWorkNotEnoughResources: 'Moedas ou Selos Cívicos insuficientes',
+    civicWorkCostLabel: 'Custo',
+    civicWorkEffectLabel: 'Efeito',
+    civicWorkBuiltToast: 'Obra concluída',
+    ledgerCivicWorksTitle: 'Obras Cívicas de Cinzaverde',
+    civicWorkStatusBuilt: 'Concluída',
+    civicWorkStatusPending: 'Pendente',
+    creatorTitle: 'Criação de Personagem',
+    creatorSubtitle: 'Personalize o herdeiro da Fazenda Raiz-Funda antes de cruzar os portões.',
+    creatorRowGender: 'Sexo / Gênero',
+    creatorRowBodyType: 'Tipo de Corpo',
+    creatorRowSkinTone: 'Tom de Pele',
+    creatorRowHairStyle: 'Estilo de Cabelo',
+    creatorRowHairColor: 'Cor do Cabelo',
+    creatorPreviewTitle: 'Prévia 3×',
+    creatorPreviewHint: 'Rotação automática',
+    creatorConfirmButton: 'Iniciar Jornada',
+    creatorHintXbox: 'D-Pad / LS: Navegar e Trocar  ·  [A]: Iniciar Jornada  ·  [View]: Idioma',
+    creatorHintKeyboard: 'WASD / Setas: Navegar e Trocar  ·  Enter: Iniciar Jornada  ·  [L]: Idioma',
+    genderMale: 'Masculino',
+    genderFemale: 'Feminino',
+    genderOther: 'Outro',
+    bodySlim: 'Esguio',
+    bodyStandard: 'Padrão',
+    bodySturdy: 'Robusto',
+    skinFair: 'Clara',
+    skinWarm: 'Dourada',
+    skinOlive: 'Oliva',
+    skinDeep: 'Ébano',
+    hairShort: 'Curto',
+    hairLong: 'Longo',
+    hairCurly: 'Cacheado',
+    hairBun: 'Coque',
+    hairSpiky: 'Espetado',
+    hairColorEbony: 'Ébano',
+    hairColorChestnut: 'Castanho',
+    hairColorAuburn: 'Ruivo',
+    hairColorGolden: 'Dourado',
+    hairColorSilver: 'Prateado',
+    npcHelenaName: 'Helena Ferro-Frio',
+    npcHelenaTitle: 'Ferreira de Cinzaverde',
+    npcSilasName: 'Dr. Silas Orvalho',
+    npcSilasTitle: 'Boticário da Orla Norte',
+    npcLiviaName: 'Irmã Lívia',
+    npcLiviaTitle: 'Guardiã do Coreto',
+    npcCamilaName: 'Camila Ritmo',
+    npcCamilaTitle: 'Instrutora da Praça',
+    npcMateusName: 'Mateus das Docas',
+    npcMateusTitle: 'Carpinteiro Naval',
+    romanceEligibleTag: 'Elegível p/ Romance',
+    romanceFriendTag: 'Amizade',
+    romanceDatingBadge: 'Namorando',
+    romanceSpouseBadge: 'Cônjuge',
+    romanceAskDateAction: 'Pedir em Namoro',
+    romanceProposeAction: 'Pedir em Casamento',
+    romanceAdoptionAction: 'Iniciar Processo de Adoção',
+    romanceChildAction: 'Ter um Filho (ou Adotar)',
+    romanceMarriedMorningToast: 'Café preparado com carinho! +15 Energia matinal',
+    cribInstallAction: 'Preparar Quarto / Instalar Berço (300 Ouro)',
+    cribInstalledBadge: 'Berço Instalado',
+    cribNotEnoughGoldToast: 'Você precisa de 300 Moedas para instalar o berço.',
+    cribInstalledToast: 'Quarto preparado! O berço foi instalado em casa.',
+    familyQuestTitle: 'Nova Geração em Cinzaverde',
+    familyQuestCompletedBadge: 'Família Completa · Nova Geração',
+    familyQuestRewardToast: '+500 Ouro · +2 Selos Cívicos · +10 Energia Máx.!',
+    familyQuestNeedsCribHint: 'Instale o Berço na porta de casa (300 Ouro) para iniciar.',
+    ledgerTabAchievements: 'Conquistas',
+    achievementsTitle: 'Conquistas Xbox',
+    achievementsSubtitle: 'Marcos da sua jornada em Raiz-Funda e Cinzaverde.',
+    achievementUnlockedBannerLabel: 'Conquista Desbloqueada',
+    achievementUnlockedTag: 'Desbloqueada',
+    achievementLockedLabel: 'Bloqueada',
+    debugAffinityButton: '[F2] +200 Afinidade NPC Próximo',
+    debugAffinityToast: 'Debug +200 Afinidade',
+    locationHouseName: 'Casa da Fazenda Raiz-Funda',
+    locationChurchName: 'Praça da Igreja',
+    locationGymName: 'Academia Ferro & Vigor',
+    locationBeachName: 'Praia & Cais de Cinzaverde',
+    exitToChurchPrompt: '↑ Praça da Igreja',
+    exitToGymPrompt: '→ Academia Ferro & Vigor',
+    exitToBeachPrompt: '↓ Praia & Cais',
+    exitToSquareSouthPrompt: '↓ Praça Central',
+    exitToSquareWestPrompt: '← Praça Central',
+    exitToSquareNorthPrompt: '↑ Praça Central',
+    enterHousePromptXbox: '[A] Entrar na Casa',
+    enterHousePromptKeyboard: '[E] Entrar na Casa',
+    exitHousePrompt: '↓ Sair para a Fazenda',
+    sleepBedPromptXbox: '[A] Dormir na Cama',
+    sleepBedPromptKeyboard: '[E] Dormir na Cama',
+    npcTenorioName: 'Padre Tenório',
+    npcTenorioTitle: 'Pároco da Capela Antiga',
+    npcMariaHelenaName: 'Beata Maria Helena',
+    npcMariaHelenaTitle: 'Zeladora do Adro',
+    npcBrutoName: 'Mestre Bruto Valente',
+    npcBrutoTitle: 'Mestre da Academia',
+    npcLucasName: 'Lucas Vento-Sul',
+    npcLucasTitle: 'Mercador da Loja Geral',
+    npcRafaelName: 'Rafael Lenha-Forte',
+    npcRafaelTitle: 'Marceneiro & Decoração',
+    npcBeatrizName: 'Beatriz Agulha-Dourada',
+    npcBeatrizTitle: 'Mestra Alfaiate',
+    npcSofiaName: 'Sofia Maré-Alta',
+    npcSofiaTitle: 'Comerciante do Cais',
+    npcArthurName: 'Arthur Sombrio',
+    npcArthurTitle: 'Cronista do Adro',
+    shopOpenAction: 'Abrir Loja',
+    shopGeneralPromptXbox: '[A] Loja Geral',
+    shopGeneralPromptKeyboard: '[E] Loja Geral',
+    shopFurniturePromptXbox: '[A] Loja de Decoração',
+    shopFurniturePromptKeyboard: '[E] Loja de Decoração',
+    shopTailorPromptXbox: '[A] Alfaiataria',
+    shopTailorPromptKeyboard: '[E] Alfaiataria',
+    shopBeachPromptXbox: '[A] Loja da Praia',
+    shopBeachPromptKeyboard: '[E] Loja da Praia',
+    shopEquippedBadge: 'Vestindo',
+    shopOwnedBadge: 'Adquirido',
+    shopEquipOutfitAction: 'Vestir Traje',
+    shopFurnitureInstalledBadge: 'Na Casa',
+    shopBackpackUpgradedBadge: 'Mochila 18 Slots',
+    shopCharismaDiscountNote: 'Desconto total aplicado',
+    shopOutfitEquippedToast: 'Novo traje equipado',
+    shopFurnitureBoughtToast: 'Móvel instalado dentro de casa',
+    shopBackpackUpgradedToast: 'Mochila Expandida! Agora 18 slots no Livro-Caixa.',
+    inventoryCategoryBait: 'Isca de Pesca',
+    churchCharityAction: 'Caridade & Oração (+1 Fé)',
+    churchStudyAction: 'Estudar Manuscritos (+1 Sabedoria)',
+    churchLecternPromptXbox: '[A] Atril de Manuscritos',
+    churchLecternPromptKeyboard: '[E] Atril de Manuscritos',
+    mariaTaskAction: 'Cuidar dos Lírios (+1 Fé)',
+    mariaHintAction: 'Pedir Pista de Carta',
+    churchTaskDoneTodayToast: 'Você já realizou esta atividade na capela hoje.',
+    gymWeightsPromptXbox: '[A] Pesos (+1 Força · 15 En · 1h)',
+    gymWeightsPromptKeyboard: '[E] Pesos (+1 Força · 15 En · 1h)',
+    gymMirrorPromptXbox: '[A] Espelho (+1 Carisma · 15 En · 1h)',
+    gymMirrorPromptKeyboard: '[E] Espelho (+1 Carisma · 15 En · 1h)',
+    gymRopesPromptXbox: '[A] Cordas (+1 Resistência · 15 En · 1h)',
+    gymRopesPromptKeyboard: '[E] Cordas (+1 Resistência · 15 En · 1h)',
+    gymLimitReachedToast: 'Limite de 2 treinos diários atingido! Descanse até amanhã.',
+    gymNotEnoughEnergyToast: 'Precisa de pelo menos 15 de Energia para treinar!',
+    gymWorkoutCompleteToast: 'Treino concluído',
+    gymWorkoutsHudLabel: 'Treinos hoje',
+    ledgerTabCharacter: 'Personagem',
+    characterSubtitle: '6 Atributos treináveis e 5 Habilidades com Profissões no Nível 5.',
+    characterAttributesTitle: 'Atributos do Personagem',
+    characterSkillsTitle: 'Habilidades & Profissões',
+    characterLevelShort: 'Nv.',
+    characterProfessionNone: 'Profissão desbloqueia no Nv. 5',
+    professionModalTitle: 'Escolha de Profissão — Nível 5!',
+    professionModalSubtitle: 'Sua maestria atingiu o Nível 5! Escolha uma especialização permanente:',
+    professionChooseAction: 'Escolher Profissão',
+    professionChosenToast: 'Profissão escolhida',
+    debugSkillXpButton: '[F3] +XP Habilidade (Teste Profissão)',
+    debugSkillXpToast: 'Debug +100 XP Agricultura',
+    familyPregnancyProgress: 'Gestação',
+    familyAdoptionProgress: 'Tramitação de Adoção',
+    familyDay7Note: 'O quarto em casa está cada vez mais acolhedor — já estamos na metade dos 14 dias!',
+    familyDay13Note: 'Falta apenas 1 dia!! Amanhã nosso pequeno tesouro chega ao lar em Raiz-Funda!',
+    familyNeedsFurnitureShopHint: 'Compre o Berço de Madeira (300 Ouro) na Loja de Decoração do Rafael.',
+    familyStartedToast: 'Contagem de 14 dias iniciada! Acompanhe na aba Relações.',
+    familyDaysUnitOf14: 'de 14',
+    locationWoodsName: 'Bosque dos Sussurros',
+    locationMinesName: 'Catacumbas Municipais',
+    mineFloorBadge: 'Andar',
+    exitToWoodsPrompt: '↑ Bosque dos Sussurros',
+    exitFromWoodsToFarmPrompt: '↓ Fazenda Raiz-Funda',
+    inventoryCategoryFish: 'Peixe Fresco',
+    inventoryCategoryForage: 'Coleta Silvestre',
+    inventoryCategoryOre: 'Minério / Gema',
+    inventoryCategoryDrop: 'Espólio das Minas',
+    fishingPromptXbox: '[X] Pescar no Cais',
+    fishingPromptKeyboard: '[Espaço] Pescar no Cais',
+    fishingTitle: 'Pesca no Cais da Neblina',
+    fishingHoldXbox: 'Segure [A] para subir a barra verde',
+    fishingHoldKeyboard: 'Segure [Espaço] ou Mouse para subir a barra verde',
+    fishingCancelHint: '[B] / [Esc] Recolher linha',
+    fishingCaughtToast: 'Pescado',
+    fishingEscapedToast: 'O peixe escapou da linha!',
+    fishingNeedRodToast: 'Equipe uma Vara de Pescar (Loja da Praia) para pescar.',
+    fishingCard10Toast: 'Você pescou a Carta #10 — O Navio Fantasma!',
+    foragePromptXbox: '[A] Coletar',
+    foragePromptKeyboard: '[E] Coletar',
+    forageCollectedToast: 'Coletado',
+    barnHatchPromptXbox: '[A] Inspecionar Celeiro',
+    barnHatchPromptKeyboard: '[E] Inspecionar Celeiro',
+    minesEnterPromptXbox: '[A] Descer às Minas',
+    minesEnterPromptKeyboard: '[E] Descer às Minas',
+    minesUpLadderPromptXbox: '[A] Subir à Fazenda',
+    minesUpLadderPromptKeyboard: '[E] Subir à Fazenda',
+    minesDownLadderPromptXbox: '[A] Descer Andar',
+    minesDownLadderPromptKeyboard: '[E] Descer Andar',
+    minesElevatorPromptXbox: '[A] Elevador das Minas',
+    minesElevatorPromptKeyboard: '[E] Elevador das Minas',
+    minesVaultPromptXbox: '[A] Abrir Cofre Antigo',
+    minesVaultPromptKeyboard: '[E] Abrir Cofre Antigo',
+    minesHpLabel: 'Vida',
+    minesFaintedToast: 'Você desmaiou nas Catacumbas! Retornou à fazenda (-10% Ouro).',
+    minesElevatorUnlockedToast: 'Elevador destravado para este andar!',
+    minesLadderRevealedToast: 'Escada para o próximo andar revelada!',
+    minesCard11Toast: 'Carta #11 (Coração de Pedra) encontrada na rocha!',
+    minesCard12Toast: 'Carta #12 (Pacto Eterno) resgatada do cofre!',
+    minesToolsReceivedToast: 'Picareta de Ferro e Espada Enferrujada adicionadas ao inventário!',
+    minesDefeatEnemyToast: 'Derrotado',
+    minesNeedPickaxeToast: 'Equipe a Picareta de Ferro para quebrar rochas.',
+    elevatorModalTitle: 'Elevador das Catacumbas',
+    elevatorModalSubtitle: 'Escolha o andar destravado para descer diretamente:',
+    elevatorFloorLabel: 'Andar',
+    elevatorLockedTag: 'Bloqueado',
+    elevatorUnlockedTag: 'Destravado',
+    all12CardsCompleteToast: '12/12 CARTAS COMPLETAS! Flor do Pacto Eterno desbloqueada!',
+    titleContinueButton: 'Continuar Aventura',
+    titleNewGameButton: 'Novo Jogo',
+    pauseHudButton: '[Esc] Pausa',
+    pauseTitle: 'Menu de Pausa',
+    pauseSubtitle: 'Fazenda Raiz-Funda · Salve ou exporte seu progresso em JSON.',
+    pauseResume: 'Continuar Jogo',
+    pauseSaveNow: 'Salvar Jogo Agora',
+    pauseExportJson: 'Exportar Save (.json)',
+    pauseImportJson: 'Importar Save (.json)',
+    pauseToggleLang: 'Idioma: Português (BR)',
+    pauseLastSaved: 'Último save',
+    pauseNeverSaved: 'Ainda não salvo',
+    saveSuccessToast: 'Progresso salvo com sucesso!',
+    loadSuccessToast: 'Aventura carregada com sucesso!',
+    loadInvalidToast: 'Arquivo de save inválido ou corrompido.',
+    autoSaveToast: 'Jogo salvo automaticamente ao dormir.',
+    creatorRowName: 'Nome do Personagem',
+    creatorNamePlaceholder: 'Digite seu nome...',
+    creatorOpenVkbButton: 'Teclado',
+    creatorVkbTitle: 'Teclado Virtual',
+    creatorVkbHintXbox: 'D-Pad / LS: Mover  ·  [A]: Letra  ·  [X]: Apagar  ·  [Menu]: Confirmar',
+    creatorVkbHintKeyboard: 'Clique / Setas + Enter: Letra  ·  [X]: Apagar  ·  [Esc]: Voltar',
+    creatorVkbSpace: 'Espaço',
+    creatorVkbDel: 'Apagar',
+    creatorVkbClear: 'Limpar',
+    creatorVkbDone: 'OK',
+    characterNameLabel: 'Protagonista',
+    characterPronounLabel: 'Pronomes',
+  },
+  en: {
+    gameTitle: 'Magical Farm Adventure',
+    gameSubtitle: 'Ancient roots, quiet mist, and slumbering magic.',
+    selectLanguage: 'Choose your language',
+    languagePtBr: 'Português (BR)',
+    languageEn: 'English',
+    playButton: 'Play',
+    locationName: 'Deep-Root Farm',
+    inputXbox: 'Xbox Controller',
+    inputKeyboard: 'Keyboard',
+    langHudBadge: '[L] EN',
+    langHudBadgeGamepad: '[View] EN',
+    safeAreaHud: '[F1] Safe Area',
+    safeAreaLabel: '90% TITLE-SAFE (576×324)',
+    npcGideonName: 'Gideon',
+    npcGideonTitle: 'Watcher of the East Gate',
+    titleHintXbox: 'D-Pad / LS: Navigate  ·  [A]: Confirm  ·  [View]: Language',
+    titleHintKeyboard: 'WASD / Arrows: Navigate  ·  Enter / Space: Confirm  ·  [L]: Language',
+    controlsMoveXbox: 'LS / D-Pad: Move',
+    controlsSprintXbox: 'RT: Sprint',
+    controlsMoveKeyboard: 'WASD / Arrows: Move',
+    controlsSprintKeyboard: 'Shift: Sprint',
+    debugAssetsSuffix: 'loaded',
+    seasons: {
+      spring: 'Spring',
+      summer: 'Summer',
+      autumn: 'Autumn',
+      winter: 'Winter',
+    },
+    civicWeekdays: [
+      'Town Hall Day',
+      "Stoker's Day",
+      "Apothecary's Day",
+      'Market Day',
+      'Archive Day',
+      'Harvest Day',
+      'Shadow Day',
+    ],
+    dayLabel: 'Day',
+    goldLabel: 'Gold',
+    toolHoe: 'Hoe',
+    toolWateringCan: 'Watering Can',
+    debugAdvanceTimeShort: '[T] +2h',
+    debugAdvanceTimeShortXbox: '[Menu] +2h',
+    debugAdvanceTimeTitle: 'Advance Clock (+2 hours · Test)',
+    cardsHudLabel: 'Cards',
+    cardsAlbumTitle: '12-Card Album',
+    cardsAlbumSubtitle: 'The Legend of Alistair Vane · Arcane relics of Ashgreen.',
+    cardsAlbumClose: 'Close',
+    cardsUndiscovered: 'Sealed Card',
+    cardsDiscoveredToast: 'New Card Discovered',
+    pickupCardPromptXbox: '[A] Take Card',
+    pickupCardPromptKeyboard: '[E] Take Card',
+    regrowBadge: 'Regrows',
+    daysUnit: 'd',
+    sleepDoorPromptXbox: '[A] Sleep',
+    sleepDoorPromptKeyboard: '[E] Sleep',
+    sleepModalQuestion: 'Sleep and end the day?',
+    sleepYes: 'Yes',
+    sleepNo: 'No',
+    sleepHintXbox: 'D-Pad / LS: Choose  ·  [A]: Confirm  ·  [B]: Cancel',
+    sleepHintKeyboard: 'Arrows / AD: Choose  ·  Enter: Confirm  ·  Esc: Cancel',
+    daySummaryTitle: 'Day Summary',
+    daySummaryClosedDay: 'Day Concluded',
+    daySummaryGoldEarned: 'Shipping Box Profit',
+    daySummaryHarvests: 'Total harvests today',
+    daySummaryShippedItems: 'Crops shipped',
+    daySummaryExhaustedNote: 'You fell asleep from exhaustion at 02:00.',
+    daySummaryWakeXbox: '[A] Wake Up (06:00)',
+    daySummaryWakeKeyboard: '[Enter] Wake Up (06:00)',
+    cardLoreContinueXbox: '[A] Store in Album',
+    cardLoreContinueKeyboard: '[Enter] Store in Album',
+    energyLabel: 'Energy',
+    outOfEnergyWarning: 'Out of energy! Eat something or sleep.',
+    energyRestoredToast: 'Energy',
+    energyFullToast: 'Energy is already full!',
+    inventoryFullToast: 'Inventory full!',
+    shippingBoxPromptXbox: '[A] Shipping Box',
+    shippingBoxPromptKeyboard: '[E] Shipping Box',
+    shippingBoxEmptyToast: 'No harvested crops to ship.',
+    shippingBoxShippedLabel: 'Shipped',
+    shippedPendingHud: 'Shipped',
+    ledgerHudLabel: 'Ledger',
+    ledgerTitle: 'Ledger Book',
+    ledgerSubtitle: 'Accounts, Provisions & the Legend of Alistair Vane',
+    ledgerTabInventory: 'Inventory (12)',
+    ledgerTabCards: '12-Card Album',
+    inventoryEmptySlot: 'Empty Slot',
+    inventoryEmptyDesc: 'Harvest crops on Deep-Root Farm to keep, eat for energy, or sell in the Shipping Box.',
+    inventorySellPrice: 'Sell price',
+    inventoryEnergyRestore: 'Restores energy',
+    inventoryCategoryTool: 'Tool',
+    inventoryCategorySeed: 'Seed',
+    inventoryCategoryCrop: 'Edible Harvest',
+    inventoryEatAction: 'Eat',
+    inventoryEquipAction: 'Equip to Hotbar',
+    inventoryEquippedBadge: 'In Hotbar',
+    inventorySwapHint: 'Swaps with active Quick Hotbar slot',
+    cardRegionLabel: 'Region',
+    cardHintLabel: 'Hint',
+    cardPassiveBonusLabel: 'Passive Bonus',
+    card01BonusTag: '+10% Card #01',
+    radialTitle: 'Tool Wheel',
+    radialHintXbox: 'Tilt LS & release [LT] to equip',
+    radialHintKeyboard: 'Point Mouse & release [Q] to equip',
+    promptUse: 'Use',
+    promptInteract: 'Harvest / Interact',
+    promptLedger: 'Ledger',
+    promptRadial: 'Wheel',
+    promptSlots: 'Slots',
+    promptBack: 'Close',
+    promptTabs: 'Tabs',
+    promptEat: 'Eat',
+    promptEquip: 'Equip',
+    promptNav: 'Navigate',
+    archetypeEmpathetic: 'Empathetic',
+    archetypePragmatic: 'Pragmatic',
+    archetypeSarcastic: 'Sarcastic',
+    dialogueContinue: 'Continue',
+    dialogueChoose: 'Choose',
+    dialogueSkip: 'Complete',
+    npcTalkPromptXbox: '[A] Talk',
+    npcTalkPromptKeyboard: '[E] Talk',
+    toastAffinityWith: 'Affinity with',
+    toastWelcomeGift: 'Received',
+    reputationBenefactor: 'Benefactor',
+    reputationTycoon: 'Tycoon',
+    reputationBalanced: 'Balanced',
+    ledgerTabRelationships: 'Relationships',
+    relationshipsSubtitle: 'Affinity bonds at Deep-Root Farm and civic standing in Ashgreen.',
+    civicReputationTitle: 'Civic Reputation',
+    civicProfileLabel: 'Current Profile',
+    affinityHeartsLabel: 'Affinity',
+    affinityPointsUnit: 'pts',
+    npcNotMetYet: 'Not yet met',
+    locationSquareName: 'Cinzaverde Square',
+    exitToSquarePrompt: '→ Cinzaverde Square',
+    exitToFarmPrompt: '← Deep-Root Farm',
+    npcBartolomeuName: 'Mayor Bartolomeu',
+    npcBartolomeuTitle: 'Mayor of Cinzaverde',
+    npcClaraName: 'Dona Clara',
+    npcClaraTitle: 'Baker of Cinzaverde Square',
+    bakeryCounterPromptXbox: '[A] Bakery & Seeds',
+    bakeryCounterPromptKeyboard: '[E] Bakery & Seeds',
+    noticeBoardPromptXbox: '[A] Notice Board',
+    noticeBoardPromptKeyboard: '[E] Notice Board',
+    inventoryCategoryFood: 'Baked Food',
+    shopTitle: 'Bakery & Seed Shop',
+    shopSubtitle: 'Dona Clara Moinho · Spring seeds and hearth-warm loaves.',
+    shopTabBuy: 'Buy',
+    shopTabSell: 'Sell Crops',
+    shopBuyAction: 'Buy',
+    shopSellOneAction: 'Sell 1',
+    shopSellAllAction: 'Sell All',
+    shopOwnedLabel: 'In bag',
+    shopPriceLabel: 'Price',
+    shopNoSellableCrops: 'You have no harvested crops in your inventory to sell.',
+    shopNotEnoughGold: 'Not enough gold!',
+    shopBoughtToast: 'Bought',
+    shopSoldToast: 'Sold',
+    npcActionTalk: 'Talk',
+    npcActionGiveGift: 'Give Gift',
+    npcGiftAlreadyGiven: 'already received a gift today.',
+    npcGiftHintXbox: '[A] Talk · [X] Give Gift',
+    npcGiftHintKeyboard: '[E] Talk · [X] Give Gift',
+    npcGiftedTodayBadge: 'Gifted today',
+    civicSealsLabel: 'Civic Seals',
+    civicSealsShort: 'Seals',
+    inventoryCategoryProcessed: 'Processed Good',
+    inventoryCategoryFertilizer: 'Fertilizer',
+    inventoryGrowthBonus: 'Growth boost',
+    shopDiscountBadge: '-15% Restored Bakery',
+    daySummaryPassiveGold: 'Mist Distillery Passive Income',
+    stationPromptMillXbox: '[A] Stone Mill',
+    stationPromptMillKeyboard: '[E] Stone Mill',
+    stationPromptOvenXbox: '[A] Rustic Oven',
+    stationPromptOvenKeyboard: '[E] Rustic Oven',
+    stationPromptAlchemyXbox: '[A] Alchemy Bench',
+    stationPromptAlchemyKeyboard: '[E] Alchemy Bench',
+    stationCollectPromptXbox: '[A] Collect Ready',
+    stationCollectPromptKeyboard: '[E] Collect Ready',
+    craftingIngredientsLabel: 'Ingredients',
+    craftingTimeLabel: 'Time',
+    craftingStartAction: 'Craft',
+    craftingBusyTitle: 'Processing',
+    craftingRemainingLabel: 'Remaining',
+    craftingMissingIngredients: 'Missing ingredients',
+    craftingStartedToast: 'Crafting started',
+    craftingCollectedToast: 'Collected',
+    fertilizerAppliedToast: 'Soil fertilized',
+    fertilizerAlreadyApplied: 'This soil is already fertilized.',
+    civicBoardTitle: 'Civic Decrees & Public Works',
+    civicBoardSubtitle: 'Cinzaverde Town Hall · Municipal orders and village reconstruction.',
+    civicBoardTabDecrees: 'Town Hall Decrees',
+    civicBoardTabWorks: 'Civic Works',
+    civicDecreeDeliverAction: 'Deliver Decree',
+    civicDecreeCompleted: 'Completed',
+    civicDecreeMissingItems: 'Missing items',
+    civicDecreeRewardLabel: 'Reward',
+    civicDecreeDeliveredToast: 'Decree fulfilled',
+    civicWorkBuildAction: 'Approve Work',
+    civicWorkBuiltBadge: 'Completed',
+    civicWorkNotEnoughResources: 'Insufficient Gold or Civic Seals',
+    civicWorkCostLabel: 'Cost',
+    civicWorkEffectLabel: 'Effect',
+    civicWorkBuiltToast: 'Public work completed',
+    ledgerCivicWorksTitle: 'Cinzaverde Civic Works',
+    civicWorkStatusBuilt: 'Completed',
+    civicWorkStatusPending: 'Pending',
+    creatorTitle: 'Character Creation',
+    creatorSubtitle: 'Customize the heir to Deep-Root Farm before stepping through the gates.',
+    creatorRowGender: 'Sex / Gender',
+    creatorRowBodyType: 'Body Type',
+    creatorRowSkinTone: 'Skin Tone',
+    creatorRowHairStyle: 'Hair Style',
+    creatorRowHairColor: 'Hair Color',
+    creatorPreviewTitle: '3× Preview',
+    creatorPreviewHint: 'Auto-rotating',
+    creatorConfirmButton: 'Start Journey',
+    creatorHintXbox: 'D-Pad / LS: Navigate & Cycle  ·  [A]: Start Journey  ·  [View]: Language',
+    creatorHintKeyboard: 'WASD / Arrows: Navigate & Cycle  ·  Enter: Start Journey  ·  [L]: Language',
+    genderMale: 'Male',
+    genderFemale: 'Female',
+    genderOther: 'Other',
+    bodySlim: 'Slim',
+    bodyStandard: 'Standard',
+    bodySturdy: 'Sturdy',
+    skinFair: 'Fair',
+    skinWarm: 'Warm',
+    skinOlive: 'Olive',
+    skinDeep: 'Deep',
+    hairShort: 'Short',
+    hairLong: 'Long',
+    hairCurly: 'Curly',
+    hairBun: 'Bun',
+    hairSpiky: 'Spiky',
+    hairColorEbony: 'Ebony',
+    hairColorChestnut: 'Chestnut',
+    hairColorAuburn: 'Auburn',
+    hairColorGolden: 'Golden',
+    hairColorSilver: 'Silver',
+    npcHelenaName: 'Helena Cold-Iron',
+    npcHelenaTitle: 'Cinzaverde Blacksmith',
+    npcSilasName: 'Dr. Silas Dew',
+    npcSilasTitle: 'North Edge Apothecary',
+    npcLiviaName: 'Sister Livia',
+    npcLiviaTitle: 'Gazebo Chronicler',
+    npcCamilaName: 'Camila Rhythm',
+    npcCamilaTitle: 'Square Instructor',
+    npcMateusName: 'Mateus of the Docks',
+    npcMateusTitle: 'Southern Shipwright',
+    romanceEligibleTag: 'Romance Eligible',
+    romanceFriendTag: 'Friendship',
+    romanceDatingBadge: 'Dating',
+    romanceSpouseBadge: 'Spouse',
+    romanceAskDateAction: 'Ask to Date',
+    romanceProposeAction: 'Propose Marriage',
+    romanceAdoptionAction: 'Start Adoption Process',
+    romanceChildAction: 'Have a Child (or Adopt)',
+    romanceMarriedMorningToast: 'Caring morning breakfast! +15 Morning Energy',
+    cribInstallAction: 'Prepare Room / Install Crib (300 Gold)',
+    cribInstalledBadge: 'Crib Installed',
+    cribNotEnoughGoldToast: 'You need 300 Gold to install the nursery crib.',
+    cribInstalledToast: 'Nursery ready! The crib has been installed at home.',
+    familyQuestTitle: 'New Generation in Cinzaverde',
+    familyQuestCompletedBadge: 'Family Complete · New Generation',
+    familyQuestRewardToast: '+500 Gold · +2 Civic Seals · +10 Max Energy!',
+    familyQuestNeedsCribHint: 'Install the Crib at your house door (300 Gold) to begin.',
+    ledgerTabAchievements: 'Achievements',
+    achievementsTitle: 'Xbox Achievements',
+    achievementsSubtitle: 'Milestones from your life across Deep-Root Farm and Cinzaverde.',
+    achievementUnlockedBannerLabel: 'Achievement Unlocked',
+    achievementUnlockedTag: 'Unlocked',
+    achievementLockedLabel: 'Locked',
+    debugAffinityButton: '[F2] +200 Nearest NPC Affinity',
+    debugAffinityToast: 'Debug +200 Affinity',
+    locationHouseName: 'Deep-Root Farmhouse',
+    locationChurchName: 'Church Square',
+    locationGymName: 'Iron & Vigor Gym',
+    locationBeachName: 'Cinzaverde Beach & Pier',
+    exitToChurchPrompt: '↑ Church Square',
+    exitToGymPrompt: '→ Iron & Vigor Gym',
+    exitToBeachPrompt: '↓ Beach & Pier',
+    exitToSquareSouthPrompt: '↓ Cinzaverde Square',
+    exitToSquareWestPrompt: '← Cinzaverde Square',
+    exitToSquareNorthPrompt: '↑ Cinzaverde Square',
+    enterHousePromptXbox: '[A] Enter Farmhouse',
+    enterHousePromptKeyboard: '[E] Enter Farmhouse',
+    exitHousePrompt: '↓ Exit to Farm',
+    sleepBedPromptXbox: '[A] Sleep in Bed',
+    sleepBedPromptKeyboard: '[E] Sleep in Bed',
+    npcTenorioName: 'Father Tenório',
+    npcTenorioTitle: 'Ancient Chapel Pastor',
+    npcMariaHelenaName: 'Devout Maria Helena',
+    npcMariaHelenaTitle: 'Churchyard Keeper',
+    npcBrutoName: 'Master Bruto Valente',
+    npcBrutoTitle: 'Gym Strongman',
+    npcLucasName: 'Lucas Southwind',
+    npcLucasTitle: 'General Store Keeper',
+    npcRafaelName: 'Rafael Strongwood',
+    npcRafaelTitle: 'Carpenter & Decor',
+    npcBeatrizName: 'Beatriz Goldneedle',
+    npcBeatrizTitle: 'Master Tailor',
+    npcSofiaName: 'Sofia Hightide',
+    npcSofiaTitle: 'Pier Tackle Keeper',
+    npcArthurName: 'Arthur Dusk',
+    npcArthurTitle: 'Churchyard Chronicler',
+    shopOpenAction: 'Open Shop',
+    shopGeneralPromptXbox: '[A] General Store',
+    shopGeneralPromptKeyboard: '[E] General Store',
+    shopFurniturePromptXbox: '[A] Furniture Shop',
+    shopFurniturePromptKeyboard: '[E] Furniture Shop',
+    shopTailorPromptXbox: '[A] Tailor Shop',
+    shopTailorPromptKeyboard: '[E] Tailor Shop',
+    shopBeachPromptXbox: '[A] Beach Shop',
+    shopBeachPromptKeyboard: '[E] Beach Shop',
+    shopEquippedBadge: 'Wearing',
+    shopOwnedBadge: 'Owned',
+    shopEquipOutfitAction: 'Wear Outfit',
+    shopFurnitureInstalledBadge: 'In House',
+    shopBackpackUpgradedBadge: '18-Slot Bag',
+    shopCharismaDiscountNote: 'Total discount applied',
+    shopOutfitEquippedToast: 'New outfit equipped',
+    shopFurnitureBoughtToast: 'Furniture placed inside your farmhouse',
+    shopBackpackUpgradedToast: 'Expanded Backpack! Now 18 slots in Ledger.',
+    inventoryCategoryBait: 'Fishing Bait',
+    churchCharityAction: 'Charity & Prayer (+1 Faith)',
+    churchStudyAction: 'Study Manuscripts (+1 Wisdom)',
+    churchLecternPromptXbox: '[A] Manuscript Lectern',
+    churchLecternPromptKeyboard: '[E] Manuscript Lectern',
+    mariaTaskAction: 'Tend Lilies (+1 Faith)',
+    mariaHintAction: 'Ask for a Card Hint',
+    churchTaskDoneTodayToast: 'You already completed this chapel activity today.',
+    gymWeightsPromptXbox: '[A] Weights (+1 Strength · 15 En · 1h)',
+    gymWeightsPromptKeyboard: '[E] Weights (+1 Strength · 15 En · 1h)',
+    gymMirrorPromptXbox: '[A] Mirror (+1 Charisma · 15 En · 1h)',
+    gymMirrorPromptKeyboard: '[E] Mirror (+1 Charisma · 15 En · 1h)',
+    gymRopesPromptXbox: '[A] Ropes (+1 Endurance · 15 En · 1h)',
+    gymRopesPromptKeyboard: '[E] Ropes (+1 Endurance · 15 En · 1h)',
+    gymLimitReachedToast: 'Daily limit of 2 workouts reached! Rest until tomorrow.',
+    gymNotEnoughEnergyToast: 'Need at least 15 Energy to train!',
+    gymWorkoutCompleteToast: 'Workout complete',
+    gymWorkoutsHudLabel: 'Workouts today',
+    ledgerTabCharacter: 'Character',
+    characterSubtitle: '6 trainable Attributes and 5 Skills with Level 5 Professions.',
+    characterAttributesTitle: 'Character Attributes',
+    characterSkillsTitle: 'Skills & Professions',
+    characterLevelShort: 'Lv.',
+    characterProfessionNone: 'Profession unlocks at Lv. 5',
+    professionModalTitle: 'Profession Choice — Level 5!',
+    professionModalSubtitle: 'Your mastery reached Level 5! Choose a permanent specialization:',
+    professionChooseAction: 'Choose Profession',
+    professionChosenToast: 'Profession chosen',
+    debugSkillXpButton: '[F3] +Skill XP (Test Profession)',
+    debugSkillXpToast: 'Debug +100 Farming XP',
+    familyPregnancyProgress: 'Pregnancy',
+    familyAdoptionProgress: 'Adoption Process',
+    familyDay7Note: 'Our home feels warmer every day — already halfway through the 14 days!',
+    familyDay13Note: 'Only 1 day left!! Tomorrow our little treasure arrives home at Deep-Root!',
+    familyNeedsFurnitureShopHint: 'Buy the Wooden Crib (300 Gold) at Rafael’s Furniture Shop.',
+    familyStartedToast: '14-day countdown started! Track it in the Relationships tab.',
+    familyDaysUnitOf14: 'of 14',
+    locationWoodsName: 'Whispering Woods',
+    locationMinesName: 'Municipal Catacombs',
+    mineFloorBadge: 'Floor',
+    exitToWoodsPrompt: '↑ Whispering Woods',
+    exitFromWoodsToFarmPrompt: '↓ Deep-Root Farm',
+    inventoryCategoryFish: 'Fresh Fish',
+    inventoryCategoryForage: 'Wild Forage',
+    inventoryCategoryOre: 'Ore / Gem',
+    inventoryCategoryDrop: 'Mine Drop',
+    fishingPromptXbox: '[X] Fish at Mist Pier',
+    fishingPromptKeyboard: '[Space] Fish at Mist Pier',
+    fishingTitle: 'Mist Pier Fishing',
+    fishingHoldXbox: 'Hold [A] to raise the green bar',
+    fishingHoldKeyboard: 'Hold [Space] or Mouse to raise the green bar',
+    fishingCancelHint: '[B] / [Esc] Reel in line',
+    fishingCaughtToast: 'Caught',
+    fishingEscapedToast: 'The fish slipped off the hook!',
+    fishingNeedRodToast: 'Equip a Fishing Rod (Beach Shop) to fish here.',
+    fishingCard10Toast: 'You reeled in Card #10 — The Ghost Ship!',
+    foragePromptXbox: '[A] Forage',
+    foragePromptKeyboard: '[E] Forage',
+    forageCollectedToast: 'Foraged',
+    barnHatchPromptXbox: '[A] Inspect Ancient Barn',
+    barnHatchPromptKeyboard: '[E] Inspect Ancient Barn',
+    minesEnterPromptXbox: '[A] Enter Catacombs',
+    minesEnterPromptKeyboard: '[E] Enter Catacombs',
+    minesUpLadderPromptXbox: '[A] Climb to Farm',
+    minesUpLadderPromptKeyboard: '[E] Climb to Farm',
+    minesDownLadderPromptXbox: '[A] Descend Floor',
+    minesDownLadderPromptKeyboard: '[E] Descend Floor',
+    minesElevatorPromptXbox: '[A] Mine Elevator',
+    minesElevatorPromptKeyboard: '[E] Mine Elevator',
+    minesVaultPromptXbox: '[A] Open Ancient Vault',
+    minesVaultPromptKeyboard: '[E] Open Ancient Vault',
+    minesHpLabel: 'HP',
+    minesFaintedToast: 'You fainted in the Catacombs! Returned to the farm (-10% Gold).',
+    minesElevatorUnlockedToast: 'Mine Elevator unlocked for this floor!',
+    minesLadderRevealedToast: 'Ladder to the next floor revealed!',
+    minesCard11Toast: 'Card #11 (Stone Heart) uncovered from the rock!',
+    minesCard12Toast: 'Card #12 (Eternal Pact) claimed from the vault!',
+    minesToolsReceivedToast: 'Iron Pickaxe and Rusty Sword added to your inventory!',
+    minesDefeatEnemyToast: 'Defeated',
+    minesNeedPickaxeToast: 'Equip the Iron Pickaxe to break rocks.',
+    elevatorModalTitle: 'Catacombs Elevator',
+    elevatorModalSubtitle: 'Select an unlocked floor to descend directly:',
+    elevatorFloorLabel: 'Floor',
+    elevatorLockedTag: 'Locked',
+    elevatorUnlockedTag: 'Unlocked',
+    all12CardsCompleteToast: '12/12 CARDS COMPLETE! Eternal Pact Flower unlocked!',
+    titleContinueButton: 'Continue Adventure',
+    titleNewGameButton: 'New Game',
+    pauseHudButton: '[Esc] Pause',
+    pauseTitle: 'Pause Menu',
+    pauseSubtitle: 'Deep-Root Farm · Save or export your adventure as JSON.',
+    pauseResume: 'Resume Game',
+    pauseSaveNow: 'Save Game Now',
+    pauseExportJson: 'Export Save (.json)',
+    pauseImportJson: 'Import Save (.json)',
+    pauseToggleLang: 'Language: English',
+    pauseLastSaved: 'Last saved',
+    pauseNeverSaved: 'Not saved yet',
+    saveSuccessToast: 'Game saved successfully!',
+    loadSuccessToast: 'Adventure loaded successfully!',
+    loadInvalidToast: 'Invalid or corrupted save file.',
+    autoSaveToast: 'Game auto-saved while sleeping.',
+    creatorRowName: 'Character Name',
+    creatorNamePlaceholder: 'Enter your name...',
+    creatorOpenVkbButton: 'Keypad',
+    creatorVkbTitle: 'Virtual Keyboard',
+    creatorVkbHintXbox: 'D-Pad / LS: Move  ·  [A]: Type  ·  [X]: Delete  ·  [Menu]: Confirm',
+    creatorVkbHintKeyboard: 'Click / Arrows + Enter: Type  ·  [X]: Delete  ·  [Esc]: Back',
+    creatorVkbSpace: 'Space',
+    creatorVkbDel: 'Del',
+    creatorVkbClear: 'Clear',
+    creatorVkbDone: 'OK',
+    characterNameLabel: 'Protagonist',
+    characterPronounLabel: 'Pronouns',
+  },
+};
+
+export type TranslationKey = keyof TranslationDictionary;
+
+export class I18nManager {
+  private language: Language;
+  private listeners = new Set<(lang: Language) => void>();
+
+  constructor(initialLanguage: Language = 'pt-BR') {
+    this.language = initialLanguage;
+  }
+
+  public getLanguage(): Language {
+    return this.language;
+  }
+
+  public setLanguage(lang: Language): void {
+    if (this.language === lang) return;
+    this.language = lang;
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+    this.listeners.forEach((listener) => listener(lang));
+  }
+
+  public toggleLanguage(): Language {
+    const next: Language = this.language === 'pt-BR' ? 'en' : 'pt-BR';
+    this.setLanguage(next);
+    return next;
+  }
+
+  public t<K extends TranslationKey>(key: K): TranslationDictionary[K] {
+    return DICTIONARY[this.language][key];
+  }
+
+  public getDictionary(): TranslationDictionary {
+    return DICTIONARY[this.language];
+  }
+
+  public subscribe(listener: (lang: Language) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+}

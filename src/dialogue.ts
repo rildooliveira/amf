@@ -1,0 +1,1943 @@
+import { AssetKey } from './assetManager';
+import type { GenderId } from './characterCreator';
+import { Language } from './game/config';
+import { ItemId } from './game/farming';
+import { formatDialogue, PlayerIdentityContext } from './pronouns';
+import { GiftReactionTier, NPC_CATALOG, NpcId, ReputationKind } from './relationships';
+
+export type PortraitExpression =
+  | 'neutral'
+  | 'happy'
+  | 'worried'
+  | 'angry'
+  | 'dark'
+  | 'sarcastic';
+
+export type ChoiceArchetype = 'empathetic' | 'pragmatic' | 'sarcastic';
+
+export interface DialogueChoice {
+  archetype: ChoiceArchetype;
+  text: Record<Language, string>;
+  affinityDelta?: { npcId: NpcId; amount: number };
+  affinityDeltas?: Array<{ npcId: NpcId; amount: number }>;
+  reputationDelta?: { kind: ReputationKind; amount: number };
+  nextNodeId: string;
+}
+
+export interface DialogueReward {
+  itemId: ItemId;
+  quantity: number;
+}
+
+export interface DialogueNode {
+  id: string;
+  speakerId: NpcId;
+  expression: PortraitExpression;
+  text: Record<Language, string>;
+  choices?: DialogueChoice[];
+  nextNodeId?: string | null;
+  reward?: DialogueReward;
+}
+
+export interface DialogueSnapshot {
+  active: boolean;
+  scriptId: string | null;
+  speakerId: NpcId;
+  expression: PortraitExpression;
+  fullText: string;
+  visibleText: string;
+  isLineComplete: boolean;
+  choices: Array<{
+    index: number;
+    archetype: ChoiceArchetype;
+    text: string;
+  }>;
+  selectedChoiceIndex: number;
+}
+
+export interface DialogueCallbacks {
+  onAffinityChange: (npcId: NpcId, amount: number) => void;
+  onReputationChange: (kind: ReputationKind, amount: number) => void;
+  onReward: (reward: DialogueReward) => void;
+  onScriptComplete: (scriptId: string) => void;
+  onTypeBlip?: () => void;
+}
+
+export function getPortraitAssetKey(
+  speakerId: NpcId,
+  expression: PortraitExpression
+): AssetKey | null {
+  if (speakerId === 'gideon') {
+    switch (expression) {
+      case 'neutral':
+        return 'gideonNeutral';
+      case 'sarcastic':
+        return 'gideonSarcastic';
+      case 'happy':
+        return 'gideonHappy';
+      case 'worried':
+        return 'gideonWorried';
+      case 'dark':
+        return 'gideonDark';
+      case 'angry':
+        return null;
+    }
+  }
+
+  if (speakerId === 'bartolomeu') {
+    switch (expression) {
+      case 'neutral':
+        return 'bartolomeuNeutral';
+      case 'angry':
+        return 'bartolomeuAngry';
+      case 'happy':
+        return 'bartolomeuHappy';
+      default:
+        return null;
+    }
+  }
+
+  if (speakerId === 'clara') {
+    switch (expression) {
+      case 'happy':
+        return 'claraHappy';
+      case 'neutral':
+        return 'claraNeutral';
+      default:
+        return null;
+    }
+  }
+
+  if (speakerId === 'helena') {
+    return expression === 'happy' ? 'helenaHappy' : 'helenaNeutral';
+  }
+  if (speakerId === 'silas') {
+    return expression === 'happy' ? 'silasHappy' : 'silasNeutral';
+  }
+  if (speakerId === 'livia') {
+    return expression === 'happy' ? 'liviaHappy' : 'liviaNeutral';
+  }
+  if (speakerId === 'camila') {
+    return expression === 'happy' ? 'camilaHappy' : 'camilaNeutral';
+  }
+  if (speakerId === 'mateus') {
+    return expression === 'happy' ? 'mateusHappy' : 'mateusNeutral';
+  }
+  if (speakerId === 'tenorio') {
+    return expression === 'happy' ? 'tenorioHappy' : 'tenorioNeutral';
+  }
+  if (speakerId === 'maria_helena') {
+    return expression === 'happy' ? 'mariaHelenaHappy' : 'mariaHelenaNeutral';
+  }
+  if (speakerId === 'bruto') {
+    return expression === 'happy' ? 'brutoHappy' : 'brutoNeutral';
+  }
+  if (speakerId === 'lucas') {
+    return expression === 'happy' ? 'lucasHappy' : 'lucasNeutral';
+  }
+  if (speakerId === 'rafael') {
+    return expression === 'happy' ? 'rafaelHappy' : 'rafaelNeutral';
+  }
+  if (speakerId === 'beatriz') {
+    return expression === 'happy' ? 'beatrizHappy' : 'beatrizNeutral';
+  }
+  if (speakerId === 'sofia') {
+    return expression === 'happy' ? 'sofiaHappy' : 'sofiaNeutral';
+  }
+  if (speakerId === 'arthur') {
+    return expression === 'happy' ? 'arthurHappy' : 'arthurNeutral';
+  }
+
+  return null;
+}
+
+/**
+ * Scene 01 — "A Chegada à Fazenda Raiz-Funda" / "Arrival at Deep-Root Farm"
+ * 100% bilingual PT-BR / EN branching prologue with Gideon.
+ */
+export function buildPrologueScene01(): Record<string, DialogueNode> {
+  return {
+    intro_1: {
+      id: 'intro_1',
+      speakerId: 'gideon',
+      expression: 'sarcastic',
+      text: {
+        'pt-BR': 'Ora, ora. Olhem só o que a diligência da capital desovou no portão.',
+        en: 'Well, well. Look what the capital stagecoach dumped at the gate.',
+      },
+      nextNodeId: 'intro_2',
+    },
+    intro_2: {
+      id: 'intro_2',
+      speakerId: 'gideon',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          '{Art} {heir} de Alistair Vane... {name}, se a certidão no meu bolso não mente. Eu sou Gideão — tecnicamente um espantalho, oficialmente o inventariante destas ruínas.',
+        en: "Alistair Vane's {heir}... {name}, if the deed in my pocket isn't lying. I'm Gideon — technically a scarecrow, officially the caretaker of these ruins.",
+      },
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Prazer, Gideão. {Thanks} por cuidar de tudo sozinho até agora.',
+            en: 'Pleasure, Gideon. Thank you for looking after everything on your own.',
+          },
+          affinityDelta: { npcId: 'gideon', amount: 15 },
+          reputationDelta: { kind: 'benefactor', amount: 5 },
+          nextNodeId: 'emp_1',
+        },
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR': 'Sem conversa fiada. Qual o estado das contas e das ferramentas?',
+            en: "Skip the small talk. What's the state of the accounts and the tools?",
+          },
+          affinityDelta: { npcId: 'gideon', amount: 15 },
+          reputationDelta: { kind: 'tycoon', amount: 5 },
+          nextNodeId: 'prag_1',
+        },
+        {
+          archetype: 'sarcastic',
+          text: {
+            'pt-BR': 'Bela recepção. Só faltou uma banda fúnebre para combinar com a lama.',
+            en: "Lovely welcome. All that's missing is a funeral band to match the mud.",
+          },
+          affinityDelta: { npcId: 'gideon', amount: 20 },
+          nextNodeId: 'sarc_1',
+        },
+      ],
+    },
+
+    emp_1: {
+      id: 'emp_1',
+      speakerId: 'gideon',
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          '...Hmph. Civilidade genuína vinda da capital? Acho que a bruma finalmente me embolorou os ouvidos de estopa.',
+        en: '...Hmph. Genuine courtesy from the capital? The mist must have finally mildewed my burlap ears.',
+      },
+      nextNodeId: 'emp_2',
+    },
+    emp_2: {
+      id: 'emp_2',
+      speakerId: 'gideon',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Não se preocupe comigo, {name}. Eu não durmo, não como e tenho paciência de sobra para esperar a terra acordar.',
+        en: "Don't fret over me, {name}. I don't sleep, I don't eat, and I have plenty of patience to wait for this soil to wake.",
+      },
+      nextNodeId: 'outro_1',
+    },
+
+    prag_1: {
+      id: 'prag_1',
+      speakerId: 'gideon',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Ha! Direto aos números e ao ferro, {name}, exatamente como o velho Alistair. Já gostei do seu ritmo.',
+        en: 'Ha! Straight to the ledger and the iron, {name}, just like old Alistair. I already like your pace.',
+      },
+      nextNodeId: 'prag_2',
+    },
+    prag_2: {
+      id: 'prag_2',
+      speakerId: 'gideon',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'A enxada e o regador estão prontos, a Caixa de Embarque espera junto à casa e o solo central pede trabalho antes do anoitecer.',
+        en: 'Your hoe and watering can are ready, the Shipping Box waits beside the house, and the central plot begs for work before dusk.',
+      },
+      nextNodeId: 'outro_1',
+    },
+
+    sarc_1: {
+      id: 'sarc_1',
+      speakerId: 'gideon',
+      expression: 'sarcastic',
+      text: {
+        'pt-BR':
+          'Heh... Muito bem, {art} {rookie} tem língua afiada! Guarde bem esse veneno, {name}: você vai precisar dele quando pisar na Prefeitura de Cinzaverde.',
+        en: "Heh... Well now, the {rookie} has a sharp tongue! Save that venom, {name}—you'll need every drop when you step into Cinzaverde Town Hall.",
+      },
+      nextNodeId: 'sarc_2',
+    },
+    sarc_2: {
+      id: 'sarc_2',
+      speakerId: 'gideon',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Lama temos de sobra, música fúnebre ainda dá tempo de contratar — mas primeiro vamos ver se você faz alguma raiz brotar.',
+        en: "We've got plenty of mud, and there's still time to hire a funeral band—but first let's see if you can coax a single root to sprout.",
+      },
+      nextNodeId: 'outro_1',
+    },
+
+    outro_1: {
+      id: 'outro_1',
+      speakerId: 'gideon',
+      expression: 'neutral',
+      reward: { itemId: 'seed_mist_turnip', quantity: 5 },
+      text: {
+        'pt-BR':
+          '{Welcome} à Raiz-Funda, {name}! Tome este presente: cinco sementes extras de Nabo da Bruma para o seu inventário. Comece arando e regando o canteiro central.',
+        en: '{Welcome} to Deep-Root, {name}! Take this modest gift: five extra Mist-Turnip seeds for your satchel. Start by tilling and watering the central plot.',
+      },
+      nextNodeId: 'outro_2',
+    },
+    outro_2: {
+      id: 'outro_2',
+      speakerId: 'gideon',
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'Só guarde dois avisos, {heir}: não se afaste da fazenda após o anoitecer, e fique atento às 12 Cartas seladas que Alistair escondeu pelo vale — há duas aqui mesmo, e o Portão Leste leva à Praça Central de Cinzaverde.',
+        en: "Just keep two warnings in mind, {heir}: don't stray far after nightfall, and watch for the 12 sealed Cards Alistair hid across the valley—two are right here on the farm, and the East Gate leads straight to Cinzaverde Square.",
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Scene 02 — "Burocracia e Pão Quente na Praça Central" / "Red Tape and Warm Bread at Central Square"
+ * Triggers automatically on first arrival at Praça Central de Cinzaverde.
+ */
+export function buildSquareScene02(): Record<string, DialogueNode> {
+  return {
+    sq_1: {
+      id: 'sq_1',
+      speakerId: 'bartolomeu',
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          'Ah! Finalmente! {Commissioner} {name}, {heir} da Fazenda Raiz-Funda, pisa em Cinzaverde! Sou Bartolomeu Vesper, prefeito desta ilustre comarca — e tenho a Guia Territorial pronta para sua assinatura!',
+        en: 'Ah! At last! {Commissioner} {name}, {heir} of Deep-Root Farm, sets foot in Cinzaverde! I am Bartolomeu Vesper, Mayor of this illustrious township—and I have the Territorial Charter ready for your signature!',
+      },
+      nextNodeId: 'sq_2',
+    },
+    sq_2: {
+      id: 'sq_2',
+      speakerId: 'bartolomeu',
+      expression: 'angry',
+      text: {
+        'pt-BR':
+          'Os tributos rurais de Alistair Vane acumulam poeira há três estações! Se o formulário 14-B não for protocolado hoje, serei obrigado a aplicar a taxa de juros da bruma!',
+        en: "Alistair Vane's rural taxes have been gathering dust for three seasons! If Form 14-B is not filed today, I shall be forced to enforce the mist-arrears surcharge!",
+      },
+      nextNodeId: 'sq_3',
+    },
+    sq_3: {
+      id: 'sq_3',
+      speakerId: 'clara',
+      expression: 'angry',
+      text: {
+        'pt-BR':
+          'Bartolomeu Vesper, baixe esse calhamaço agora mesmo! {Pron} mal cruzou o portão da fazenda e você já quer {toHimHer} com carimbo e ameaça de multa?!',
+        en: 'Bartolomeu Vesper, put that ledger down this instant! {Pron} barely crossed the farm gate and you are already smothering {obj} with stamps and fine threats?!',
+      },
+      nextNodeId: 'sq_4',
+    },
+    sq_4: {
+      id: 'sq_4',
+      speakerId: 'clara',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Não ligue para o prefeito, {dear} {name}. Sou Dona Clara Moinho, dona da padaria aqui ao lado. Acabei de tirar uma fornada de pão quentinho — sirva-se e respire fundo.',
+        en: "Pay the Mayor no mind, {dear} {name}. I'm Dona Clara Moinho, keeper of the bakery right over here. I just pulled a batch of warm bread from the hearth—have a slice and catch your breath.",
+      },
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR':
+              'Muito {thanks}, Dona Clara. É bom sentir um pouco de calor humano aqui.',
+            en: "Thank you so much, Dona Clara. It's good to feel a bit of human warmth here.",
+          },
+          affinityDelta: { npcId: 'clara', amount: 25 },
+          reputationDelta: { kind: 'benefactor', amount: 10 },
+          nextNodeId: 'sq_emp_1',
+        },
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR':
+              'Prefeito, dê o formulário mais urgente. Vou assinar agora para evitar juros.',
+            en: "Mayor, hand me the most urgent form. I'll sign it now to avoid interest.",
+          },
+          affinityDelta: { npcId: 'bartolomeu', amount: 25 },
+          reputationDelta: { kind: 'tycoon', amount: 5 },
+          nextNodeId: 'sq_prag_1',
+        },
+        {
+          archetype: 'sarcastic',
+          text: {
+            'pt-BR':
+              'Se cada papel desse pagar uma dívida, recomendo o senhor comer o calhamaço, prefeito.',
+            en: 'If every sheet of that pays a debt, I recommend you eat the whole stack, Mayor.',
+          },
+          affinityDeltas: [
+            { npcId: 'clara', amount: 15 },
+            { npcId: 'bartolomeu', amount: -10 },
+          ],
+          nextNodeId: 'sq_sarc_1',
+        },
+      ],
+    },
+
+    // Branch 1: Empathetic (+25 Clara, +10 Benefactor)
+    sq_emp_1: {
+      id: 'sq_emp_1',
+      speakerId: 'clara',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Oh, que doçura, {dear}! Cinzaverde anda fria de névoa, mas com gente de coração bom como você, {name}, a praça logo volta a sorrir.',
+        en: 'Oh, how sweet, {dear}! Cinzaverde has been chilly with mist lately, but with kind-hearted folk like you, {name}, the square will smile again soon.',
+      },
+      nextNodeId: 'sq_emp_2',
+    },
+    sq_emp_2: {
+      id: 'sq_emp_2',
+      speakerId: 'bartolomeu',
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          'Hmph... Calor humano não quita o orçamento municipal, Dona Clara — mas concederei prazo estendido a {commissioner} {name}.',
+        en: 'Hmph... Human warmth does not balance the municipal ledger, Dona Clara—yet I shall grant {commissioner} {name} a grace period.',
+      },
+      nextNodeId: 'sq_outro_1',
+    },
+
+    // Branch 2: Pragmatic (+25 Bartolomeu, +5 Tycoon)
+    sq_prag_1: {
+      id: 'sq_prag_1',
+      speakerId: 'bartolomeu',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Magnífico, {commissioner} {name}! Ordem, pontualidade e respeito ao selo oficial! Assim que se reergue uma propriedade lucrativa neste vale!',
+        en: 'Magnificent, {commissioner} {name}! Order, punctuality, and respect for the civic seal! That is how one revives a profitable estate in this valley!',
+      },
+      nextNodeId: 'sq_prag_2',
+    },
+    sq_prag_2: {
+      id: 'sq_prag_2',
+      speakerId: 'clara',
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          'Olha só, {name}, já está virando cúmplice dos carimbos do prefeito... Mesmo assim, não saia da praça de estômago vazio!',
+        en: "Look at that, {name}, already playing along with the Mayor's stamps... Even so, don't you dare leave this square on an empty stomach!",
+      },
+      nextNodeId: 'sq_outro_1',
+    },
+
+    // Branch 3: Sarcastic (+15 Clara, -10 Bartolomeu)
+    sq_sarc_1: {
+      id: 'sq_sarc_1',
+      speakerId: 'bartolomeu',
+      expression: 'angry',
+      text: {
+        'pt-BR':
+          'Que insolência!! Tinta de arquivo não é condimento, {commissioner} {name}! Vou anotar essa afronta na margem do protocolo!',
+        en: 'What insolence!! Archival ink is not a seasoning, {commissioner} {name}! I am logging this affront in the margin of the charter!',
+      },
+      nextNodeId: 'sq_sarc_2',
+    },
+    sq_sarc_2: {
+      id: 'sq_sarc_2',
+      speakerId: 'clara',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Hahaha! Ai, {dear}, fazia anos que ninguém tirava o prefeito do sério com tanta elegância! Gideão já andou te ensinando malandragem?',
+        en: "Hahaha! Oh, {dear}, it's been years since anyone rattled the Mayor with such flair! Has Gideon already been teaching you sharp wit?",
+      },
+      nextNodeId: 'sq_outro_1',
+    },
+
+    // Shared Closing: Clara gifts 1x Pão de Infusão da Clara (+85 Energy)
+    sq_outro_1: {
+      id: 'sq_outro_1',
+      speakerId: 'clara',
+      expression: 'happy',
+      reward: { itemId: 'food_clara_bread', quantity: 1 },
+      text: {
+        'pt-BR':
+          'Leve este Pão de Infusão da Clara por conta da casa, {dear} {name} — restaura bastante energia quando a enxada pesar. E passe no balcão da padaria sempre que quiser comprar sementes ou vender sua colheita!',
+        en: "Take this Clara's Herbal Bread on the house, {dear} {name}—it restores plenty of energy when the hoe feels heavy. And stop by the bakery counter anytime to buy seeds or sell your harvest!",
+      },
+      nextNodeId: 'sq_outro_2',
+    },
+    sq_outro_2: {
+      id: 'sq_outro_2',
+      speakerId: 'bartolomeu',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Ahem. Quando puder, {commissioner} {name}, consulte também o Mural de Avisos em frente à Prefeitura. E mantenha distância do beco dos fundos — perdi um carimbo antigo por lá na última tempestade.',
+        en: 'Ahem. When you have a moment, {commissioner} {name}, do inspect the Notice Board outside Town Hall. And steer clear of the back alley—I misplaced an old civic stamp back there during the last storm.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Dynamic contextual barks when talking to Gideon after Scene 01.
+ */
+export function buildGideonBark(params: {
+  isNight: boolean;
+  unlockedCardsCount: number;
+  barkCounter: number;
+}): Record<string, DialogueNode> {
+  const { isNight, unlockedCardsCount, barkCounter } = params;
+
+  if (isNight) {
+    const nightVariant = barkCounter % 2;
+    if (nightVariant === 0) {
+      return {
+        bark: {
+          id: 'bark',
+          speakerId: 'gideon',
+          expression: 'dark',
+          text: {
+            'pt-BR':
+              'A névoa engrossou e já passou das oito... Olhe só aquele brilho esmeralda vazando do Celeiro Antigo. Se for bisbilhotar atrás dele, leve sua lanterna bem acesa.',
+            en: 'The mist has thickened past eight... Look at that eerie emerald glow leaking from the Ancient Barn. If you go poking around behind it, keep your lantern bright.',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: 'gideon',
+        expression: 'worried',
+          text: {
+            'pt-BR':
+              'Não deixe o relógio bater duas da manhã lá fora, {rookie}. A bruma de Raiz-Funda não perdoa quem cai de exaustão na lama.',
+            en: "Don't let the clock strike two in the morning out here, {rookie}. Deep-Root's mist shows no mercy to folk who collapse in the mud.",
+          },
+          nextNodeId: null,
+        },
+      };
+  }
+
+  if (unlockedCardsCount >= 1 && barkCounter % 2 === 0) {
+    if (unlockedCardsCount >= 3) {
+      return {
+        bark: {
+          id: 'bark',
+          speakerId: 'gideon',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Três ou mais das 12 Cartas já seladas no seu Livro-Caixa, {name}? Até os lampiões da Praça Central devem estar cochichando sobre {art} {heir} de Alistair!',
+            en: "Three or more of the 12 Cards already tucked in your Ledger, {name}? Even the street lamps in Cinzaverde Square must be whispering about Alistair's {heir}!",
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (unlockedCardsCount >= 2) {
+      return {
+        bark: {
+          id: 'bark',
+          speakerId: 'gideon',
+          expression: 'sarcastic',
+          text: {
+            'pt-BR':
+              'Duas das Cartas de Alistair no seu Livro-Caixa, {name}?! Ora, e eu achando que você só sabia segurar enxada... Experimente procurar nos cantos escondidos da Praça Central também.',
+            en: "Two of Alistair's Cards tucked in your Ledger already, {name}?! And here I thought you could barely hold a hoe... Try checking the hidden corners of Cinzaverde Square as well.",
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: 'gideon',
+        expression: 'sarcastic',
+        text: {
+          'pt-BR':
+            'Então você realmente encontrou uma das 12 Cartas seladas de Alistair, {rookie}? Surpreendente... Mas aposto meu chapéu que ainda falta outra escondida nas sombras desta fazenda.',
+          en: "So you really dug up one of Alistair's 12 sealed Cards, {rookie}? Color me impressed... Though I'd bet my hat there's still another hiding in this farm's shadows.",
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  const dayTips: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Lembre-se da regra de ouro da Primavera: are o solo, plante a semente e regue todo santo dia. Sem água, a raiz dorme.',
+        en: 'Remember the golden rule of Spring: till the soil, sow the seed, and water every single day. Without water, the root sleeps.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Colheu safras maduras? Venda na Caixa de Embarque, no balcão da Dona Clara na Praça, ou ofereça como presente para ganhar a confiança dos moradores.',
+        en: "Harvested ripe crops? Sell them in the Shipping Box, at Dona Clara's counter in the Square, or offer them as gifts to win the townsfolk's trust.",
+      },
+    },
+    {
+      expression: 'sarcastic',
+      text: {
+        'pt-BR':
+          'O Portão Leste logo atrás de mim leva direto à Praça Central de Cinzaverde. Cuidado com os formulários do Prefeito Bartolomeu — mas aceite o pão da Dona Clara.',
+        en: "The East Gate right behind me leads straight to Cinzaverde Square. Watch out for Mayor Bartolomeu's forms—but definitely accept Dona Clara's bread.",
+      },
+    },
+  ];
+
+  const picked = dayTips[barkCounter % dayTips.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'gideon',
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Dynamic contextual barks for Mayor Bartolomeu Vesper in Cinzaverde Square.
+ */
+export function buildBartolomeuBark(params: {
+  isNight: boolean;
+  unlockedCardsCount: number;
+  barkCounter: number;
+}): Record<string, DialogueNode> {
+  const { isNight, unlockedCardsCount, barkCounter } = params;
+
+  if (isNight) {
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: 'bartolomeu',
+        expression: 'worried',
+        text: {
+          'pt-BR':
+            'Os cinco lampiões de ferro já acenderam na praça... Recomendo voltar logo à fazenda, {commissioner} {name}. O relógio torto da torre nunca traz boa sorte depois da meia-noite.',
+          en: 'All five wrought-iron street lamps are already lit in the square... I advise heading back to your farm soon, {commissioner} {name}. The crooked clock tower never bodes well past midnight.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  const lines: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'A Prefeitura funciona com precisão de carimbo, {commissioner} {name}! Se encontrar um selo antigo perdido no beco atrás do prédio, devolva-o... ou guarde-o em segredo.',
+        en: 'Town Hall runs with stamped precision, {commissioner} {name}! If you happen upon an old lost seal in the alley behind this building, return it... or keep it under wraps.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Confesso entre nós, {name}: nada acalma um prefeito exausto como um Morango de Muro recém-colhido. Pena que dão tanto trabalho para cultivar!',
+        en: 'Just between us, {name}: nothing calms an exhausted mayor quite like a freshly picked Wall-Strawberry. Pity they take so much patience to grow!',
+      },
+    },
+    {
+      expression: unlockedCardsCount >= 3 ? 'worried' : 'neutral',
+      text: {
+        'pt-BR':
+          unlockedCardsCount >= 3
+            ? 'Ouvi dizer que você anda colecionando cartas raras de Alistair Vane, {commissioner} {name}. Tome cuidado — algumas cláusulas antigas ainda têm peso legal em Cinzaverde!'
+            : 'Cada dia da Semana Cívica honra um ofício da vila, {commissioner} {name}. Mantenha sua produção ativa e o nome da Fazenda Raiz-Funda voltará aos registros de honra.',
+        en:
+          unlockedCardsCount >= 3
+            ? "Word is you've been collecting Alistair Vane's rare cards, {commissioner} {name}. Tread carefully—some of those old clauses still carry legal weight in Cinzaverde!"
+            : 'Each day of the Civic Week honors a local craft, {commissioner} {name}. Keep your harvest steady and Deep-Root Farm will return to the honor rolls.',
+      },
+    },
+  ];
+
+  const picked = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'bartolomeu',
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Dynamic contextual barks for Dona Clara Moinho in Cinzaverde Square.
+ */
+export function buildClaraBark(params: {
+  isNight: boolean;
+  unlockedCardsCount: number;
+  barkCounter: number;
+}): Record<string, DialogueNode> {
+  const { isNight, unlockedCardsCount, barkCounter } = params;
+
+  if (isNight) {
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: 'clara',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'O forno ainda solta brasas quentinhas nessa bruma noturna, {dear} {name}! Se estiver {tired}, passe no balcão para levar um pão — e não durma tarde demais.',
+          en: 'The hearth still glows warmly through this evening mist, {dear} {name}! If you are {tired}, stop by the counter for a loaf—and do not stay up too late.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  const lines: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'O balcão da padaria está sempre aberto para você, {dear} {name}! Tenho sementes de Primavera fresquinhas e compro suas colheitas na hora por moedas tinindo.',
+        en: 'The bakery counter is always open for you, {dear} {name}! I stock fresh Spring seeds and buy your ripe harvests right on the spot for gleaming coins.',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Plantei uns vasos de erva-doce nos fundos da padaria, {name}. Às vezes juro que vejo algo brilhando dourado entre as folhas quando chego bem pertinho...',
+        en: 'I planted some ash-fennel planters behind the bakery, {name}. Sometimes I swear I spot a faint golden glint among the leaves when I step up real close...',
+      },
+    },
+    {
+      expression: unlockedCardsCount >= 4 ? 'happy' : 'neutral',
+      text: {
+        'pt-BR':
+          unlockedCardsCount >= 4
+            ? 'Ah, {dear}! Você encontrou até o velho segredo do Fermento de Ouro! Meu avô dizia que Alistair escondia poesia em cada carta.'
+            : 'Se algum dia colher Nabo da Bruma ou Erva-Doce de Cinza sobrando, {dear} {name}, eu adoro usar no meu caldo da tarde!',
+        en:
+          unlockedCardsCount >= 4
+            ? 'Oh, {dear}! You even uncovered the old Golden Yeast secret! My grandfather used to say Alistair hid poetry inside every single card.'
+            : 'If you ever harvest spare Mist-Turnip or Ash-Fennel, {dear} {name}, I love tossing them into my afternoon stew!',
+      },
+    },
+  ];
+
+  const picked = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'clara',
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Specific bilingual reaction dialogue when the player gives a gift to an NPC.
+ */
+export function buildGiftReactionDialogue(
+  npcId: NpcId,
+  tier: GiftReactionTier,
+  _itemId: ItemId
+): Record<string, DialogueNode> {
+  if (npcId === 'clara') {
+    if (tier === 'love') {
+      return {
+        gift: {
+          id: 'gift',
+          speakerId: 'clara',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Ah, meu coração, {dear} {name}!! Você trouxe um Pão de Infusão da minha própria receita para compartilharmos?! Que gesto mais bonito — nunca vou esquecer!',
+            en: 'Oh, bless my heart, {dear} {name}!! You brought a loaf of my own Herbal Bread for us to share?! What a deeply thoughtful gesture—I will treasure this!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (tier === 'like') {
+      return {
+        gift: {
+          id: 'gift',
+          speakerId: 'clara',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Que perfume maravilhoso, {dear} {name}! Fresquinho da sua fazenda! Vai ficar divino na fornada de hoje, muito obrigada!',
+            en: "What a wonderful aroma, {dear} {name}! Fresh straight from your farm! This will be divine in today's bake—thank you so much!",
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      gift: {
+        id: 'gift',
+        speakerId: 'clara',
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Ora, que gentileza sua se lembrar da velha Clara, {dear}! Vou guardar com carinho na despensa da padaria.',
+          en: 'Well, how thoughtful of you to remember old Clara, {dear}! I will tuck this away fondly in the bakery pantry.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (npcId === 'bartolomeu') {
+    if (tier === 'love') {
+      return {
+        gift: {
+          id: 'gift',
+          speakerId: 'bartolomeu',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Por todos os selos do arquivo, {commissioner} {name} — um Morango de Muro perfeitamente maduro!! Você descobriu minha maior fraqueza! Esplêndido!',
+            en: 'By all the archival seals, {commissioner} {name}—a perfectly ripe Wall-Strawberry!! You have uncovered my greatest weakness! Splendid!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (tier === 'like') {
+      return {
+        gift: {
+          id: 'gift',
+          speakerId: 'bartolomeu',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Excelente qualidade! Isso, sim, demonstra senso cívico e bom gosto. Aceito com grande apreço!',
+            en: 'Superb quality! Now this demonstrates civic spirit and refined taste. I accept with great appreciation!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      gift: {
+        id: 'gift',
+        speakerId: 'bartolomeu',
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Hmm... Uma oferenda formal de cortesia. Muito bem, registrarei o gesto com satisfação.',
+          en: 'Hmm... A formal courtesy offering. Very well, I shall log the gesture with satisfaction.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (
+    npcId === 'helena' ||
+    npcId === 'silas' ||
+    npcId === 'livia' ||
+    npcId === 'camila' ||
+    npcId === 'mateus' ||
+    npcId === 'lucas' ||
+    npcId === 'rafael' ||
+    npcId === 'beatriz' ||
+    npcId === 'sofia' ||
+    npcId === 'arthur' ||
+    npcId === 'tenorio' ||
+    npcId === 'maria_helena' ||
+    npcId === 'bruto'
+  ) {
+    if (tier === 'love') {
+      const loveLines: Partial<Record<NpcId, Record<Language, string>>> = {
+        helena: {
+          'pt-BR':
+            'Caramba... Você lembrou exatamente do que eu mais adoro! Até a brasa da forja parece mais doce hoje. Obrigada de verdade!',
+          en: 'Whoa... You remembered my absolute favorite! Even the forge embers feel sweeter today. Thank you so much!',
+        },
+        silas: {
+          'pt-BR':
+            'Fascinante!! Um exemplar botânico impecável de Raiz-Funda! Meu caderno de alquimia — e meu coração — agradecem imensamente.',
+          en: 'Fascinating!! A flawless botanical specimen from Deep-Root! My alchemy journal—and my heart—thank you deeply.',
+        },
+        livia: {
+          'pt-BR':
+            'Que dádiva mais gentil! Sinto a serenidade da fazenda em cada detalhe. Vou guardar esse gesto em minhas preces e crônicas.',
+          en: 'What a gentle gift! I can feel the farm’s peace in every detail. I will treasure this kindness in my chronicles.',
+        },
+        camila: {
+          'pt-BR':
+            'Isso sim é combustível de campeã!! Obrigada por trazer algo tão incrível — vou treinar com o dobro de energia hoje!',
+          en: 'Now THAT is champion fuel!! Thank you for bringing something so awesome—I’ll train with double the energy today!',
+        },
+        mateus: {
+          'pt-BR':
+            'Pelas marés de Cinzaverde, isso tem cheiro de lar! Você sempre sabe exatamente como alegrar meu dia nas docas.',
+          en: 'By the tides of Cinzaverde, this smells just like home! You always know how to brighten my day down at the docks.',
+        },
+        lucas: {
+          'pt-BR':
+            'Uau, de primeira qualidade!! Se eu colocasse algo assim na vitrine da Loja Geral, a fila dobraria a esquina. Obrigado!',
+          en: 'Whoa, first-rate quality!! If I put something like this in the General Store window, folks would line up down the block. Thank you!',
+        },
+        rafael: {
+          'pt-BR':
+            'Trabalho honesto e sabor de verdade — exatamente o que um marceneiro precisa depois de lixar carvalho o dia inteiro. Muito obrigado!',
+          en: 'Honest craft and true flavor—just what a carpenter needs after sanding oak all day. Thank you kindly!',
+        },
+        beatriz: {
+          'pt-BR':
+            'Oh, que primor!! Tem até a paleta perfeita de Cinzaverde! Você acaba de inspirar minha próxima coleção na Alfaiataria!',
+          en: 'Oh, how exquisite!! It even matches Cinzaverde’s finest palette! You just inspired my next collection at the Tailor Shop!',
+        },
+        sofia: {
+          'pt-BR':
+            'Pelas ondas do cais! Trouxe exatamente o que eu mais amo sentir no vento da praia. Você tem uma estrela marinha no coração!',
+          en: 'By the harbor tides! You brought the very thing I love most out on the pier. You have a sailor’s heart of gold!',
+        },
+        arthur: {
+          'pt-BR':
+            'Curioso... Raramente alguém acerta tão bem o que aquece um cronista noturno. Guardarei essa lembrança ao lado dos meus manuscritos.',
+          en: 'Curious... Rarely does anyone guess so accurately what warms a nocturnal chronicler. I shall keep this beside my manuscripts.',
+        },
+        tenorio: {
+          'pt-BR':
+            'Que a luz dos vitrais abençoe suas mãos generosas! Compartilharei essa dádiva com toda a paróquia de Cinzaverde.',
+          en: 'May the stained-glass light bless your generous hands! I shall share this kindness across the Cinzaverde parish.',
+        },
+        maria_helena: {
+          'pt-BR':
+            'Oh, {dear} {name}! Meu preferido! Vou preparar um chá especial aqui no adro da capela e rezar pela sua colheita!',
+          en: 'Oh, {dear} {name}! My absolute favorite! I will brew a special tea by the chapel yard and pray for your harvest!',
+        },
+        bruto: {
+          'pt-BR':
+            'HAHAHA!! Proteína, vigor e fibra de campeão! Isso sim faz o bigode arrepiar! Obrigado, {name}!',
+          en: 'HAHAHA!! Pure champion vigor and grit! Now THAT curls the mustache! Thank you, {name}!',
+        },
+      };
+      return {
+        gift: {
+          id: 'gift',
+          speakerId: npcId,
+          expression: 'happy',
+          text: loveLines[npcId] ?? {
+            'pt-BR': 'Que presente maravilhoso, {name}! Muito obrigado!',
+            en: 'What a wonderful gift, {name}! Thank you so much!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+
+    if (tier === 'like') {
+      return {
+        gift: {
+          id: 'gift',
+          speakerId: npcId,
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Que presente ótimo, {name}! Dá para ver o capricho da Fazenda Raiz-Funda nisso aqui. Valeu demais pela lembrança!',
+            en: 'What a lovely gift, {name}! You can truly tell the care of Deep-Root Farm in this. Thank you so much for thinking of me!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+
+    return {
+      gift: {
+        id: 'gift',
+        speakerId: npcId,
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Ei, {name}, obrigado pelo presente! Sempre fico feliz quando você passa por aqui para conversar.',
+          en: 'Hey, {name}, thank you for the gift! I am always glad when you stop by to talk.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  // Gideon
+  if (tier === 'like') {
+    return {
+      gift: {
+        id: 'gift',
+        speakerId: 'gideon',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Um Nabo da Bruma recém-arrancado da terra de Raiz-Funda! Eu não como, mas o cheiro de raiz úmida me traz boas memórias de Alistair. Obrigado, {rookie}.',
+          en: "A freshly pulled Mist-Turnip from Deep-Root soil! I don't eat, yet the scent of damp roots brings back fond memories of Alistair. Much obliged, {rookie}.",
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    gift: {
+      id: 'gift',
+      speakerId: 'gideon',
+      expression: 'sarcastic',
+      text: {
+        'pt-BR':
+          'Um presente para um espantalho de estopa? Heh... Vou pendurar no bolso do casaco como amuleto contra corvos. Valeu a intenção.',
+        en: "A gift for a burlap scarecrow? Heh... I'll tuck it in my coat pocket as a charm against crows. Appreciate the thought.",
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export type RomanceNpcId =
+  | 'helena'
+  | 'silas'
+  | 'livia'
+  | 'camila'
+  | 'mateus'
+  | 'lucas'
+  | 'rafael'
+  | 'beatriz'
+  | 'sofia'
+  | 'arthur';
+
+/**
+ * Dynamic bilingual barks for all 10 Romanceable Townsfolk across Cinzaverde.
+ */
+export function buildRomanceNpcBark(
+  npcId: RomanceNpcId,
+  params: {
+    barkCounter: number;
+    isDating: boolean;
+    isSpouse: boolean;
+    hasChild: boolean;
+    familyInProgress?: boolean;
+    familyProgressDays?: number;
+  }
+): Record<string, DialogueNode> {
+  const { barkCounter, isDating, isSpouse, hasChild, familyInProgress, familyProgressDays } = params;
+
+  if (isSpouse && hasChild) {
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: npcId,
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Nossa casa em Raiz-Funda nunca foi tão iluminada, {name}! Ver a nova geração crescendo no berço em Cinzaverde faz cada manhã valer a pena, {dear}.',
+          en: 'Our home at Deep-Root has never felt brighter, {name}! Watching our new generation grow in Cinzaverde makes every single morning shine, {dear}.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (isSpouse && familyInProgress) {
+    const day = familyProgressDays ?? 0;
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: npcId,
+        expression: 'happy',
+        text: {
+          'pt-BR': `Faltam apenas ${Math.max(1, 14 - day)} dias para a chegada do nosso pequeno tesouro, {name}! O Berço de Madeira dentro de casa já está todo arrumado.`,
+          en: `Only ${Math.max(1, 14 - day)} days left until our little treasure arrives, {name}! The Wooden Crib inside our house is all tucked and ready.`,
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (isSpouse) {
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: npcId,
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Que bom te encontrar, {dear} {name}! Amanhã cedo preparo seu café especial (+15 Energia). Quando quiser ampliar nossa família, compre o Berço de Madeira com o Rafael na Praça Central!',
+          en: 'So lovely seeing you, {dear} {name}! Tomorrow morning I’ll have your special breakfast ready (+15 Energy). Whenever you’re ready to grow our family, buy the Wooden Crib from Rafael in the Square!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (isDating) {
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: npcId,
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Só de ver você chegar, {name}, a bruma de Cinzaverde parece sumir. Mal posso esperar pelos nossos próximos passos juntos!',
+          en: 'Just seeing you arrive, {name}, makes the mist of Cinzaverde fade away. I can hardly wait for what our future holds together!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  const catalog: Record<
+    RomanceNpcId,
+    Array<{ expression: PortraitExpression; text: Record<Language, string> }>
+  > = {
+    helena: [
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Sou Helena Ferro-Frio. Mantenho a forja acesa para que nenhuma enxada ou lampião de Cinzaverde falhe no meio da névoa.',
+          en: 'I’m Helena Cold-Iron. I keep this forge burning so no hoe or lantern in Cinzaverde ever fails in the mist.',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Entre uma martelada e outra, nada me conquista mais do que uma boa Geleia de Morango ou pão quentinho da Dona Clara.',
+          en: 'Between hammer strikes, nothing wins me over faster than rich Strawberry Jam or a warm loaf from Dona Clara.',
+        },
+      },
+    ],
+    silas: [
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Saudações, sou o Dr. Silas Orvalho. Estudo como a bruma da floresta norte transforma as raízes e ervas de Cinzaverde.',
+          en: 'Greetings, I am Dr. Silas Dew. I study how the northern forest mist transforms Cinzaverde’s roots and herbs.',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Se colher Erva-Doce de Cinza ou Nabo da Bruma em sua fazenda, adoraria examiná-los — têm propriedades alquímicas fascinantes!',
+          en: 'If you ever harvest Ash-Fennel or Mist-Turnips on your farm, I’d love to examine them—their alchemical properties are remarkable!',
+        },
+      },
+    ],
+    livia: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Paz e boa colheita! Sou a Irmã Lívia. Cuido das crônicas antigas e das flores de hera aqui perto do Coreto Central.',
+          en: 'Peace and a bountiful harvest! I am Sister Livia. I tend the old chronicles and ivy blossoms here beside the Central Gazebo.',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Subindo a rua ao norte você chega à Praça da Igreja. Padre Tenório e a Beata Maria Helena adoram receber visitas!',
+          en: 'Follow the northern avenue to reach Church Square. Father Tenório and Devout Maria Helena love receiving visitors!',
+        },
+      },
+    ],
+    camila: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'E aí! Sou Camila Ritmo. Finalmente a Academia Ferro & Vigor está a todo vapor! Treinar aqui melhora sua Força, Carisma e Resistência!',
+          en: 'Hey there! I’m Camila Rhythm. Iron & Vigor Gym is finally in full swing! Working out here boosts your Strength, Charisma, and Endurance!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Disciplina, fôlego e um bom punhado de Morangos de Muro: é o segredo para encarar qualquer desafio do vale.',
+          en: 'Discipline, stamina, and a handful of Wall-Strawberries—that’s the secret to taking on anything in this valley.',
+        },
+      },
+    ],
+    mateus: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Salve, {neighbor} {name}! Sou Mateus das Docas. Conserto barcos aqui no Cais da Neblina enquanto a brisa do mar traz histórias distantes.',
+          en: 'Ahoy, {neighbor} {name}! I’m Mateus of the Docks. I mend boats here at Mist Pier while the ocean breeze brings distant tales.',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Se quiser se preparar para pescar na maré de Cinzaverde, {name}, dê uma olhada nas varas e iscas da Sofia logo aqui ao lado!',
+          en: 'If you want to get ready for fishing the Cinzaverde tides, {name}, check out Sofia’s rods and mist bait right next door!',
+        },
+      },
+    ],
+    lucas: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            '{Welcome} à Loja Geral, {name}! Sou Lucas Vento-Sul. Se a mochila estiver ficando apertada, tenho uma Mochila Expandida (+6 slots) esperando por você!',
+          en: '{Welcome} to the General Store, {name}! I’m Lucas Southwind. If your satchel feels cramped, I have an Expanded Backpack (+6 slots) ready for you!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Quanto maior seu Carisma na Academia, {name}, melhores os descontos que consigo liberar aqui no balcão!',
+          en: 'The higher your Charisma from the Gym, {name}, the sweeter the discounts I can offer right here at the counter!',
+        },
+      },
+    ],
+    rafael: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Saudações, {name}! Sou Rafael Lenha-Forte, marceneiro da Praça Central. Tudo o que você comprar aqui vai direto decorar o interior da sua casa!',
+          en: 'Greetings, {name}! I’m Rafael Strongwood, carpenter of Central Square. Every piece you buy here decorates the inside of your farmhouse right away!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Entalhei um Berço de Madeira maciça sob encomenda, {name}. Quando pensar em aumentar a família em Raiz-Funda, basta levar para casa!',
+          en: 'I carved a solid Wooden Crib by hand, {name}. Whenever you dream of starting a family at Deep-Root, just take it home!',
+        },
+      },
+    ],
+    beatriz: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Olá, {dear} {name}! Sou Beatriz Agulha-Dourada, da Alfaiataria. Um novo casaco transforma a postura de qualquer {farmer} em Cinzaverde!',
+          en: 'Hello, {dear} {name}! I’m Beatriz Goldneedle, of the Tailor Shop. A sharp new coat transforms any {farmer}’s presence in Cinzaverde!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Sobretudo Gótico, Colete da Feira ou Capa de Navegador — basta experimentar no balcão e você já sai vestindo na hora, {name}!',
+          en: 'Gothic Overcoat, Market Vest, or Navigator Cloak—pick one at my counter and wear it out the door immediately, {name}!',
+        },
+      },
+    ],
+    sofia: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Brisa boa hoje, né, {name}? Sou Sofia Maré-Alta! Cuido da Loja da Praia e preparo varas de pesca e Iscas de Névoa para quem ama o mar.',
+          en: 'Fine breeze today, eh, {name}? I’m Sofia Hightide! I run the Beach Shop and stock fishing rods and Mist Bait for ocean lovers.',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Uma Vara de Fibra faz toda a diferença quando os peixes prateados subirem com a neblina do Cais, {name}!',
+          en: 'A Fiber Rod makes all the difference once the silver fish rise with the pier mist, {name}!',
+        },
+      },
+    ],
+    arthur: [
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Boa hora, {heir} {name}... Sou Arthur Sombrio, cronista dos arquivos antigos. Passo os dias aqui na Praça da Igreja decifrando páginas perdidas de Alistair.',
+          en: 'Good hour, {heir} {name}... I am Arthur Dusk, chronicler of old archives. I spend my days here in Church Square deciphering Alistair’s missing pages.',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Dizem que uma página arrancada de um grimório escorregou para baixo de um dos bancos de pedra mais afastados deste adro, {name}...',
+          en: 'They say a torn page from an old grimoire slipped beneath one of the farthest stone benches in this churchyard, {name}...',
+        },
+      },
+    ],
+  };
+
+  const list = catalog[npcId];
+  const picked = list[barkCounter % list.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: npcId,
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Stage 08B — Non-romantic NPCs: Padre Tenório, Beata Maria Helena, and Mestre Bruto Valente.
+ */
+export function buildChurchOrGymNpcBark(
+  npcId: 'tenorio' | 'maria_helena' | 'bruto',
+  barkCounter: number
+): Record<string, DialogueNode> {
+  const catalog: Record<
+    'tenorio' | 'maria_helena' | 'bruto',
+    Array<{ expression: PortraitExpression; text: Record<Language, string> }>
+  > = {
+    tenorio: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'A paz esteja com você, {heir} {name}. Sou o Padre Tenório. Esta Capela Antiga guarda orações, vitrais e manuscritos de tempos imemoriais.',
+          en: 'Peace be with you, {heir} {name}. I am Father Tenório. This Ancient Chapel shelters prayers, stained glass, and timeless manuscripts.',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Quando o amor florescer em seu lar, {name}, terei imensa alegria em abençoar seu casamento — e sempre há espaço aqui para uma boa ação ou leitura sábia.',
+          en: 'When love blooms in your home, {name}, I will gladly bless your marriage—and there is always room here for a charitable deed or wise study.',
+        },
+      },
+    ],
+    maria_helena: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Ora, que alegria te ver no adro, {dear} {name}! Sou a Beata Maria Helena. Cuido dos lírios da capela e sei de quase todos os segredos que o vento conta em Cinzaverde!',
+          en: 'Oh, what a joy seeing you in the churchyard, {dear} {name}! I’m Devout Maria Helena. I tend the chapel lilies and hear almost every secret carried on Cinzaverde’s wind!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Se quiser ajudar nos cuidados da paróquia ou ouvir uma pista sobre as 12 Cartas que ainda faltam no seu álbum, {dear}, basta me pedir!',
+          en: 'If you’d like to help with parish chores or hear a hint about the 12 Cards still missing from your album, {dear}, just ask me!',
+        },
+      },
+    ],
+    bruto: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'HA!! {Welcome} à Academia Ferro & Vigor, {name}!! Sou o Mestre Bruto Valente! Aqui forjamos músculos, postura e fôlego dignos de um nome lendário no campo!',
+          en: 'HA!! {Welcome} to Iron & Vigor Gym, {name}!! I’m Master Bruto Valente! Here we forge muscle, charm, and stamina worthy of a legendary {farmer}!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Use os Pesos para Força, o Espelho para Carisma e as Cordas para Resistência, {name}! Até 2 treinos por dia — 15 de Energia e 1 hora cada. Sem moleza!!',
+          en: 'Hit the Weights for Strength, the Mirror for Charisma, and the Ropes for Endurance, {name}! Up to 2 workouts a day—15 Energy and 1 hour each. No slacking!!',
+        },
+      },
+    ],
+  };
+  const list = catalog[npcId];
+  const picked = list[barkCounter % list.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: npcId,
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildTenorioCharityDialogue(): Record<string, DialogueNode> {
+  return {
+    ch_1: {
+      id: 'ch_1',
+      speakerId: 'tenorio',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Você dedicou um momento à caridade e acendeu velas pelos viajantes da bruma, {name}. Que sua Fé (+1) ilumine sempre a Fazenda Raiz-Funda!',
+        en: 'You devoted a quiet moment to charity and lit candles for travelers in the mist, {name}. May your Faith (+1) forever brighten Deep-Root Farm!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildTenorioStudyDialogue(): Record<string, DialogueNode> {
+  return {
+    st_1: {
+      id: 'st_1',
+      speakerId: 'tenorio',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Nos manuscritos antigos do atril, {name}, você decifrou versos sobre a alquimia das raízes e o pacto da névoa. Sua Sabedoria (+1) cresceu hoje!',
+        en: 'In the ancient lectern manuscripts, {name}, you deciphered verses on root alchemy and the mist pact. Your Wisdom (+1) grew today!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildMariaTaskDialogue(): Record<string, DialogueNode> {
+  return {
+    mt_1: {
+      id: 'mt_1',
+      speakerId: 'maria_helena',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Muito obrigada por regar os lírios brancos e organizar os bancos de pedra, {dear} {name}! Um coração prestativo fortalece a Fé (+1) e traz sorte ao vale!',
+        en: 'Thank you so much for tending the white lilies and tidying the stone benches, {dear} {name}! A helping heart strengthens Faith (+1) and blesses the valley!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildMariaCardHintDialogue(
+  hintText: Record<Language, string> | null
+): Record<string, DialogueNode> {
+  if (!hintText) {
+    return {
+      mh_all: {
+        id: 'mh_all',
+        speakerId: 'maria_helena',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Oh, maravilha, {dear} {name}!! Você já desvendou todas as 12 cartas! Alistair estaria orgulhoso de {poss} {heir}!',
+          en: 'Oh, how marvelous, {dear} {name}!! You have already uncovered all 12 cards! Alistair would be so proud of {poss} {heir}!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+  return {
+    mh_1: {
+      id: 'mh_1',
+      speakerId: 'maria_helena',
+      expression: 'happy',
+      text: {
+        'pt-BR': `Psiu, {name}... Ouvi um sussurro curioso sobre uma das 12 Cartas: "${hintText['pt-BR']}"`,
+        en: `Psst, {name}... I overheard a curious whisper about one of the 12 Cards: "${hintText.en}"`,
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Stage 08B — Starts the 14-day Pregnancy / Adoption journey once Married + Wooden Crib owned.
+ */
+export function buildFamilyStartScene(
+  npcId: NpcId,
+  mode: 'pregnancy' | 'adoption'
+): Record<string, DialogueNode> {
+  if (mode === 'adoption') {
+    return {
+      fs_1: {
+        id: 'fs_1',
+        speakerId: npcId,
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'O Berço de Madeira está lindo dentro da nossa casa, {dear} {name}! Acabamos de protocolar o pedido junto ao Conselho de Cinzaverde — em 14 dias nosso filho chega ao lar!',
+          en: 'The Wooden Crib looks wonderful inside our house, {dear} {name}! We just filed our papers with the Cinzaverde Council—in 14 days our child will come home!',
+        },
+        nextNodeId: 'fs_2',
+      },
+      fs_2: {
+        id: 'fs_2',
+        speakerId: 'tenorio',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Que bênção, {name}! Acompanhem a contagem de 14 dias na aba Relações do Livro-Caixa. Cada noite de sono aproxima esse dia inesquecível!',
+          en: 'What a blessing, {name}! Track the 14-day countdown in the Relationships tab of your Ledger. Every night’s rest brings that unforgettable day closer!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    fs_1: {
+      id: 'fs_1',
+      speakerId: npcId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Meu coração está transbordando, {dear} {name}! O Berço de Madeira já está pronto no quarto — nossa família vai crescer! Em 14 dias daremos as boas-vindas ao nosso bebê!',
+        en: 'My heart is overflowing, {dear} {name}! The Wooden Crib is ready inside our home—our family is growing! In 14 days we will welcome our baby!',
+      },
+      nextNodeId: 'fs_2',
+    },
+    fs_2: {
+      id: 'fs_2',
+      speakerId: 'clara',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Ai, que notícia mais linda em toda Cinzaverde, {dear} {name}!! Acompanhem a evolução dia a dia na aba Relações do Livro-Caixa — estarei tricotando sapatinhos até o Dia 14!',
+        en: 'Oh, what joyous news across all of Cinzaverde, {dear} {name}!! Track the progress day by day in your Ledger’s Relationships tab—I’ll be knitting booties until Day 14!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Romantic Dating acceptance dialogue (unlocked at 8 Hearts).
+ */
+export function buildDatingScene(npcId: NpcId): Record<string, DialogueNode> {
+  return {
+    date_1: {
+      id: 'date_1',
+      speakerId: npcId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          '{name}... você está mesmo falando sério? Eu esperava ouvir isso há tantas estações! Sim — quero muito caminhar ao seu lado!',
+        en: '{name}... are you truly asking me that? I have been hoping to hear those words for seasons! Yes—I would love to walk by your side!',
+      },
+      nextNodeId: 'date_2',
+    },
+    date_2: {
+      id: 'date_2',
+      speakerId: npcId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'A partir de hoje estamos oficialmente namorando, {dear}! Quando nosso vínculo alcançar 10 corações, estarei pronto para o nosso próximo grande passo em Cinzaverde.',
+        en: 'From today on, we are officially dating, {dear}! When our bond reaches 10 hearts, I’ll be ready for our next big step in Cinzaverde.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Celebratory Wedding ceremony scene with Father Tenório's blessing using `{spouseTitle}` (unlocked at 10 Hearts).
+ */
+export function buildWeddingScene(npcId: NpcId): Record<string, DialogueNode> {
+  const spouseNamePt = NPC_CATALOG[npcId].names['pt-BR'];
+  const spouseNameEn = NPC_CATALOG[npcId].names.en;
+  return {
+    wed_1: {
+      id: 'wed_1',
+      speakerId: npcId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Sim, {name}!! Mil vezes sim! Meu coração já pertencia à Fazenda Raiz-Funda desde o dia em que nos conhecemos!',
+        en: 'Yes, {name}!! A thousand times yes! My heart has belonged to Deep-Root Farm since the very day we met!',
+      },
+      nextNodeId: 'wed_2',
+    },
+    wed_2: {
+      id: 'wed_2',
+      speakerId: 'tenorio',
+      expression: 'happy',
+      text: {
+        'pt-BR': `Sob os vitrais da Capela Antiga e a luz de Cinzaverde, eu abençoo esta união! {name}, agora como {spouseTitle} de ${spouseNamePt}, que o amor e a paz guardem o lar de vocês para sempre!`,
+        en: `Beneath the stained glass of the Ancient Chapel and Cinzaverde's light, I bless this union! {name}, now as ${spouseNameEn}'s {spouseTitle}, may love and peace guard your home forever!`,
+      },
+      nextNodeId: 'wed_3',
+    },
+    wed_3: {
+      id: 'wed_3',
+      speakerId: 'bartolomeu',
+      expression: 'happy',
+      text: {
+        'pt-BR': `E sob o Selo Oficial da Prefeitura, registro em livro de ouro o casamento de {commissioner} {name}, {heir} de Raiz-Funda, e ${spouseNamePt}!`,
+        en: `And under the Official Town Seal, I record in the golden ledger the marriage of {commissioner} {name}, {heir} of Deep-Root, and ${spouseNameEn}!`,
+      },
+      nextNodeId: 'wed_4',
+    },
+    wed_4: {
+      id: 'wed_4',
+      speakerId: 'clara',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Viva os recém-casados!! {Dear} {name}, assei um bolo de morango especial para toda a praça celebrar! Que o lar de vocês transborde carinho e fartura!',
+        en: 'Cheers to the newlyweds!! {Dear} {name}, I baked a grand strawberry cake for the entire square to celebrate! May your home overflow with warmth and joy!',
+      },
+      nextNodeId: 'wed_5',
+    },
+    wed_5: {
+      id: 'wed_5',
+      speakerId: npcId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Prometo cuidar de você todas as manhãs com um café reforçado (+15 Energia ao acordar), {dear} {name}. E quando quiser iniciar nossa família, compre o Berço de Madeira com o Rafael!',
+        en: 'I promise to look after you every morning with a hearty breakfast (+15 Energy upon waking), {dear} {name}. And whenever you wish to start our family, buy the Wooden Crib from Rafael!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Stage 08A — "Nova Geração em Cinzaverde" Family / Adoption Quest Scene.
+ * Honors inclusive adoption certificate ceremony for gender === 'other', and warm family celebration for all.
+ */
+export function buildFamilyQuestScene(
+  npcId: NpcId,
+  playerGender: GenderId
+): Record<string, DialogueNode> {
+  if (playerGender === 'other') {
+    return {
+      fam_1: {
+        id: 'fam_1',
+        speakerId: npcId,
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'O quarto está pronto e o berço ficou lindo, {dear} {name}... Hoje o Conselho de Cinzaverde finalizou o nosso processo de adoção! Vamos receber o certificado juntos!',
+          en: 'The nursery is ready and the crib looks wonderful, {dear} {name}... Today the Cinzaverde Council finalized our adoption process! Let’s receive the certificate together!',
+        },
+        nextNodeId: 'fam_2',
+      },
+      fam_2: {
+        id: 'fam_2',
+        speakerId: 'bartolomeu',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Com enorme honra e o carimbo dourado da Prefeitura, entrego a {commissioner} {name} e sua família o Certificado Oficial de Adoção de Cinzaverde! Que a nova geração floresça sob o teto de Raiz-Funda!',
+          en: 'With the highest honor and Town Hall’s golden seal, I present {commissioner} {name} and family the Official Cinzaverde Adoption Certificate! May the new generation flourish beneath Deep-Root’s roof!',
+        },
+        nextNodeId: 'fam_3',
+      },
+      fam_3: {
+        id: 'fam_3',
+        speakerId: npcId,
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Boas-vindas ao lar, pequeno tesouro! Olha só, {name}: a vila inteira celebrou nossa família com um fundo cívico de apoio (+500 Ouro, +2 Selos Cívicos e +10 Energia Máxima permanente)!',
+          en: 'Welcome home, little treasure! Look, {name}: the whole village celebrated our family with a civic family grant (+500 Gold, +2 Civic Seals, and permanent +10 Max Energy)!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    fam_1: {
+      id: 'fam_1',
+      speakerId: npcId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'O berço já está pronto e nossa casa nunca esteve tão acolhedora, {dear} {name}! Hoje damos as boas-vindas ao mais novo membro da nossa família em Raiz-Funda!',
+        en: 'The crib is ready and our home has never felt warmer, {dear} {name}! Today we welcome the newest member of our family at Deep-Root Farm!',
+      },
+      nextNodeId: 'fam_2',
+    },
+    fam_2: {
+      id: 'fam_2',
+      speakerId: 'clara',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Oh, que bênção maravilhosa para Cinzaverde, {dear} {name}! Toda a praça se reuniu para presentear a nova geração da Fazenda Raiz-Funda!',
+        en: 'Oh, what a wonderful blessing for Cinzaverde, {dear} {name}! The whole square pitched in to celebrate Deep-Root Farm’s new generation!',
+      },
+      nextNodeId: 'fam_3',
+    },
+    fam_3: {
+      id: 'fam_3',
+      speakerId: npcId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Nosso lar está completo, {name}! A Prefeitura concedeu o benefício de família (+500 Ouro, +2 Selos Cívicos) e nossa alegria aumentou sua Energia Máxima em +10 para sempre!',
+        en: 'Our home is complete, {name}! Town Hall awarded a family charter (+500 Gold, +2 Civic Seals) and our joy permanently boosted your Max Energy by +10!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Scene 03 — "O Segredo sob o Celeiro Antigo" / "The Secret Beneath the Ancient Barn"
+ * Triggered when inspecting the glowing hatch at the Ancient Barn door.
+ * Gideon reveals the Municipal Catacombs and equips the player with Iron Pickaxe + Rusty Sword.
+ */
+export function buildBarnScene03Nodes(): Record<string, DialogueNode> {
+  return {
+    barn3_1: {
+      id: 'barn3_1',
+      speakerId: 'gideon',
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'Espere aí, {heir} {name}... Eu sabia que um dia você notaria o brilho esmeralda vazando por baixo das tábuas do Celeiro Antigo.',
+        en: 'Hold on there, {heir} {name}... I knew one day you would notice that emerald glow leaking from beneath the Ancient Barn floorboards.',
+      },
+      nextNodeId: 'barn3_2',
+    },
+    barn3_2: {
+      id: 'barn3_2',
+      speakerId: 'gideon',
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          'Esse alçapão de pedra leva às Catacumbas Municipais — as antigas minas seladas por Alistair e pela Prefeitura quando a Bruma subiu das profundezas.',
+        en: 'That stone hatch descends into the Municipal Catacombs—the old mines sealed off by Alistair and Town Hall when the Mist rose from below.',
+      },
+      nextNodeId: 'barn3_3',
+    },
+    barn3_3: {
+      id: 'barn3_3',
+      speakerId: 'gideon',
+      expression: 'neutral',
+      reward: { itemId: 'iron_pickaxe', quantity: 1 },
+      text: {
+        'pt-BR':
+          'Lá embaixo há minérios raros de Cobre, Ferro, Ouro e Cristal Esmeralda... além das últimas Cartas seladas nos andares 5 e 10. Tome a Picareta de Ferro de Alistair, {name}.',
+        en: "Down there lie rare Copper, Iron, Gold, and Emerald Crystals... along with the final sealed Cards on Floors 5 and 10. Take Alistair's Iron Pickaxe, {name}.",
+      },
+      nextNodeId: 'barn3_4',
+    },
+    barn3_4: {
+      id: 'barn3_4',
+      speakerId: 'gideon',
+      expression: 'dark',
+      reward: { itemId: 'rusty_sword', quantity: 1 },
+      text: {
+        'pt-BR':
+          'E leve esta Espada Enferrujada também, {rookie}. Slimes da Névoa, Morcegos das Catacumbas e até Esqueletos Burocratas ainda patrulham os túneis. Leve comida para curar sua Vida — o elevador destrava nos andares 5 e 10!',
+        en: 'And take this Rusty Sword too, {rookie}. Mist Slimes, Catacomb Bats, and even Bureaucrat Skeletons still patrol the tunnels. Pack food to restore your Health—the mine elevator unlocks at Floors 5 and 10!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export class DialogueManager {
+  private active = false;
+  private scriptId: string | null = null;
+  private nodes: Record<string, DialogueNode> = {};
+  private currentNodeId: string | null = null;
+  private revealedFloat = 0;
+  private selectedChoiceIndex = 0;
+  private blipCooldown = 0;
+  private rewardedNodes = new Set<string>();
+
+  private readonly CHARS_PER_SEC = 46;
+
+  public isActive(): boolean {
+    return this.active;
+  }
+
+  public start(
+    scriptId: string,
+    nodes: Record<string, DialogueNode>,
+    startNodeId: string,
+    callbacks: DialogueCallbacks
+  ): void {
+    const startNode = nodes[startNodeId];
+    if (!startNode) return;
+
+    this.active = true;
+    this.scriptId = scriptId;
+    this.nodes = nodes;
+    this.currentNodeId = startNodeId;
+    this.revealedFloat = 0;
+    this.selectedChoiceIndex = 0;
+    this.blipCooldown = 0;
+    this.rewardedNodes.clear();
+
+    this.triggerNodeRewardIfNeeded(startNode, callbacks);
+  }
+
+  private triggerNodeRewardIfNeeded(node: DialogueNode, callbacks: DialogueCallbacks): void {
+    if (node.reward && !this.rewardedNodes.has(node.id)) {
+      this.rewardedNodes.add(node.id);
+      callbacks.onReward(node.reward);
+    }
+  }
+
+  public update(dt: number, player: PlayerIdentityContext, callbacks: DialogueCallbacks): void {
+    if (!this.active || !this.currentNodeId) return;
+    const node = this.nodes[this.currentNodeId];
+    if (!node) return;
+
+    const fullLen = formatDialogue(node.text[player.language], player).length;
+    if (this.revealedFloat < fullLen) {
+      const prevInt = Math.floor(this.revealedFloat);
+      this.revealedFloat = Math.min(fullLen, this.revealedFloat + dt * this.CHARS_PER_SEC);
+      const nextInt = Math.floor(this.revealedFloat);
+
+      this.blipCooldown -= dt;
+      if (nextInt > prevInt && this.blipCooldown <= 0) {
+        this.blipCooldown = 0.065;
+        callbacks.onTypeBlip?.();
+      }
+    }
+  }
+
+  public moveChoice(delta: number): boolean {
+    if (!this.active || !this.currentNodeId) return false;
+    const node = this.nodes[this.currentNodeId];
+    if (!node || !node.choices || node.choices.length === 0) return false;
+
+    const len = node.choices.length;
+    const next = (((this.selectedChoiceIndex + delta) % len) + len) % len;
+    if (next === this.selectedChoiceIndex) return false;
+    this.selectedChoiceIndex = next;
+    return true;
+  }
+
+  public setSelectedChoice(index: number): boolean {
+    if (!this.active || !this.currentNodeId) return false;
+    const node = this.nodes[this.currentNodeId];
+    if (!node || !node.choices || index < 0 || index >= node.choices.length) return false;
+    if (this.selectedChoiceIndex === index) return false;
+    this.selectedChoiceIndex = index;
+    return true;
+  }
+
+  public advanceOrSelect(
+    player: PlayerIdentityContext,
+    callbacks: DialogueCallbacks,
+    explicitChoiceIndex?: number
+  ): 'completed_line' | 'advanced' | 'closed' {
+    if (!this.active || !this.currentNodeId) return 'closed';
+    const node = this.nodes[this.currentNodeId];
+    if (!node) {
+      this.close(callbacks);
+      return 'closed';
+    }
+
+    const fullLen = formatDialogue(node.text[player.language], player).length;
+    if (this.revealedFloat < fullLen) {
+      this.revealedFloat = fullLen;
+      return 'completed_line';
+    }
+
+    if (node.choices && node.choices.length > 0) {
+      const idx =
+        explicitChoiceIndex !== undefined ? explicitChoiceIndex : this.selectedChoiceIndex;
+      const choice = node.choices[idx] ?? node.choices[0];
+      if (choice.affinityDelta) {
+        callbacks.onAffinityChange(choice.affinityDelta.npcId, choice.affinityDelta.amount);
+      }
+      if (choice.affinityDeltas) {
+        for (const entry of choice.affinityDeltas) {
+          callbacks.onAffinityChange(entry.npcId, entry.amount);
+        }
+      }
+      if (choice.reputationDelta) {
+        callbacks.onReputationChange(choice.reputationDelta.kind, choice.reputationDelta.amount);
+      }
+      this.transitionTo(choice.nextNodeId, callbacks);
+      return this.active ? 'advanced' : 'closed';
+    }
+
+    if (node.nextNodeId) {
+      this.transitionTo(node.nextNodeId, callbacks);
+      return this.active ? 'advanced' : 'closed';
+    }
+
+    this.close(callbacks);
+    return 'closed';
+  }
+
+  private transitionTo(nextNodeId: string, callbacks: DialogueCallbacks): void {
+    const nextNode = this.nodes[nextNodeId];
+    if (!nextNode) {
+      this.close(callbacks);
+      return;
+    }
+    this.currentNodeId = nextNodeId;
+    this.revealedFloat = 0;
+    this.selectedChoiceIndex = 0;
+    this.blipCooldown = 0;
+    this.triggerNodeRewardIfNeeded(nextNode, callbacks);
+  }
+
+  private close(callbacks: DialogueCallbacks): void {
+    const finishedId = this.scriptId;
+    this.active = false;
+    this.scriptId = null;
+    this.currentNodeId = null;
+    this.nodes = {};
+    this.revealedFloat = 0;
+    this.selectedChoiceIndex = 0;
+    if (finishedId) {
+      callbacks.onScriptComplete(finishedId);
+    }
+  }
+
+  public getSnapshot(player: PlayerIdentityContext): DialogueSnapshot | null {
+    if (!this.active || !this.currentNodeId) return null;
+    const node = this.nodes[this.currentNodeId];
+    if (!node) return null;
+
+    const fullText = formatDialogue(node.text[player.language], player);
+    const revealedCount = Math.min(fullText.length, Math.floor(this.revealedFloat));
+    const isLineComplete = revealedCount >= fullText.length;
+
+    return {
+      active: true,
+      scriptId: this.scriptId,
+      speakerId: node.speakerId,
+      expression: node.expression,
+      fullText,
+      visibleText: fullText.slice(0, revealedCount),
+      isLineComplete,
+      choices: (node.choices ?? []).map((c, idx) => ({
+        index: idx,
+        archetype: c.archetype,
+        text: formatDialogue(c.text[player.language], player),
+      })),
+      selectedChoiceIndex: this.selectedChoiceIndex,
+    };
+  }
+}

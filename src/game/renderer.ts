@@ -1,0 +1,5019 @@
+import { AssetManager } from '../assetManager';
+import { drawLayeredPlayerSprite } from '../characterCreator';
+import { TimeSnapshot } from '../time';
+import { CardCollectionSystem, WorldCardPickup } from './cards';
+import {
+  CraftingStationSnapshot,
+  Direction,
+  GameState,
+  PALETTE,
+  SCREEN,
+  WORLD,
+} from './config';
+import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem } from './farming';
+import { ForageNode, GameMap, TileType, WorldProp } from './map';
+import {
+  MineEnemyEntity,
+  MineFloorState,
+  MineRockEntity,
+  SwordSlashEffect,
+} from './mines';
+import { Player } from './player';
+
+interface FogBand {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  speed: number;
+  alpha: number;
+  phase: number;
+}
+
+interface Firefly {
+  baseX: number;
+  baseY: number;
+  radiusX: number;
+  radiusY: number;
+  speed: number;
+  phase: number;
+  isRune: boolean;
+}
+
+export class Renderer {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private groundCanvas: HTMLCanvasElement;
+  private groundCtx: CanvasRenderingContext2D;
+  private lightCanvas: HTMLCanvasElement;
+  private lightCtx: CanvasRenderingContext2D;
+  private assets: AssetManager;
+
+  public camX = 0;
+  public camY = 0;
+
+  private fogBands: FogBand[] = [];
+  private fireflies: Firefly[] = [];
+
+  constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
+    this.canvas = canvas;
+    this.assets = assets;
+    this.canvas.width = SCREEN.WIDTH;
+    this.canvas.height = SCREEN.HEIGHT;
+
+    const ctx = this.canvas.getContext('2d', { alpha: false });
+    if (!ctx) {
+      throw new Error('Could not initialize 2D rendering context');
+    }
+    this.ctx = ctx;
+    this.ctx.imageSmoothingEnabled = false;
+
+    // Offscreen static ground buffer (960x640) for crisp 60fps performance
+    this.groundCanvas = document.createElement('canvas');
+    this.groundCanvas.width = map.width;
+    this.groundCanvas.height = map.height;
+    const gCtx = this.groundCanvas.getContext('2d', { alpha: false });
+    if (!gCtx) {
+      throw new Error('Could not initialize offscreen ground context');
+    }
+    this.groundCtx = gCtx;
+    this.groundCtx.imageSmoothingEnabled = false;
+
+    // Offscreen 640x360 dynamic Cozy-Gothic lightmap buffer
+    this.lightCanvas = document.createElement('canvas');
+    this.lightCanvas.width = SCREEN.WIDTH;
+    this.lightCanvas.height = SCREEN.HEIGHT;
+    const lCtx = this.lightCanvas.getContext('2d');
+    if (!lCtx) {
+      throw new Error('Could not initialize offscreen lighting context');
+    }
+    this.lightCtx = lCtx;
+    this.lightCtx.imageSmoothingEnabled = false;
+
+    this.bakeStaticGround(map);
+    this.initAtmosphere(map);
+  }
+
+  private initAtmosphere(map: GameMap): void {
+    // Low mist ribbons sliding slowly along all four borders of Deep-Root Farm
+    this.fogBands = [
+      // North treeline mist
+      { x: 40, y: 68, w: 220, h: 36, speed: 9, alpha: 0.22, phase: 0.2 },
+      { x: 340, y: 76, w: 260, h: 42, speed: 7, alpha: 0.19, phase: 1.8 },
+      { x: 680, y: 66, w: 240, h: 38, speed: 10, alpha: 0.21, phase: 3.1 },
+      // South fence mist
+      { x: 80, y: map.height - 64, w: 250, h: 44, speed: 8.5, alpha: 0.24, phase: 0.7 },
+      { x: 420, y: map.height - 54, w: 290, h: 48, speed: 6.5, alpha: 0.22, phase: 2.4 },
+      { x: 740, y: map.height - 68, w: 220, h: 42, speed: 9.5, alpha: 0.2, phase: 4.1 },
+      // West border mist near the ancient barn
+      { x: -20, y: 210, w: 150, h: 90, speed: 5.5, alpha: 0.18, phase: 1.1 },
+      { x: -30, y: 410, w: 170, h: 96, speed: 6.2, alpha: 0.2, phase: 2.9 },
+      // East gate mist around Gideon
+      { x: map.width - 150, y: 260, w: 180, h: 86, speed: -6.0, alpha: 0.21, phase: 0.5 },
+      { x: map.width - 170, y: 430, w: 190, h: 84, speed: -5.2, alpha: 0.19, phase: 3.6 },
+    ];
+
+    // Subtle twilight fireflies & barn rune motes
+    this.fireflies = [
+      // Barn runic motes (#3FE0A0)
+      { baseX: 144, baseY: 220, radiusX: 20, radiusY: 14, speed: 1.1, phase: 0.0, isRune: true },
+      { baseX: 132, baseY: 210, radiusX: 16, radiusY: 18, speed: 0.9, phase: 2.1, isRune: true },
+      { baseX: 156, baseY: 226, radiusX: 18, radiusY: 12, speed: 1.3, phase: 4.0, isRune: true },
+      { baseX: 144, baseY: 232, radiusX: 26, radiusY: 10, speed: 0.8, phase: 5.2, isRune: true },
+      // Cozy evening fireflies (#E8A849) near woods, well, and east gate
+      { baseX: 540, baseY: 175, radiusX: 22, radiusY: 14, speed: 0.7, phase: 1.2, isRune: false },
+      { baseX: 690, baseY: 185, radiusX: 28, radiusY: 18, speed: 0.65, phase: 3.4, isRune: false },
+      { baseX: 780, baseY: 280, radiusX: 24, radiusY: 16, speed: 0.85, phase: 0.8, isRune: false },
+      { baseX: 830, baseY: 365, radiusX: 20, radiusY: 14, speed: 0.75, phase: 2.7, isRune: false },
+      { baseX: 165, baseY: 480, radiusX: 24, radiusY: 12, speed: 0.6, phase: 4.5, isRune: false },
+      { baseX: 460, baseY: 540, radiusX: 30, radiusY: 14, speed: 0.72, phase: 1.9, isRune: false },
+    ];
+  }
+
+  public rebakeGround(map: GameMap): void {
+    this.bakeStaticGround(map);
+  }
+
+  private bakeStaticGround(map: GameMap): void {
+    if (this.groundCanvas.width !== map.width || this.groundCanvas.height !== map.height) {
+      this.groundCanvas.width = map.width;
+      this.groundCanvas.height = map.height;
+    }
+    const g = this.groundCtx;
+    const T = map.tileSize;
+    g.imageSmoothingEnabled = false;
+
+    const tileset = this.assets.getImage(
+      map.id === 'square' || map.id === 'church' ? 'townTileset' : 'farmTileset'
+    );
+    const tilesetCols = tileset ? Math.floor(tileset.naturalWidth / T) : 0;
+
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        const tile = map.tiles[r][c];
+        const seed = map.tileSeeds[r][c];
+        const x = c * T;
+        const y = r * T;
+
+        if (
+          tileset &&
+          tilesetCols > tile &&
+          tileset.naturalHeight >= T &&
+          tile !== TileType.WoodFloor &&
+          tile !== TileType.Water
+        ) {
+          AssetManager.drawCrisp(g, tileset, tile * T, 0, T, T, x, y, T, T);
+          continue;
+        }
+
+        if (tile === TileType.DarkForestFloor) {
+          this.drawForestFloorTile(g, x, y, seed);
+        } else if (tile === TileType.Grass || tile === TileType.GrassWild) {
+          this.drawGrassTile(g, x, y, seed, tile === TileType.GrassWild);
+        } else if (tile === TileType.Cobblestone) {
+          this.drawCobblestoneTile(g, x, y, seed, map, c, r);
+        } else if (tile === TileType.Soil) {
+          this.drawSoilTile(g, x, y, seed, map, c, r);
+        } else if (tile === TileType.WoodFloor) {
+          this.drawWoodFloorTile(g, x, y, seed, map.id === 'beach');
+        } else if (tile === TileType.Water) {
+          this.drawWaterTile(g, x, y, seed);
+        }
+      }
+    }
+  }
+
+  private drawWoodFloorTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    isPier: boolean
+  ): void {
+    g.fillStyle = isPier ? '#3E332B' : '#4A3528';
+    g.fillRect(x, y, 32, 32);
+    // Horizontal timber planks with seam lines & subtle nail dots
+    const plankColors = isPier
+      ? ['#574638', '#4E3F33', '#5F4C3D']
+      : ['#634734', '#583E2D', '#6D4F3A'];
+    for (let i = 0; i < 4; i++) {
+      const py = y + i * 8;
+      g.fillStyle = plankColors[(Math.floor(seed * 19) + i) % plankColors.length];
+      g.fillRect(x, py + 1, 32, 7);
+      g.fillStyle = PALETTE.woodDark;
+      g.fillRect(x, py, 32, 1);
+      const jointX = x + ((Math.floor(seed * 53) + i * 11) % 24) + 3;
+      g.fillRect(jointX, py, 1, 8);
+      g.fillStyle = PALETTE.stoneDark;
+      g.fillRect(jointX - 2, py + 3, 1, 1);
+      g.fillRect(jointX + 2, py + 3, 1, 1);
+    }
+  }
+
+  private drawWaterTile(g: CanvasRenderingContext2D, x: number, y: number, seed: number): void {
+    g.fillStyle = '#1B3447';
+    g.fillRect(x, y, 32, 32);
+    g.fillStyle = '#224259';
+    g.fillRect(x, y + 6, 32, 10);
+    g.fillStyle = '#172C3D';
+    g.fillRect(x, y + 20, 32, 8);
+    // Crisp Cozy-Gothic seafoam / moonlight crest highlights
+    const wx = x + Math.floor(seed * 18) + 2;
+    const wy = y + Math.floor((seed * 73) % 22) + 4;
+    g.fillStyle = '#3C6A82';
+    g.fillRect(wx, wy, 10, 2);
+    g.fillStyle = '#7FB2C4';
+    g.fillRect(wx + 2, wy, 4, 1);
+  }
+
+  private drawForestFloorTile(g: CanvasRenderingContext2D, x: number, y: number, seed: number): void {
+    g.fillStyle = PALETTE.grassDeep;
+    g.fillRect(x, y, 32, 32);
+    g.fillStyle = PALETTE.night;
+    g.fillRect(x, y, 32, 10);
+    if (seed > 0.4) {
+      g.fillStyle = PALETTE.grassDark;
+      g.fillRect(x + Math.floor(seed * 18) + 4, y + 16, 4, 2);
+      g.fillRect(x + Math.floor(seed * 12) + 8, y + 24, 5, 2);
+    }
+  }
+
+  private drawGrassTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    isWild: boolean
+  ): void {
+    g.fillStyle = PALETTE.grass;
+    g.fillRect(x, y, 32, 32);
+
+    // Subtle organic tonal patches
+    const p1 = Math.floor((seed * 97) % 20);
+    const p2 = Math.floor((seed * 53) % 20);
+    g.fillStyle = PALETTE.grassDark;
+    g.fillRect(x + p1, y + p2, 6, 3);
+    g.fillRect(x + ((p1 + 14) % 24), y + ((p2 + 12) % 24), 5, 2);
+
+    // Crisp grass blade tufts
+    g.fillStyle = PALETTE.grassLight;
+    const bx = x + Math.floor((seed * 23) % 24) + 3;
+    const by = y + Math.floor((seed * 41) % 22) + 4;
+    g.fillRect(bx, by, 1, 3);
+    g.fillRect(bx + 2, by + 1, 1, 2);
+    if (seed > 0.35) {
+      g.fillRect(x + ((bx + 11) % 26) + 2, y + ((by + 13) % 24) + 2, 1, 3);
+      g.fillRect(x + ((bx + 13) % 26) + 2, y + ((by + 14) % 24) + 2, 1, 2);
+    }
+
+    // Subtle cozy-gothic wildflower / dusk clover dots
+    if (isWild) {
+      const fx = x + Math.floor((seed * 71) % 20) + 5;
+      const fy = y + Math.floor((seed * 89) % 20) + 5;
+      g.fillStyle = PALETTE.grassDark;
+      g.fillRect(fx - 1, fy + 1, 4, 2);
+      g.fillStyle = seed > 0.89 ? PALETTE.uiText : PALETTE.fog;
+      g.fillRect(fx, fy, 2, 2);
+      if (seed > 0.85) {
+        g.fillStyle = PALETTE.uiGold;
+        g.fillRect(fx + 6, fy + 5, 2, 1);
+      }
+    }
+  }
+
+  private drawCobblestoneTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    map: GameMap,
+    c: number,
+    r: number
+  ): void {
+    // Base mortar
+    g.fillStyle = PALETTE.stoneDark;
+    g.fillRect(x, y, 32, 32);
+
+    // Hand-laid 3x2 stone pattern with deterministic subtle variation
+    const stones = [
+      { ox: 1, oy: 1, w: 9, h: 13 },
+      { ox: 12, oy: 1, w: 10, h: 13 },
+      { ox: 24, oy: 1, w: 7, h: 13 },
+      { ox: 1, oy: 16, w: 13, h: 14 },
+      { ox: 16, oy: 16, w: 15, h: 14 },
+    ];
+
+    for (let i = 0; i < stones.length; i++) {
+      const s = stones[i];
+      const shadeShift = ((Math.floor(seed * 100) + i * 17) % 3);
+      g.fillStyle = shadeShift === 0 ? PALETTE.stone : shadeShift === 1 ? '#3C4452' : '#323845';
+      g.fillRect(x + s.ox, y + s.oy, s.w, s.h);
+      // Top-left bevel highlight
+      g.fillStyle = PALETTE.stoneLight;
+      g.fillRect(x + s.ox + 1, y + s.oy + 1, s.w - 3, 1);
+      g.fillRect(x + s.ox + 1, y + s.oy + 1, 1, s.h - 4);
+      // Corner rounding notch
+      g.fillStyle = PALETTE.stoneDark;
+      g.fillRect(x + s.ox, y + s.oy, 1, 1);
+      g.fillRect(x + s.ox + s.w - 1, y + s.oy + s.h - 1, 1, 1);
+    }
+
+    // Soft grass edging where cobblestone borders grass
+    const isGrass = (nc: number, nr: number) => {
+      if (nc < 0 || nc >= map.cols || nr < 0 || nr >= map.rows) return false;
+      const t = map.tiles[nr][nc];
+      return t === TileType.Grass || t === TileType.GrassWild;
+    };
+
+    g.fillStyle = PALETTE.grassDark;
+    if (isGrass(c, r - 1)) {
+      g.fillRect(x, y, 32, 2);
+      g.fillStyle = PALETTE.grass;
+      g.fillRect(x + 3, y, 5, 3);
+      g.fillRect(x + 19, y, 6, 2);
+    }
+    g.fillStyle = PALETTE.grassDark;
+    if (isGrass(c, r + 1)) {
+      g.fillRect(x, y + 30, 32, 2);
+      g.fillStyle = PALETTE.grass;
+      g.fillRect(x + 7, y + 29, 6, 3);
+      g.fillRect(x + 22, y + 30, 5, 2);
+    }
+    g.fillStyle = PALETTE.grassDark;
+    if (isGrass(c - 1, r)) {
+      g.fillRect(x, y, 2, 32);
+    }
+    if (isGrass(c + 1, r)) {
+      g.fillRect(x + 30, y, 2, 32);
+    }
+  }
+
+  private drawSoilTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    map: GameMap,
+    c: number,
+    r: number
+  ): void {
+    // Arable central farm plot (untilled soft earthy meadow ready to be hoed into #4A3528 tilled soil)
+    g.fillStyle = '#385D41';
+    g.fillRect(x, y, 32, 32);
+
+    // Subtle loamy earth speckles hinting this field is fertile & tillable
+    g.fillStyle = '#3F5038';
+    const px = x + Math.floor((seed * 23) % 20) + 4;
+    const py = y + Math.floor((seed * 59) % 20) + 4;
+    g.fillRect(px, py, 6, 3);
+    g.fillRect(x + ((px + 13) % 22) + 3, y + ((py + 11) % 22) + 3, 4, 2);
+
+    g.fillStyle = PALETTE.grassLight;
+    g.fillRect(x + Math.floor((seed * 41) % 22) + 4, y + Math.floor((seed * 19) % 22) + 4, 1, 2);
+
+    // Clean recessed border edge around the arable field perimeter
+    const isSoil = (nc: number, nr: number) =>
+      nc >= 0 && nc < map.cols && nr >= 0 && nr < map.rows && map.tiles[nr][nc] === TileType.Soil;
+
+    const topEdge = !isSoil(c, r - 1);
+    const bottomEdge = !isSoil(c, r + 1);
+    const leftEdge = !isSoil(c - 1, r);
+    const rightEdge = !isSoil(c + 1, r);
+
+    if (topEdge) {
+      g.fillStyle = PALETTE.grassDark;
+      g.fillRect(x, y, 32, 2);
+      g.fillStyle = PALETTE.soilDark;
+      g.fillRect(x, y + 2, 32, 1);
+    }
+    if (bottomEdge) {
+      g.fillStyle = PALETTE.soilDark;
+      g.fillRect(x, y + 29, 32, 1);
+      g.fillStyle = PALETTE.grassDark;
+      g.fillRect(x, y + 30, 32, 2);
+    }
+    if (leftEdge) {
+      g.fillStyle = PALETTE.grassDark;
+      g.fillRect(x, y, 2, 32);
+      g.fillStyle = PALETTE.soilDark;
+      g.fillRect(x + 2, y, 1, 32);
+    }
+    if (rightEdge) {
+      g.fillStyle = PALETTE.soilDark;
+      g.fillRect(x + 29, y, 1, 32);
+      g.fillStyle = PALETTE.grassDark;
+      g.fillRect(x + 30, y, 2, 32);
+    }
+
+    // Small wooden corner stakes framing the arable field
+    if (
+      (topEdge && leftEdge) ||
+      (topEdge && rightEdge) ||
+      (bottomEdge && leftEdge) ||
+      (bottomEdge && rightEdge)
+    ) {
+      const sx = leftEdge ? x + 2 : x + 25;
+      const sy = topEdge ? y + 1 : y + 24;
+      g.fillStyle = PALETTE.woodDark;
+      g.fillRect(sx, sy, 5, 7);
+      g.fillStyle = PALETTE.woodTrim;
+      g.fillRect(sx + 1, sy, 3, 2);
+    }
+  }
+
+  public updateCamera(
+    gameState: GameState,
+    player: Player,
+    map: GameMap,
+    time: number
+  ): void {
+    let targetX: number;
+    let targetY: number;
+
+    if (gameState !== 'PLAYING') {
+      // Gentle cinematic drift across Deep-Root Farm showcasing the barn, house, soil plot, and Gideon
+      const maxX = map.width - SCREEN.WIDTH;
+      const maxY = map.height - SCREEN.HEIGHT;
+      targetX = maxX * (0.36 + 0.28 * Math.sin(time * 0.14));
+      targetY = maxY * (0.34 + 0.12 * Math.cos(time * 0.11));
+    } else {
+      // Lock camera smoothly onto player center
+      targetX = player.x - SCREEN.WIDTH * 0.5;
+      targetY = player.y - player.spriteHeight * 0.35 - SCREEN.HEIGHT * 0.5;
+    }
+
+    // Clamp to map bounds (or center cleanly if map is smaller than viewport, e.g. Farmhouse Interior)
+    const clampedX =
+      map.width <= SCREEN.WIDTH
+        ? -(SCREEN.WIDTH - map.width) * 0.5
+        : Math.max(0, Math.min(map.width - SCREEN.WIDTH, targetX));
+    const clampedY =
+      map.height <= SCREEN.HEIGHT
+        ? -(SCREEN.HEIGHT - map.height) * 0.5
+        : Math.max(0, Math.min(map.height - SCREEN.HEIGHT, targetY));
+
+    this.camX = Math.round(clampedX);
+    this.camY = Math.round(clampedY);
+  }
+
+  public render(
+    gameState: GameState,
+    map: GameMap,
+    player: Player,
+    farming: FarmingSystem,
+    cards: CardCollectionSystem,
+    timeSnap: TimeSnapshot,
+    fogMultiplier: number,
+    time: number,
+    showSafeArea: boolean,
+    nearNpcPrompt: { x: number; y: number; text: string } | null,
+    pickupPrompt: { x: number; y: number; text: string } | null,
+    worldPrompt: { x: number; y: number; text: string } | null,
+    exitSignPrompt: { x: number; y: number; text: string } | null,
+    debugAssetsText: string,
+    fadeAlpha = 0,
+    craftingStations: CraftingStationSnapshot[] = [],
+    bakeryRestored = false,
+    mineFloorState: MineFloorState | null = null,
+    activeSlash: SwordSlashEffect | null = null,
+    showGhostShipShimmer = false
+  ): void {
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    const isFarm = map.id === 'farm';
+    const isMines = map.id === 'mines';
+    const isEveningWindow = gameState !== 'PLAYING' ? true : timeSnap.minutes >= 17 * 60;
+    const isTwilightOrNight = isEveningWindow;
+
+    const isIndoor = map.id === 'house' || map.id === 'gym';
+
+    // 1. Clear with official Night Shadow (#1B2A38)
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+    // 2. Blit baked ground layer (pixel-snapped camera; supports centered small interiors)
+    ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
+
+    ctx.save();
+    ctx.translate(-this.camX, -this.camY);
+
+    // 3. Dynamic tilled / watered soil tiles (Deep-Root Farm only)
+    if (isFarm) {
+      this.drawTilledPlots(ctx, farming);
+
+      // 4. Target tile highlight (subtle dotted #D9B45B 32x32 outline ahead of player)
+      if (gameState === 'PLAYING') {
+        const target = farming.getTargetTileAhead(player.x, player.y, player.facing);
+        this.drawTargetTileHighlight(
+          ctx,
+          target.col,
+          target.row,
+          farming.isArable(target.col, target.row),
+          time
+        );
+      }
+
+      // 5. Ground-level animated runic spill in front of the Ancient Barn door (#3FE0A0)
+      this.drawBarnGroundGlow(ctx, time);
+    } else if (map.id === 'square') {
+      // Subtle damp cobblestone puddle sheen in Cinzaverde Square
+      this.drawSquareDampSheen(ctx, time);
+    } else if (map.id === 'beach') {
+      this.drawBeachWaterAnimation(ctx, map, time, showGhostShipShimmer);
+    } else if (isMines && mineFloorState) {
+      this.drawMineFloorGroundFeatures(ctx, mineFloorState, time);
+    } else if (isIndoor) {
+      // Cozy interior timber frame walls border
+      ctx.strokeStyle = PALETTE.uiGold;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(33, 65, map.width - 66, map.height - 98);
+    }
+
+    // 6. Player sprint dust particles
+    for (const p of player.dustParticles) {
+      const alpha = Math.max(0, p.life / p.maxLife) * 0.65;
+      ctx.fillStyle = `rgba(239, 228, 206, ${alpha.toFixed(2)})`;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    }
+
+    // 7. Y-Sorted render queue (Props + Planted Crops + Visible World Cards + Player)
+    const renderItems: Array<{ sortY: number; draw: () => void }> = [];
+
+    const stationMap = new Map<string, CraftingStationSnapshot>();
+    for (const st of craftingStations) {
+      stationMap.set(st.stationId, st);
+    }
+
+    for (const prop of map.props) {
+      if (
+        prop.x + prop.w < this.camX - 48 ||
+        prop.x > this.camX + SCREEN.WIDTH + 48 ||
+        prop.y + prop.h < this.camY - 48 ||
+        prop.y > this.camY + SCREEN.HEIGHT + 48
+      ) {
+        continue;
+      }
+      renderItems.push({
+        sortY: prop.sortY,
+        draw: () =>
+          this.drawProp(
+            ctx,
+            prop,
+            time,
+            timeSnap.minutes,
+            isTwilightOrNight,
+            stationMap,
+            bakeryRestored
+          ),
+      });
+    }
+
+    // Planted crops Y-sorted at bottom of their 32x32 tile (Farm only)
+    if (isFarm) {
+      farming.tiles.forEach((tile) => {
+        if (!tile.crop) return;
+        const tx = tile.col * WORLD.TILE_SIZE;
+        const ty = tile.row * WORLD.TILE_SIZE;
+        if (
+          tx + 32 < this.camX - 16 ||
+          tx > this.camX + SCREEN.WIDTH + 16 ||
+          ty + 32 < this.camY - 16 ||
+          ty > this.camY + SCREEN.HEIGHT + 16
+        ) {
+          return;
+        }
+        renderItems.push({
+          sortY: ty + 24,
+          draw: () => this.drawPlantedCrop(ctx, tile, time),
+        });
+      });
+    }
+
+    // Whispering Woods daily forageables (Hardwood, Phosphor Mushroom, Rare Herb)
+    if (map.id === 'woods' && map.forageNodes.length > 0) {
+      for (const node of map.forageNodes) {
+        if (node.collected) continue;
+        renderItems.push({
+          sortY: node.y + 8,
+          draw: () => this.drawForageNode(ctx, node, time),
+        });
+      }
+    }
+
+    // Municipal Catacombs live rocks, vault chest, and enemies
+    if (isMines && mineFloorState) {
+      for (const rock of mineFloorState.rocks) {
+        renderItems.push({
+          sortY: rock.y + 12,
+          draw: () => this.drawMineRock(ctx, rock, time),
+        });
+      }
+      if (mineFloorState.vaultZone) {
+        const vz = mineFloorState.vaultZone;
+        renderItems.push({
+          sortY: vz.y + 12,
+          draw: () =>
+            this.drawMineVaultChest(ctx, vz.x, vz.y, vz.opened, time),
+        });
+      }
+      for (const enemy of mineFloorState.enemies) {
+        renderItems.push({
+          sortY: enemy.y + 8,
+          draw: () => this.drawMineEnemy(ctx, enemy, time),
+        });
+      }
+    }
+
+    // Collectible Legend Cards visible on current map / time / proximity
+    for (const pickup of cards.worldPickups) {
+      if (
+        !cards.isPickupVisible(
+          pickup,
+          map.id,
+          timeSnap.nightCardWindow,
+          player.x,
+          player.y,
+          isEveningWindow
+        )
+      ) {
+        continue;
+      }
+      renderItems.push({
+        sortY:
+          pickup.nightOnly || pickup.proximityRevealRadius !== undefined
+            ? pickup.y + 128
+            : pickup.y,
+        draw: () => this.drawWorldCardPickup(ctx, pickup, time),
+      });
+    }
+
+    if (gameState === 'PLAYING') {
+      renderItems.push({
+        sortY: player.y,
+        draw: () => this.drawPlayer(ctx, player, time, timeSnap.lanternActive || isMines),
+      });
+    }
+
+    renderItems.sort((a, b) => a.sortY - b.sortY);
+    for (const item of renderItems) {
+      item.draw();
+    }
+
+    // 7b. Active real-time sword slash arc in the Mines
+    if (isMines && activeSlash && activeSlash.timer > 0) {
+      this.drawSwordSlashArc(ctx, activeSlash);
+    }
+
+    // 8. Farm action particles (soil clods, water droplets, harvest sparkles)
+    for (const fp of farming.particles) {
+      const alpha = Math.max(0, fp.life / fp.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = fp.color;
+      ctx.fillRect(Math.round(fp.x), Math.round(fp.y), fp.size, fp.size);
+      ctx.restore();
+    }
+
+    // 9. Chimney smoke & evening fireflies/runic motes (outdoor maps only)
+    if (map.id === 'farm' || map.id === 'square') {
+      this.drawChimneySmoke(ctx, map, time);
+    }
+    if (!isIndoor) {
+      this.drawFireflies(ctx, map, time);
+      // 10. Drifting low fog (#5B587A) intensified smoothly during twilight & night
+      this.drawEdgeFog(ctx, map, time, fogMultiplier);
+      // 10b. Card #02 passive visual: subtle emerald shimmer drifting across misty nights
+      if (cards.isUnlocked(2) && timeSnap.nightCardWindow) {
+        this.drawNocturnalCard02Shimmer(ctx, map, time);
+      }
+    }
+
+    ctx.restore();
+
+    // 11. Dynamic Cozy-Gothic Time-of-Day Lighting Layer (Morning -> Afternoon -> Twilight -> Night cutouts)
+    this.drawDynamicLighting(ctx, map, player, cards, timeSnap, gameState, time);
+
+    // 12. World-space prompts & floating texts drawn crisply ABOVE lighting so always legible
+    ctx.save();
+    ctx.translate(-this.camX, -this.camY);
+
+    if (gameState === 'PLAYING' && nearNpcPrompt) {
+      const bob = Math.round(Math.sin(time * 3.4) * 1.5);
+      this.drawNpcSpeechBalloon(
+        ctx,
+        Math.round(nearNpcPrompt.x),
+        Math.round(nearNpcPrompt.y - 54 + bob),
+        nearNpcPrompt.text
+      );
+    }
+
+    if (gameState === 'PLAYING' && pickupPrompt) {
+      this.drawNpcNameplate(
+        ctx,
+        Math.round(pickupPrompt.x),
+        Math.round(pickupPrompt.y - 22),
+        pickupPrompt.text
+      );
+    }
+
+    if (gameState === 'PLAYING' && worldPrompt) {
+      this.drawNpcNameplate(
+        ctx,
+        Math.round(worldPrompt.x),
+        Math.round(worldPrompt.y),
+        worldPrompt.text
+      );
+    }
+
+    if (gameState === 'PLAYING' && exitSignPrompt) {
+      const bob = Math.round(Math.sin(time * 2.8) * 1.5);
+      this.drawNpcNameplate(
+        ctx,
+        Math.round(exitSignPrompt.x),
+        Math.round(exitSignPrompt.y + bob),
+        exitSignPrompt.text
+      );
+    }
+
+    this.drawFloatingTexts(ctx, farming);
+    ctx.restore();
+
+    // 13. Subtle cozy vignette framing
+    this.drawVignette(ctx);
+
+    // 14. Smooth sleep/exhaustion dark fade transition (#1B2A38)
+    if (fadeAlpha > 0.005) {
+      ctx.fillStyle = `rgba(27, 42, 56, ${Math.min(1, fadeAlpha).toFixed(3)})`;
+      ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+    }
+
+    // 15. Optional [F1] 90% Title-Safe Area Guide + discreet debug asset counter
+    if (showSafeArea) {
+      this.drawSafeAreaGuide(ctx, debugAssetsText);
+    }
+  }
+
+  private drawTilledPlots(ctx: CanvasRenderingContext2D, farming: FarmingSystem): void {
+    const T = WORLD.TILE_SIZE;
+    farming.tiles.forEach((tile) => {
+      if (!tile.tilled) return;
+      const x = tile.col * T;
+      const y = tile.row * T;
+
+      if (
+        x + T < this.camX ||
+        x > this.camX + SCREEN.WIDTH ||
+        y + T < this.camY ||
+        y > this.camY + SCREEN.HEIGHT
+      ) {
+        return;
+      }
+
+      // Base tilled soil (#4A3528) vs darkened watered soil (#2A1C15)
+      ctx.fillStyle = tile.watered ? '#2B1D15' : PALETTE.soil;
+      ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+
+      // Furrows
+      const furrowDark = tile.watered ? '#1C120D' : PALETTE.soilFurrow;
+      const ridgeLight = tile.watered ? '#3B281E' : PALETTE.soilLight;
+      for (let fy = 5; fy < 28; fy += 7) {
+        ctx.fillStyle = furrowDark;
+        ctx.fillRect(x + 3, y + fy, 26, 2);
+        ctx.fillStyle = ridgeLight;
+        ctx.fillRect(x + 4, y + fy + 2, 24, 1);
+      }
+
+      // Subtle inner border bevel
+      ctx.fillStyle = tile.watered ? '#1B110C' : PALETTE.soilDark;
+      ctx.fillRect(x + 1, y + 1, T - 2, 1);
+      ctx.fillRect(x + 1, y + 1, 1, T - 2);
+
+      // Moist specular pixels when watered
+      if (tile.watered) {
+        ctx.fillStyle = 'rgba(166, 255, 224, 0.22)';
+        ctx.fillRect(x + 7, y + 7, 2, 1);
+        ctx.fillRect(x + 21, y + 14, 2, 1);
+        ctx.fillRect(x + 12, y + 22, 2, 1);
+      }
+
+      // Stage 07: Fertilizer flecks on tilled soil
+      if (tile.fertilizer === 'organic') {
+        ctx.fillStyle = '#4C7E56';
+        ctx.fillRect(x + 5, y + 10, 2, 2);
+        ctx.fillRect(x + 22, y + 8, 2, 2);
+        ctx.fillRect(x + 16, y + 24, 2, 2);
+        ctx.fillStyle = PALETTE.uiGold;
+        ctx.fillRect(x + 10, y + 18, 2, 2);
+        ctx.fillRect(x + 24, y + 21, 2, 2);
+      } else if (tile.fertilizer === 'corrosive') {
+        ctx.fillStyle = PALETTE.rune;
+        ctx.fillRect(x + 6, y + 9, 2, 2);
+        ctx.fillRect(x + 22, y + 12, 2, 2);
+        ctx.fillRect(x + 11, y + 24, 2, 2);
+        ctx.fillStyle = PALETTE.lamp;
+        ctx.fillRect(x + 17, y + 16, 2, 2);
+        ctx.fillRect(x + 25, y + 23, 2, 2);
+      }
+    });
+  }
+
+  private drawTargetTileHighlight(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    isArable: boolean,
+    time: number
+  ): void {
+    const x = col * WORLD.TILE_SIZE;
+    const y = row * WORLD.TILE_SIZE;
+    const pulse = 0.72 + 0.28 * Math.sin(time * 5.2);
+    const alpha = isArable ? 0.9 * pulse : 0.32 * pulse;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(217, 180, 91, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.strokeRect(x + 1.5, y + 1.5, WORLD.TILE_SIZE - 3, WORLD.TILE_SIZE - 3);
+    ctx.setLineDash([]);
+
+    if (isArable) {
+      // Crisp corner pixel ticks in Civic Gold (#D9B45B)
+      ctx.fillStyle = `rgba(217, 180, 91, ${alpha.toFixed(2)})`;
+      ctx.fillRect(x + 1, y + 1, 4, 1);
+      ctx.fillRect(x + 1, y + 1, 1, 4);
+      ctx.fillRect(x + 27, y + 1, 4, 1);
+      ctx.fillRect(x + 30, y + 1, 1, 4);
+      ctx.fillRect(x + 1, y + 30, 4, 1);
+      ctx.fillRect(x + 1, y + 27, 1, 4);
+      ctx.fillRect(x + 27, y + 30, 4, 1);
+      ctx.fillRect(x + 30, y + 27, 1, 4);
+    }
+    ctx.restore();
+  }
+
+  private drawPlantedCrop(
+    ctx: CanvasRenderingContext2D,
+    tile: ArableTileState,
+    time: number
+  ): void {
+    const crop = tile.crop;
+    if (!crop) return;
+
+    const def = CROP_CATALOG[crop.cropId];
+    const x = tile.col * WORLD.TILE_SIZE;
+    const y = tile.row * WORLD.TILE_SIZE;
+
+    // Gentle ethereal mist shimmer on Mature Mist-Turnip (Nabo da Bruma, Stage 4)
+    if (crop.stage === 4 && def.hasMatureGlow) {
+      const pulse = 0.65 + 0.35 * Math.sin(time * 3.1 + tile.col);
+      ctx.save();
+      const grad = ctx.createRadialGradient(x + 16, y + 16, 2, x + 16, y + 16, 18);
+      grad.addColorStop(0, `rgba(63, 224, 160, ${(0.38 * pulse).toFixed(2)})`);
+      grad.addColorStop(0.55, `rgba(166, 255, 224, ${(0.16 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - 4, y - 4, 40, 40);
+      ctx.restore();
+    }
+
+    // Use external 5-stage spritesheet (160x32) when present in public/assets/crops/
+    const img = this.assets.getImage(def.assetKey);
+    if (img) {
+      const stageW = img.naturalWidth >= 160 ? 32 : img.naturalWidth;
+      const sx = img.naturalWidth >= 160 ? crop.stage * 32 : 0;
+      AssetManager.drawCrisp(ctx, img, sx, 0, stageW, img.naturalHeight, x, y - 2, 32, 32);
+      return;
+    }
+
+    // Handcrafted procedural 5-stage Cozy-Gothic pixel-art fallback
+    this.drawProceduralCrop(ctx, crop.cropId, crop.stage, x, y, time + tile.col * 0.7);
+  }
+
+  private drawProceduralCrop(
+    ctx: CanvasRenderingContext2D,
+    cropId: CropId,
+    stage: 0 | 1 | 2 | 3 | 4,
+    x: number,
+    y: number,
+    t: number
+  ): void {
+    const cx = x + 16;
+    const sway = stage >= 2 ? Math.round(Math.sin(t * 2.1) * 1) : 0;
+
+    // Stage 0: Planted Seeds
+    if (stage === 0) {
+      ctx.fillStyle = PALETTE.soilDark;
+      ctx.fillRect(cx - 6, y + 18, 12, 4);
+      ctx.fillStyle =
+        cropId === 'mist_turnip'
+          ? '#A6FFE0'
+          : cropId === 'golden_wheat'
+          ? PALETTE.uiGold
+          : cropId === 'ash_fennel'
+          ? '#9EA8B5'
+          : PALETTE.roofLight;
+      ctx.fillRect(cx - 4, y + 18, 2, 2);
+      ctx.fillRect(cx + 1, y + 17, 2, 2);
+      ctx.fillRect(cx + 3, y + 19, 2, 2);
+      return;
+    }
+
+    // Stage 1: Tender Sprout
+    if (stage === 1) {
+      ctx.fillStyle = PALETTE.grassDark;
+      ctx.fillRect(cx - 1, y + 16, 2, 6);
+      ctx.fillStyle = PALETTE.grassLight;
+      ctx.fillRect(cx - 4, y + 14, 3, 2);
+      ctx.fillRect(cx + 1, y + 14, 3, 2);
+      ctx.fillStyle = PALETTE.grass;
+      ctx.fillRect(cx - 3, y + 15, 2, 2);
+      ctx.fillRect(cx + 1, y + 15, 2, 2);
+      return;
+    }
+
+    // Stages 2, 3, 4 tailored cleanly per Spring crop
+    if (cropId === 'mist_turnip') {
+      // Leafy plume
+      ctx.fillStyle = PALETTE.grassDark;
+      ctx.fillRect(cx - 7 + sway, y + 10, 14, 7);
+      ctx.fillStyle = PALETTE.grassLight;
+      ctx.fillRect(cx - 5 + sway, y + 8, 4, 6);
+      ctx.fillRect(cx + 1 + sway, y + 8, 4, 6);
+      ctx.fillStyle = PALETTE.grass;
+      ctx.fillRect(cx - 2 + sway, y + 6, 4, 7);
+
+      if (stage >= 3) {
+        // Pale-mist turnip crown peeking out
+        ctx.fillStyle = '#B8C4D4';
+        ctx.fillRect(cx - 5, y + 16, 10, 8);
+        ctx.fillStyle = PALETTE.uiText;
+        ctx.fillRect(cx - 4, y + 16, 8, 6);
+      }
+      if (stage === 4) {
+        // Full plump luminous Mist-Turnip with subtle #3FE0A0 / #A6FFE0 shimmer
+        ctx.fillStyle = PALETTE.fog;
+        ctx.fillRect(cx - 7, y + 16, 14, 9);
+        ctx.fillStyle = PALETTE.uiText;
+        ctx.fillRect(cx - 6, y + 15, 12, 9);
+        ctx.fillStyle = PALETTE.runeCore;
+        ctx.fillRect(cx - 4, y + 16, 4, 4);
+        ctx.fillStyle = PALETTE.rune;
+        ctx.fillRect(cx + 1, y + 18, 3, 3);
+        // Tiny floating mist sparkle
+        const sparkY = y + 4 + Math.round(Math.sin(t * 3.5) * 2);
+        ctx.fillStyle = PALETTE.runeCore;
+        ctx.fillRect(cx + 5, sparkY, 2, 2);
+      }
+      return;
+    }
+
+    if (cropId === 'golden_wheat') {
+      const stalkColor = stage === 4 ? PALETTE.uiGold : stage === 3 ? '#A69D52' : PALETTE.grass;
+      const tipColor = stage === 4 ? PALETTE.lampCore : stage === 3 ? PALETTE.uiGold : PALETTE.grassLight;
+      const stalkH = stage === 2 ? 12 : stage === 3 ? 16 : 19;
+      const topY = y + 25 - stalkH;
+
+      for (const ox of [-6, -2, 2, 6]) {
+        ctx.fillStyle = stage === 4 ? '#9E7832' : PALETTE.grassDark;
+        ctx.fillRect(cx + ox, topY + 4, 2, stalkH - 4);
+        ctx.fillStyle = stalkColor;
+        ctx.fillRect(cx + ox + sway, topY + 2, 2, stalkH - 5);
+        ctx.fillStyle = tipColor;
+        ctx.fillRect(cx + ox + sway, topY, 3, stage === 4 ? 6 : 4);
+      }
+      return;
+    }
+
+    if (cropId === 'ash_fennel') {
+      // Feathery ash-sage stalks
+      ctx.fillStyle = PALETTE.grassDark;
+      ctx.fillRect(cx - 6, y + 12, 12, 11);
+      ctx.fillStyle = '#6C8478';
+      ctx.fillRect(cx - 7 + sway, y + 9, 5, 8);
+      ctx.fillRect(cx + 2 + sway, y + 9, 5, 8);
+      ctx.fillRect(cx - 2 + sway, y + 7, 4, 9);
+
+      if (stage >= 3) {
+        // Silvery ash-fennel umbel blossoms
+        ctx.fillStyle = PALETTE.hatGrayLight;
+        ctx.fillRect(cx - 8 + sway, y + 7, 4, 3);
+        ctx.fillRect(cx + 4 + sway, y + 7, 4, 3);
+        ctx.fillRect(cx - 2 + sway, y + 5, 4, 3);
+      }
+      if (stage === 4) {
+        // Plump silver-white fennel bulb + warm golden pollen tips
+        ctx.fillStyle = PALETTE.hatGray;
+        ctx.fillRect(cx - 6, y + 18, 12, 7);
+        ctx.fillStyle = PALETTE.uiText;
+        ctx.fillRect(cx - 4, y + 18, 8, 5);
+        ctx.fillStyle = PALETTE.uiGold;
+        ctx.fillRect(cx - 7 + sway, y + 6, 2, 2);
+        ctx.fillRect(cx + 5 + sway, y + 6, 2, 2);
+        ctx.fillRect(cx - 1 + sway, y + 4, 2, 2);
+      }
+      return;
+    }
+
+    if (cropId === 'eternal_pact_flower') {
+      // Legendary Eternal Pact Flower (reward for completing all 12 Tarot Cards)
+      ctx.fillStyle = PALETTE.grassDark;
+      ctx.fillRect(cx - 2, y + 12, 4, 13);
+      ctx.fillStyle = PALETTE.rune;
+      ctx.fillRect(cx - 7 + sway, y + 15, 5, 3);
+      ctx.fillRect(cx + 2 + sway, y + 15, 5, 3);
+      if (stage >= 3) {
+        ctx.fillStyle = PALETTE.uiGold;
+        ctx.fillRect(cx - 5 + sway, y + 8, 10, 7);
+        ctx.fillStyle = PALETTE.rune;
+        ctx.fillRect(cx - 3 + sway, y + 9, 6, 5);
+      }
+      if (stage === 4) {
+        ctx.fillStyle = PALETTE.lamp;
+        ctx.fillRect(cx - 7 + sway, y + 6, 14, 9);
+        ctx.fillStyle = PALETTE.uiGold;
+        ctx.fillRect(cx - 5 + sway, y + 4, 10, 12);
+        ctx.fillStyle = PALETTE.rune;
+        ctx.fillRect(cx - 4 + sway, y + 7, 8, 6);
+        ctx.fillStyle = PALETTE.lampCore;
+        ctx.fillRect(cx - 2 + sway, y + 8, 4, 4);
+      }
+      return;
+    }
+
+    // Wall-Strawberry (Morango de Muro)
+    ctx.fillStyle = PALETTE.grassDeep;
+    ctx.fillRect(cx - 9, y + 13, 18, 11);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(cx - 8, y + 11, 16, 10);
+    ctx.fillStyle = PALETTE.grassLight;
+    ctx.fillRect(cx - 6 + sway, y + 10, 5, 4);
+    ctx.fillRect(cx + 2 + sway, y + 11, 5, 4);
+
+    if (stage === 3) {
+      // Delicate cream-white strawberry blossoms
+      ctx.fillStyle = PALETTE.uiText;
+      ctx.fillRect(cx - 6, y + 14, 3, 3);
+      ctx.fillRect(cx + 3, y + 13, 3, 3);
+      ctx.fillRect(cx - 1, y + 17, 3, 3);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(cx - 5, y + 15, 1, 1);
+      ctx.fillRect(cx + 4, y + 14, 1, 1);
+      ctx.fillRect(cx, y + 18, 1, 1);
+    } else if (stage === 4) {
+      // Plump ripe crimson-terracotta Wall-Strawberries
+      const berries = [
+        { bx: cx - 7, by: y + 15 },
+        { bx: cx + 2, by: y + 14 },
+        { bx: cx - 2, by: y + 18 },
+      ];
+      for (const b of berries) {
+        ctx.fillStyle = PALETTE.roofDark;
+        ctx.fillRect(b.bx, b.by, 5, 6);
+        ctx.fillStyle = PALETTE.roof;
+        ctx.fillRect(b.bx + 1, b.by, 3, 5);
+        ctx.fillStyle = PALETTE.roofLight;
+        ctx.fillRect(b.bx + 1, b.by + 1, 2, 2);
+        ctx.fillStyle = PALETTE.uiGold;
+        ctx.fillRect(b.bx + 2, b.by + 3, 1, 1);
+      }
+    }
+  }
+
+  private drawWorldCardPickup(
+    ctx: CanvasRenderingContext2D,
+    pickup: WorldCardPickup,
+    time: number
+  ): void {
+    const cx = Math.round(pickup.x);
+    const bob = Math.round(Math.sin(time * 2.8) * 2);
+    const cy = Math.round(pickup.y - 10 + bob);
+    const pulse = 0.65 + 0.35 * Math.sin(time * 3.6);
+
+    // Cards #03 and #04 use a subtle, mysterious golden micro-glint (rather than a loud beacon)
+    if (pickup.proximityRevealRadius !== undefined) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 12);
+      grad.addColorStop(0, `rgba(217, 180, 91, ${(0.42 * pulse).toFixed(2)})`);
+      grad.addColorStop(0.6, `rgba(63, 224, 160, ${(0.18 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(217, 180, 91, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - 12, cy - 12, 24, 24);
+      ctx.restore();
+
+      // Subtle tucked card corner + delicate 4-point pixel sparkle
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(cx - 4, cy - 5, 8, 11);
+      ctx.fillStyle = PALETTE.uiBg;
+      ctx.fillRect(cx - 3, cy - 4, 6, 9);
+      ctx.fillStyle = pickup.cardId === 4 ? PALETTE.lamp : PALETTE.uiGold;
+      ctx.fillRect(cx - 1, cy - 2, 2, 5);
+      // Twinkling micro-glint star
+      if (pulse > 0.72) {
+        ctx.fillStyle = PALETTE.lampCore;
+        ctx.fillRect(cx + 3, cy - 6, 1, 5);
+        ctx.fillRect(cx + 1, cy - 4, 5, 1);
+      }
+      return;
+    }
+
+    // Ethereal emerald/gold aura beneath floating card (#01 and nocturnal #02)
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 18);
+    grad.addColorStop(0, `rgba(63, 224, 160, ${(0.45 * pulse).toFixed(2)})`);
+    grad.addColorStop(0.55, `rgba(217, 180, 91, ${(0.22 * pulse).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 18, cy - 18, 36, 36);
+    ctx.restore();
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(cx - 5, Math.round(pickup.y + 1), 10, 3);
+
+    // Pixel Tarot Card (#241E1C parchment, #D9B45B Civic Gold rim, #3FE0A0 rune sigil)
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 6, cy - 8, 12, 16);
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(cx - 5, cy - 7, 10, 14);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(cx - 1, cy - 4, 2, 8);
+    ctx.fillRect(cx - 3, cy - 1, 6, 2);
+    ctx.fillStyle = PALETTE.runeCore;
+    ctx.fillRect(cx - 1, cy - 1, 2, 2);
+  }
+
+  private drawFloatingTexts(ctx: CanvasRenderingContext2D, farming: FarmingSystem): void {
+    if (farming.floatingTexts.length === 0) return;
+
+    ctx.save();
+    ctx.font = 'bold 9px "Pixelify Sans", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const ft of farming.floatingTexts) {
+      const alpha = Math.min(1, ft.life / (ft.maxLife * 0.45));
+      ctx.globalAlpha = Math.max(0, alpha);
+      const tx = Math.round(ft.x);
+      const ty = Math.round(ft.y);
+      // Dark outline shadow for crisp readability on any tile
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillText(ft.text, tx + 1, ty + 1);
+      ctx.fillText(ft.text, tx - 1, ty);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, tx, ty);
+    }
+
+    ctx.restore();
+  }
+
+  private drawBarnGroundGlow(ctx: CanvasRenderingContext2D, time: number): void {
+    const pulse = 0.65 + 0.35 * Math.sin(time * 2.2);
+    const doorX = 2 * WORLD.TILE_SIZE + 80; // Center of barn door
+    const doorY = 7 * WORLD.TILE_SIZE - 4;
+
+    ctx.save();
+    // Trapezoidal emerald light beam spilling out onto the cobblestones
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.22 * pulse).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(doorX - 7, doorY);
+    ctx.lineTo(doorX + 7, doorY);
+    ctx.lineTo(doorX + 26, doorY + 34);
+    ctx.lineTo(doorX - 26, doorY + 34);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(166, 255, 224, ${(0.18 * pulse).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(doorX - 3, doorY);
+    ctx.lineTo(doorX + 3, doorY);
+    ctx.lineTo(doorX + 12, doorY + 22);
+    ctx.lineTo(doorX - 12, doorY + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawSquareDampSheen(ctx: CanvasRenderingContext2D, time: number): void {
+    // Subtle damp rain-puddle sheen across Cinzaverde Square cobblestones
+    const puddles = [
+      { x: 268, y: 342, w: 34, h: 10 },
+      { x: 560, y: 318, w: 42, h: 12 },
+      { x: 356, y: 468, w: 36, h: 10 },
+      { x: 642, y: 452, w: 30, h: 9 },
+      { x: 184, y: 124, w: 28, h: 8 },
+    ];
+    const shimmer = 0.08 + 0.05 * Math.sin(time * 1.8);
+    ctx.save();
+    for (const p of puddles) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.28)';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = `rgba(166, 210, 232, ${shimmer.toFixed(3)})`;
+      ctx.fillRect(p.x + 3, p.y + 2, p.w - 10, 2);
+    }
+    ctx.restore();
+  }
+
+  private drawProp(
+    ctx: CanvasRenderingContext2D,
+    prop: WorldProp,
+    time: number,
+    minutes: number,
+    isTwilightOrNight: boolean,
+    stationMap: Map<string, CraftingStationSnapshot>,
+    bakeryRestored: boolean
+  ): void {
+    switch (prop.kind) {
+      case 'house':
+        this.drawHouse(ctx, prop.x, prop.y, prop.w, time);
+        break;
+      case 'barn':
+        this.drawBarn(ctx, prop.x, prop.y, prop.w, time);
+        break;
+      case 'well':
+        this.drawWell(ctx, prop.x, prop.y, time);
+        break;
+      case 'gideon':
+        this.drawGideon(ctx, prop.x, prop.y, time);
+        break;
+      case 'bartolomeu':
+        this.drawBartolomeu(ctx, prop.x, prop.y, time);
+        break;
+      case 'clara':
+        this.drawClara(ctx, prop.x, prop.y, time);
+        break;
+      case 'helena':
+        this.drawHelena(ctx, prop.x, prop.y, time);
+        break;
+      case 'silas':
+        this.drawSilas(ctx, prop.x, prop.y, time);
+        break;
+      case 'livia':
+        this.drawLivia(ctx, prop.x, prop.y, time);
+        break;
+      case 'camila':
+        this.drawCamila(ctx, prop.x, prop.y, time);
+        break;
+      case 'mateus':
+        this.drawMateus(ctx, prop.x, prop.y, time);
+        break;
+      case 'tree':
+        this.drawTree(ctx, prop.x, prop.y, prop.variant ?? 0);
+        break;
+      case 'fence-h':
+        this.drawHorizontalFence(ctx, prop.x, prop.y);
+        break;
+      case 'fence-v':
+        this.drawVerticalFence(ctx, prop.x, prop.y);
+        break;
+      case 'hedge-wall':
+        this.drawHedgeWall(ctx, prop.x, prop.y);
+        break;
+      case 'gate-post':
+        this.drawGatePost(ctx, prop.x, prop.y, time);
+        break;
+      case 'lantern-post':
+        this.drawLanternPost(ctx, prop.x, prop.y, time);
+        break;
+      case 'iron-lamp':
+        this.drawIronStreetLamp(ctx, prop.x, prop.y, time, isTwilightOrNight);
+        break;
+      case 'rock':
+        this.drawRock(ctx, prop.x, prop.y, prop.variant ?? 0);
+        break;
+      case 'shipping-box':
+        this.drawShippingBox(ctx, prop.x, prop.y, time);
+        break;
+      case 'town-hall':
+        this.drawTownHall(ctx, prop.x, prop.y, prop.w, time);
+        break;
+      case 'notice-board':
+        this.drawNoticeBoard(ctx, prop.x, prop.y);
+        break;
+      case 'clock-tower':
+        this.drawClockTower(ctx, prop.x, prop.y, prop.w, prop.h, minutes, time);
+        break;
+      case 'gazebo':
+        this.drawGazebo(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'bakery':
+        this.drawBakery(ctx, prop.x, prop.y, prop.w, time, bakeryRestored);
+        break;
+      case 'bakery-counter':
+        this.drawBakeryCounter(ctx, prop.x, prop.y, prop.w, time);
+        break;
+      case 'fennel-planter':
+        this.drawFennelPlanter(ctx, prop.x, prop.y, time + (prop.variant ?? 0));
+        break;
+      case 'station-mill':
+        this.drawStoneMill(ctx, prop.x, prop.y, time, stationMap.get('mill'));
+        break;
+      case 'station-oven':
+        this.drawRusticOven(ctx, prop.x, prop.y, time, stationMap.get('oven'));
+        break;
+      case 'station-alchemy':
+        this.drawAlchemyBench(ctx, prop.x, prop.y, time, stationMap.get('alchemy'));
+        break;
+      case 'helena-forge':
+        this.drawHelenaForge(ctx, prop.x, prop.y, time);
+        break;
+      case 'mist-distillery':
+        this.drawMistDistillery(ctx, prop.x, prop.y, time);
+        break;
+      case 'chapel':
+        this.drawChapel(ctx, prop.x, prop.y, prop.w, prop.h, isTwilightOrNight, time);
+        break;
+      case 'bell-tower':
+        this.drawBellTower(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'stone-bench':
+        this.drawStoneBench(ctx, prop.x, prop.y);
+        break;
+      case 'lily-planter':
+        this.drawLilyPlanter(ctx, prop.x, prop.y, time + (prop.variant ?? 0));
+        break;
+      case 'chapel-lectern':
+        this.drawChapelLectern(ctx, prop.x, prop.y, time);
+        break;
+      case 'shop-general':
+        this.drawUrbanShopBuilding(ctx, prop.x, prop.y, prop.w, prop.h, '#3E6B48', '#EFE4CE', 'general');
+        break;
+      case 'shop-furniture':
+        this.drawUrbanShopBuilding(ctx, prop.x, prop.y, prop.w, prop.h, '#755640', '#D9B45B', 'furniture');
+        break;
+      case 'shop-tailor':
+        this.drawUrbanShopBuilding(ctx, prop.x, prop.y, prop.w, prop.h, '#6B2A3C', '#D9B45B', 'tailor');
+        break;
+      case 'shop-beach':
+        this.drawUrbanShopBuilding(ctx, prop.x, prop.y, prop.w, prop.h, '#295066', '#3FE0A0', 'beach');
+        break;
+      case 'gym-weights':
+        this.drawGymWeights(ctx, prop.x, prop.y);
+        break;
+      case 'gym-mirror':
+        this.drawGymMirror(ctx, prop.x, prop.y, time);
+        break;
+      case 'gym-ropes':
+        this.drawGymRopes(ctx, prop.x, prop.y);
+        break;
+      case 'house-bed':
+        this.drawHouseBed(ctx, prop.x, prop.y);
+        break;
+      case 'house-hearth':
+        this.drawHouseHearth(ctx, prop.x, prop.y, time);
+        break;
+      case 'house-rug':
+        this.drawHouseRug(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'house-bookshelf':
+        this.drawHouseBookshelf(ctx, prop.x, prop.y);
+        break;
+      case 'house-painting':
+        this.drawHousePainting(ctx, prop.x, prop.y);
+        break;
+      case 'house-table-lamp':
+        this.drawHouseTableLamp(ctx, prop.x, prop.y, time);
+        break;
+      case 'house-crib':
+        this.drawHouseCrib(ctx, prop.x, prop.y, false, time);
+        break;
+      case 'house-crib-baby':
+        this.drawHouseCrib(ctx, prop.x, prop.y, true, time);
+        break;
+      case 'pier-bollard':
+        this.drawPierBollard(ctx, prop.x, prop.y);
+        break;
+      case 'tenorio':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'tenorio');
+        break;
+      case 'maria_helena':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'maria_helena');
+        break;
+      case 'bruto':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'bruto');
+        break;
+      case 'lucas':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'lucas');
+        break;
+      case 'rafael':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'rafael');
+        break;
+      case 'beatriz':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'beatriz');
+        break;
+      case 'sofia':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'sofia');
+        break;
+      case 'arthur':
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'arthur');
+        break;
+      case 'gnarled-tree':
+        this.drawGnarledTree(ctx, prop.x, prop.y, time);
+        break;
+      case 'menhir-stone':
+        this.drawMenhirStone(ctx, prop.x, prop.y, time, prop.variant ?? 0);
+        break;
+      case 'mine-torch':
+        this.drawMineTorch(ctx, prop.x, prop.y, time, prop.variant ?? 0);
+        break;
+    }
+  }
+
+  private drawShippingBox(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    // Ground drop shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 2, y + 23, 25, 6);
+
+    // Wooden Shipping Crate body (#4A3528 / #5C4232)
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 1, y + 4, 26, 22);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(x + 3, y + 11, 22, 13);
+
+    // Horizontal wood plank seams
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 3, y + 15, 22, 1);
+    ctx.fillRect(x + 3, y + 20, 22, 1);
+
+    // Hinged beveled lid
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 2, y + 4, 24, 7);
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(x + 3, y + 5, 22, 2);
+
+    // Wrought-iron corner straps (#363D4A)
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 2, y + 4, 3, 22);
+    ctx.fillRect(x + 23, y + 4, 3, 22);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 3, y + 6, 1, 18);
+    ctx.fillRect(x + 24, y + 6, 1, 18);
+
+    // Civic Gold (#D9B45B) brass latch & coin emblem with gentle glint
+    const glint = Math.sin(time * 2.6) > 0.45;
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 11, y + 10, 6, 5);
+    ctx.fillStyle = glint ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillRect(x + 12, y + 11, 4, 3);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 13, y + 12, 2, 1);
+  }
+
+  private drawHouse(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    time: number
+  ): void {
+    const houseImg = this.assets.getImage('house');
+    if (houseImg) {
+      AssetManager.drawCrisp(
+        ctx,
+        houseImg,
+        0,
+        0,
+        houseImg.naturalWidth,
+        houseImg.naturalHeight,
+        x,
+        y,
+        w,
+        150
+      );
+      return;
+    }
+
+    const bodyH = 4 * WORLD.TILE_SIZE; // 128
+
+    // Ground drop shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.42)';
+    ctx.fillRect(x + 4, y + bodyH - 4, w - 4, 24);
+
+    // Stone chimney on upper-right roof
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + w - 46, y - 14, 20, 34);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + w - 44, y - 12, 16, 30);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + w - 48, y - 16, 24, 5);
+
+    // Pitched terracotta-crimson gothic shingle roof (#A65238)
+    const roofH = 62;
+    ctx.fillStyle = PALETTE.roofShadow;
+    ctx.fillRect(x - 4, y + 6, w + 8, roofH);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x - 2, y + 4, w + 4, roofH - 4);
+    ctx.fillStyle = PALETTE.roofLight;
+    ctx.fillRect(x + 2, y + 2, w - 4, 8);
+
+    // Shingle course lines
+    for (let sy = y + 12; sy < y + roofH; sy += 8) {
+      ctx.fillStyle = PALETTE.roofDark;
+      ctx.fillRect(x - 2, sy, w + 4, 2);
+      for (let sx = x + ((sy % 16) === 0 ? 4 : 10); sx < x + w - 4; sx += 12) {
+        ctx.fillStyle = PALETTE.roofShadow;
+        ctx.fillRect(sx, sy - 6, 1, 6);
+      }
+    }
+
+    // Center gothic gable peak over the porch
+    const cx = x + w * 0.5;
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 28, y + 26, 56, 38);
+    ctx.fillStyle = PALETTE.roofDark;
+    for (let i = 0; i < 24; i += 2) {
+      ctx.fillRect(cx - 30 + i, y + 42 - i, 60 - i * 2, 3);
+    }
+    ctx.fillStyle = PALETTE.roofLight;
+    for (let i = 0; i < 22; i += 2) {
+      ctx.fillRect(cx - 28 + i, y + 40 - i, 4, 2);
+      ctx.fillRect(cx + 24 - i, y + 40 - i, 4, 2);
+    }
+    // Attic round amber window in gable
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 8, y + 36, 16, 16);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(cx - 6, y + 38, 12, 12);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(cx - 4, y + 40, 4, 4);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 1, y + 38, 2, 12);
+    ctx.fillRect(cx - 6, y + 43, 12, 2);
+
+    // Cottage walls (timber & dark cozy siding)
+    const wallY = y + roofH;
+    const wallH = bodyH - roofH;
+    ctx.fillStyle = PALETTE.soilDark;
+    ctx.fillRect(x + 4, wallY, w - 8, wallH);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(x + 8, wallY + 2, w - 16, wallH - 12);
+
+    // Timber vertical beams
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 6, wallY, 6, wallH - 8);
+    ctx.fillRect(x + w - 12, wallY, 6, wallH - 8);
+    ctx.fillRect(x + 64, wallY, 5, wallH - 8);
+    ctx.fillRect(x + w - 69, wallY, 5, wallH - 8);
+
+    // Stone foundation plinth (#363D4A)
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + bodyH - 12, w - 8, 12);
+    ctx.fillStyle = PALETTE.stone;
+    for (let sx = x + 6; sx < x + w - 10; sx += 14) {
+      ctx.fillRect(sx, y + bodyH - 10, 11, 8);
+    }
+
+    // Lit Cozy Windows (#E8A849) on left and right
+    const flicker = 0.92 + 0.08 * Math.sin(time * 3.1);
+    this.drawLitWindow(ctx, x + 22, wallY + 14, 28, 26, flicker);
+    this.drawLitWindow(ctx, x + w - 50, wallY + 14, 28, 26, flicker);
+
+    // Front Door (centered)
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 14, wallY + 16, 28, 42);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(cx - 11, wallY + 19, 22, 38);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 1, wallY + 19, 2, 38);
+    // Warm arched door glass
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(cx - 6, wallY + 24, 12, 10);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(cx - 4, wallY + 26, 4, 4);
+    // Brass doorknob
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx + 6, wallY + 41, 3, 3);
+
+    // Wooden Porch Deck & Porch Steps (leading down cleanly onto the cobblestone path)
+    const porchY = y + bodyH - 8;
+    // Porch deck floor
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 26, porchY, w - 52, 16);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 28, porchY + 2, w - 56, 12);
+    // Plank seams
+    ctx.fillStyle = PALETTE.woodDark;
+    for (let px = x + 36; px < x + w - 32; px += 10) {
+      ctx.fillRect(px, porchY + 2, 1, 12);
+    }
+
+    // Porch left & right railings
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(x + 26, porchY - 8, 40, 3);
+    ctx.fillRect(x + w - 66, porchY - 8, 40, 3);
+    ctx.fillStyle = PALETTE.woodDark;
+    for (let rx = x + 28; rx <= x + 62; rx += 8) {
+      ctx.fillRect(rx, porchY - 5, 3, 12);
+    }
+    for (let rx = x + w - 64; rx <= x + w - 30; rx += 8) {
+      ctx.fillRect(rx, porchY - 5, 3, 12);
+    }
+
+    // Central Porch Steps (3 crisp descending steps)
+    const stepsX = cx - 26;
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(stepsX, porchY + 6, 52, 5);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(stepsX, porchY + 11, 52, 2);
+
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(stepsX - 2, porchY + 13, 56, 5);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(stepsX - 2, porchY + 18, 56, 2);
+
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(stepsX - 4, porchY + 20, 60, 4);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(stepsX - 4, porchY + 24, 60, 2);
+
+    // Porch Lantern beside the door (#E8A849)
+    const lx = cx + 21;
+    const ly = wallY + 26;
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(lx, ly - 4, 6, 2);
+    ctx.fillRect(lx + 1, ly - 2, 4, 9);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(lx + 2, ly, 2, 5);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(lx + 2, ly + 1, 2, 2);
+  }
+
+  private drawLitWindow(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    flicker: number
+  ): void {
+    // Shutters
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x - 6, y, 5, h);
+    ctx.fillRect(x + w + 1, y, 5, h);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x - 5, y + 2, 3, h - 4);
+    ctx.fillRect(x + w + 2, y + 2, 3, h - 4);
+
+    // Frame
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y, w, h);
+
+    // Warm golden glass (#E8A849)
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+
+    // Brighter warm core
+    ctx.fillStyle = flicker > 0.94 ? PALETTE.lampCore : '#F5C973';
+    ctx.fillRect(x + 4, y + 4, w - 10, h - 10);
+
+    // Window mullions
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + Math.floor(w / 2) - 1, y + 2, 2, h - 4);
+    ctx.fillRect(x + 2, y + Math.floor(h / 2) - 1, w - 4, 2);
+
+    // Sill
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(x - 2, y + h, w + 4, 3);
+  }
+
+  private drawBarn(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    time: number
+  ): void {
+    const h = 4 * WORLD.TILE_SIZE; // 128
+    const barnImg = this.assets.getImage('barn');
+    if (barnImg) {
+      AssetManager.drawCrisp(
+        ctx,
+        barnImg,
+        0,
+        0,
+        barnImg.naturalWidth,
+        barnImg.naturalHeight,
+        x,
+        y,
+        w,
+        h
+      );
+      return;
+    }
+
+    const cx = x + w * 0.5;
+    const pulse = 0.65 + 0.35 * Math.sin(time * 2.2);
+
+    // Drop shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.46)';
+    ctx.fillRect(x + 4, y + h - 4, w - 4, 14);
+
+    // Gambrel/Gothic pitched barn roof (#A65238)
+    const roofH = 56;
+    ctx.fillStyle = PALETTE.roofShadow;
+    ctx.fillRect(x - 4, y + 10, w + 8, roofH - 4);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x - 2, y + 8, w + 4, roofH - 6);
+    // Upper ridge crest
+    ctx.fillStyle = PALETTE.roofLight;
+    ctx.fillRect(x + 14, y + 2, w - 28, 10);
+    ctx.fillStyle = PALETTE.roofDark;
+    for (let sy = y + 16; sy < y + roofH + 2; sy += 8) {
+      ctx.fillRect(x - 2, sy, w + 4, 2);
+    }
+
+    // Center triangular gable facade
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 38, y + 12, 76, 46);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(cx - 34, y + 16, 68, 42);
+    // Gable roof trim
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(cx - 40, y + 10, 80, 4);
+
+    // Upper Hayloft Window with subtle runic shimmer (#3FE0A0)
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 11, y + 22, 22, 22);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 9, y + 24, 18, 18);
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.35 + 0.4 * pulse).toFixed(2)})`;
+    ctx.fillRect(cx - 7, y + 26, 14, 14);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 1, y + 24, 2, 18);
+    ctx.fillRect(cx - 9, y + 32, 18, 2);
+
+    // Barn timber walls
+    const wallY = y + roofH;
+    const wallH = h - roofH;
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, wallY, w - 8, wallH);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(x + 8, wallY + 2, w - 16, wallH - 10);
+
+    // Vertical weathered plank lines
+    ctx.fillStyle = PALETTE.soilDark;
+    for (let px = x + 16; px < x + w - 10; px += 10) {
+      ctx.fillRect(px, wallY + 2, 2, wallH - 10);
+    }
+
+    // Stone base
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + h - 10, w - 8, 10);
+    ctx.fillStyle = PALETTE.stone;
+    for (let sx = x + 6; sx < x + w - 10; sx += 16) {
+      ctx.fillRect(sx, y + h - 8, 12, 6);
+    }
+
+    // Double Barn Doors with pulsating Runic Glow (#3FE0A0) escaping through the crack!
+    const doorW = 54;
+    const doorH = 52;
+    const doorX = cx - doorW * 0.5;
+    const doorY = y + h - doorH - 2;
+
+    // Outer door frame
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(doorX - 4, doorY - 4, doorW + 8, doorH + 4);
+
+    // Radiant runic interior behind the ajar doors
+    ctx.fillStyle = PALETTE.runeDark;
+    ctx.fillRect(doorX, doorY, doorW, doorH);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(cx - 8, doorY + 2, 16, doorH - 2);
+
+    // Left door leaf (slightly ajar)
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(doorX, doorY, 22, doorH);
+    // Right door leaf (slightly ajar)
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(doorX + doorW - 22, doorY, 22, doorH);
+
+    // Cross-bracing on barn doors
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(doorX + 2, doorY + 4, 18, 3);
+    ctx.fillRect(doorX + 2, doorY + doorH - 7, 18, 3);
+    ctx.fillRect(doorX + 2, doorY + 24, 18, 3);
+
+    ctx.fillRect(doorX + doorW - 20, doorY + 4, 18, 3);
+    ctx.fillRect(doorX + doorW - 20, doorY + doorH - 7, 18, 3);
+    ctx.fillRect(doorX + doorW - 20, doorY + 24, 18, 3);
+
+    // Iron hinges
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(doorX, doorY + 9, 8, 3);
+    ctx.fillRect(doorX, doorY + 36, 8, 3);
+    ctx.fillRect(doorX + doorW - 8, doorY + 9, 8, 3);
+    ctx.fillRect(doorX + doorW - 8, doorY + 36, 8, 3);
+
+    // Pulsating glowing rune crack between the doors (#3FE0A0 & #A6FFE0)
+    const crackW = 10;
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(cx - crackW * 0.5, doorY, crackW, doorH);
+    ctx.fillStyle = `rgba(166, 255, 224, ${(0.55 + 0.45 * pulse).toFixed(2)})`;
+    ctx.fillRect(cx - 3, doorY + 2, 6, doorH - 2);
+    // Horizontal glow escaping under the door sill
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.5 + 0.4 * pulse).toFixed(2)})`;
+    ctx.fillRect(doorX + 2, doorY + doorH - 2, doorW - 4, 3);
+
+    // Carved tiny glowing rune sigil above the barn lintel
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.45 + 0.45 * pulse).toFixed(2)})`;
+    ctx.fillRect(cx - 1, doorY - 12, 2, 6);
+    ctx.fillRect(cx - 4, doorY - 10, 8, 2);
+  }
+
+  private drawWell(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    // Shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 8, y + 60, 48, 12);
+
+    // Stone masonry base (#363D4A)
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 10, y + 36, 44, 30);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 12, y + 38, 40, 26);
+
+    // Stone bricks pattern
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 14, y + 40, 12, 6);
+    ctx.fillRect(x + 28, y + 40, 12, 6);
+    ctx.fillRect(x + 42, y + 40, 8, 6);
+    ctx.fillRect(x + 18, y + 50, 14, 6);
+    ctx.fillRect(x + 34, y + 50, 14, 6);
+
+    // Dark well interior & subtle water glint
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(x + 16, y + 36, 32, 8);
+    const shimmer = Math.sin(time * 2.4) > 0.2 ? 1 : 0;
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 22 + shimmer * 3, y + 39, 6, 1);
+
+    // Wooden roof posts
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 12, y + 14, 5, 28);
+    ctx.fillRect(x + 47, y + 14, 5, 28);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 13, y + 14, 3, 28);
+    ctx.fillRect(x + 48, y + 14, 3, 28);
+
+    // Horizontal windlass & hanging rope
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(x + 12, y + 24, 40, 3);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 31, y + 25, 2, 13);
+
+    // Shingled mini-roof (#A65238)
+    ctx.fillStyle = PALETTE.roofShadow;
+    ctx.fillRect(x + 4, y + 8, 56, 12);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 6, y + 4, 52, 12);
+    ctx.fillStyle = PALETTE.roofLight;
+    ctx.fillRect(x + 10, y + 2, 44, 4);
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(x + 6, y + 11, 52, 2);
+  }
+
+  private drawGideon(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const gideonImg = this.assets.getImage('gideon');
+    if (gideonImg) {
+      // Ground shadow
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      // Pixel-perfect 32x48 sprite anchored at feet center
+      AssetManager.drawCrisp(
+        ctx,
+        gideonImg,
+        0,
+        0,
+        gideonImg.naturalWidth,
+        gideonImg.naturalHeight,
+        x + 2,
+        y + 4,
+        32,
+        48
+      );
+      return;
+    }
+
+    // Gideon ("Gideão"): Gothic scarecrow with tall gray top hat & glowing amber eyes (#E8A849)
+    const cx = x + 18;
+    const sway = Math.round(Math.sin(time * 1.4) * 1);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 11, y + 44, 22, 7);
+
+    // Wooden stake post
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 2, y + 26, 5, 22);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(cx - 1, y + 26, 3, 21);
+
+    // Crossbar arms + straw cuffs
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 15, y + 24, 30, 4);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 17, y + 23, 4, 6);
+    ctx.fillRect(cx + 13, y + 23, 4, 6);
+
+    // Tattered dark gothic coat
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 9, y + 22, 18, 19);
+    ctx.fillStyle = PALETTE.cloak;
+    ctx.fillRect(cx - 7, y + 23, 14, 16);
+    // Sleeves along crossbar
+    ctx.fillRect(cx - 14, y + 23, 28, 6);
+    // Coat lapels & tattered hem
+    ctx.fillStyle = PALETTE.cloakLight;
+    ctx.fillRect(cx - 5, y + 24, 3, 10);
+    ctx.fillRect(cx + 2, y + 24, 3, 10);
+    // Scarf / cravat
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(cx - 5, y + 21, 10, 4);
+    ctx.fillRect(cx - 2 + sway, y + 25, 4, 5);
+
+    // Scarecrow burlap head
+    ctx.fillStyle = PALETTE.soilDark;
+    ctx.fillRect(cx - 6, y + 11, 12, 11);
+    ctx.fillStyle = '#9C8365';
+    ctx.fillRect(cx - 5, y + 12, 10, 9);
+    // Stitched smile
+    ctx.fillStyle = PALETTE.soilDark;
+    ctx.fillRect(cx - 3, y + 18, 6, 1);
+
+    // Glowing Amber Eyes (#E8A849) with occasional blink
+    const blinkCycle = time % 5.4;
+    const isBlinking = blinkCycle > 5.25;
+    if (!isBlinking) {
+      ctx.fillStyle = PALETTE.lamp;
+      ctx.fillRect(cx - 4, y + 14, 3, 3);
+      ctx.fillRect(cx + 1, y + 14, 3, 3);
+      ctx.fillStyle = PALETTE.lampCore;
+      ctx.fillRect(cx - 3, y + 15, 1, 1);
+      ctx.fillRect(cx + 2, y + 15, 1, 1);
+    } else {
+      ctx.fillStyle = PALETTE.soilDark;
+      ctx.fillRect(cx - 4, y + 15, 3, 1);
+      ctx.fillRect(cx + 1, y + 15, 3, 1);
+    }
+
+    // Tall Gray Top Hat (Cartola Cinza)
+    // Brim
+    ctx.fillStyle = PALETTE.hatGrayDark;
+    ctx.fillRect(cx - 10, y + 9, 20, 3);
+    ctx.fillStyle = PALETTE.hatGrayLight;
+    ctx.fillRect(cx - 9, y + 9, 18, 1);
+    // Crown
+    ctx.fillStyle = PALETTE.hatGrayDark;
+    ctx.fillRect(cx - 7, y - 2, 14, 11);
+    ctx.fillStyle = PALETTE.hatGray;
+    ctx.fillRect(cx - 6, y - 1, 12, 10);
+    ctx.fillStyle = PALETTE.hatGrayLight;
+    ctx.fillRect(cx - 4, y, 3, 8);
+    // Crimson/gold ribbon band
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(cx - 6, y + 6, 12, 2);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx + 2, y + 6, 2, 2);
+  }
+
+  private drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, variant: number): void {
+    const cx = x + 22;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(cx - 16, y + 48, 32, 9);
+
+    // Trunk
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 4, y + 36, 8, 18);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(cx - 2, y + 36, 3, 17);
+
+    // Layered dark cozy-gothic pine canopy
+    const tiers = [
+      { ty: y + 26, hw: 19, h: 16 },
+      { ty: y + 14, hw: 15, h: 15 },
+      { ty: y + 3, hw: 10, h: 13 },
+    ];
+
+    for (const tier of tiers) {
+      // Deep shadow silhouette (#1B2A38)
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(cx - tier.hw, tier.ty + 2, tier.hw * 2, tier.h);
+      // Dark pine needles (#223E2D)
+      ctx.fillStyle = PALETTE.grassDeep;
+      ctx.fillRect(cx - tier.hw + 2, tier.ty, tier.hw * 2 - 4, tier.h - 2);
+      // Mid foliage (#2E5338)
+      ctx.fillStyle = PALETTE.grassDark;
+      ctx.fillRect(cx - tier.hw + 4, tier.ty - 1, tier.hw * 2 - 8, tier.h - 5);
+      // Subtle highlight tufts (#3E6B48)
+      ctx.fillStyle = variant === 1 ? PALETTE.grassLight : PALETTE.grass;
+      ctx.fillRect(cx - tier.hw + 6, tier.ty, 5, 4);
+      ctx.fillRect(cx + 1, tier.ty + 2, 5, 3);
+    }
+
+    // Spire tip
+    ctx.fillStyle = PALETTE.grassDark;
+    ctx.fillRect(cx - 4, y - 3, 8, 7);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(cx - 2, y - 6, 4, 5);
+  }
+
+  private drawHorizontalFence(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    // Shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.35)';
+    ctx.fillRect(x, y + 22, 32, 5);
+    // Rails
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 10, 32, 4);
+    ctx.fillRect(x, y + 18, 32, 4);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(x, y + 11, 32, 2);
+    ctx.fillRect(x, y + 19, 32, 2);
+    // Vertical posts
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 2, y + 5, 6, 20);
+    ctx.fillRect(x + 18, y + 5, 6, 20);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 3, y + 6, 4, 17);
+    ctx.fillRect(x + 19, y + 6, 4, 17);
+    // Iron post cap
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 2, y + 4, 6, 2);
+    ctx.fillRect(x + 18, y + 4, 6, 2);
+  }
+
+  private drawVerticalFence(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.32)';
+    ctx.fillRect(x + 10, y + 2, 13, 30);
+    // Continuous rails
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 13, y, 6, 32);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(x + 14, y, 4, 32);
+    // Post
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 11, y + 4, 10, 16);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 12, y + 5, 8, 13);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 11, y + 3, 10, 2);
+  }
+
+  private drawGatePost(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    // Stone pillar at East Gate
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 5, y + 32, 22, 8);
+
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 7, y + 10, 18, 26);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 9, y + 12, 14, 22);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 6, y + 8, 20, 4);
+
+    // Wrought-iron gatepost lantern (#E8A849)
+    const flicker = Math.sin(time * 3.8 + x) > -0.3;
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 12, y - 2, 8, 10);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 13, y, 6, 6);
+    ctx.fillStyle = flicker ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillRect(x + 14, y + 1, 4, 3);
+    // Lantern roof cap
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 10, y - 4, 12, 2);
+    ctx.fillRect(x + 14, y - 6, 4, 2);
+  }
+
+  private drawLanternPost(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
+    ctx.fillRect(x + 10, y + 34, 12, 6);
+
+    // Timber post
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 13, y + 6, 6, 32);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 14, y + 7, 4, 30);
+
+    // Iron bracket & hanging lantern
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 13, y + 4, 12, 2);
+    ctx.fillRect(x + 21, y + 6, 2, 3);
+    ctx.fillRect(x + 18, y + 8, 8, 9);
+
+    const pulse = Math.sin(time * 4.1 + y) > -0.2;
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 19, y + 10, 6, 6);
+    ctx.fillStyle = pulse ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillRect(x + 20, y + 11, 4, 3);
+  }
+
+  private drawRock(ctx: CanvasRenderingContext2D, x: number, y: number, variant: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.35)';
+    ctx.fillRect(x + 2, y + 12, 20, 5);
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 2, y + 4, 20, 12);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 4, y + 2, 16, 11);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 5, y + 3, 8, 3);
+    if (variant === 0) {
+      ctx.fillStyle = PALETTE.grass;
+      ctx.fillRect(x + 12, y + 3, 6, 3);
+    }
+  }
+
+  private drawHedgeWall(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
+    ctx.fillRect(x + 6, y + 2, 22, 30);
+    // Low stone wall base + trimmed ivy hedge
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 7, y, 18, 32);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 9, y + 2, 14, 28);
+    ctx.fillStyle = PALETTE.grassDeep;
+    ctx.fillRect(x + 8, y, 16, 22);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 10, y + 2, 12, 16);
+    ctx.fillStyle = PALETTE.grassLight;
+    ctx.fillRect(x + 11, y + 3, 4, 4);
+    ctx.fillRect(x + 16, y + 10, 4, 4);
+  }
+
+  private drawIronStreetLamp(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    lit: boolean
+  ): void {
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 9, y + 42, 14, 6);
+
+    // Ornate wrought-iron base & fluted post
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 11, y + 38, 10, 8);
+    ctx.fillRect(x + 14, y + 8, 4, 32);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 12, y + 39, 8, 5);
+    ctx.fillRect(x + 15, y + 10, 2, 28);
+
+    // Crossbar curls
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 10, y + 14, 12, 2);
+
+    // Glass lantern cage
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 11, y + 1, 10, 11);
+    ctx.fillRect(x + 9, y - 1, 14, 2);
+    ctx.fillRect(x + 14, y - 4, 4, 3);
+
+    if (lit) {
+      const flicker = Math.sin(time * 4.4 + x) > -0.25;
+      ctx.fillStyle = PALETTE.lamp;
+      ctx.fillRect(x + 12, y + 2, 8, 9);
+      ctx.fillStyle = flicker ? PALETTE.lampCore : '#F5C973';
+      ctx.fillRect(x + 14, y + 4, 4, 5);
+    } else {
+      // Unlit misty glass panes in daytime
+      ctx.fillStyle = '#4B596B';
+      ctx.fillRect(x + 12, y + 2, 8, 9);
+      ctx.fillStyle = '#6D7E91';
+      ctx.fillRect(x + 13, y + 3, 2, 6);
+    }
+    // Iron mullion bar
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 15, y + 2, 2, 9);
+  }
+
+  private drawTownHall(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    time: number
+  ): void {
+    const h = 4 * WORLD.TILE_SIZE; // 128
+    const cx = x + w * 0.5;
+    const flicker = 0.92 + 0.08 * Math.sin(time * 2.6);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 4, y + h - 4, w - 4, 16);
+
+    // Colonial slate-and-terracotta roof with civic pediment
+    const roofH = 54;
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x - 4, y + 8, w + 8, roofH - 4);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x - 2, y + 6, w + 4, roofH - 6);
+    // Civic terracotta trim band
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x, y + 4, w, 6);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 6, y + 10, w - 12, 2);
+
+    // Roof dormer ridges
+    ctx.fillStyle = PALETTE.stoneDark;
+    for (let ry = y + 16; ry < y + roofH; ry += 8) {
+      ctx.fillRect(x - 2, ry, w + 4, 2);
+    }
+
+    // Center triangular colonial pediment with Civic Gold crest
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(cx - 48, y + 24, 96, 32);
+    ctx.fillStyle = '#D5C7AE';
+    ctx.fillRect(cx - 44, y + 28, 88, 26);
+    for (let i = 0; i < 20; i += 2) {
+      ctx.fillStyle = PALETTE.roofDark;
+      ctx.fillRect(cx - 50 + i * 2, y + 28 - i, 100 - i * 4, 3);
+    }
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 8, y + 32, 16, 12);
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(cx - 6, y + 34, 12, 8);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 2, y + 35, 4, 6);
+
+    // Colonial plaster & stone facade
+    const wallY = y + roofH;
+    const wallH = h - roofH;
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, wallY, w - 8, wallH);
+    ctx.fillStyle = '#B8A992';
+    ctx.fillRect(x + 8, wallY + 2, w - 16, wallH - 12);
+    ctx.fillStyle = '#9E907C';
+    ctx.fillRect(x + 8, wallY + 2, w - 16, 6);
+
+    // Four colonial stone columns framing the entrance
+    const colXs = [cx - 46, cx - 26, cx + 18, cx + 38];
+    for (const colX of colXs) {
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(colX, wallY + 2, 10, wallH - 10);
+      ctx.fillStyle = PALETTE.uiText;
+      ctx.fillRect(colX + 2, wallY + 4, 6, wallH - 14);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(colX - 1, wallY + 2, 12, 3);
+    }
+
+    // Lit arched municipal windows
+    this.drawLitWindow(ctx, x + 22, wallY + 14, 28, 28, flicker);
+    this.drawLitWindow(ctx, x + w - 50, wallY + 14, 28, 28, flicker);
+
+    // Double Civic Doors
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 16, wallY + 18, 32, 46);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(cx - 13, wallY + 21, 26, 42);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 1, wallY + 21, 2, 42);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 5, wallY + 42, 2, 4);
+    ctx.fillRect(cx + 3, wallY + 42, 2, 4);
+
+    // Stone steps
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(cx - 48, y + h - 12, 96, 12);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(cx - 46, y + h - 10, 92, 4);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(cx - 48, y + h - 5, 96, 4);
+  }
+
+  private drawNoticeBoard(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
+    ctx.fillRect(x + 3, y + 28, 30, 6);
+
+    // Wooden legs
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 5, y + 18, 5, 14);
+    ctx.fillRect(x + 26, y + 18, 5, 14);
+
+    // Shingled little rain hood
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(x, y, 36, 6);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 2, y + 1, 32, 4);
+
+    // Cork board & frame
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 2, y + 6, 32, 18);
+    ctx.fillStyle = PALETTE.soilLight;
+    ctx.fillRect(x + 4, y + 8, 28, 14);
+
+    // Pinned parchment decrees
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 6, y + 10, 8, 9);
+    ctx.fillRect(x + 16, y + 9, 7, 8);
+    ctx.fillRect(x + 24, y + 12, 6, 8);
+    // Red wax seal & ink scribbles
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 9, y + 16, 2, 2);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 19, y + 10, 2, 2);
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 7, y + 12, 5, 1);
+    ctx.fillRect(x + 7, y + 14, 4, 1);
+    ctx.fillRect(x + 17, y + 13, 5, 1);
+  }
+
+  private drawClockTower(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    minutes: number,
+    time: number
+  ): void {
+    const cx = x + w * 0.5;
+    // Slight gothic crooked lean on upper tiers (+3px to the right)
+    const lean = 3;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(x + 12, y + h - 14, w - 20, 18);
+
+    // Broad stone base plinth
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(cx - 42, y + h - 54, 84, 52);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(cx - 38, y + h - 50, 76, 46);
+    // Arched stone doorway at tower base
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 12, y + h - 34, 24, 30);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 10, y + h - 32, 20, 28);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 1, y + h - 22, 2, 4);
+
+    // Mid stone shaft (slightly leaning)
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(cx - 32 + 1, y + 52, 64, h - 102);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(cx - 28 + 1, y + 54, 56, h - 106);
+    // Masonry stone highlights & creeping moss ivy
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(cx - 24, y + 92, 12, 6);
+    ctx.fillRect(cx + 8, y + 106, 14, 6);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(cx - 28, y + 114, 10, 18);
+    ctx.fillRect(cx + 20, y + 84, 8, 22);
+
+    // Belfry clock chamber (crooked +lean)
+    const faceCx = cx + lean;
+    const faceCy = y + 60;
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(faceCx - 30, y + 32, 60, 52);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(faceCx - 26, y + 36, 52, 44);
+
+    // Glowing Clock Dial (#E8A849 / #EFE4CE)
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(faceCx - 17, faceCy - 17, 34, 34);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(faceCx - 15, faceCy - 15, 30, 30);
+    const dialGlow = Math.sin(time * 1.6) > 0 ? '#FFF0B8' : PALETTE.uiText;
+    ctx.fillStyle = dialGlow;
+    ctx.fillRect(faceCx - 12, faceCy - 12, 24, 24);
+
+    // Hour tick marks
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(faceCx - 1, faceCy - 13, 2, 3);
+    ctx.fillRect(faceCx - 1, faceCy + 10, 2, 3);
+    ctx.fillRect(faceCx - 13, faceCy - 1, 3, 2);
+    ctx.fillRect(faceCx + 10, faceCy - 1, 3, 2);
+
+    // Real-time animated clock hands synced to in-game minutes!
+    const hourAngle = (((minutes / 60) % 12) / 12) * Math.PI * 2 - Math.PI * 0.5;
+    const minAngle = ((minutes % 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
+    ctx.strokeStyle = PALETTE.uiBg;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(faceCx, faceCy);
+    ctx.lineTo(
+      Math.round(faceCx + Math.cos(hourAngle) * 7),
+      Math.round(faceCy + Math.sin(hourAngle) * 7)
+    );
+    ctx.stroke();
+
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(faceCx, faceCy);
+    ctx.lineTo(
+      Math.round(faceCx + Math.cos(minAngle) * 11),
+      Math.round(faceCy + Math.sin(minAngle) * 11)
+    );
+    ctx.stroke();
+
+    // Crooked gothic terracotta spire roof
+    for (let i = 0; i < 34; i += 2) {
+      const halfW = Math.max(2, 34 - i);
+      const tilt = Math.round((i / 34) * 4);
+      ctx.fillStyle = i < 6 ? PALETTE.roofShadow : i % 6 === 0 ? PALETTE.roofDark : PALETTE.roof;
+      ctx.fillRect(faceCx - halfW + tilt, y + 32 - i, halfW * 2, 3);
+    }
+    // Wrought-iron weathervane finial
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(faceCx + 3, y - 10, 2, 12);
+    ctx.fillRect(faceCx - 1, y - 6, 10, 2);
+  }
+
+  private drawGazebo(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    const cx = x + w * 0.5;
+    const baseY = y + h - 46;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.42)';
+    ctx.fillRect(x + 8, baseY + 32, w - 16, 18);
+
+    // Octagonal stone dais floor
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 12, baseY + 8, w - 24, 36);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 16, baseY + 10, w - 32, 30);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 20, baseY + 12, w - 40, 22);
+    // Decorative Civic Gold center floor mosaic
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 8, baseY + 19, 16, 8);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(cx - 5, baseY + 21, 10, 4);
+
+    // Front steps & low wrought-iron railings
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 16, baseY + 26, 28, 3);
+    ctx.fillRect(x + w - 44, baseY + 26, 28, 3);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(cx - 18, baseY + 34, 36, 10);
+
+    // Timber gazebo pillars
+    const pillarXs = [x + 18, x + 44, x + w - 50, x + w - 24];
+    for (const px of pillarXs) {
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(px, y + 48, 6, 54);
+      ctx.fillStyle = PALETTE.woodPlank;
+      ctx.fillRect(px + 1, y + 48, 4, 52);
+    }
+
+    // Terracotta pagoda/cupola roof (#A65238)
+    for (let i = 0; i < 40; i += 2) {
+      const halfW = Math.max(4, 58 - Math.floor(i * 1.35));
+      ctx.fillStyle = i < 4 ? PALETTE.roofShadow : i % 8 === 0 ? PALETTE.roofDark : PALETTE.roof;
+      ctx.fillRect(cx - halfW, y + 50 - i, halfW * 2, 3);
+    }
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 2, y + 4, 4, 9);
+    ctx.fillRect(cx - 4, y + 8, 8, 2);
+
+    // Lush cascading moss-green ivy (#3E6B48) draping over the cupola eaves & pillars!
+    const ivyVines = [
+      { vx: x + 16, vy: y + 46, len: 34 },
+      { vx: x + 32, vy: y + 48, len: 18 },
+      { vx: x + 46, vy: y + 48, len: 24 },
+      { vx: x + w - 52, vy: y + 48, len: 22 },
+      { vx: x + w - 26, vy: y + 46, len: 36 },
+    ];
+    for (const v of ivyVines) {
+      ctx.fillStyle = PALETTE.grassDeep;
+      ctx.fillRect(v.vx - 1, v.vy, 9, v.len);
+      ctx.fillStyle = PALETTE.grass;
+      ctx.fillRect(v.vx, v.vy + 1, 7, v.len - 2);
+      ctx.fillStyle = PALETTE.grassLight;
+      ctx.fillRect(v.vx + 1, v.vy + 3, 3, 4);
+      ctx.fillRect(v.vx + 3, v.vy + 11, 3, 4);
+    }
+    // Roof ivy tufts
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(cx - 38, y + 36, 16, 10);
+    ctx.fillRect(cx + 18, y + 32, 18, 12);
+    ctx.fillStyle = PALETTE.grassLight;
+    ctx.fillRect(cx - 34, y + 38, 6, 4);
+    ctx.fillRect(cx + 22, y + 35, 7, 4);
+  }
+
+  private drawBakery(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    time: number,
+    restored = false
+  ): void {
+    const h = 4 * WORLD.TILE_SIZE; // 128
+    const cx = x + w * 0.5;
+    const flicker = 0.92 + 0.08 * Math.sin(time * 3.4);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.44)';
+    ctx.fillRect(x + 4, y + h - 4, w - 4, 16);
+
+    // Stone oven chimney on right roof
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + w - 42, y - 16, 22, 36);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + w - 40, y - 14, 18, 32);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + w - 44, y - 18, 26, 5);
+
+    // Warm terracotta shingled bakery roof (#A65238)
+    const roofH = 56;
+    ctx.fillStyle = PALETTE.roofShadow;
+    ctx.fillRect(x - 4, y + 6, w + 8, roofH - 2);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x - 2, y + 4, w + 4, roofH - 6);
+    ctx.fillStyle = PALETTE.roofLight;
+    ctx.fillRect(x + 4, y + 2, w - 8, 8);
+    for (let sy = y + 12; sy < y + roofH; sy += 8) {
+      ctx.fillStyle = PALETTE.roofDark;
+      ctx.fillRect(x - 2, sy, w + 4, 2);
+    }
+
+    // Hanging Bread Signboard above eaves
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 30, y + 28, 60, 22);
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(cx - 28, y + 30, 56, 18);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 27, y + 31, 54, 1);
+    ctx.fillRect(cx - 27, y + 46, 54, 1);
+    // Golden loaf emblem on signboard
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(cx - 12, y + 35, 24, 8);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(cx - 8, y + 36, 14, 3);
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(cx - 6, y + 36, 2, 5);
+    ctx.fillRect(cx + 2, y + 36, 2, 5);
+
+    // Half-timbered warm cream plaster bakery walls
+    const wallY = y + roofH;
+    const wallH = h - roofH;
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, wallY, w - 8, wallH);
+    ctx.fillStyle = restored ? '#E6D6BA' : '#D9C7A8';
+    ctx.fillRect(x + 8, wallY + 2, w - 16, wallH - 12);
+
+    // Dark oak timber beams
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 6, wallY, 6, wallH - 8);
+    ctx.fillRect(x + w - 12, wallY, 6, wallH - 8);
+    ctx.fillRect(cx - 22, wallY, 5, wallH - 8);
+    ctx.fillRect(cx + 17, wallY, 5, wallH - 8);
+
+    // Striped Bakery Awning (Renewed festive Crimson & Civic Gold trim when Restored!)
+    for (let ax = x + 12; ax < x + w - 16; ax += 12) {
+      const even = ((ax - x) / 12) % 2 === 0;
+      ctx.fillStyle = restored
+        ? even
+          ? PALETTE.crimson
+          : PALETTE.uiGold
+        : even
+        ? PALETTE.roof
+        : PALETTE.uiText;
+      ctx.fillRect(ax, wallY + 2, 12, restored ? 12 : 10);
+      ctx.fillStyle = restored ? PALETTE.uiText : PALETTE.roofShadow;
+      ctx.fillRect(ax, wallY + (restored ? 14 : 12), 12, 2);
+    }
+
+    // Extra glowing golden string lights along restored bakery eaves!
+    if (restored) {
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(x + 10, wallY + 1, w - 20, 1);
+      for (let lx = x + 16; lx < x + w - 16; lx += 18) {
+        const twinkle = Math.sin(time * 4.2 + lx) > -0.2;
+        ctx.fillStyle = PALETTE.lamp;
+        ctx.fillRect(lx, wallY + 2, 4, 4);
+        ctx.fillStyle = twinkle ? PALETTE.lampCore : PALETTE.uiGold;
+        ctx.fillRect(lx + 1, wallY + 3, 2, 2);
+      }
+    }
+
+    // Large glowing golden bakery display windows (#E8A849) with loaves visible inside!
+    const winW = w >= 220 ? 46 : 38;
+    this.drawLitWindow(ctx, x + 18, wallY + 18, winW, 30, flicker);
+    this.drawLitWindow(ctx, x + w - 18 - winW, wallY + 18, winW, 30, flicker);
+    // Mini loaves on display shelf
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 24, wallY + 38, 10, 6);
+    ctx.fillRect(x + 38, wallY + 38, 10, 6);
+    ctx.fillRect(x + w - 18 - winW + 6, wallY + 38, 10, 6);
+    ctx.fillRect(x + w - 18 - winW + 20, wallY + 38, 10, 6);
+
+    // Stage 07 Restored Bakery: Blooming flower boxes under both windows!
+    if (restored) {
+      const boxXs = [x + 16, x + w - 20 - winW];
+      for (const bx of boxXs) {
+        ctx.fillStyle = PALETTE.woodDark;
+        ctx.fillRect(bx, wallY + 49, winW + 4, 9);
+        ctx.fillStyle = PALETTE.roof;
+        ctx.fillRect(bx + 2, wallY + 51, winW, 6);
+        ctx.fillStyle = PALETTE.grass;
+        ctx.fillRect(bx + 2, wallY + 46, winW, 5);
+        // Colorful cozy-gothic blooms (gold, cream, crimson)
+        ctx.fillStyle = PALETTE.uiGold;
+        ctx.fillRect(bx + 5, wallY + 45, 3, 3);
+        ctx.fillRect(bx + winW - 8, wallY + 46, 3, 3);
+        ctx.fillStyle = PALETTE.uiText;
+        ctx.fillRect(bx + 14, wallY + 44, 3, 3);
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fillRect(bx + 23, wallY + 45, 3, 3);
+      }
+    }
+
+    // Bakery Door
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 14, wallY + 20, 28, 44);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(cx - 11, wallY + 23, 22, 40);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(cx - 7, wallY + 26, 14, 14);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(cx - 5, wallY + 28, 6, 6);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx + 6, wallY + 45, 3, 3);
+
+    // Stone plinth
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + h - 10, w - 8, 10);
+    ctx.fillStyle = PALETTE.stone;
+    for (let sx = x + 6; sx < x + w - 10; sx += 16) {
+      ctx.fillRect(sx, y + h - 8, 12, 6);
+    }
+  }
+
+  private drawBakeryCounter(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    time: number
+  ): void {
+    // Shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 2, y + 21, w - 4, 8);
+
+    // Wooden market stall counter
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 6, w, 18);
+    ctx.fillStyle = PALETTE.soil;
+    ctx.fillRect(x + 2, y + 12, w - 4, 10);
+    // Warm cream cloth drape & Civic Gold trim
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 2, y + 6, w - 4, 6);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 2, y + 11, w - 4, 2);
+
+    // Seed pouches on left side of counter
+    const pouchColors = [PALETTE.rune, PALETTE.uiGold, '#8C9BA8', PALETTE.roof];
+    for (let i = 0; i < pouchColors.length; i++) {
+      const px = x + 6 + i * 10;
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(px, y + 1, 8, 7);
+      ctx.fillStyle = PALETTE.uiText;
+      ctx.fillRect(px + 1, y + 2, 6, 5);
+      ctx.fillStyle = pouchColors[i];
+      ctx.fillRect(px + 2, y + 3, 4, 3);
+    }
+
+    // Warm freshly baked Clara's Herbal Bread loaves on right side
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(x + 50, y, 14, 8);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 51, y + 1, 12, 6);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(x + 53, y + 2, 6, 2);
+
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(x + 67, y + 1, 12, 7);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 68, y + 2, 10, 5);
+
+    // Subtle rising bread steam
+    const steamY = Math.round(y - 3 - ((time * 8) % 6));
+    ctx.fillStyle = 'rgba(239, 228, 206, 0.55)';
+    ctx.fillRect(x + 56, steamY, 2, 2);
+    ctx.fillRect(x + 72, steamY - 2, 2, 2);
+  }
+
+  private drawFennelPlanter(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    t: number
+  ): void {
+    const sway = Math.round(Math.sin(t * 2.1) * 1);
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.38)';
+    ctx.fillRect(x + 2, y + 20, 32, 6);
+
+    // Wooden planter box
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 2, y + 11, 32, 12);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 4, y + 13, 28, 8);
+    ctx.fillStyle = PALETTE.soilDark;
+    ctx.fillRect(x + 4, y + 11, 28, 3);
+
+    // Lush silvery-green ash-fennel stalks & umbels
+    for (const ox of [8, 17, 26]) {
+      ctx.fillStyle = PALETTE.grassDark;
+      ctx.fillRect(x + ox - 2, y + 4, 5, 9);
+      ctx.fillStyle = '#6C8478';
+      ctx.fillRect(x + ox - 3 + sway, y + 1, 6, 7);
+      ctx.fillStyle = PALETTE.hatGrayLight;
+      ctx.fillRect(x + ox - 2 + sway, y - 1, 4, 3);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(x + ox - 1 + sway, y - 2, 2, 2);
+    }
+  }
+
+  /**
+   * Shared discreet progress bar (processing) or glowing Civic Gold (#D9B45B) collect bubble (ready)
+   * rendered above active crafting benches.
+   */
+  private drawStationStatusOverlay(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    topY: number,
+    time: number,
+    station?: CraftingStationSnapshot
+  ): void {
+    if (!station || station.status === 'idle') return;
+
+    if (station.status === 'processing') {
+      const barW = 28;
+      const bx = Math.round(cx - barW * 0.5);
+      const by = Math.round(topY - 8);
+      ctx.fillStyle = PALETTE.uiBg;
+      ctx.fillRect(bx - 1, by - 1, barW + 2, 6);
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(bx, by, barW, 4);
+      const fillW = Math.max(2, Math.round(barW * station.progress));
+      ctx.fillStyle = PALETTE.lamp;
+      ctx.fillRect(bx, by, fillW, 4);
+      ctx.fillStyle = PALETTE.lampCore;
+      ctx.fillRect(bx, by, fillW, 1);
+      return;
+    }
+
+    // Ready to collect: glowing Civic Gold (#D9B45B) bobbing bubble!
+    const bob = Math.round(Math.sin(time * 4.5) * 2);
+    const bx = Math.round(cx - 9);
+    const by = Math.round(topY - 19 + bob);
+    const pulse = 0.65 + 0.35 * Math.sin(time * 5.2);
+
+    ctx.fillStyle = `rgba(217, 180, 91, ${(0.35 * pulse).toFixed(2)})`;
+    ctx.fillRect(bx - 2, by - 2, 22, 18);
+
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(bx, by, 18, 14);
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(bx + 1, by + 1, 16, 12);
+    // Tail triangle
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 2, by + 14, 4, 2);
+    ctx.fillRect(cx - 1, by + 16, 2, 1);
+
+    // Glowing sparkle / star emblem inside bubble
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(cx - 1, by + 3, 2, 8);
+    ctx.fillRect(cx - 4, by + 6, 8, 2);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 2, by + 5, 4, 4);
+  }
+
+  private drawStoneMill(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    station?: CraftingStationSnapshot
+  ): void {
+    const busy = station?.status === 'processing';
+    const cx = x + 18;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 3, y + 32, 30, 8);
+
+    // Heavy timber & stone mill base
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 18, 28, 18);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 6, y + 20, 24, 14);
+    // Flour hopper chute & dusted sack
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 25, y + 24, 8, 10);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 26, y + 24, 6, 2);
+
+    // Millstone drum (#363D4A / #808A99)
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 6, y + 8, 24, 14);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 8, y + 9, 20, 11);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 9, y + 10, 18, 4);
+
+    // Rotating wooden crank arm & hopper
+    const spin = busy ? Math.floor(time * 8) % 4 : 0;
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 2, y + 4, 4, 10);
+    ctx.fillStyle = PALETTE.uiGold;
+    const armOffset = spin === 0 ? -7 : spin === 1 ? -2 : spin === 2 ? 3 : -2;
+    ctx.fillRect(cx + armOffset, y + 5, 7, 3);
+
+    // Gentle flour dust puffs while grinding
+    if (busy) {
+      const puffY = Math.round(y + 2 - ((time * 12) % 8));
+      ctx.fillStyle = 'rgba(239, 228, 206, 0.72)';
+      ctx.fillRect(cx - 4, puffY, 3, 3);
+      ctx.fillRect(cx + 3, puffY + 3, 2, 2);
+    }
+
+    this.drawStationStatusOverlay(ctx, cx, y + 4, time, station);
+  }
+
+  private drawRusticOven(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    station?: CraftingStationSnapshot
+  ): void {
+    const busy = station?.status === 'processing';
+    const cx = x + 19;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 3, y + 32, 32, 8);
+
+    // Small brick chimney pipe
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 24, y, 8, 14);
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(x + 25, y + 1, 6, 12);
+
+    // Stone hearth base + firewood nook
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + 20, 30, 16);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 6, y + 22, 26, 12);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 10, y + 27, 18, 6);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 12, y + 29, 5, 3);
+    ctx.fillRect(x + 19, y + 29, 6, 3);
+
+    // Terracotta domed brick oven (#A65238)
+    ctx.fillStyle = PALETTE.roofShadow;
+    ctx.fillRect(x + 5, y + 10, 28, 14);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 7, y + 8, 24, 14);
+    ctx.fillStyle = PALETTE.roofLight;
+    ctx.fillRect(x + 10, y + 6, 18, 5);
+
+    // Glowing oven mouth (#E8A849)
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 6, y + 13, 12, 9);
+    const emberBright = busy ? Math.sin(time * 9) > -0.2 : Math.sin(time * 3) > 0.3;
+    ctx.fillStyle = busy ? PALETTE.lamp : PALETTE.roofDark;
+    ctx.fillRect(cx - 4, y + 16, 8, 6);
+    ctx.fillStyle = emberBright ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillRect(cx - 2, y + 17, 4, 4);
+
+    // Animated hearth chimney smoke while baking
+    if (busy) {
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 1.1 + i * 0.35) % 1;
+        const sx = Math.round(x + 26 + Math.sin(time * 2 + i) * 3);
+        const sy = Math.round(y - 2 - phase * 16);
+        ctx.fillStyle = `rgba(239, 228, 206, ${(0.55 * (1 - phase)).toFixed(2)})`;
+        ctx.fillRect(sx, sy, 4, 4);
+      }
+    }
+
+    this.drawStationStatusOverlay(ctx, cx, y + 4, time, station);
+  }
+
+  private drawAlchemyBench(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    station?: CraftingStationSnapshot
+  ): void {
+    const busy = station?.status === 'processing';
+    const cx = x + 20;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 3, y + 26, 34, 7);
+
+    // Dark oak compost & alchemy workbench
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 3, y + 12, 34, 18);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(x + 5, y + 13, 30, 6);
+    // Compost bin compartment on left
+    ctx.fillStyle = PALETTE.soilDark;
+    ctx.fillRect(x + 6, y + 20, 12, 8);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 7, y + 21, 5, 3);
+
+    // Alchemical glass retorts & emerald flasks on tabletop
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 9, y + 5, 6, 9);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(x + 10, y + 8, 4, 5);
+
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 22, y + 4, 8, 10);
+    ctx.fillStyle = busy ? PALETTE.runeCore : PALETTE.grassLight;
+    ctx.fillRect(x + 23, y + 7, 6, 6);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 24, y + 3, 4, 2);
+
+    // Bubbling emerald mist vapor when brewing
+    if (busy) {
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 1.4 + i * 0.33) % 1;
+        const bx = Math.round(x + 24 + Math.sin(time * 4 + i * 2) * 3);
+        const by = Math.round(y + 1 - phase * 13);
+        ctx.fillStyle = `rgba(63, 224, 160, ${(0.8 * (1 - phase)).toFixed(2)})`;
+        ctx.fillRect(bx, by, 3, 3);
+      }
+    }
+
+    this.drawStationStatusOverlay(ctx, cx, y + 2, time, station);
+  }
+
+  /**
+   * Stage 07: Helena's Forge Chimney & Scrap Pile in NE Cinzaverde Square (hiding Card #05 behind it).
+   */
+  private drawHelenaForge(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 2, y + 36, 48, 9);
+
+    // Tall brick forge chimney on left
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y - 14, 18, 52);
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(x + 6, y - 12, 14, 48);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 7, y - 8, 5, 4);
+    ctx.fillRect(x + 13, y, 5, 4);
+    ctx.fillRect(x + 7, y + 10, 6, 4);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 2, y - 16, 22, 4);
+
+    // Glowing forge hearth box
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + 18, 24, 22);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(x + 8, y + 22, 14, 10);
+    const ember = Math.sin(time * 5.2) > 0;
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 9, y + 26, 12, 5);
+    ctx.fillStyle = ember ? PALETTE.lampCore : PALETTE.roofLight;
+    ctx.fillRect(x + 11, y + 27, 6, 3);
+
+    // Iron anvil + brass gear scrap pile on right
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 30, y + 28, 16, 10);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 28, y + 26, 18, 4);
+    // Brass gears & metal scrap heap
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 32, y + 16, 16, 10);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 35, y + 18, 6, 6);
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 37, y + 20, 2, 2);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 42, y + 21, 5, 4);
+
+    // Subtle rising forge smoke
+    const phase = (time * 0.7) % 1;
+    ctx.fillStyle = `rgba(91, 88, 122, ${(0.5 * (1 - phase)).toFixed(2)})`;
+    ctx.fillRect(Math.round(x + 10 + phase * 6), Math.round(y - 20 - phase * 14), 6, 5);
+  }
+
+  /**
+   * Stage 07 Civic Work 02: Experimental Mist Distillery in NE Cinzaverde Square.
+   * Brass condenser + glass tubes glowing vividly in Emerald Mist (#3FE0A0).
+   */
+  private drawMistDistillery(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const pulse = 0.65 + 0.35 * Math.sin(time * 3.2);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.5)';
+    ctx.fillRect(x + 3, y + 48, 48, 10);
+
+    // Heavy iron & brass pedestal
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + 32, 46, 22);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 6, y + 34, 42, 18);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 6, y + 32, 42, 3);
+
+    // Left brass boiler tank
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 8, y + 10, 18, 24);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 10, y + 12, 14, 20);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 12, y + 14, 5, 16);
+    // Pressure dial
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(x + 14, y + 19, 6, 6);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(x + 16, y + 21, 2, 2);
+
+    // Right glowing Emerald Mist glass condenser tubes (#3FE0A0)
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 30, y + 4, 16, 30);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(x + 32, y + 6, 12, 26);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(x + 33, y + 10, 10, 20);
+    ctx.fillStyle = `rgba(166, 255, 224, ${(0.55 + 0.45 * pulse).toFixed(2)})`;
+    ctx.fillRect(x + 35, y + 12, 5, 16);
+
+    // Overhead brass conduit pipe connecting boiler -> condenser
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 15, y + 4, 22, 4);
+    ctx.fillStyle = PALETTE.runeCore;
+    const bubbleX = Math.round(x + 18 + ((time * 16) % 16));
+    ctx.fillRect(bubbleX, y + 5, 3, 2);
+
+    // Animated rising emerald mist bubbles above condenser
+    for (let i = 0; i < 3; i++) {
+      const p = (time * 1.2 + i * 0.34) % 1;
+      const mx = Math.round(x + 36 + Math.sin(time * 3 + i) * 3);
+      const my = Math.round(y + 2 - p * 14);
+      ctx.fillStyle = `rgba(63, 224, 160, ${(0.85 * (1 - p)).toFixed(2)})`;
+      ctx.fillRect(mx, my, 3, 3);
+    }
+  }
+
+  private drawBartolomeu(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const img = this.assets.getImage('bartolomeu');
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        x + 2,
+        y + 4,
+        32,
+        48
+      );
+      return;
+    }
+
+    const cx = x + 18;
+    const breathe = Math.round(Math.sin(time * 2.0) * 0.6);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 11, y + 44, 22, 7);
+
+    // Polished shoes
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 7, y + 41, 5, 5);
+    ctx.fillRect(cx + 2, y + 41, 5, 5);
+
+    // Pompous navy-slate tailored Mayor's frock coat + Civic Gold sash
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 10, y + 23 + breathe, 20, 19);
+    ctx.fillStyle = '#2B3A4E';
+    ctx.fillRect(cx - 9, y + 24 + breathe, 18, 17);
+    // White cravat & waistcoat
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 3, y + 24 + breathe, 6, 8);
+    // Diagonal Civic Gold mayoral sash (#D9B45B)
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 7, y + 24 + breathe, 3, 4);
+    ctx.fillRect(cx - 4, y + 28 + breathe, 4, 4);
+    ctx.fillRect(cx, y + 32 + breathe, 4, 4);
+    ctx.fillRect(cx + 4, y + 35 + breathe, 3, 4);
+    // Scroll / charter held in hand
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx + 8, y + 29 + breathe, 5, 8);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(cx + 10, y + 32 + breathe, 2, 2);
+
+    // Head with dignified silver mustache & monocle
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 11 + breathe, 12, 12);
+    ctx.fillStyle = PALETTE.skin;
+    ctx.fillRect(cx - 5, y + 12 + breathe, 10, 10);
+    // Silver hair temples & mustache
+    ctx.fillStyle = '#C8CFD8';
+    ctx.fillRect(cx - 6, y + 12 + breathe, 2, 5);
+    ctx.fillRect(cx + 4, y + 12 + breathe, 2, 5);
+    ctx.fillRect(cx - 4, y + 18 + breathe, 8, 2);
+    // Eyes & gold monocle
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + breathe, 2, 2);
+    ctx.fillRect(cx + 2, y + 15 + breathe, 2, 2);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx + 1, y + 14 + breathe, 4, 1);
+    ctx.fillRect(cx + 1, y + 17 + breathe, 4, 1);
+
+    // Tall navy-black Mayor's Bowler / Top Hat with gold ribbon
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 9, y + 9 + breathe, 18, 3);
+    ctx.fillRect(cx - 6, y + 2 + breathe, 12, 8);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(cx - 5, y + 3 + breathe, 10, 6);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 6, y + 7 + breathe, 12, 2);
+  }
+
+  private drawClara(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const img = this.assets.getImage('clara');
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        x + 2,
+        y + 4,
+        32,
+        48
+      );
+      return;
+    }
+
+    const cx = x + 18;
+    const bob = Math.round(Math.sin(time * 2.3 + 1) * 0.6);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 11, y + 44, 22, 7);
+
+    // Boots
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 41, 4, 5);
+    ctx.fillRect(cx + 2, y + 41, 4, 5);
+
+    // Warm burgundy-terracotta baker's dress & flour-dusted cream apron
+    ctx.fillStyle = PALETTE.roofShadow;
+    ctx.fillRect(cx - 10, y + 23 + bob, 20, 19);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(cx - 9, y + 24 + bob, 18, 17);
+    // Cozy cream apron (#EFE4CE)
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 6, y + 26 + bob, 12, 15);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 7, y + 29 + bob, 14, 2);
+    // Warm golden shawl collar
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(cx - 8, y + 22 + bob, 16, 4);
+
+    // Smiling head & auburn/chestnut hair bun
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 12);
+    ctx.fillStyle = PALETTE.skin;
+    ctx.fillRect(cx - 5, y + 12 + bob, 10, 9);
+    // Rosy cheeks
+    ctx.fillStyle = '#D98673';
+    ctx.fillRect(cx - 4, y + 17 + bob, 2, 1);
+    ctx.fillRect(cx + 2, y + 17 + bob, 2, 1);
+    // Kind dark eyes
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + bob, 2, 2);
+    ctx.fillRect(cx + 1, y + 15 + bob, 2, 2);
+    // Warm chestnut hair & neat baker's cap / bun
+    ctx.fillStyle = '#5E3829';
+    ctx.fillRect(cx - 6, y + 9 + bob, 12, 4);
+    ctx.fillRect(cx - 7, y + 12 + bob, 2, 6);
+    ctx.fillRect(cx + 5, y + 12 + bob, 2, 6);
+    // Cream baker's kerchief cap
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 5, y + 5 + bob, 10, 5);
+    ctx.fillStyle = PALETTE.roofLight;
+    ctx.fillRect(cx - 5, y + 9 + bob, 10, 1);
+  }
+
+  private drawHelena(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const img = this.assets.getImage('helena');
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      return;
+    }
+
+    const cx = x + 18;
+    const bob = Math.round(Math.sin(time * 2.1 + 0.4) * 0.6);
+
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 11, y + 44, 22, 7);
+
+    // Heavy iron-toed boots
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 7, y + 41, 5, 5);
+    ctx.fillRect(cx + 2, y + 41, 5, 5);
+
+    // Blacksmith leather apron over charcoal tunic
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 10, y + 22 + bob, 20, 20);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(cx - 9, y + 23 + bob, 18, 17);
+    ctx.fillStyle = PALETTE.soilDark;
+    ctx.fillRect(cx - 6, y + 24 + bob, 12, 16);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 7, y + 30 + bob, 14, 2);
+    // Forge hammer slung at belt
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(cx + 8, y + 28 + bob, 2, 10);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(cx + 6, y + 26 + bob, 6, 4);
+
+    // Head & tied-back fiery auburn hair
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 12);
+    ctx.fillStyle = '#E5B994';
+    ctx.fillRect(cx - 5, y + 12 + bob, 10, 9);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + bob, 2, 2);
+    ctx.fillRect(cx + 1, y + 15 + bob, 2, 2);
+    ctx.fillStyle = '#8C3825';
+    ctx.fillRect(cx - 6, y + 8 + bob, 12, 5);
+    ctx.fillRect(cx - 7, y + 11 + bob, 2, 7);
+    ctx.fillRect(cx + 5, y + 11 + bob, 2, 7);
+    // Forging bandana (#9E2A2B)
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 2);
+  }
+
+  private drawSilas(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const img = this.assets.getImage('silas');
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      return;
+    }
+
+    const cx = x + 18;
+    const bob = Math.round(Math.sin(time * 1.9 + 1.5) * 0.6);
+
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 10, y + 44, 20, 7);
+
+    // Tall dark boots
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 6, y + 41, 4, 5);
+    ctx.fillRect(cx + 2, y + 41, 4, 5);
+
+    // Long apothecary teal-slate coat + emerald vial sash
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 9, y + 22 + bob, 18, 20);
+    ctx.fillStyle = '#263B3D';
+    ctx.fillRect(cx - 8, y + 23 + bob, 16, 18);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 2, y + 23 + bob, 4, 8);
+    // Glowing green alchemical vial at waist
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(cx + 5, y + 31 + bob, 3, 5);
+    ctx.fillStyle = PALETTE.runeCore;
+    ctx.fillRect(cx + 6, y + 32 + bob, 1, 2);
+
+    // Pale scholar face, spectacles & silver-streaked dark hair
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 12);
+    ctx.fillStyle = '#F2D2B6';
+    ctx.fillRect(cx - 5, y + 12 + bob, 10, 9);
+    // Brass spectacles
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 4, y + 14 + bob, 4, 3);
+    ctx.fillRect(cx + 1, y + 14 + bob, 4, 3);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + bob, 2, 1);
+    ctx.fillRect(cx + 2, y + 15 + bob, 2, 1);
+    // Neat hair with silver temple
+    ctx.fillStyle = '#2B2B36';
+    ctx.fillRect(cx - 6, y + 8 + bob, 12, 5);
+    ctx.fillStyle = '#C8CFD8';
+    ctx.fillRect(cx - 6, y + 11 + bob, 2, 3);
+  }
+
+  private drawLivia(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const img = this.assets.getImage('livia');
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      return;
+    }
+
+    const cx = x + 18;
+    const bob = Math.round(Math.sin(time * 2.0 + 2.2) * 0.5);
+
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 10, y + 44, 20, 7);
+
+    // Chapel Keeper robe in midnight slate + cream & gold stole
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 9, y + 22 + bob, 18, 23);
+    ctx.fillStyle = '#2A3347';
+    ctx.fillRect(cx - 8, y + 23 + bob, 16, 21);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 3, y + 23 + bob, 6, 18);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 1, y + 25 + bob, 2, 14);
+    ctx.fillRect(cx - 4, y + 28 + bob, 8, 2);
+
+    // Head with soft veil & serene expression
+    ctx.fillStyle = '#2A3347';
+    ctx.fillRect(cx - 7, y + 8 + bob, 14, 15);
+    ctx.fillStyle = '#F2D2B6';
+    ctx.fillRect(cx - 5, y + 12 + bob, 10, 9);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + bob, 2, 2);
+    ctx.fillRect(cx + 1, y + 15 + bob, 2, 2);
+    // White veil trim & ivy flower clip
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 6, y + 9 + bob, 12, 3);
+    ctx.fillStyle = PALETTE.grassLight;
+    ctx.fillRect(cx + 4, y + 10 + bob, 3, 3);
+  }
+
+  private drawCamila(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const img = this.assets.getImage('camila');
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      return;
+    }
+
+    const cx = x + 18;
+    const bob = Math.round(Math.sin(time * 2.8 + 0.9) * 0.7);
+
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 10, y + 44, 20, 7);
+
+    // Agile training boots
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 40, 4, 6);
+    ctx.fillRect(cx + 2, y + 40, 4, 6);
+
+    // Academy crimson-emerald tunic & golden shoulder cape
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 9, y + 22 + bob, 18, 18);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(cx - 8, y + 23 + bob, 16, 16);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 4, y + 24 + bob, 8, 9);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 8, y + 32 + bob, 16, 2);
+    // Practice foil hilt at left hip
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 10, y + 30 + bob, 3, 5);
+
+    // Head with energetic dark ponytail & warm olive skin
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 12);
+    ctx.fillStyle = '#C9966E';
+    ctx.fillRect(cx - 5, y + 12 + bob, 10, 9);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + bob, 2, 2);
+    ctx.fillRect(cx + 1, y + 15 + bob, 2, 2);
+    ctx.fillStyle = '#1D1A21';
+    ctx.fillRect(cx - 6, y + 8 + bob, 12, 5);
+    ctx.fillRect(cx + 5, y + 10 + bob, 4, 9);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx + 5, y + 11 + bob, 2, 2);
+  }
+
+  private drawMateus(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const img = this.assets.getImage('mateus');
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      return;
+    }
+
+    const cx = x + 18;
+    const bob = Math.round(Math.sin(time * 2.2 + 3.1) * 0.6);
+
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - 11, y + 44, 22, 7);
+
+    // Dock boots
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 7, y + 41, 5, 5);
+    ctx.fillRect(cx + 2, y + 41, 5, 5);
+
+    // Sea-weathered navy pea coat & cream knit sweater
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 10, y + 22 + bob, 20, 19);
+    ctx.fillStyle = '#294054';
+    ctx.fillRect(cx - 9, y + 23 + bob, 18, 17);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(cx - 4, y + 23 + bob, 8, 11);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(cx - 9, y + 22 + bob, 18, 3);
+    // Rope coil at belt
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 10, y + 32 + bob, 4, 6);
+
+    // Head with warm deep skin tone, friendly smile & knit sailor beanie
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 12);
+    ctx.fillStyle = '#8C5B3E';
+    ctx.fillRect(cx - 5, y + 12 + bob, 10, 9);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + bob, 2, 2);
+    ctx.fillRect(cx + 1, y + 15 + bob, 2, 2);
+    // Knit dock beanie (#A65238)
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(cx - 6, y + 7 + bob, 12, 5);
+    ctx.fillStyle = PALETTE.roofLight;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 2);
+  }
+
+  // ===== STAGE 08B — CHURCH SQUARE, SHOPS, GYM, HOUSE INTERIOR & 8 NEW NPCS =====
+
+  private drawChapel(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    isTwilightOrNight: boolean,
+    time: number
+  ): void {
+    // Ground shadow
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 8, y + h - 8, w - 16, 12);
+    // Stone nave body
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 6, y + 54, w - 12, h - 56);
+    ctx.fillStyle = '#434C5C';
+    ctx.fillRect(x + 10, y + 58, w - 20, h - 64);
+    // Masonry stone lines
+    ctx.fillStyle = PALETTE.stoneDark;
+    for (let row = 68; row < y + h - 14 - y; row += 12) {
+      ctx.fillRect(x + 10, y + row, w - 20, 1);
+    }
+    // Steep Cozy-Gothic slate roof & gable
+    ctx.fillStyle = '#252D3A';
+    ctx.fillRect(x + 2, y + 36, w - 4, 24);
+    ctx.fillStyle = '#313B4C';
+    ctx.fillRect(x + 18, y + 18, w - 36, 22);
+    ctx.fillStyle = '#3C475C';
+    ctx.fillRect(x + 42, y + 6, w - 84, 16);
+    // Roof gold trim & iron cross on peak
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 - 2, y - 8, 4, 18);
+    ctx.fillRect(x + w * 0.5 - 7, y - 3, 14, 3);
+    // Illuminated Stained-Glass Rose Window & Side Lancets (#E8A849 at night!)
+    const glow = isTwilightOrNight ? 0.85 + 0.15 * Math.sin(time * 2.4) : 0.45;
+    const glassMain = isTwilightOrNight ? PALETTE.lamp : '#8F7A4D';
+    const glassCore = isTwilightOrNight ? PALETTE.lampCore : '#D9B45B';
+    // Central Rose Window
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + w * 0.5 - 16, y + 64, 32, 32);
+    ctx.fillStyle = glassMain;
+    ctx.fillRect(x + w * 0.5 - 13, y + 67, 26, 26);
+    ctx.fillStyle = glassCore;
+    ctx.fillRect(x + w * 0.5 - 7, y + 73, 14, 14);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + w * 0.5 - 3, y + 77, 6, 6);
+    // Side Stained-Glass Lancet Windows
+    for (const ox of [26, w - 50]) {
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(x + ox, y + 76, 24, 48);
+      ctx.fillStyle = glassMain;
+      ctx.fillRect(x + ox + 3, y + 80, 18, 40);
+      ctx.fillStyle = glassCore;
+      ctx.fillRect(x + ox + 7, y + 86, 10, 26);
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(x + ox + 11, y + 80, 2, 40);
+      ctx.fillRect(x + ox + 3, y + 100, 18, 2);
+      if (isTwilightOrNight) {
+        ctx.fillStyle = `rgba(232, 168, 73, ${(0.22 * glow).toFixed(2)})`;
+        ctx.fillRect(x + ox - 2, y + 124, 28, 22);
+      }
+    }
+    // Arched oak chapel double doors
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + w * 0.5 - 22, y + h - 52, 44, 50);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + w * 0.5 - 18, y + h - 48, 36, 46);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + w * 0.5 - 1, y + h - 48, 2, 46);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 - 6, y + h - 24, 3, 3);
+    ctx.fillRect(x + w * 0.5 + 3, y + h - 24, 3, 3);
+    // Climbing ivy accents
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 12, y + h - 36, 10, 30);
+    ctx.fillRect(x + w - 22, y + h - 42, 10, 36);
+  }
+
+  private drawBellTower(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 6, y + 36, w - 12, h - 36);
+    ctx.fillStyle = '#4A5363';
+    ctx.fillRect(x + 10, y + 40, w - 20, h - 42);
+    // Steep spire roof
+    ctx.fillStyle = '#242C38';
+    ctx.fillRect(x + 4, y + 26, w - 8, 14);
+    ctx.fillRect(x + 12, y + 12, w - 24, 16);
+    ctx.fillRect(x + 22, y + 2, w - 44, 12);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 - 1, y - 6, 2, 10);
+    // Belfry opening & gently swinging bronze bell
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(x + 16, y + 48, w - 32, 34);
+    const swing = Math.round(Math.sin(time * 1.4) * 2);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 - 8 + swing, y + 58, 16, 14);
+    ctx.fillRect(x + w * 0.5 - 10 + swing, y + 70, 20, 4);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + w * 0.5 - 2 + swing, y + 74, 4, 4);
+    // Stone base arch
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 18, y + h - 38, w - 36, 36);
+  }
+
+  private drawStoneBench(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
+    ctx.fillRect(x + 4, y + 22, 56, 7);
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 8, y + 14, 10, 12);
+    ctx.fillRect(x + 46, y + 14, 10, 12);
+    ctx.fillStyle = '#5C6575';
+    ctx.fillRect(x + 2, y + 6, 60, 10);
+    ctx.fillStyle = '#7D8799';
+    ctx.fillRect(x + 4, y + 7, 56, 3);
+    // Subtle moss corner
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 6, y + 14, 4, 3);
+    ctx.fillRect(x + 52, y + 6, 5, 2);
+  }
+
+  private drawLilyPlanter(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + 16, 24, 14);
+    ctx.fillStyle = '#596373';
+    ctx.fillRect(x + 6, y + 18, 20, 10);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 7, y + 8, 18, 10);
+    const sway = Math.round(Math.sin(t * 2.2) * 1);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 9 + sway, y + 4, 4, 5);
+    ctx.fillRect(x + 18 + sway, y + 5, 4, 5);
+    ctx.fillRect(x + 14 + sway, y + 2, 4, 5);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 10 + sway, y + 6, 2, 2);
+    ctx.fillRect(x + 19 + sway, y + 7, 2, 2);
+  }
+
+  private drawChapelLectern(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 6, y + 36, 20, 6);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 11, y + 18, 10, 20);
+    ctx.fillRect(x + 7, y + 34, 18, 5);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 4, y + 8, 24, 12);
+    // Open illuminated manuscript pages
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 6, y + 9, 9, 9);
+    ctx.fillRect(x + 17, y + 9, 9, 9);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 8, y + 11, 3, 3);
+    // Tiny candle glow
+    const flick = Math.sin(time * 8) > 0 ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillStyle = flick;
+    ctx.fillRect(x + 25, y + 4, 3, 4);
+  }
+
+  private drawUrbanShopBuilding(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    awningColor: string,
+    accentColor: string,
+    kind: 'general' | 'furniture' | 'tailor' | 'beach'
+  ): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 4, y + h - 6, w - 8, 10);
+    // Timber-frame Cozy-Gothic wall
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 26, w - 8, h - 28);
+    ctx.fillStyle = kind === 'beach' ? '#364A59' : '#3E332E';
+    ctx.fillRect(x + 8, y + 30, w - 16, h - 34);
+    // Sloped roof
+    ctx.fillStyle = '#242B36';
+    ctx.fillRect(x, y + 6, w, 24);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 6, y + 10, w - 12, 16);
+    // Striped shop awning
+    ctx.fillStyle = awningColor;
+    ctx.fillRect(x + 4, y + 34, w - 8, 14);
+    for (let sx = x + 8; sx < x + w - 12; sx += 16) {
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(sx, y + 34, 6, 14);
+    }
+    // Shop display window & door
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 14, y + 54, 38, 26);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(x + 18, y + 58, 30, 18);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + w - 44, y + 54, 28, h - 56);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + w - 40, y + 58, 20, h - 60);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w - 26, y + 76, 3, 3);
+    // Hanging shop emblem sign
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(x + w * 0.5 - 14, y + 14, 28, 14);
+    ctx.strokeStyle = PALETTE.uiGold;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + w * 0.5 - 13.5, y + 14.5, 27, 13);
+    ctx.fillStyle = accentColor;
+    if (kind === 'general') {
+      ctx.fillRect(x + w * 0.5 - 5, y + 18, 10, 7);
+    } else if (kind === 'furniture') {
+      ctx.fillRect(x + w * 0.5 - 5, y + 17, 2, 9);
+      ctx.fillRect(x + w * 0.5 - 5, y + 21, 10, 2);
+      ctx.fillRect(x + w * 0.5 + 3, y + 21, 2, 5);
+    } else if (kind === 'tailor') {
+      ctx.fillRect(x + w * 0.5 - 6, y + 20, 12, 2);
+      ctx.fillRect(x + w * 0.5 - 2, y + 17, 4, 8);
+    } else {
+      ctx.fillRect(x + w * 0.5 - 6, y + 22, 12, 2);
+      ctx.fillRect(x + w * 0.5 + 2, y + 17, 2, 7);
+    }
+  }
+
+  private drawGymWeights(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 4, y + 40, 88, 8);
+    // Timber bench & iron stanchions
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 12, y + 26, 72, 14);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 18, y + 22, 60, 10);
+    // Heavy iron barbell with brass collars
+    ctx.fillStyle = '#808A99';
+    ctx.fillRect(x + 8, y + 12, 80, 4);
+    ctx.fillStyle = '#242B36';
+    ctx.fillRect(x + 10, y + 4, 10, 20);
+    ctx.fillRect(x + 76, y + 4, 10, 20);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 20, y + 8, 4, 12);
+    ctx.fillRect(x + 72, y + 8, 4, 12);
+  }
+
+  private drawGymMirror(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 6, y + 2, 52, 58);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 9, y + 5, 46, 52);
+    ctx.fillStyle = '#6D889E';
+    ctx.fillRect(x + 13, y + 9, 38, 44);
+    // Diagonal shimmer gleam
+    const gleamX = x + 16 + Math.round((Math.sin(time * 2) * 0.5 + 0.5) * 16);
+    ctx.fillStyle = '#CFE4F2';
+    ctx.fillRect(gleamX, y + 12, 5, 36);
+  }
+
+  private drawGymRopes(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 10, y + 8, 12, 46);
+    ctx.fillRect(x + 42, y + 8, 12, 46);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 12, y + 16, 40, 5);
+    // Coiled heavy hemp battle ropes
+    ctx.fillStyle = '#B8956A';
+    ctx.fillRect(x + 14, y + 26, 36, 6);
+    ctx.fillRect(x + 18, y + 34, 28, 6);
+    ctx.fillRect(x + 12, y + 42, 40, 6);
+    ctx.fillStyle = '#856643';
+    ctx.fillRect(x + 16, y + 29, 32, 2);
+    ctx.fillRect(x + 20, y + 37, 24, 2);
+  }
+
+  private drawHouseBed(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 4, y + 56, 56, 8);
+    // Oak frame & headboard
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 2, 56, 58);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 8, y + 6, 48, 14);
+    // Fluffy pillows
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 10, y + 16, 20, 12);
+    ctx.fillRect(x + 34, y + 16, 20, 12);
+    // Cozy crimson & gold patchwork quilt
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 8, y + 28, 48, 28);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 8, y + 28, 48, 4);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 14, y + 36, 14, 14);
+    ctx.fillRect(x + 36, y + 36, 14, 14);
+  }
+
+  private drawHouseHearth(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + 4, 88, 56);
+    ctx.fillStyle = '#535C6E';
+    ctx.fillRect(x + 10, y + 8, 76, 48);
+    // Mantlepiece
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 18, 96, 8);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 42, y + 10, 12, 8);
+    // Firebox & crackling amber flame
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(x + 24, y + 32, 48, 24);
+    const flicker = Math.round(Math.sin(time * 9) * 2);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 32, y + 42 - flicker, 32, 12 + flicker);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 38, y + 38 + flicker, 20, 14);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(x + 44, y + 42, 8, 8);
+  }
+
+  private drawHouseRug(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    ctx.fillStyle = '#6B2428';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+    ctx.fillStyle = '#8F3135';
+    ctx.fillRect(x + 8, y + 8, w - 16, h - 16);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + w * 0.5 - 12, y + h * 0.5 - 8, 24, 16);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + w * 0.5 - 6, y + h * 0.5 - 4, 12, 8);
+  }
+
+  private drawHouseBookshelf(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 2, 56, 56);
+    ctx.fillStyle = '#33241B';
+    ctx.fillRect(x + 8, y + 8, 48, 44);
+    const bookColors = [PALETTE.crimson, PALETTE.grass, PALETTE.uiGold, '#4E5869', PALETTE.roof];
+    for (let shelf = 0; shelf < 3; shelf++) {
+      const sy = y + 10 + shelf * 14;
+      for (let b = 0; b < 7; b++) {
+        ctx.fillStyle = bookColors[(shelf * 3 + b) % bookColors.length];
+        ctx.fillRect(x + 10 + b * 6, sy, 5, 11);
+      }
+      ctx.fillStyle = PALETTE.woodMid;
+      ctx.fillRect(x + 8, sy + 11, 48, 3);
+    }
+  }
+
+  private drawHousePainting(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 6, y + 6, 52, 34);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(x + 10, y + 10, 44, 26);
+    ctx.fillStyle = PALETTE.fog;
+    ctx.fillRect(x + 10, y + 20, 44, 10);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 10, y + 28, 44, 8);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 42, y + 13, 6, 6);
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 24, y + 16, 8, 16);
+  }
+
+  private drawHouseTableLamp(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 20, 24, 22);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 2, y + 18, 28, 6);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 13, y + 12, 6, 7);
+    const flick = Math.sin(time * 6) > 0 ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 9, y + 2, 14, 10);
+    ctx.fillStyle = flick;
+    ctx.fillRect(x + 12, y + 4, 8, 6);
+  }
+
+  private drawHouseCrib(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    hasBaby: boolean,
+    time: number
+  ): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
+    ctx.fillRect(x + 6, y + 42, 52, 6);
+    // Warm handcrafted Rafael oak crib
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 8, y + 8, 48, 36);
+    ctx.fillStyle = '#9C734B';
+    ctx.fillRect(x + 10, y + 10, 44, 30);
+    // Soft cream mattress & gold blanket
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 12, y + 14, 40, 22);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 14, y + 22, 36, 14);
+    if (hasBaby) {
+      const breath = Math.round(Math.sin(time * 2.4) * 0.6);
+      // Baby swaddled peacefully with rosy cheeks & tiny golden heart sparkle
+      ctx.fillStyle = '#F0CAA8';
+      ctx.fillRect(x + 26, y + 15 + breath, 12, 10);
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(x + 28, y + 19 + breath, 2, 1);
+      ctx.fillRect(x + 34, y + 19 + breath, 2, 1);
+      ctx.fillStyle = '#3FE0A0';
+      ctx.fillRect(x + 20, y + 24 + breath, 24, 11);
+      ctx.fillStyle = PALETTE.lampCore;
+      ctx.fillRect(x + 31, y + 4 + breath, 2, 2);
+    }
+    // Vertical crib railings
+    ctx.fillStyle = PALETTE.woodMid;
+    for (let bx = x + 12; bx <= x + 50; bx += 8) {
+      ctx.fillRect(bx, y + 12, 3, 28);
+    }
+  }
+
+  private drawPierBollard(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 9, y + 10, 14, 20);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 11, y + 8, 10, 18);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 8, y + 18, 16, 4);
+  }
+
+  private drawStage08BNpc(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npcId: 'tenorio' | 'maria_helena' | 'bruto' | 'lucas' | 'rafael' | 'beatriz' | 'sofia' | 'arthur'
+  ): void {
+    const assetMap = {
+      tenorio: 'tenorio',
+      maria_helena: 'maria_helena',
+      bruto: 'bruto',
+      lucas: 'lucas',
+      rafael: 'rafael',
+      beatriz: 'beatriz',
+      sofia: 'sofia',
+      arthur: 'arthur',
+    } as const;
+    const img = this.assets.getImage(assetMap[npcId]);
+    if (img) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
+      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      return;
+    }
+
+    const styles = {
+      tenorio: { coat: '#24232E', trim: PALETTE.uiText, accent: PALETTE.uiGold, skin: '#DFB692', hair: '#C8CFD8', striped: false, broad: false },
+      maria_helena: { coat: '#5B587A', trim: PALETTE.uiText, accent: PALETTE.uiGold, skin: '#E6BEA0', hair: '#C8CFD8', striped: false, broad: false },
+      bruto: { coat: PALETTE.crimson, trim: PALETTE.uiText, accent: PALETTE.uiGold, skin: '#D6A17A', hair: '#241E1C', striped: true, broad: true },
+      lucas: { coat: PALETTE.grass, trim: PALETTE.uiText, accent: PALETTE.lamp, skin: '#E4BA95', hair: '#6B4229', striped: false, broad: false },
+      rafael: { coat: '#5C4232', trim: PALETTE.roof, accent: PALETTE.uiGold, skin: '#BA855E', hair: '#2D211B', striped: false, broad: true },
+      beatriz: { coat: '#6B2A3C', trim: PALETTE.uiText, accent: PALETTE.uiGold, skin: '#F0CAA8', hair: '#D9A74A', striped: false, broad: false },
+      sofia: { coat: '#295066', trim: PALETTE.uiText, accent: PALETTE.rune, skin: '#C8916A', hair: '#26212B', striped: false, broad: false },
+      arthur: { coat: '#262C3D', trim: '#4A3528', accent: PALETTE.uiGold, skin: '#ECD0B6', hair: '#1D1E26', striped: false, broad: false },
+    }[npcId];
+
+    const cx = x + 18;
+    const bob = Math.round(Math.sin(time * 2.2 + x * 0.03) * 0.6);
+    const halfW = styles.broad ? 11 : 9;
+
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
+    ctx.fillRect(cx - halfW, y + 44, halfW * 2, 7);
+
+    // Boots
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 41, 4, 5);
+    ctx.fillRect(cx + 2, y + 41, 4, 5);
+
+    // Body / Coat
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - halfW, y + 22 + bob, halfW * 2, 19);
+    ctx.fillStyle = styles.coat;
+    ctx.fillRect(cx - halfW + 1, y + 23 + bob, halfW * 2 - 2, 17);
+    if (styles.striped) {
+      ctx.fillStyle = styles.trim;
+      ctx.fillRect(cx - 6, y + 23 + bob, 3, 16);
+      ctx.fillRect(cx + 3, y + 23 + bob, 3, 16);
+    } else {
+      ctx.fillStyle = styles.trim;
+      ctx.fillRect(cx - 3, y + 23 + bob, 6, 12);
+    }
+    ctx.fillStyle = styles.accent;
+    ctx.fillRect(cx - 2, y + 26 + bob, 4, 4);
+
+    // Head
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 6, y + 10 + bob, 12, 12);
+    ctx.fillStyle = styles.skin;
+    ctx.fillRect(cx - 5, y + 12 + bob, 10, 9);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 3, y + 15 + bob, 2, 2);
+    ctx.fillRect(cx + 1, y + 15 + bob, 2, 2);
+    // Hair
+    ctx.fillStyle = styles.hair;
+    ctx.fillRect(cx - 6, y + 8 + bob, 12, 5);
+    if (npcId === 'bruto') {
+      // Imposing strongman handlebar mustache
+      ctx.fillStyle = '#241E1C';
+      ctx.fillRect(cx - 6, y + 18 + bob, 12, 2);
+    }
+  }
+
+  /**
+   * Renders external 32x48 player sprite (single frame or 4x4 directional sheet) when present
+   * in public/assets/sprites/player.png, or falls back seamlessly to layered customizable pixel art.
+   */
+  private drawPlayer(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    time: number,
+    lanternActive: boolean
+  ): void {
+    const px = Math.round(player.x - player.spriteWidth * 0.5);
+    const py = Math.round(player.y - player.spriteHeight);
+
+    const stepPhase = player.isMoving ? player.animFrame : 0;
+    const bob = player.isMoving
+      ? stepPhase === 1 || stepPhase === 3
+        ? player.isSprinting
+          ? -2
+          : -1
+        : 0
+      : Math.round(Math.sin(time * 2.4) * 0.5);
+
+    const playerImg = this.assets.getImage('player');
+    if (playerImg) {
+      ctx.fillStyle = 'rgba(27, 42, 56, 0.52)';
+      ctx.fillRect(px + 8, py + 43, 16, 5);
+      ctx.fillRect(px + 10, py + 42, 12, 7);
+
+      const isSheet = playerImg.naturalWidth >= 128 && playerImg.naturalHeight >= 192;
+      if (isSheet) {
+        const dirRowMap: Record<Direction, number> = {
+          south: 0,
+          north: 1,
+          west: 2,
+          east: 3,
+        };
+        const row = dirRowMap[player.facing];
+        const col = player.isMoving ? player.animFrame % 4 : 0;
+        AssetManager.drawCrisp(
+          ctx,
+          playerImg,
+          col * 32,
+          row * 48,
+          32,
+          48,
+          px,
+          py,
+          32,
+          48
+        );
+      } else {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        if (player.facing === 'west') {
+          ctx.translate(px + 32, py + bob);
+          ctx.scale(-1, 1);
+          ctx.drawImage(playerImg, 0, 0, playerImg.naturalWidth, playerImg.naturalHeight, 0, 0, 32, 48);
+        } else {
+          AssetManager.drawCrisp(
+            ctx,
+            playerImg,
+            0,
+            0,
+            playerImg.naturalWidth,
+            playerImg.naturalHeight,
+            px,
+            py + bob,
+            32,
+            48
+          );
+        }
+        ctx.restore();
+      }
+      if (lanternActive) {
+        this.drawPlayerHeldLantern(ctx, player, px, py + bob, time);
+      }
+      return;
+    }
+
+    // Layered customizable protagonist sprite (bodyType + skinTone + outfitId + hairStyle/hairColor)
+    drawLayeredPlayerSprite(
+      ctx,
+      Math.round(player.x),
+      Math.round(player.y),
+      player.facing,
+      player.isMoving,
+      player.animFrame,
+      time,
+      player.appearance,
+      1
+    );
+
+    // Automatically lit personal lantern starting at 18:30
+    if (lanternActive) {
+      this.drawPlayerHeldLantern(ctx, player, px, py + bob, time);
+    }
+  }
+
+  private drawPlayerHeldLantern(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    px: number,
+    py: number,
+    time: number
+  ): void {
+    const dir = player.facing;
+    const lx = dir === 'west' ? px + 3 : dir === 'east' ? px + 23 : px + 22;
+    const ly = py + 29;
+    const flicker = Math.sin(time * 7.2) > -0.2;
+
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(lx, ly, 6, 8);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(lx + 1, ly - 1, 4, 1);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(lx + 1, ly + 2, 4, 5);
+    ctx.fillStyle = flicker ? PALETTE.lampCore : '#F5C973';
+    ctx.fillRect(lx + 2, ly + 3, 2, 3);
+  }
+
+  private drawChimneySmoke(ctx: CanvasRenderingContext2D, map: GameMap, time: number): void {
+    // House chimney on Farm, or Bakery oven chimney in Cinzaverde Square
+    const baseX =
+      map.id === 'farm'
+        ? 8 * WORLD.TILE_SIZE + 6 * WORLD.TILE_SIZE - 36
+        : 20 * WORLD.TILE_SIZE + 7 * WORLD.TILE_SIZE - 32;
+    const baseY =
+      map.id === 'farm' ? 3 * WORLD.TILE_SIZE - 18 : 5 * WORLD.TILE_SIZE - 20;
+
+    for (let i = 0; i < 4; i++) {
+      const cycle = (time * 0.45 + i * 0.25) % 1;
+      const sx = Math.round(baseX + Math.sin(cycle * 5 + i) * 6 + cycle * 12);
+      const sy = Math.round(baseY - cycle * 34);
+      const size = Math.round(4 + cycle * 6);
+      const alpha = (1 - cycle) * 0.28;
+      ctx.fillStyle = `rgba(239, 228, 206, ${alpha.toFixed(2)})`;
+      ctx.fillRect(sx, sy, size, size);
+    }
+  }
+
+  private drawFireflies(ctx: CanvasRenderingContext2D, map: GameMap, time: number): void {
+    for (const f of this.fireflies) {
+      // Barn runic motes only belong on Deep-Root Farm
+      if (f.isRune && map.id !== 'farm') continue;
+      const x = Math.round(f.baseX + Math.cos(time * f.speed + f.phase) * f.radiusX);
+      const y = Math.round(f.baseY + Math.sin(time * f.speed * 1.3 + f.phase) * f.radiusY);
+      const glow = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.1 + f.phase));
+
+      if (f.isRune) {
+        ctx.fillStyle = `rgba(63, 224, 160, ${(glow * 0.35).toFixed(2)})`;
+        ctx.fillRect(x - 1, y - 1, 4, 4);
+        ctx.fillStyle = `rgba(166, 255, 224, ${glow.toFixed(2)})`;
+        ctx.fillRect(x, y, 2, 2);
+      } else {
+        ctx.fillStyle = `rgba(232, 168, 73, ${(glow * 0.3).toFixed(2)})`;
+        ctx.fillRect(x - 1, y - 1, 4, 4);
+        ctx.fillStyle = `rgba(255, 240, 184, ${glow.toFixed(2)})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }
+
+  /**
+   * Smooth Cozy-Gothic Dynamic Lighting across the full 06:00–02:00 day cycle:
+   * - Morning (06:00–11:00): clean soft daylight
+   * - Afternoon (11:00–17:00): subtle golden warmth (#E8A849)
+   * - Twilight (17:00–20:00): amber-to-violet (#5B587A) dusk transition
+   * - Night (20:00–02:00): Petroleum Blue (#1B2A38) darkness with radial light cutouts
+   *   around house windows, Gideon's amber eyes, player's auto-lantern (18:30+),
+   *   gate/yard lanterns, Ancient Barn runic door (#3FE0A0), and nocturnal Card #02.
+   */
+  private drawDynamicLighting(
+    ctx: CanvasRenderingContext2D,
+    map: GameMap,
+    player: Player,
+    cards: CardCollectionSystem,
+    timeSnap: TimeSnapshot,
+    gameState: GameState,
+    time: number
+  ): void {
+    const isIndoor = map.id === 'house' || map.id === 'gym';
+    const isMines = map.id === 'mines';
+    const minutes = gameState !== 'PLAYING' ? 19 * 60 + 20 : timeSnap.minutes;
+
+    // 1. Compute smooth tint & darkness overlay for the current minute
+    let tintR = 27;
+    let tintG = 42;
+    let tintB = 56;
+    let darknessAlpha = 0;
+
+    if (isMines) {
+      // Subterranean Cozy-Gothic catacomb gloom always illuminated by torches & lantern
+      tintR = 19;
+      tintG = 28;
+      tintB = 40;
+      darknessAlpha = 0.58;
+    } else if (isIndoor) {
+      // Cozy warm interior hearth glow regardless of time of day
+      tintR = 48;
+      tintG = 34;
+      tintB = 26;
+      darknessAlpha = minutes >= 19 * 60 ? 0.16 : 0.08;
+    } else if (minutes < 11 * 60) {
+      // Morning (06:00–11:00): crisp clean light with subtle dawn coolness at 06:00
+      const t = Math.max(0, Math.min(1, (minutes - 360) / 180));
+      tintR = 239;
+      tintG = 228;
+      tintB = 206;
+      darknessAlpha = 0.05 * (1 - t);
+    } else if (minutes < 17 * 60) {
+      // Afternoon (11:00–17:00): very subtle golden warmth (#E8A849)
+      const t = (minutes - 11 * 60) / (6 * 60);
+      tintR = 232;
+      tintG = 168;
+      tintB = 73;
+      darknessAlpha = 0.04 + 0.07 * Math.sin(t * Math.PI * 0.85);
+    } else if (minutes < 20 * 60) {
+      // Twilight (17:00–20:00): smooth amber -> violet (#5B587A) -> night blue (#1B2A38)
+      const t = (minutes - 17 * 60) / (3 * 60);
+      if (t < 0.5) {
+        const k = t * 2;
+        tintR = Math.round(232 + (91 - 232) * k);
+        tintG = Math.round(168 + (88 - 168) * k);
+        tintB = Math.round(73 + (122 - 73) * k);
+        darknessAlpha = 0.1 + 0.22 * k;
+      } else {
+        const k = (t - 0.5) * 2;
+        tintR = Math.round(91 + (27 - 91) * k);
+        tintG = Math.round(88 + (42 - 88) * k);
+        tintB = Math.round(122 + (56 - 122) * k);
+        darknessAlpha = 0.32 + 0.28 * k;
+      }
+    } else {
+      // Night (20:00–02:00): Deep Petroleum Blue (#1B2A38)
+      const t = Math.min(1, (minutes - 20 * 60) / (4 * 60));
+      tintR = 27;
+      tintG = 42;
+      tintB = 56;
+      darknessAlpha = 0.6 + 0.12 * t;
+    }
+
+    // Collect active dynamic light sources in screen space
+    interface ScreenLight {
+      sx: number;
+      sy: number;
+      radius: number;
+      color: 'lamp' | 'rune';
+      intensity: number;
+    }
+
+    const activeLights: ScreenLight[] = [];
+    const nightBoost = isMines
+      ? 0.92
+      : minutes >= 17 * 60
+      ? Math.min(1, (minutes - 17 * 60) / 180)
+      : 0;
+
+    for (const light of map.lights) {
+      if (light.nightOnly && !isMines && minutes < 17 * 60) {
+        continue;
+      }
+      const sx = light.x - this.camX;
+      const sy = light.y - this.camY;
+      const pulse =
+        light.color === 'rune'
+          ? 0.65 + 0.35 * Math.sin(time * light.flickerSpeed + light.phase)
+          : 0.88 + 0.12 * Math.sin(time * light.flickerSpeed + light.phase);
+
+      // Boost Gideon's amber eyes & barn runic light cleanly at twilight/night
+      const boostScale = light.color === 'rune' ? 1.15 : 0.9 + 0.28 * nightBoost;
+      const r = light.radius * boostScale * (0.95 + 0.05 * pulse);
+
+      if (sx + r < 0 || sx - r > SCREEN.WIDTH || sy + r < 0 || sy - r > SCREEN.HEIGHT) {
+        continue;
+      }
+      activeLights.push({
+        sx,
+        sy,
+        radius: r,
+        color: light.color,
+        intensity: light.intensity * pulse,
+      });
+    }
+
+    // Protagonist's personal lantern (automatically lit from 18:30 onwards or inside the Mines)
+    if (gameState === 'PLAYING' && (timeSnap.lanternActive || isMines)) {
+      const pulse = 0.92 + 0.08 * Math.sin(time * 5.8);
+      activeLights.push({
+        sx: player.x - this.camX,
+        sy: player.y - 18 - this.camY,
+        radius: (isMines ? 112 : 96) * pulse,
+        color: 'lamp',
+        intensity: 0.95 * pulse,
+      });
+    }
+
+    // Nocturnal / Evening glowing Card pickups
+    const isEveningWin = minutes >= 17 * 60;
+    for (const pickup of cards.worldPickups) {
+      if (
+        !cards.isPickupVisible(
+          pickup,
+          map.id,
+          timeSnap.nightCardWindow,
+          player.x,
+          player.y,
+          isEveningWin
+        )
+      ) {
+        continue;
+      }
+      if (!pickup.nightOnly && !pickup.eveningOnly) continue;
+      const pulse = 0.68 + 0.32 * Math.sin(time * 3.1);
+      activeLights.push({
+        sx: pickup.x - this.camX,
+        sy: pickup.y - 8 - this.camY,
+        radius: 56 * pulse,
+        color: 'rune',
+        intensity: 0.92 * pulse,
+      });
+    }
+
+    // 2. Render offscreen lightmap: fill darkness/tint, carve warm/runic cutouts via destination-out
+    const lCtx = this.lightCtx;
+    lCtx.save();
+    lCtx.clearRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+    if (darknessAlpha > 0.005) {
+      lCtx.globalCompositeOperation = 'source-over';
+      lCtx.fillStyle = `rgba(${tintR}, ${tintG}, ${tintB}, ${darknessAlpha.toFixed(3)})`;
+      lCtx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+      // Carve soft light holes through twilight, night, or subterranean mines darkness
+      if (minutes >= 17 * 60 || isMines) {
+        lCtx.globalCompositeOperation = 'destination-out';
+        for (const sl of activeLights) {
+          const cutGrad = lCtx.createRadialGradient(sl.sx, sl.sy, 4, sl.sx, sl.sy, sl.radius);
+          const punch = Math.min(0.92, 0.55 + 0.37 * nightBoost) * sl.intensity;
+          cutGrad.addColorStop(0, `rgba(0, 0, 0, ${punch.toFixed(3)})`);
+          cutGrad.addColorStop(0.55, `rgba(0, 0, 0, ${(punch * 0.45).toFixed(3)})`);
+          cutGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          lCtx.fillStyle = cutGrad;
+          lCtx.beginPath();
+          lCtx.arc(sl.sx, sl.sy, sl.radius, 0, Math.PI * 2);
+          lCtx.fill();
+        }
+      }
+    }
+    lCtx.restore();
+
+    // Blit lightmap onto main canvas
+    if (darknessAlpha > 0.005) {
+      ctx.drawImage(this.lightCanvas, 0, 0);
+    }
+
+    // 3. Soft additive warm (#E8A849) & runic emerald (#3FE0A0) blooms
+    const bloomStrength = minutes >= 17 * 60 ? 0.42 + 0.58 * nightBoost : 0.25;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const sl of activeLights) {
+      const grad = ctx.createRadialGradient(sl.sx, sl.sy, 2, sl.sx, sl.sy, sl.radius);
+      const a0 = (sl.color === 'rune' ? 0.36 : 0.3) * sl.intensity * bloomStrength;
+      const a1 = a0 * 0.38;
+      if (sl.color === 'rune') {
+        grad.addColorStop(0, `rgba(63, 224, 160, ${a0.toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(63, 224, 160, ${a1.toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      } else {
+        grad.addColorStop(0, `rgba(232, 168, 73, ${a0.toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(232, 168, 73, ${a1.toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(
+        Math.round(sl.sx - sl.radius),
+        Math.round(sl.sy - sl.radius),
+        Math.round(sl.radius * 2),
+        Math.round(sl.radius * 2)
+      );
+    }
+    ctx.restore();
+  }
+
+  private drawEdgeFog(
+    ctx: CanvasRenderingContext2D,
+    map: GameMap,
+    time: number,
+    fogMultiplier: number
+  ): void {
+    // Low drifting Cozy-Gothic fog (#5B587A) intensifying gently during twilight & night
+    ctx.save();
+    for (const band of this.fogBands) {
+      const span = map.width + band.w;
+      let bx = (band.x + time * band.speed) % span;
+      if (bx < -band.w) bx += span;
+      const by = band.y + Math.sin(time * 0.45 + band.phase) * 5;
+      const alpha = Math.min(0.46, band.alpha * fogMultiplier);
+
+      const grad = ctx.createRadialGradient(
+        bx + band.w * 0.5,
+        by + band.h * 0.5,
+        band.h * 0.12,
+        bx + band.w * 0.5,
+        by + band.h * 0.5,
+        band.w * 0.52
+      );
+      grad.addColorStop(0, `rgba(91, 88, 122, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.6, `rgba(91, 88, 122, ${(alpha * 0.45).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(91, 88, 122, 0)');
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(Math.round(bx), Math.round(by), Math.round(band.w), Math.round(band.h));
+    }
+    ctx.restore();
+  }
+
+  private drawNocturnalCard02Shimmer(
+    ctx: CanvasRenderingContext2D,
+    map: GameMap,
+    time: number
+  ): void {
+    ctx.save();
+    for (let i = 0; i < 14; i++) {
+      const mx = ((i * 83 + time * (6 + (i % 4) * 2)) % (map.width - 64)) + 32;
+      const my = 120 + ((i * 59) % (map.height - 190)) + Math.sin(time * 1.4 + i) * 10;
+      const pulse = 0.25 + 0.55 * Math.abs(Math.sin(time * 1.9 + i * 1.3));
+      ctx.fillStyle = `rgba(63, 224, 160, ${(pulse * 0.45).toFixed(2)})`;
+      ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 4, 4);
+      ctx.fillStyle = `rgba(166, 255, 224, ${(pulse * 0.85).toFixed(2)})`;
+      ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+    }
+    ctx.restore();
+  }
+
+  private drawNpcNameplate(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    label: string
+  ): void {
+    ctx.save();
+    ctx.font = 'bold 9px "Pixelify Sans", monospace';
+    const textW = Math.ceil(ctx.measureText(label).width);
+    const padX = 6;
+    const boxW = textW + padX * 2;
+    const boxH = 14;
+    const bx = Math.round(cx - boxW * 0.5);
+    const by = Math.round(cy - boxH);
+
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.strokeStyle = PALETTE.uiGold;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, by + boxH * 0.5 + 0.5);
+    ctx.restore();
+  }
+
+  private drawNpcSpeechBalloon(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    label: string
+  ): void {
+    ctx.save();
+    ctx.font = 'bold 9px "Pixelify Sans", monospace';
+    const textW = Math.ceil(ctx.measureText(label).width);
+    const padX = 7;
+    const boxW = textW + padX * 2;
+    const boxH = 15;
+    const bx = Math.round(cx - boxW * 0.5);
+    const by = Math.round(cy - boxH - 3);
+
+    // Speech balloon box
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.strokeStyle = PALETTE.uiGold;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+
+    // Little crisp pixel speech pointer tail
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 3, by + boxH, 6, 2);
+    ctx.fillRect(cx - 1, by + boxH + 2, 2, 2);
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(cx - 2, by + boxH - 1, 4, 2);
+
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, by + boxH * 0.5 + 0.5);
+    ctx.restore();
+  }
+
+  private drawVignette(ctx: CanvasRenderingContext2D): void {
+    const grad = ctx.createRadialGradient(
+      SCREEN.WIDTH * 0.5,
+      SCREEN.HEIGHT * 0.5,
+      SCREEN.HEIGHT * 0.42,
+      SCREEN.WIDTH * 0.5,
+      SCREEN.HEIGHT * 0.5,
+      SCREEN.WIDTH * 0.62
+    );
+    grad.addColorStop(0, 'rgba(27, 42, 56, 0)');
+    grad.addColorStop(1, 'rgba(27, 42, 56, 0.34)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+  }
+
+  private drawSafeAreaGuide(ctx: CanvasRenderingContext2D, debugAssetsText: string): void {
+    const { SAFE_X, SAFE_Y, SAFE_W, SAFE_H, WIDTH, HEIGHT } = SCREEN;
+
+    ctx.save();
+    // Subtle dark shade in the outer 5% TV overscan zone
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.32)';
+    ctx.fillRect(0, 0, WIDTH, SAFE_Y);
+    ctx.fillRect(0, SAFE_Y + SAFE_H, WIDTH, HEIGHT - (SAFE_Y + SAFE_H));
+    ctx.fillRect(0, SAFE_Y, SAFE_X, SAFE_H);
+    ctx.fillRect(SAFE_X + SAFE_W, SAFE_Y, WIDTH - (SAFE_X + SAFE_W), SAFE_H);
+
+    // Crisp dashed gold Title-Safe Area 90% border (#D9B45B)
+    ctx.strokeStyle = PALETTE.uiGold;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(SAFE_X + 0.5, SAFE_Y + 0.5, SAFE_W - 1, SAFE_H - 1);
+    ctx.setLineDash([]);
+
+    // Corner L-brackets for TV calibration clarity
+    const b = 8;
+    ctx.fillStyle = PALETTE.uiGold;
+    // Top-left
+    ctx.fillRect(SAFE_X, SAFE_Y, b, 2);
+    ctx.fillRect(SAFE_X, SAFE_Y, 2, b);
+    // Top-right
+    ctx.fillRect(SAFE_X + SAFE_W - b, SAFE_Y, b, 2);
+    ctx.fillRect(SAFE_X + SAFE_W - 2, SAFE_Y, 2, b);
+    // Bottom-left
+    ctx.fillRect(SAFE_X, SAFE_Y + SAFE_H - 2, b, 2);
+    ctx.fillRect(SAFE_X, SAFE_Y + SAFE_H - b, 2, b);
+    // Bottom-right
+    ctx.fillRect(SAFE_X + SAFE_W - b, SAFE_Y + SAFE_H - 2, b, 2);
+    ctx.fillRect(SAFE_X + SAFE_W - 2, SAFE_Y + SAFE_H - b, 2, b);
+
+    // Bottom-center safe area measurement tag inside the guide
+    ctx.font = 'bold 8px "Pixelify Sans", monospace';
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(WIDTH / 2 - 64, SAFE_Y + SAFE_H - 13, 128, 11);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('90% TITLE-SAFE (576x324)', WIDTH / 2, SAFE_Y + SAFE_H - 7);
+
+    // Discreet bottom-right external asset counter (only visible in [F1] debug mode)
+    const assetTextW = Math.ceil(ctx.measureText(debugAssetsText).width);
+    const assetBoxW = assetTextW + 10;
+    const assetBoxX = SAFE_X + SAFE_W - assetBoxW - 4;
+    const assetBoxY = SAFE_Y + SAFE_H - 15;
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(assetBoxX, assetBoxY, assetBoxW, 12);
+    ctx.strokeStyle = PALETTE.uiGold;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(assetBoxX + 0.5, assetBoxY + 0.5, assetBoxW - 1, 11);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(debugAssetsText, assetBoxX + assetBoxW * 0.5, assetBoxY + 6.5);
+
+    ctx.restore();
+  }
+
+  // ===== STAGE 08C PROCEDURAL DRAW HELPERS (BEACH, WOODS, MINES) =====
+
+  private drawBeachWaterAnimation(
+    ctx: CanvasRenderingContext2D,
+    map: GameMap,
+    time: number,
+    showGhostShipShimmer: boolean
+  ): void {
+    // Gentle animated seafoam crests across Mist Pier water rows (rows 11..19)
+    ctx.save();
+    for (let i = 0; i < 18; i++) {
+      const wx = ((i * 59 + Math.round(time * 9)) % (map.width - 64)) + 32;
+      const wy = 368 + (i % 7) * 34 + Math.round(Math.sin(time * 1.8 + i) * 3);
+      const alpha = 0.25 + 0.2 * Math.sin(time * 2.2 + i * 1.1);
+      ctx.fillStyle = `rgba(127, 178, 196, ${alpha.toFixed(2)})`;
+      ctx.fillRect(wx, wy, 14, 2);
+      ctx.fillStyle = `rgba(239, 228, 206, ${(alpha * 0.65).toFixed(2)})`;
+      ctx.fillRect(wx + 3, wy, 5, 1);
+    }
+
+    // Ghost Ship Card #10 emerald shimmer in water off the main pier (night >=18:00 or Sunday)
+    if (showGhostShipShimmer && map.ghostShipWaterSpot) {
+      const gx = Math.round(map.ghostShipWaterSpot.x);
+      const gy = Math.round(map.ghostShipWaterSpot.y);
+      const pulse = 0.6 + 0.4 * Math.sin(time * 3.4);
+      const grad = ctx.createRadialGradient(gx, gy, 3, gx, gy, 24);
+      grad.addColorStop(0, `rgba(166, 255, 224, ${(0.65 * pulse).toFixed(2)})`);
+      grad.addColorStop(0.55, `rgba(63, 224, 160, ${(0.35 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(gx - 24, gy - 24, 48, 48);
+
+      // Rippling spectral rings
+      ctx.strokeStyle = `rgba(166, 255, 224, ${(0.7 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1;
+      const r1 = 6 + ((time * 9) % 12);
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, r1, r1 * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawGnarledTree(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    // Ancient hollow tree in Whispering Woods (houses Card #06)
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
+    ctx.fillRect(x + 6, y + 66, 68, 12);
+
+    // Twisted dark bark roots & trunk
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 22, y + 28, 36, 42);
+    ctx.fillRect(x + 12, y + 58, 16, 12);
+    ctx.fillRect(x + 52, y + 58, 16, 12);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 26, y + 32, 28, 34);
+
+    // Mysterious dark hollow with subtle emerald root glint
+    const pulse = 0.55 + 0.45 * Math.sin(time * 2.4);
+    ctx.fillStyle = '#151B24';
+    ctx.fillRect(x + 33, y + 46, 14, 16);
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.5 * pulse).toFixed(2)})`;
+    ctx.fillRect(x + 37, y + 51, 6, 6);
+
+    // Deep Cozy-Gothic pine/moss canopy
+    ctx.fillStyle = PALETTE.grassDeep;
+    ctx.fillRect(x + 4, y + 6, 72, 30);
+    ctx.fillStyle = PALETTE.grassDark;
+    ctx.fillRect(x + 10, y + 2, 60, 24);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 18, y + 6, 44, 14);
+  }
+
+  private drawMenhirStone(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    variant: number
+  ): void {
+    // Ancient standing runestone in the Whispering Woods circle
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.42)';
+    ctx.fillRect(x + 2, y + 42, 28, 8);
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 5, y + 8, 22, 36);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 7, y + 6, 18, 36);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 9, y + 4, 14, 5);
+    ctx.fillRect(x + 8, y + 10, 3, 26);
+
+    // Carved moss & pulsing emerald rune
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 7, y + 36, 18, 6);
+    const pulse = 0.5 + 0.5 * Math.sin(time * 2.5 + variant * 1.1);
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.45 + 0.5 * pulse).toFixed(2)})`;
+    ctx.fillRect(x + 15, y + 14, 2, 16);
+    ctx.fillRect(x + 12, y + 18, 8, 2);
+    ctx.fillRect(x + 13, y + 24, 6, 2);
+  }
+
+  private drawForageNode(
+    ctx: CanvasRenderingContext2D,
+    node: ForageNode,
+    time: number
+  ): void {
+    const cx = Math.round(node.x);
+    const cy = Math.round(node.y);
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
+    ctx.fillRect(cx - 8, cy + 4, 16, 4);
+
+    if (node.itemId === 'hardwood') {
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(cx - 10, cy - 3, 20, 9);
+      ctx.fillStyle = PALETTE.woodMid;
+      ctx.fillRect(cx - 9, cy - 2, 16, 7);
+      ctx.fillStyle = PALETTE.woodTrim;
+      ctx.fillRect(cx + 6, cy - 2, 4, 7);
+      ctx.fillStyle = PALETTE.grass;
+      ctx.fillRect(cx - 6, cy - 4, 6, 2);
+      return;
+    }
+
+    if (node.itemId === 'phosphor_mushroom') {
+      const pulse = 0.65 + 0.35 * Math.sin(time * 3.2 + cx);
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, cy - 3, 2, cx, cy - 3, 16);
+      grad.addColorStop(0, `rgba(63, 224, 160, ${(0.48 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - 16, cy - 19, 32, 32);
+      ctx.restore();
+
+      ctx.fillStyle = PALETTE.uiText;
+      ctx.fillRect(cx - 2, cy - 1, 4, 7);
+      ctx.fillStyle = PALETTE.rune;
+      ctx.fillRect(cx - 7, cy - 7, 14, 7);
+      ctx.fillStyle = PALETTE.runeCore;
+      ctx.fillRect(cx - 4, cy - 6, 3, 2);
+      ctx.fillRect(cx + 2, cy - 4, 2, 2);
+      return;
+    }
+
+    // Rare Herb
+    ctx.fillStyle = PALETTE.grassDark;
+    ctx.fillRect(cx - 6, cy - 3, 12, 8);
+    ctx.fillStyle = PALETTE.grassLight;
+    ctx.fillRect(cx - 5, cy - 6, 4, 7);
+    ctx.fillRect(cx + 1, cy - 6, 4, 7);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(cx - 2, cy - 9, 4, 6);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 1, cy - 10, 2, 2);
+  }
+
+  private drawMineTorch(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    variant: number
+  ): void {
+    const isRune = variant === 1;
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 11, y + 10, 10, 16);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 14, y + 8, 4, 14);
+    const flick = Math.round(Math.sin(time * 9 + x) * 1.5);
+    ctx.fillStyle = isRune ? PALETTE.rune : PALETTE.lamp;
+    ctx.fillRect(x + 12, y + 2 + flick, 8, 8);
+    ctx.fillStyle = isRune ? PALETTE.runeCore : PALETTE.lampCore;
+    ctx.fillRect(x + 14, y + 4 + flick, 4, 4);
+  }
+
+  private drawMineFloorGroundFeatures(
+    ctx: CanvasRenderingContext2D,
+    floor: MineFloorState,
+    time: number
+  ): void {
+    // Up Ladder (wooden escape ladder back to Deep-Root Farm)
+    const ux = Math.round(floor.upLadder.x) - 12;
+    const uy = Math.round(floor.upLadder.y) - 16;
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(ux, uy, 24, 26);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(ux + 2, uy, 3, 26);
+    ctx.fillRect(ux + 19, uy, 3, 26);
+    ctx.fillStyle = PALETTE.uiGold;
+    for (let r = 0; r < 5; r++) {
+      ctx.fillRect(ux + 4, uy + 3 + r * 5, 16, 2);
+    }
+
+    // Elevator Gate (shown on Floors 1, 5 & 10)
+    if (floor.elevatorZone) {
+      const ex = Math.round(floor.elevatorZone.x) - 16;
+      const ey = Math.round(floor.elevatorZone.y) - 18;
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(ex, ey, 32, 28);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(ex + 2, ey + 2, 28, 2);
+      ctx.fillStyle = '#151C26';
+      ctx.fillRect(ex + 4, ey + 5, 24, 21);
+      // Brass cage bars
+      ctx.fillStyle = PALETTE.uiGold;
+      for (let bx = 7; bx <= 23; bx += 4) {
+        ctx.fillRect(ex + bx, ey + 5, 1, 21);
+      }
+      const glow = 0.65 + 0.35 * Math.sin(time * 3);
+      ctx.fillStyle = `rgba(63, 224, 160, ${glow.toFixed(2)})`;
+      ctx.fillRect(ex + 13, ey - 2, 6, 3);
+    }
+
+    // Down Ladder (stone shaft once revealed by mining a rock)
+    if (floor.downLadder && floor.floor < 10) {
+      const dx = Math.round(floor.downLadder.x) - 12;
+      const dy = Math.round(floor.downLadder.y) - 12;
+      ctx.fillStyle = '#0E141C';
+      ctx.fillRect(dx, dy, 24, 24);
+      ctx.strokeStyle = PALETTE.uiGold;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(dx + 0.5, dy + 0.5, 23, 23);
+      ctx.fillStyle = PALETTE.woodTrim;
+      ctx.fillRect(dx + 4, dy + 2, 3, 20);
+      ctx.fillRect(dx + 17, dy + 2, 3, 20);
+      for (let r = 0; r < 4; r++) {
+        ctx.fillRect(dx + 6, dy + 4 + r * 5, 12, 2);
+      }
+    }
+  }
+
+  private drawMineRock(
+    ctx: CanvasRenderingContext2D,
+    rock: MineRockEntity,
+    time: number
+  ): void {
+    const cx = Math.round(rock.x);
+    const cy = Math.round(rock.y);
+    const flash = rock.hitFlash > 0;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(15, 22, 32, 0.55)';
+    ctx.fillRect(cx - 12, cy + 5, 24, 6);
+
+    if (rock.kind === 'card11') {
+      const pulse = 0.6 + 0.4 * Math.sin(time * 4.2);
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
+      grad.addColorStop(0, `rgba(63, 224, 160, ${(0.55 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - 22, cy - 22, 44, 44);
+      ctx.restore();
+    }
+
+    // Rock body
+    ctx.fillStyle = flash ? PALETTE.uiText : PALETTE.stoneDark;
+    ctx.fillRect(cx - 12, cy - 10, 24, 18);
+    ctx.fillStyle = flash ? PALETTE.lampCore : PALETTE.stone;
+    ctx.fillRect(cx - 10, cy - 12, 20, 17);
+    ctx.fillStyle = flash ? '#FFFFFF' : PALETTE.stoneLight;
+    ctx.fillRect(cx - 8, cy - 11, 14, 5);
+
+    // Ore / crystal veins
+    if (!flash) {
+      if (rock.kind === 'copper') {
+        ctx.fillStyle = '#A65238';
+        ctx.fillRect(cx - 6, cy - 6, 5, 4);
+        ctx.fillStyle = '#E8A849';
+        ctx.fillRect(cx + 2, cy - 4, 4, 4);
+      } else if (rock.kind === 'iron') {
+        ctx.fillStyle = '#B8C4D4';
+        ctx.fillRect(cx - 5, cy - 7, 5, 4);
+        ctx.fillRect(cx + 2, cy - 3, 5, 4);
+      } else if (rock.kind === 'gold') {
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(cx - 6, cy - 7, 5, 5);
+        ctx.fillRect(cx + 2, cy - 5, 5, 4);
+        ctx.fillStyle = '#FFF0B8';
+        ctx.fillRect(cx - 5, cy - 6, 2, 2);
+      } else if (rock.kind === 'quartz') {
+        ctx.fillStyle = '#7FB2C4';
+        ctx.fillRect(cx - 5, cy - 9, 4, 8);
+        ctx.fillStyle = '#EFE4CE';
+        ctx.fillRect(cx + 1, cy - 10, 4, 9);
+      } else if (rock.kind === 'emerald' || rock.kind === 'card11') {
+        ctx.fillStyle = PALETTE.rune;
+        ctx.fillRect(cx - 5, cy - 9, 4, 8);
+        ctx.fillRect(cx + 1, cy - 11, 5, 10);
+        ctx.fillStyle = PALETTE.runeCore;
+        ctx.fillRect(cx + 2, cy - 9, 2, 5);
+      }
+    }
+
+    // Small damage pips if partially mined
+    if (rock.hp < rock.maxHp) {
+      const ratio = Math.max(0, rock.hp / rock.maxHp);
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(cx - 10, cy - 16, 20, 3);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(cx - 9, cy - 15, Math.round(18 * ratio), 1);
+    }
+  }
+
+  private drawMineVaultChest(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    opened: boolean,
+    time: number
+  ): void {
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    if (!opened) {
+      const pulse = 0.6 + 0.4 * Math.sin(time * 3.5);
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, cy - 4, 2, cx, cy - 4, 26);
+      grad.addColorStop(0, `rgba(217, 180, 91, ${(0.55 * pulse).toFixed(2)})`);
+      grad.addColorStop(0.6, `rgba(63, 224, 160, ${(0.25 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(217, 180, 91, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - 26, cy - 30, 52, 52);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(cx - 14, cy - 10, 28, 18);
+    ctx.fillStyle = opened ? '#1A1514' : PALETTE.woodMid;
+    ctx.fillRect(cx - 12, cy - 8, 24, 14);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(cx - 14, cy - 10, 28, 3);
+    ctx.fillRect(cx - 14, cy - 1, 28, 2);
+    ctx.fillRect(cx - 3, cy - 3, 6, 5);
+    if (!opened) {
+      ctx.fillStyle = PALETTE.rune;
+      ctx.fillRect(cx - 1, cy - 2, 2, 3);
+    }
+  }
+
+  private drawMineEnemy(
+    ctx: CanvasRenderingContext2D,
+    enemy: MineEnemyEntity,
+    time: number
+  ): void {
+    const cx = Math.round(enemy.x);
+    const cy = Math.round(enemy.y);
+    const flash = enemy.hitFlash > 0;
+    const bob = Math.round(Math.sin(enemy.hopPhase) * 2);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(15, 22, 32, 0.5)';
+    ctx.fillRect(cx - 9, cy + 5, 18, 4);
+
+    if (enemy.kind === 'slime') {
+      ctx.fillStyle = flash ? '#FFFFFF' : '#2E6F5E';
+      ctx.fillRect(cx - 10, cy - 7 + bob, 20, 13 - bob);
+      ctx.fillStyle = flash ? PALETTE.lampCore : PALETTE.rune;
+      ctx.fillRect(cx - 8, cy - 9 + bob, 16, 12 - bob);
+      ctx.fillStyle = flash ? '#FFFFFF' : PALETTE.runeCore;
+      ctx.fillRect(cx - 5, cy - 7 + bob, 5, 3);
+      // Eyes
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(cx - 4, cy - 2 + bob, 2, 2);
+      ctx.fillRect(cx + 2, cy - 2 + bob, 2, 2);
+    } else if (enemy.kind === 'bat') {
+      const wingUp = Math.sin(time * 14 + enemy.hopPhase) > 0;
+      const by = cy - 12 + bob;
+      ctx.fillStyle = flash ? '#FFFFFF' : '#241E1C';
+      ctx.fillRect(cx - 5, by, 10, 8);
+      ctx.fillStyle = flash ? PALETTE.lampCore : '#5B587A';
+      if (wingUp) {
+        ctx.fillRect(cx - 14, by - 4, 9, 6);
+        ctx.fillRect(cx + 5, by - 4, 9, 6);
+      } else {
+        ctx.fillRect(cx - 14, by + 3, 9, 6);
+        ctx.fillRect(cx + 5, by + 3, 9, 6);
+      }
+      // Glowing amber eyes
+      ctx.fillStyle = '#E8A849';
+      ctx.fillRect(cx - 3, by + 3, 2, 2);
+      ctx.fillRect(cx + 1, by + 3, 2, 2);
+    } else {
+      // Esqueleto Burocrata (Bureaucrat Skeleton wearing coat & spectacles!)
+      ctx.fillStyle = flash ? '#FFFFFF' : '#2D3846';
+      ctx.fillRect(cx - 7, cy - 8, 14, 14);
+      ctx.fillStyle = flash ? PALETTE.lampCore : '#9E2A2B';
+      ctx.fillRect(cx - 1, cy - 7, 2, 7);
+      // Skull
+      ctx.fillStyle = flash ? '#FFFFFF' : PALETTE.uiText;
+      ctx.fillRect(cx - 6, cy - 19 + Math.min(0, bob), 12, 11);
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(cx - 4, cy - 15 + Math.min(0, bob), 3, 3);
+      ctx.fillRect(cx + 1, cy - 15 + Math.min(0, bob), 3, 3);
+      // Brass bureaucrat monocle / specs
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(cx - 5, cy - 16 + Math.min(0, bob), 10, 1);
+      // Little parchment ledger in hand
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(cx + 6, cy - 5, 5, 7);
+    }
+
+    // Crisp enemy HP bar above head
+    const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(cx - 11, cy - 24, 22, 4);
+    ctx.fillStyle = '#9E2A2B';
+    ctx.fillRect(cx - 10, cy - 23, Math.round(20 * hpRatio), 2);
+  }
+
+  private drawSwordSlashArc(
+    ctx: CanvasRenderingContext2D,
+    slash: SwordSlashEffect
+  ): void {
+    const progress = 1 - slash.timer / slash.duration;
+    const alpha = Math.max(0, 1 - progress * 0.9);
+    const angle =
+      slash.facing === 'east'
+        ? 0
+        : slash.facing === 'west'
+        ? Math.PI
+        : slash.facing === 'south'
+        ? Math.PI * 0.5
+        : -Math.PI * 0.5;
+
+    ctx.save();
+    ctx.translate(Math.round(slash.x), Math.round(slash.y - 10));
+    ctx.strokeStyle = slash.isCrit
+      ? `rgba(232, 168, 73, ${alpha.toFixed(2)})`
+      : `rgba(255, 240, 184, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = slash.isCrit ? 5 : 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, angle - 0.95 + progress * 0.35, angle + 0.95 + progress * 0.35);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(63, 224, 160, ${(alpha * 0.75).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 31, angle - 0.8 + progress * 0.35, angle + 0.8 + progress * 0.35);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+

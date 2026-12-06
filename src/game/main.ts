@@ -1,0 +1,4656 @@
+import { AssetManager } from '../assetManager';
+import {
+  BODY_TYPE_OPTIONS,
+  CREATOR_ROWS_ORDER,
+  CreatorRowId,
+  GENDER_OPTIONS,
+  HAIR_COLOR_PALETTES,
+  HAIR_STYLE_OPTIONS,
+  PlayerAppearance,
+  SKIN_TONE_PALETTES,
+} from '../characterCreator';
+import {
+  CivicWorkId,
+  CraftingStationId,
+  DecreeId,
+  ECONOMY_DATA,
+  getRecipesForStation,
+  getStationDef,
+} from '../data/economy';
+import {
+  buildBarnScene03Nodes,
+  buildBartolomeuBark,
+  buildChurchOrGymNpcBark,
+  buildClaraBark,
+  buildDatingScene,
+  buildFamilyQuestScene,
+  buildFamilyStartScene,
+  buildGideonBark,
+  buildGiftReactionDialogue,
+  buildMariaCardHintDialogue,
+  buildMariaTaskDialogue,
+  buildPrologueScene01,
+  buildRomanceNpcBark,
+  buildSquareScene02,
+  buildTenorioCharityDialogue,
+  buildTenorioStudyDialogue,
+  buildWeddingScene,
+  DialogueCallbacks,
+  DialogueManager,
+  getPortraitAssetKey,
+  RomanceNpcId,
+} from '../dialogue';
+import {
+  FURNITURE_CATALOG,
+  FurnitureId,
+  OUTFIT_CATALOG,
+  OutfitId,
+  ShopId,
+  ShopOfferEntry,
+  SHOPS_CATALOG,
+} from '../data/shops';
+import {
+  evaluateGiftPreference,
+  NPC_CATALOG,
+  NpcId,
+  RELATIONSHIP_CONFIG,
+  RelationshipSystem,
+} from '../relationships';
+import {
+  exportSaveToJsonFile,
+  getSavedGameSummary,
+  hasSavedGame,
+  loadFromLocalStorage,
+  parseSaveJson,
+  SAVE_SCHEMA_VERSION,
+  SavedGameSummary,
+  SaveGameData,
+  saveToLocalStorage,
+} from '../saveSystem';
+import {
+  formatDialogue,
+  getDefaultPlayerName,
+  isDefaultPlayerName,
+  MAX_PLAYER_NAME_LENGTH,
+  PlayerIdentityContext,
+  resolveDisplayName,
+  sanitizePlayerName,
+  VIRTUAL_KEYBOARD_ROWS,
+} from '../pronouns';
+import { TimeManager } from '../time';
+import { AchievementId, AchievementsSystem } from './achievements';
+import { CardCollectionSystem, LEGEND_CARDS_CATALOG } from './cards';
+import {
+  ATTRIBUTE_CATALOG,
+  CharacterStatsSystem,
+  GYM_CONFIG,
+  GymActivityId,
+  ProfessionId,
+  SKILL_CATALOG,
+  SkillId,
+} from './characterStats';
+import { CivicSystem } from './civic';
+import {
+  CivicBoardTab,
+  DaySummaryData,
+  Direction,
+  GameSnapshot,
+  GameState,
+  Language,
+  LedgerTab,
+  MapId,
+  NotificationToast,
+  NpcActionMenuState,
+  NpcMenuOptionId,
+  PauseOptionId,
+  SCREEN,
+  ShopTab,
+  SleepPromptFocus,
+  TitleFocus,
+  WORLD,
+} from './config';
+import { CraftingSystem } from './crafting';
+import {
+  FarmingSystem,
+  HOTBAR_SIZE,
+  isEdibleItem,
+  isGiftableItem,
+  isSellableGoodsKind,
+  ITEM_CATALOG,
+  ItemId,
+} from './farming';
+import { FISH_SPECIES, FishingMinigameSystem } from './fishing';
+import { I18nManager } from './i18n';
+import { InputManager } from './input';
+import { GameMap, NpcEntity } from './map';
+import { MINE_CONFIG, MinesSystem } from './mines';
+import { Player } from './player';
+import { Renderer } from './renderer';
+
+export type SnapshotListener = (snapshot: GameSnapshot) => void;
+
+type SleepFadePhase = 'none' | 'fading_out' | 'summary' | 'fading_in';
+type MapFadePhase = 'none' | 'fading_out' | 'fading_in';
+
+interface ActiveToast extends NotificationToast {
+  timer: number;
+}
+
+const LEDGER_TABS_ORDER: LedgerTab[] = [
+  'inventory',
+  'character',
+  'cards',
+  'relationships',
+  'achievements',
+];
+
+const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
+  clara: 'bakery',
+  lucas: 'general',
+  rafael: 'furniture',
+  beatriz: 'tailor',
+  sofia: 'beach',
+};
+
+const PAUSE_OPTIONS: readonly PauseOptionId[] = ['resume', 'save', 'export', 'import', 'language'];
+const ELEVATOR_FLOORS: readonly number[] = [1, 5, 10];
+
+export class GameEngine {
+  public readonly assets: AssetManager;
+  public readonly timeManager: TimeManager;
+  public readonly i18n: I18nManager;
+  public readonly input: InputManager;
+  public readonly farmMap: GameMap;
+  public readonly houseMap: GameMap;
+  public readonly squareMap: GameMap;
+  public readonly churchMap: GameMap;
+  public readonly gymMap: GameMap;
+  public readonly beachMap: GameMap;
+  public readonly woodsMap: GameMap;
+  public readonly minesMap: GameMap;
+  public map: GameMap;
+  public readonly player: Player;
+  public readonly farming: FarmingSystem;
+  public readonly crafting: CraftingSystem;
+  public readonly civic: CivicSystem;
+  public readonly cards: CardCollectionSystem;
+  public readonly relationships: RelationshipSystem;
+  public readonly characterStats: CharacterStatsSystem;
+  public readonly achievements: AchievementsSystem;
+  public readonly dialogue: DialogueManager;
+  public readonly fishing: FishingMinigameSystem;
+  public readonly mines: MinesSystem;
+  public readonly renderer: Renderer;
+
+  private gameState: GameState = 'TITLE_MENU';
+  private currentMap: MapId = 'farm';
+  private showSafeArea = false;
+  private titleFocus: TitleFocus = 'lang-pt';
+  private playerName: string = getDefaultPlayerName('pt-BR');
+  private creatorFocusRow: CreatorRowId = 'name';
+  private virtualKeyboardOpen = false;
+  private virtualKeyboardRow = 0;
+  private virtualKeyboardCol = 0;
+  private nearNpcId: string | null = null;
+
+  // Stage 02/03/04 modal & UI states
+  private ledgerOpen = false;
+  private ledgerTab: LedgerTab = 'inventory';
+  private inventorySelectedIndex = 0;
+  private albumSelectedIndex = 0;
+
+  private radialOpen = false;
+  private radialHoveredIndex = 0;
+
+  private energyWarningTimer = 0;
+
+  private recentCardBannerId: number | null = null;
+  private recentCardBannerTimer = 0;
+  private cardLoreModalId: number | null = null;
+
+  private sleepPromptOpen = false;
+  private sleepFocus: SleepPromptFocus = 'yes';
+  private sleepFadePhase: SleepFadePhase = 'none';
+  private fadeAlpha = 0;
+  private pendingExhausted = false;
+  private daySummary: DaySummaryData | null = null;
+
+  // Stage 05: Prologue, dynamic NPC barks & discreet affinity/reputation toasts
+  private prologueCompleted = false;
+  private barkCounters: Record<NpcId, number> = {
+    gideon: 0,
+    bartolomeu: 0,
+    clara: 0,
+    helena: 0,
+    silas: 0,
+    livia: 0,
+    camila: 0,
+    mateus: 0,
+    tenorio: 0,
+    maria_helena: 0,
+    bruto: 0,
+    lucas: 0,
+    rafael: 0,
+    beatriz: 0,
+    sofia: 0,
+    arthur: 0,
+  };
+  private toasts: ActiveToast[] = [];
+  private nextToastId = 1;
+
+  // Stage 06/08B: Multi-area transitions, Scene 02, 5 Shops & NPC Action Menu
+  private scene02Completed = false;
+  private mapFadePhase: MapFadePhase = 'none';
+  private pendingMapTarget: {
+    mapId: MapId;
+    spawnX: number;
+    spawnY: number;
+    facing: Direction;
+  } | null = null;
+  private shopOpen = false;
+  private activeShopId: ShopId = 'bakery';
+  private shopTab: ShopTab = 'buy';
+  private shopSelectedIndex = 0;
+  private npcActionMenu: NpcActionMenuState | null = null;
+
+  // Stage 07: Crafting Benches & Civic Decrees / Public Works Board
+  private craftingOpenStation: CraftingStationId | null = null;
+  private craftingSelectedIndex = 0;
+  private civicBoardOpen = false;
+  private civicBoardTab: CivicBoardTab = 'decrees';
+  private civicBoardSelectedIndex = 0;
+
+  // Stage 08B: Furniture, Outfits, Profession Choice Modal, & Day-14 Child Arrival
+  private ownedFurnitureIds: FurnitureId[] = [];
+  private ownedOutfitIds: OutfitId[] = ['farm_default'];
+  private professionChoiceIndex = 0;
+  private pendingChildArrival = false;
+  private craftCountForDex = 0;
+
+  // Stage 08C: Save/Load, Pause Menu, Fishing, Scene 03, Catacombs/Elevator & 12/12 Flower
+  private hasSavedGameFlag = hasSavedGame();
+  private savedGameSummary: SavedGameSummary | null = getSavedGameSummary('pt-BR');
+  private pauseOpen = false;
+  private pauseSelectedIndex = 0;
+  private lastSavedAt: string | null = null;
+  private scene03Completed = false;
+  private elevatorModalOpen = false;
+  private elevatorSelectedIndex = 0;
+  private eternalPactUnlocked = false;
+  private fishingMouseHold = false;
+
+  private rafId: number | null = null;
+  private lastTimestamp = 0;
+  private elapsedTime = 0;
+  private destroyed = false;
+
+  private audioCtx: AudioContext | null = null;
+  private listeners = new Set<SnapshotListener>();
+  private lastSnapshotKey = '';
+
+  constructor(canvas: HTMLCanvasElement, initialLanguage: Language = 'pt-BR') {
+    this.assets = new AssetManager();
+    this.timeManager = new TimeManager();
+    this.i18n = new I18nManager(initialLanguage);
+    this.input = new InputManager();
+    this.farmMap = new GameMap('farm');
+    this.houseMap = new GameMap('house');
+    this.squareMap = new GameMap('square');
+    this.churchMap = new GameMap('church');
+    this.gymMap = new GameMap('gym');
+    this.beachMap = new GameMap('beach');
+    this.woodsMap = new GameMap('woods');
+    this.minesMap = new GameMap('mines');
+    this.map = this.farmMap;
+    this.player = new Player();
+    this.farming = new FarmingSystem();
+    this.crafting = new CraftingSystem();
+    this.civic = new CivicSystem();
+    this.cards = new CardCollectionSystem();
+    this.relationships = new RelationshipSystem();
+    this.characterStats = new CharacterStatsSystem();
+    this.achievements = new AchievementsSystem();
+    this.dialogue = new DialogueManager();
+    this.fishing = new FishingMinigameSystem();
+    this.mines = new MinesSystem();
+    this.renderer = new Renderer(canvas, this.map, this.assets);
+    this.titleFocus = initialLanguage === 'pt-BR' ? 'lang-pt' : 'lang-en';
+    this.playerName = getDefaultPlayerName(initialLanguage);
+    this.savedGameSummary = getSavedGameSummary(initialLanguage);
+
+    this.i18n.subscribe((nextLang) => {
+      if (this.gameState !== 'PLAYING' && isDefaultPlayerName(this.playerName)) {
+        this.playerName = getDefaultPlayerName(nextLang);
+      }
+      this.emitSnapshot(true);
+    });
+
+    this.assets.subscribe((_stats, loadedKey) => {
+      if (loadedKey === 'farmTileset' || loadedKey === 'townTileset') {
+        this.renderer.rebakeGround(this.map);
+      }
+      this.emitSnapshot(true);
+    });
+
+    // Silently attempt to load external assets from /assets/... in background
+    void this.assets.loadAll();
+  }
+
+  public start(): void {
+    if (this.rafId !== null || this.destroyed) return;
+    this.lastTimestamp = performance.now();
+    this.emitSnapshot(true);
+    const loop = (now: number) => {
+      if (this.destroyed) return;
+      const rawDt = (now - this.lastTimestamp) / 1000;
+      this.lastTimestamp = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
+      this.tick(dt);
+      this.rafId = requestAnimationFrame(loop);
+    };
+    this.rafId = requestAnimationFrame(loop);
+  }
+
+  public subscribe(listener: SnapshotListener): () => void {
+    this.listeners.add(listener);
+    listener(this.getSnapshot());
+    return () => this.listeners.delete(listener);
+  }
+
+  private getDialogueCallbacks(): DialogueCallbacks {
+    return {
+      onAffinityChange: (npcId, amount) => {
+        const charismaBonus = amount > 0 ? this.characterStats.getCharismaAffinityMultiplier() : 1;
+        const scaled = amount > 0 ? Math.round(amount * charismaBonus) : amount;
+        const applied = this.relationships.addAffinity(npcId, scaled);
+        if (applied !== 0) {
+          const lang = this.i18n.getLanguage();
+          const npcName = NPC_CATALOG[npcId].names[lang];
+          const sign = applied > 0 ? '+' : '';
+          this.pushToast(
+            `${sign}${applied} ${this.i18n.t('toastAffinityWith')} ${npcName}`,
+            applied > 0 ? 'affinity' : 'warning'
+          );
+          this.playTone(applied > 0 ? 587.33 : 220, 0.08, 0.045);
+        }
+      },
+      onReputationChange: (kind, amount) => {
+        const applied = this.relationships.addReputation(kind, amount);
+        if (applied > 0) {
+          const label =
+            kind === 'benefactor'
+              ? this.i18n.t('reputationBenefactor')
+              : this.i18n.t('reputationTycoon');
+          this.pushToast(`+${applied} ${label}`, kind);
+        }
+      },
+      onReward: (reward) => {
+        const added = this.farming.addItemToInventory(reward.itemId, reward.quantity);
+        if (added) {
+          const lang = this.i18n.getLanguage();
+          const itemName = ITEM_CATALOG[reward.itemId].names[lang];
+          this.pushToast(`+${reward.quantity} ${itemName}`, 'reward');
+          this.playTone(659.25, 0.08, 0.05);
+          setTimeout(() => this.playTone(783.99, 0.1, 0.045), 70);
+        }
+      },
+      onScriptComplete: (scriptId) => {
+        if (scriptId === 'prologue_scene_01') {
+          this.prologueCompleted = true;
+          this.relationships.markMet('gideon');
+        } else if (scriptId === 'square_scene_02') {
+          this.scene02Completed = true;
+          this.relationships.markMet('bartolomeu');
+          this.relationships.markMet('clara');
+        } else if (scriptId === 'barn_scene_03') {
+          this.scene03Completed = true;
+          this.pushToast(this.i18n.t('minesToolsReceivedToast'), 'reward');
+        } else if (scriptId === 'family_quest_new_generation') {
+          this.relationships.completeFamilyQuest();
+          const alreadyClaimed = this.achievements.getUnlockedIds().includes('new_generation');
+          if (!alreadyClaimed) {
+            this.farming.gold += RELATIONSHIP_CONFIG.FAMILY_QUEST_GOLD_REWARD;
+            this.civic.civicSeals += RELATIONSHIP_CONFIG.FAMILY_QUEST_SEALS_REWARD;
+            this.farming.addMaxEnergy(RELATIONSHIP_CONFIG.FAMILY_QUEST_MAX_ENERGY_BONUS);
+            this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, true);
+            this.pushToast(this.i18n.t('familyQuestRewardToast'), 'reward');
+            this.unlockAchievement('new_generation');
+          }
+        }
+        this.emitSnapshot(true);
+      },
+      onTypeBlip: () => {
+        this.playTone(300 + Math.random() * 55, 0.022, 0.018);
+      },
+    };
+  }
+
+  public getPlayerIdentityContext(): PlayerIdentityContext {
+    const lang = this.i18n.getLanguage();
+    return {
+      name: resolveDisplayName(this.playerName, lang),
+      gender: this.player.appearance.gender,
+      language: lang,
+    };
+  }
+
+  private pushToast(text: string, tone: NotificationToast['tone']): void {
+    const formatted = formatDialogue(text, this.getPlayerIdentityContext());
+    this.toasts.push({
+      id: this.nextToastId++,
+      text: formatted,
+      tone,
+      timer: 3.6,
+    });
+    if (this.toasts.length > 4) {
+      this.toasts.shift();
+    }
+    this.emitSnapshot(true);
+  }
+
+  public getSnapshot(): GameSnapshot {
+    const assetStats = this.assets.getStats();
+    const timeSnap = this.timeManager.getSnapshot();
+    const lang = this.i18n.getLanguage();
+    const hotbarSlots = this.farming.getHotbarSnapshots();
+    const inventorySlots = this.farming.getInventorySnapshots();
+    const dialogueSnap = this.dialogue.getSnapshot(this.getPlayerIdentityContext());
+
+    let dialoguePortraitUrl: string | null = null;
+    if (dialogueSnap) {
+      const portraitKey = getPortraitAssetKey(dialogueSnap.speakerId, dialogueSnap.expression);
+      if (portraitKey) {
+        dialoguePortraitUrl = this.assets.getImageUrl(portraitKey);
+      }
+    }
+
+    return {
+      gameState: this.gameState,
+      currentMap: this.currentMap,
+      language: lang,
+      activeInput: this.input.state.activeMode,
+      isGamepadConnected: this.input.state.isGamepadConnected,
+      showSafeArea: this.showSafeArea,
+      titleFocus: this.titleFocus,
+      nearNpcId: this.nearNpcId,
+      assetsLoaded: assetStats.loaded,
+      assetsTotal: assetStats.total,
+      logoPtUrl: this.assets.getImageUrl('logoPt'),
+      logoEnUrl: this.assets.getImageUrl('logoEn'),
+      card02Url: this.assets.getImageUrl('card02'),
+      card03Url: this.assets.getImageUrl('card03'),
+      card04Url: this.assets.getImageUrl('card04'),
+      card05Url: this.assets.getImageUrl('card05'),
+      card06Url: this.assets.getImageUrl('card06'),
+      card07Url: this.assets.getImageUrl('card07'),
+      card08Url: this.assets.getImageUrl('card08'),
+      card09Url: this.assets.getImageUrl('card09'),
+      card10Url: this.assets.getImageUrl('card10'),
+      card11Url: this.assets.getImageUrl('card11'),
+      card12Url: this.assets.getImageUrl('card12'),
+      npcPortraitUrls: {
+        gideon: this.assets.getImageUrl('gideonNeutral'),
+        bartolomeu: this.assets.getImageUrl('bartolomeuNeutral'),
+        clara: this.assets.getImageUrl('claraHappy') ?? this.assets.getImageUrl('claraNeutral'),
+        helena: this.assets.getImageUrl('helenaHappy') ?? this.assets.getImageUrl('helenaNeutral'),
+        silas: this.assets.getImageUrl('silasHappy') ?? this.assets.getImageUrl('silasNeutral'),
+        livia: this.assets.getImageUrl('liviaHappy') ?? this.assets.getImageUrl('liviaNeutral'),
+        camila: this.assets.getImageUrl('camilaHappy') ?? this.assets.getImageUrl('camilaNeutral'),
+        mateus: this.assets.getImageUrl('mateusHappy') ?? this.assets.getImageUrl('mateusNeutral'),
+        tenorio: this.assets.getImageUrl('tenorioHappy') ?? this.assets.getImageUrl('tenorioNeutral'),
+        maria_helena:
+          this.assets.getImageUrl('mariaHelenaHappy') ??
+          this.assets.getImageUrl('mariaHelenaNeutral'),
+        bruto: this.assets.getImageUrl('brutoHappy') ?? this.assets.getImageUrl('brutoNeutral'),
+        lucas: this.assets.getImageUrl('lucasHappy') ?? this.assets.getImageUrl('lucasNeutral'),
+        rafael: this.assets.getImageUrl('rafaelHappy') ?? this.assets.getImageUrl('rafaelNeutral'),
+        beatriz: this.assets.getImageUrl('beatrizHappy') ?? this.assets.getImageUrl('beatrizNeutral'),
+        sofia: this.assets.getImageUrl('sofiaHappy') ?? this.assets.getImageUrl('sofiaNeutral'),
+        arthur: this.assets.getImageUrl('arthurHappy') ?? this.assets.getImageUrl('arthurNeutral'),
+      },
+      gold: this.farming.gold,
+      civicSeals: this.civic.civicSeals,
+      shopDiscountRate: this.getCombinedShopDiscountRate(),
+      shippedGoldToday: this.farming.pendingShippedGold,
+      day: timeSnap.day,
+      selectedSlot: this.farming.selectedSlot,
+      hotbarSlots,
+      inventorySlots,
+      backpackUpgraded: this.farming.backpackUpgraded,
+      unlockedCardIds: this.cards.getUnlockedIds(),
+      recentCardBannerId: this.recentCardBannerId,
+      card01BonusActive: this.cards.isUnlocked(1),
+      card02BonusActive: this.cards.isUnlocked(2),
+      timeFormatted: timeSnap.formattedTime,
+      season: timeSnap.season,
+      weekdayIndex: timeSnap.weekdayIndex,
+      dayPhase: timeSnap.phase,
+      lanternActive: timeSnap.lanternActive,
+      sleepPromptOpen: this.sleepPromptOpen,
+      sleepFocus: this.sleepFocus,
+      daySummary: this.daySummary,
+      cardLoreModalId: this.cardLoreModalId,
+      fadeAlpha: Math.round(this.fadeAlpha * 100) / 100,
+      energy: this.farming.energy,
+      maxEnergy: this.farming.maxEnergy,
+      energyWarningActive: this.energyWarningTimer > 0,
+      ledgerOpen: this.ledgerOpen,
+      ledgerTab: this.ledgerTab,
+      inventorySelectedIndex: this.inventorySelectedIndex,
+      albumSelectedIndex: this.albumSelectedIndex,
+      radialOpen: this.radialOpen,
+      radialHoveredIndex: this.radialHoveredIndex,
+      dialogue: dialogueSnap,
+      dialoguePortraitUrl,
+      relationships: this.relationships.getSnapshot(this.player.appearance.gender),
+      toasts: this.toasts.map(({ id, text, tone }) => ({ id, text, tone })),
+      prologueCompleted: this.prologueCompleted,
+      scene02Completed: this.scene02Completed,
+      shopOpen: this.shopOpen,
+      activeShopId: this.activeShopId,
+      shopTab: this.shopTab,
+      shopSelectedIndex: this.shopSelectedIndex,
+      ownedFurnitureIds: [...this.ownedFurnitureIds],
+      ownedOutfitIds: [...this.ownedOutfitIds],
+      npcActionMenu: this.npcActionMenu
+        ? { ...this.npcActionMenu, availableOptions: [...this.npcActionMenu.availableOptions] }
+        : null,
+      craftingOpenStation: this.craftingOpenStation,
+      craftingSelectedIndex: this.craftingSelectedIndex,
+      craftingStations: this.crafting.getAllSnapshots(),
+      civicBoardOpen: this.civicBoardOpen,
+      civicBoardTab: this.civicBoardTab,
+      civicBoardSelectedIndex: this.civicBoardSelectedIndex,
+      completedDecreeIds: this.civic.getCompletedDecreeIds(),
+      completedWorkIds: this.civic.getCompletedWorkIds(),
+      playerName: this.playerName,
+      playerAppearance: { ...this.player.appearance },
+      creatorFocusRow: this.creatorFocusRow,
+      virtualKeyboardOpen: this.virtualKeyboardOpen,
+      virtualKeyboardRow: this.virtualKeyboardRow,
+      virtualKeyboardCol: this.virtualKeyboardCol,
+      unlockedAchievementIds: this.achievements.getUnlockedIds(),
+      activeAchievementBanner: this.achievements.getActiveBanner(),
+      characterStats: this.characterStats.getSnapshot(),
+      professionChoiceIndex: this.professionChoiceIndex,
+      hasSavedGame: this.hasSavedGameFlag,
+      savedGameSummary: this.savedGameSummary ? { ...this.savedGameSummary } : null,
+      pauseOpen: this.pauseOpen,
+      pauseSelectedIndex: this.pauseSelectedIndex,
+      lastSavedAt: this.lastSavedAt,
+      fishing: this.fishing.getSnapshot(),
+      scene03Completed: this.scene03Completed,
+      mineFloor: this.mines.currentFloor,
+      mineHp: this.mines.hp,
+      mineMaxHp: this.mines.maxHp,
+      unlockedElevatorFloors: this.mines.getUnlockedElevatorFloors(),
+      elevatorModalOpen: this.elevatorModalOpen,
+      elevatorSelectedIndex: this.elevatorSelectedIndex,
+      eternalPactUnlocked: this.eternalPactUnlocked,
+    };
+  }
+
+  private emitSnapshot(force = false): void {
+    const snap = this.getSnapshot();
+    const invKey = snap.inventorySlots
+      .map((s) => `${s.id ?? '-'}:${s.quantity ?? '-'}`)
+      .join(',');
+    const dlgKey = snap.dialogue
+      ? `${snap.dialogue.scriptId}:${snap.dialogue.speakerId}:${snap.dialogue.expression}:${snap.dialogue.visibleText.length}:${snap.dialogue.selectedChoiceIndex}:${snap.dialoguePortraitUrl ? '1' : '0'}`
+      : 'none';
+    const relKey = `${snap.relationships.benefactor}-${snap.relationships.tycoon}-${snap.relationships.spouseId ?? 'none'}-${snap.relationships.cribInstalled ? 1 : 0}-${snap.relationships.hasChild ? 1 : 0}-${snap.relationships.familyStatus}-${snap.relationships.familyProgressDays}-${snap.relationships.npcs
+      .map(
+        (n) =>
+          `${n.id}:${n.points}:${n.met ? 1 : 0}:${n.giftedToday ? 1 : 0}:${n.isDating ? 1 : 0}:${n.isSpouse ? 1 : 0}`
+      )
+      .join(',')}`;
+    const toastKey = snap.toasts.map((t) => t.id).join(',');
+    const npcMenuKey = snap.npcActionMenu
+      ? `${snap.npcActionMenu.npcId}:${snap.npcActionMenu.giftItemId ?? '-'}:${snap.npcActionMenu.selectedOption}:${snap.npcActionMenu.availableOptions.join(',')}:${snap.npcActionMenu.alreadyGiftedToday ? 1 : 0}`
+      : 'none';
+    const craftKey = snap.craftingStations
+      .map((s) => `${s.stationId}:${s.status}:${s.elapsedMinutes}`)
+      .join(',');
+    const appKey = `${snap.playerName}:${snap.playerAppearance.gender}:${snap.playerAppearance.bodyType}:${snap.playerAppearance.skinTone}:${snap.playerAppearance.hairStyle}:${snap.playerAppearance.hairColor}:${snap.playerAppearance.outfitId}:${snap.creatorFocusRow}:${snap.virtualKeyboardOpen ? 1 : 0}:${snap.virtualKeyboardRow}:${snap.virtualKeyboardCol}`;
+    const achKey = `${snap.unlockedAchievementIds.join(',')}:${snap.activeAchievementBanner?.id ?? 'none'}`;
+    const statsKey = `${snap.characterStats.workoutsToday}:${snap.characterStats.pendingProfessionSkill ?? 'none'}:${snap.professionChoiceIndex}:${Object.values(snap.characterStats.attributes).join(',')}:${snap.characterStats.skills.map((s) => `${s.level}-${s.xp}-${s.professionId ?? ''}`).join(',')}`;
+
+    const key = [
+      snap.gameState,
+      snap.currentMap,
+      snap.language,
+      snap.activeInput,
+      snap.isGamepadConnected ? '1' : '0',
+      snap.showSafeArea ? '1' : '0',
+      snap.titleFocus,
+      snap.nearNpcId ?? '',
+      `${snap.assetsLoaded}/${snap.assetsTotal}`,
+      snap.logoPtUrl ? '1' : '0',
+      snap.logoEnUrl ? '1' : '0',
+      snap.card02Url ? '1' : '0',
+      snap.card03Url ? '1' : '0',
+      snap.card04Url ? '1' : '0',
+      snap.card05Url ? '1' : '0',
+      snap.card08Url ? '1' : '0',
+      snap.gold,
+      snap.civicSeals,
+      snap.shopDiscountRate,
+      snap.shippedGoldToday,
+      snap.day,
+      snap.selectedSlot,
+      snap.backpackUpgraded ? '1' : '0',
+      invKey,
+      snap.unlockedCardIds.join(','),
+      snap.recentCardBannerId ?? '',
+      snap.timeFormatted,
+      snap.season,
+      snap.weekdayIndex,
+      snap.lanternActive ? '1' : '0',
+      snap.sleepPromptOpen ? '1' : '0',
+      snap.sleepFocus,
+      snap.daySummary
+        ? `${snap.daySummary.day}-${snap.daySummary.goldEarned}-${snap.daySummary.passiveGoldEarned}-${snap.daySummary.familyMilestoneNote ?? ''}`
+        : '',
+      snap.cardLoreModalId ?? '',
+      snap.energy,
+      snap.maxEnergy,
+      snap.energyWarningActive ? '1' : '0',
+      snap.ledgerOpen ? '1' : '0',
+      snap.ledgerTab,
+      snap.inventorySelectedIndex,
+      snap.albumSelectedIndex,
+      snap.radialOpen ? '1' : '0',
+      snap.radialHoveredIndex,
+      dlgKey,
+      relKey,
+      toastKey,
+      snap.shopOpen ? '1' : '0',
+      snap.activeShopId,
+      snap.shopTab,
+      snap.shopSelectedIndex,
+      snap.ownedFurnitureIds.join(','),
+      snap.ownedOutfitIds.join(','),
+      npcMenuKey,
+      snap.craftingOpenStation ?? 'none',
+      snap.craftingSelectedIndex,
+      craftKey,
+      snap.civicBoardOpen ? '1' : '0',
+      snap.civicBoardTab,
+      snap.civicBoardSelectedIndex,
+      snap.completedDecreeIds.join(','),
+      snap.completedWorkIds.join(','),
+      appKey,
+      achKey,
+      statsKey,
+      snap.hasSavedGame ? '1' : '0',
+      snap.pauseOpen ? '1' : '0',
+      snap.pauseSelectedIndex,
+      snap.lastSavedAt ?? '',
+      snap.fishing
+        ? `${snap.fishing.fishId}:${snap.fishing.barBottom}:${snap.fishing.fishPos}:${snap.fishing.progress}:${snap.fishing.inZone ? 1 : 0}`
+        : 'no-fish',
+      snap.scene03Completed ? '1' : '0',
+      snap.mineFloor,
+      snap.mineHp,
+      snap.mineMaxHp,
+      snap.unlockedElevatorFloors.join(','),
+      snap.elevatorModalOpen ? '1' : '0',
+      snap.elevatorSelectedIndex,
+      snap.eternalPactUnlocked ? '1' : '0',
+    ].join('|');
+
+    if (!force && key === this.lastSnapshotKey) return;
+    this.lastSnapshotKey = key;
+    this.listeners.forEach((fn) => fn(snap));
+  }
+
+  private getCombinedShopDiscountRate(): number {
+    return Math.min(
+      0.35,
+      this.civic.getShopDiscountRate() + this.characterStats.getCharismaShopDiscount()
+    );
+  }
+
+  private isAnyModalBlocking(): boolean {
+    return (
+      this.pauseOpen ||
+      this.elevatorModalOpen ||
+      this.fishing.isActive() ||
+      this.dialogue.isActive() ||
+      this.characterStats.getPendingProfessionSkill() !== null ||
+      this.ledgerOpen ||
+      this.shopOpen ||
+      this.craftingOpenStation !== null ||
+      this.civicBoardOpen ||
+      this.npcActionMenu !== null ||
+      this.sleepPromptOpen ||
+      this.cardLoreModalId !== null ||
+      this.sleepFadePhase !== 'none' ||
+      this.mapFadePhase !== 'none'
+    );
+  }
+
+  private isNearBarnHatch(): boolean {
+    const hatch = this.map.barnHatchZone;
+    if (!hatch) return false;
+    return Math.hypot(this.player.x - hatch.x, this.player.y - hatch.y) <= hatch.radius;
+  }
+
+  private isNearHouseDoor(): boolean {
+    const door = this.map.houseDoorZone;
+    if (!door) return false;
+    return Math.hypot(this.player.x - door.x, this.player.y - door.y) <= door.radius;
+  }
+
+  private isNearShippingBox(): boolean {
+    const box = this.map.shippingBoxZone;
+    if (!box) return false;
+    return Math.hypot(this.player.x - box.x, this.player.y - box.y) <= box.radius;
+  }
+
+  private isNearBakeryCounter(): boolean {
+    const counter = this.map.bakeryCounterZone;
+    if (!counter) return false;
+    return Math.hypot(this.player.x - counter.x, this.player.y - counter.y) <= counter.radius;
+  }
+
+  private isNearNoticeBoard(): boolean {
+    const board = this.map.noticeBoardZone;
+    if (!board) return false;
+    return Math.hypot(this.player.x - board.x, this.player.y - board.y) <= board.radius;
+  }
+
+  private getEquippedGiftableItem(): ItemId | null {
+    const slot = this.farming.inventory[this.farming.selectedSlot];
+    if (!slot || !slot.id) return null;
+    return isGiftableItem(slot.kind) ? slot.id : null;
+  }
+
+  /** Soft Cozy-Gothic Web Audio tactile feedback */
+  private playTone(freq: number, duration = 0.075, volume = 0.055): void {
+    try {
+      if (!this.audioCtx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume();
+      }
+      const now = this.audioCtx.currentTime;
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    } catch {
+      // Ignore audio errors gracefully when blocked by browser autoplay policy
+    }
+  }
+
+  private playCardDiscoveryChime(): void {
+    this.playTone(523.25, 0.09, 0.055);
+    setTimeout(() => this.playTone(659.25, 0.09, 0.05), 80);
+    setTimeout(() => this.playTone(783.99, 0.16, 0.055), 165);
+  }
+
+  private triggerEnergyWarning(): void {
+    this.energyWarningTimer = 2.6;
+    this.playTone(165, 0.12, 0.06);
+    this.emitSnapshot();
+  }
+
+  private isNearBed(): boolean {
+    const bed = this.map.bedZone;
+    if (!bed) return false;
+    return Math.hypot(this.player.x - bed.x, this.player.y - bed.y) <= bed.radius;
+  }
+
+  private isNearChapelLectern(): boolean {
+    const lectern = this.map.chapelLecternZone;
+    if (!lectern) return false;
+    return Math.hypot(this.player.x - lectern.x, this.player.y - lectern.y) <= lectern.radius;
+  }
+
+  private mapById(mapId: MapId): GameMap {
+    switch (mapId) {
+      case 'farm':
+        return this.farmMap;
+      case 'house':
+        return this.houseMap;
+      case 'square':
+        return this.squareMap;
+      case 'church':
+        return this.churchMap;
+      case 'gym':
+        return this.gymMap;
+      case 'beach':
+        return this.beachMap;
+      case 'woods':
+        return this.woodsMap;
+      case 'mines':
+        return this.minesMap;
+    }
+  }
+
+  private beginMapTransition(
+    targetMapId: MapId,
+    spawnX: number,
+    spawnY: number,
+    facing: Direction
+  ): void {
+    if (this.mapFadePhase !== 'none' || this.sleepFadePhase !== 'none') return;
+    this.radialOpen = false;
+    this.npcActionMenu = null;
+    this.pendingMapTarget = { mapId: targetMapId, spawnX, spawnY, facing };
+    this.mapFadePhase = 'fading_out';
+    this.playTone(392, 0.08, 0.04);
+    this.emitSnapshot();
+  }
+
+  private switchActiveMap(mapId: MapId): void {
+    this.currentMap = mapId;
+    this.map = this.mapById(mapId);
+    if (mapId === 'house') {
+      this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
+    }
+    this.renderer.rebakeGround(this.map);
+    this.nearNpcId = null;
+  }
+
+  private updateMapTransition(dt: number): void {
+    const MAP_FADE_SPEED = 4.5;
+
+    if (this.mapFadePhase === 'fading_out') {
+      this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * MAP_FADE_SPEED);
+      if (this.fadeAlpha >= 1 && this.pendingMapTarget) {
+        const target = this.pendingMapTarget;
+        this.switchActiveMap(target.mapId);
+        this.player.x = target.spawnX;
+        this.player.y = target.spawnY;
+        this.player.facing = target.facing;
+        this.player.dustParticles = [];
+        this.pendingMapTarget = null;
+        this.mapFadePhase = 'fading_in';
+        this.playTone(523.25, 0.08, 0.04);
+        this.emitSnapshot(true);
+      }
+    } else if (this.mapFadePhase === 'fading_in') {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * MAP_FADE_SPEED);
+      if (this.fadeAlpha <= 0) {
+        this.fadeAlpha = 0;
+        this.mapFadePhase = 'none';
+        // Auto-trigger Scene 02 on very first arrival in Praça Central de Cinzaverde!
+        if (this.currentMap === 'square' && !this.scene02Completed) {
+          this.startSquareScene02();
+        }
+        this.emitSnapshot(true);
+      }
+    }
+  }
+
+  // ================= PUBLIC UI ACTIONS =================
+
+  public selectLanguage(lang: Language, focusTarget?: TitleFocus): void {
+    this.i18n.setLanguage(lang);
+    if (focusTarget) {
+      this.titleFocus = focusTarget;
+    } else if (this.titleFocus !== 'play') {
+      this.titleFocus = lang === 'pt-BR' ? 'lang-pt' : 'lang-en';
+    }
+    this.playTone(lang === 'pt-BR' ? 440 : 494, 0.06, 0.045);
+    this.emitSnapshot();
+  }
+
+  public toggleLanguage(): void {
+    const next = this.i18n.toggleLanguage();
+    if (this.gameState === 'TITLE_MENU' && this.titleFocus !== 'play') {
+      this.titleFocus = next === 'pt-BR' ? 'lang-pt' : 'lang-en';
+    }
+    this.playTone(next === 'pt-BR' ? 440 : 523, 0.065, 0.045);
+    this.emitSnapshot();
+  }
+
+  public toggleSafeArea(): void {
+    this.showSafeArea = !this.showSafeArea;
+    this.playTone(this.showSafeArea ? 587 : 392, 0.055, 0.04);
+    this.emitSnapshot();
+  }
+
+  public setTitleFocus(focus: TitleFocus): void {
+    if (this.titleFocus === focus) return;
+    this.titleFocus = focus;
+    if (focus === 'lang-pt') {
+      this.i18n.setLanguage('pt-BR');
+    } else if (focus === 'lang-en') {
+      this.i18n.setLanguage('en');
+    }
+    this.emitSnapshot();
+  }
+
+  private unlockAchievement(id: AchievementId): void {
+    const newlyUnlocked = this.achievements.unlock(id);
+    if (newlyUnlocked) {
+      this.playTone(523.25, 0.08, 0.055);
+      setTimeout(() => this.playTone(659.25, 0.08, 0.055), 75);
+      setTimeout(() => this.playTone(783.99, 0.1, 0.055), 150);
+      setTimeout(() => this.playTone(1046.5, 0.2, 0.06), 235);
+      this.emitSnapshot(true);
+    }
+  }
+
+  /** Clicking "Jogar / Play" on the Title Screen opens the Character Creator first */
+  public startGame(): void {
+    if (this.gameState === 'PLAYING') return;
+    if (this.gameState === 'TITLE_MENU') {
+      this.gameState = 'CHARACTER_CREATOR';
+      this.creatorFocusRow = 'name';
+      this.virtualKeyboardOpen = false;
+      this.virtualKeyboardRow = 0;
+      this.virtualKeyboardCol = 0;
+      if (isDefaultPlayerName(this.playerName)) {
+        this.playerName = getDefaultPlayerName(this.i18n.getLanguage());
+      }
+      this.playTone(523.25, 0.075, 0.05);
+      setTimeout(() => this.playTone(659.25, 0.09, 0.045), 60);
+      this.emitSnapshot(true);
+      return;
+    }
+    this.confirmCharacterCreation();
+  }
+
+  public setPlayerName(raw: string): void {
+    this.playerName = sanitizePlayerName(raw);
+    this.emitSnapshot(true);
+  }
+
+  public toggleVirtualKeyboard(forceState?: boolean): void {
+    const next = forceState !== undefined ? forceState : !this.virtualKeyboardOpen;
+    if (this.virtualKeyboardOpen === next) return;
+    this.virtualKeyboardOpen = next;
+    if (next) {
+      this.creatorFocusRow = 'name';
+      this.virtualKeyboardRow = 0;
+      this.virtualKeyboardCol = 0;
+    }
+    this.playTone(next ? 520 : 390, 0.045, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public setVirtualKeyboardCursor(row: number, col: number): void {
+    const rowCount = VIRTUAL_KEYBOARD_ROWS.length;
+    const clampedRow = ((row % rowCount) + rowCount) % rowCount;
+    const colCount = VIRTUAL_KEYBOARD_ROWS[clampedRow].length;
+    const clampedCol = ((col % colCount) + colCount) % colCount;
+    if (this.virtualKeyboardRow === clampedRow && this.virtualKeyboardCol === clampedCol) return;
+    this.virtualKeyboardRow = clampedRow;
+    this.virtualKeyboardCol = clampedCol;
+    this.playTone(460, 0.03, 0.025);
+    this.emitSnapshot(true);
+  }
+
+  public backspacePlayerName(): void {
+    if (this.playerName.length === 0) return;
+    this.playerName = this.playerName.slice(0, -1);
+    this.playTone(340, 0.04, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public pressVirtualKeyboardKey(explicitKey?: string): void {
+    const key =
+      explicitKey ??
+      VIRTUAL_KEYBOARD_ROWS[this.virtualKeyboardRow]?.[this.virtualKeyboardCol] ??
+      '';
+    if (!key) return;
+
+    if (key === 'OK') {
+      this.playerName = resolveDisplayName(this.playerName, this.i18n.getLanguage());
+      this.virtualKeyboardOpen = false;
+      this.creatorFocusRow = 'gender';
+      this.playTone(659.25, 0.06, 0.045);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (key === 'DEL') {
+      this.backspacePlayerName();
+      return;
+    }
+
+    if (key === 'CLR') {
+      this.playerName = '';
+      this.playTone(310, 0.05, 0.035);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    // If user is starting from the unmodified default name, clear it on first typed letter
+    let base = this.playerName;
+    if (isDefaultPlayerName(base) && key !== ' ') {
+      base = '';
+    }
+    if (base.length >= MAX_PLAYER_NAME_LENGTH) {
+      this.playTone(220, 0.05, 0.035);
+      return;
+    }
+
+    // Smart title-casing: capitalize first char or after space/hyphen, lowercase otherwise
+    const shouldUpper = base.length === 0 || base.endsWith(' ') || base.endsWith('-');
+    const charToAppend =
+      key === ' ' || key === '-'
+        ? key
+        : shouldUpper
+        ? key.toUpperCase()
+        : key.toLowerCase();
+
+    this.playerName = sanitizePlayerName(base + charToAppend);
+    this.playTone(540, 0.035, 0.03);
+    this.emitSnapshot(true);
+  }
+
+  public setCreatorFocusRow(row: CreatorRowId): void {
+    if (this.creatorFocusRow === row) return;
+    this.creatorFocusRow = row;
+    this.playTone(460, 0.04, 0.03);
+    this.emitSnapshot();
+  }
+
+  public setPlayerAppearanceField(patch: Partial<PlayerAppearance>): void {
+    this.player.setAppearance({ ...this.player.appearance, ...patch });
+    this.playTone(520, 0.045, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public cycleCreatorOption(row: CreatorRowId, delta: number): void {
+    const current = this.player.appearance;
+    const step = delta >= 0 ? 1 : -1;
+
+    if (row === 'gender') {
+      const idx = GENDER_OPTIONS.indexOf(current.gender);
+      const next = GENDER_OPTIONS[(idx + step + GENDER_OPTIONS.length) % GENDER_OPTIONS.length];
+      this.setPlayerAppearanceField({ gender: next });
+    } else if (row === 'bodyType') {
+      const idx = BODY_TYPE_OPTIONS.indexOf(current.bodyType);
+      const next =
+        BODY_TYPE_OPTIONS[(idx + step + BODY_TYPE_OPTIONS.length) % BODY_TYPE_OPTIONS.length];
+      this.setPlayerAppearanceField({ bodyType: next });
+    } else if (row === 'skinTone') {
+      const ids = SKIN_TONE_PALETTES.map((p) => p.id);
+      const idx = ids.indexOf(current.skinTone);
+      const next = ids[(idx + step + ids.length) % ids.length];
+      this.setPlayerAppearanceField({ skinTone: next });
+    } else if (row === 'hairStyle') {
+      const idx = HAIR_STYLE_OPTIONS.indexOf(current.hairStyle);
+      const next =
+        HAIR_STYLE_OPTIONS[(idx + step + HAIR_STYLE_OPTIONS.length) % HAIR_STYLE_OPTIONS.length];
+      this.setPlayerAppearanceField({ hairStyle: next });
+    } else if (row === 'hairColor') {
+      const ids = HAIR_COLOR_PALETTES.map((p) => p.id);
+      const idx = ids.indexOf(current.hairColor);
+      const next = ids[(idx + step + ids.length) % ids.length];
+      this.setPlayerAppearanceField({ hairColor: next });
+    }
+  }
+
+  public confirmCharacterCreation(): void {
+    if (this.gameState === 'PLAYING') return;
+    this.playerName = resolveDisplayName(this.playerName, this.i18n.getLanguage());
+    this.virtualKeyboardOpen = false;
+    this.gameState = 'PLAYING';
+    this.ledgerOpen = false;
+    this.shopOpen = false;
+    this.craftingOpenStation = null;
+    this.civicBoardOpen = false;
+    this.npcActionMenu = null;
+    this.radialOpen = false;
+    this.sleepPromptOpen = false;
+    this.cardLoreModalId = null;
+    this.daySummary = null;
+    this.sleepFadePhase = 'none';
+    this.mapFadePhase = 'none';
+    this.fadeAlpha = 0;
+    if (this.currentMap !== 'farm') {
+      this.switchActiveMap('farm');
+    }
+    this.player.reset();
+    this.playTone(523.25, 0.08, 0.06);
+    setTimeout(() => this.playTone(659.25, 0.12, 0.05), 65);
+
+    if (!this.prologueCompleted) {
+      this.startPrologueScene01();
+    }
+
+    this.emitSnapshot(true);
+  }
+
+  public startPrologueScene01(): void {
+    this.relationships.markMet('gideon');
+    this.ledgerOpen = false;
+    this.shopOpen = false;
+    this.craftingOpenStation = null;
+    this.civicBoardOpen = false;
+    this.npcActionMenu = null;
+    this.radialOpen = false;
+    this.dialogue.start(
+      'prologue_scene_01',
+      buildPrologueScene01(),
+      'intro_1',
+      this.getDialogueCallbacks()
+    );
+    this.emitSnapshot(true);
+  }
+
+  public startSquareScene02(): void {
+    this.relationships.markMet('bartolomeu');
+    this.relationships.markMet('clara');
+    this.ledgerOpen = false;
+    this.shopOpen = false;
+    this.craftingOpenStation = null;
+    this.civicBoardOpen = false;
+    this.npcActionMenu = null;
+    this.radialOpen = false;
+    this.dialogue.start(
+      'square_scene_02',
+      buildSquareScene02(),
+      'sq_1',
+      this.getDialogueCallbacks()
+    );
+    this.emitSnapshot(true);
+  }
+
+  private startNpcConversation(npcId: NpcId): void {
+    this.relationships.markMet(npcId);
+    const timeSnap = this.timeManager.getSnapshot();
+    const unlockedCardsCount = this.cards.getCount().unlocked;
+
+    if (npcId === 'gideon') {
+      if (!this.prologueCompleted) {
+        this.startPrologueScene01();
+        return;
+      }
+      const nodes = buildGideonBark({
+        isNight: timeSnap.nightCardWindow,
+        unlockedCardsCount,
+        barkCounter: this.barkCounters.gideon++,
+      });
+      this.dialogue.start('gideon_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'bartolomeu') {
+      if (!this.scene02Completed) {
+        this.startSquareScene02();
+        return;
+      }
+      const nodes = buildBartolomeuBark({
+        isNight: timeSnap.nightCardWindow,
+        unlockedCardsCount,
+        barkCounter: this.barkCounters.bartolomeu++,
+      });
+      this.dialogue.start('bartolomeu_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'clara') {
+      if (!this.scene02Completed) {
+        this.startSquareScene02();
+        return;
+      }
+      const nodes = buildClaraBark({
+        isNight: timeSnap.nightCardWindow,
+        unlockedCardsCount,
+        barkCounter: this.barkCounters.clara++,
+      });
+      this.dialogue.start('clara_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'tenorio' || npcId === 'maria_helena' || npcId === 'bruto') {
+      const nodes = buildChurchOrGymNpcBark(npcId, this.barkCounters[npcId]++);
+      this.dialogue.start(`${npcId}_bark`, nodes, 'bark', this.getDialogueCallbacks());
+    } else {
+      const nodes = buildRomanceNpcBark(npcId as RomanceNpcId, {
+        barkCounter: this.barkCounters[npcId]++,
+        isDating: this.relationships.isDating(npcId),
+        isSpouse: this.relationships.isSpouse(npcId),
+        hasChild: this.relationships.hasChild,
+        familyInProgress: this.relationships.familyStatus === 'in_progress',
+        familyProgressDays: this.relationships.familyProgressDays,
+      });
+      this.dialogue.start(`${npcId}_bark`, nodes, 'bark', this.getDialogueCallbacks());
+    }
+
+    this.playTone(440, 0.055, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  private interactWithNpc(npc: NpcEntity): void {
+    const giftItemId = this.getEquippedGiftableItem();
+    const introDone =
+      npc.npcId === 'gideon'
+        ? this.prologueCompleted
+        : npc.npcId === 'bartolomeu' || npc.npcId === 'clara'
+        ? this.scene02Completed
+        : true;
+
+    const gender = this.player.appearance.gender;
+    const canDate = this.relationships.canDate(npc.npcId, gender);
+    const canPropose = this.relationships.canPropose(npc.npcId, gender);
+    const canFamilyQuest = this.relationships.canStartFamilyQuest(npc.npcId);
+    const shopId = SHOPKEEPER_MAP[npc.npcId];
+
+    const availableOptions: NpcMenuOptionId[] = ['talk'];
+    if (shopId && introDone) availableOptions.push('shop');
+    if (npc.npcId === 'tenorio') {
+      availableOptions.push('church_charity', 'church_study');
+    }
+    if (npc.npcId === 'maria_helena') {
+      availableOptions.push('maria_task', 'maria_hint');
+    }
+    if (giftItemId && introDone) availableOptions.push('gift');
+    if (canDate) availableOptions.push('date');
+    if (canPropose) availableOptions.push('propose');
+    if (canFamilyQuest) availableOptions.push('family');
+
+    if (availableOptions.length > 1) {
+      this.npcActionMenu = {
+        npcId: npc.npcId,
+        giftItemId: giftItemId && introDone ? giftItemId : null,
+        alreadyGiftedToday: this.relationships.hasGiftedToday(npc.npcId),
+        canDate,
+        canPropose,
+        canFamilyQuest,
+        availableOptions,
+        selectedOption: availableOptions[0],
+      };
+      this.playTone(480, 0.05, 0.04);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    this.startNpcConversation(npc.npcId);
+  }
+
+  public setNpcActionMenuOption(option: NpcMenuOptionId): void {
+    if (!this.npcActionMenu || this.npcActionMenu.selectedOption === option) return;
+    if (!this.npcActionMenu.availableOptions.includes(option)) return;
+    this.npcActionMenu = { ...this.npcActionMenu, selectedOption: option };
+    this.playTone(option === 'talk' ? 460 : 540, 0.04, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public closeNpcActionMenu(): void {
+    if (!this.npcActionMenu) return;
+    this.npcActionMenu = null;
+    this.playTone(380, 0.045, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public confirmNpcActionMenu(explicitOption?: NpcMenuOptionId): void {
+    if (!this.npcActionMenu) return;
+    const { npcId } = this.npcActionMenu;
+    const option = explicitOption ?? this.npcActionMenu.selectedOption;
+    this.npcActionMenu = null;
+
+    if (option === 'talk') {
+      this.startNpcConversation(npcId);
+    } else if (option === 'shop') {
+      const shopId = SHOPKEEPER_MAP[npcId];
+      if (shopId) this.openShop(shopId);
+    } else if (option === 'church_charity') {
+      this.doTenorioCharity();
+    } else if (option === 'church_study') {
+      this.doChurchStudy();
+    } else if (option === 'maria_task') {
+      this.doMariaTask();
+    } else if (option === 'maria_hint') {
+      this.doMariaCardHint();
+    } else if (option === 'gift') {
+      this.giveEquippedGiftToNpc(npcId);
+    } else if (option === 'date') {
+      this.askNpcToDate(npcId);
+    } else if (option === 'propose') {
+      this.proposeToNpc(npcId);
+    } else if (option === 'family') {
+      this.startFamilyQuest(npcId);
+    }
+  }
+
+  // ================= STAGE 08A: ROMANCE, MARRIAGE, CRIB & FAMILY QUEST =================
+
+  public askNpcToDate(npcId: NpcId): void {
+    if (!this.relationships.canDate(npcId, this.player.appearance.gender)) return;
+    this.relationships.startDating(npcId);
+    this.ledgerOpen = false;
+    this.npcActionMenu = null;
+
+    const npcEntity = this.map.npcs.find((n) => n.npcId === npcId);
+    if (npcEntity) {
+      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 28, '#E8A849', '#D9667B', 16);
+    }
+    this.dialogue.start(
+      `dating_${npcId}`,
+      buildDatingScene(npcId),
+      'date_1',
+      this.getDialogueCallbacks()
+    );
+    this.playTone(587.33, 0.08, 0.05);
+    setTimeout(() => this.playTone(739.99, 0.1, 0.05), 75);
+    this.emitSnapshot(true);
+  }
+
+  public proposeToNpc(npcId: NpcId): void {
+    if (!this.relationships.canPropose(npcId, this.player.appearance.gender)) return;
+    this.relationships.marry(npcId);
+    this.ledgerOpen = false;
+    this.npcActionMenu = null;
+
+    const npcEntity = this.map.npcs.find((n) => n.npcId === npcId);
+    if (npcEntity) {
+      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 30, '#D9B45B', '#3FE0A0', 22);
+    }
+    this.dialogue.start(
+      'wedding_scene',
+      buildWeddingScene(npcId),
+      'wed_1',
+      this.getDialogueCallbacks()
+    );
+    this.unlockAchievement('cinzaverde_wedding');
+    this.emitSnapshot(true);
+  }
+
+  public installNurseryCrib(): void {
+    if (this.relationships.spouseId === null || this.relationships.cribInstalled) return;
+    if (this.farming.gold < RELATIONSHIP_CONFIG.CRIB_COST_GOLD) {
+      this.pushToast(this.i18n.t('cribNotEnoughGoldToast'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+
+    this.farming.gold -= RELATIONSHIP_CONFIG.CRIB_COST_GOLD;
+    this.relationships.installCrib();
+    if (!this.ownedFurnitureIds.includes('wooden_crib')) {
+      this.ownedFurnitureIds.push('wooden_crib');
+    }
+    this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
+    this.sleepPromptOpen = false;
+
+    this.farming.spawnBurst(this.player.x, this.player.y - 18, '#D9B45B', '#3FE0A0', 18);
+    this.pushToast(this.i18n.t('cribInstalledToast'), 'reward');
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  public startFamilyQuest(npcId: NpcId): void {
+    if (!this.relationships.canStartFamilyQuest(npcId)) return;
+    const mode = this.player.appearance.gender === 'other' ? 'adoption' : 'pregnancy';
+    if (!this.relationships.startFamilyProgress(mode)) return;
+
+    this.ledgerOpen = false;
+    this.npcActionMenu = null;
+
+    const npcEntity = this.map.npcs.find((n) => n.npcId === npcId);
+    if (npcEntity) {
+      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 30, '#D9B45B', '#3FE0A0', 22);
+    }
+    this.dialogue.start(
+      'family_start_14_days',
+      buildFamilyStartScene(npcId, mode),
+      'fs_1',
+      this.getDialogueCallbacks()
+    );
+    this.pushToast(this.i18n.t('familyStartedToast'), 'affinity');
+    this.playTone(587.33, 0.08, 0.05);
+    setTimeout(() => this.playTone(880, 0.12, 0.05), 80);
+    this.emitSnapshot(true);
+  }
+
+  // ================= STAGE 08B: CHURCH, GYM, ATTRIBUTES, SKILLS & PROFESSIONS =================
+
+  public doTenorioCharity(): void {
+    if (this.characterStats.churchCharityDoneToday) {
+      this.pushToast(this.i18n.t('churchTaskDoneTodayToast'), 'warning');
+      this.playTone(210, 0.08, 0.045);
+      return;
+    }
+    this.characterStats.churchCharityDoneToday = true;
+    const newFaith = this.characterStats.addAttribute('faith', 1);
+    this.relationships.addReputation('benefactor', 10);
+    this.relationships.addAffinity('tenorio', 25);
+    const lang = this.i18n.getLanguage();
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#D9B45B', '#3FE0A0', 14);
+    this.pushToast(
+      `+1 ${ATTRIBUTE_CATALOG.faith.names[lang]} (${newFaith})`,
+      'benefactor'
+    );
+    this.dialogue.start(
+      'tenorio_charity',
+      buildTenorioCharityDialogue(),
+      'ch_1',
+      this.getDialogueCallbacks()
+    );
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  public doChurchStudy(): void {
+    if (this.characterStats.churchStudyDoneToday) {
+      this.pushToast(this.i18n.t('churchTaskDoneTodayToast'), 'warning');
+      this.playTone(210, 0.08, 0.045);
+      return;
+    }
+    this.characterStats.churchStudyDoneToday = true;
+    const newWis = this.characterStats.addAttribute('wisdom', 1);
+    this.relationships.addAffinity('tenorio', 15);
+    const lang = this.i18n.getLanguage();
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#3FE0A0', '#D9B45B', 14);
+    this.pushToast(
+      `+1 ${ATTRIBUTE_CATALOG.wisdom.names[lang]} (${newWis})`,
+      'reward'
+    );
+    this.dialogue.start(
+      'tenorio_study',
+      buildTenorioStudyDialogue(),
+      'st_1',
+      this.getDialogueCallbacks()
+    );
+    this.playTone(587.33, 0.08, 0.05);
+    setTimeout(() => this.playTone(783.99, 0.1, 0.045), 75);
+    this.emitSnapshot(true);
+  }
+
+  public doMariaTask(): void {
+    if (this.characterStats.mariaTaskDoneToday) {
+      this.pushToast(this.i18n.t('churchTaskDoneTodayToast'), 'warning');
+      this.playTone(210, 0.08, 0.045);
+      return;
+    }
+    this.characterStats.mariaTaskDoneToday = true;
+    const newFaith = this.characterStats.addAttribute('faith', 1);
+    this.relationships.addAffinity('maria_helena', 30);
+    const lang = this.i18n.getLanguage();
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#EFE4CE', '#3FE0A0', 14);
+    this.pushToast(
+      `+1 ${ATTRIBUTE_CATALOG.faith.names[lang]} (${newFaith})`,
+      'benefactor'
+    );
+    this.dialogue.start(
+      'maria_task',
+      buildMariaTaskDialogue(),
+      'mt_1',
+      this.getDialogueCallbacks()
+    );
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  public doMariaCardHint(): void {
+    const missing = this.cards.getRandomUndiscoveredCard();
+    const nodes = buildMariaCardHintDialogue(missing ? missing.hint : null);
+    this.dialogue.start(
+      'maria_card_hint',
+      nodes,
+      missing ? 'mh_1' : 'mh_all',
+      this.getDialogueCallbacks()
+    );
+    this.playTone(523.25, 0.065, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public trainAtGym(activityId: GymActivityId): void {
+    if (this.characterStats.workoutsToday >= GYM_CONFIG.MAX_WORKOUTS_PER_DAY) {
+      this.pushToast(this.i18n.t('gymLimitReachedToast'), 'warning');
+      this.playTone(190, 0.1, 0.05);
+      return;
+    }
+    if (this.farming.energy < GYM_CONFIG.ENERGY_COST) {
+      this.pushToast(this.i18n.t('gymNotEnoughEnergyToast'), 'warning');
+      this.triggerEnergyWarning();
+      return;
+    }
+
+    this.farming.energy = Math.max(0, this.farming.energy - GYM_CONFIG.ENERGY_COST);
+    this.characterStats.workoutsToday += 1;
+
+    const attrId =
+      activityId === 'weights'
+        ? 'strength'
+        : activityId === 'mirror'
+        ? 'charisma'
+        : 'endurance';
+    const newLvl = this.characterStats.addAttribute(attrId, 1);
+    if (attrId === 'endurance') {
+      this.farming.addMaxEnergy(GYM_CONFIG.ENDURANCE_MAX_ENERGY_PER_LEVEL);
+    }
+
+    const beforeMin = this.timeManager.getMinutes();
+    const hitExhaustion = this.timeManager.advanceHours(1);
+    this.advanceCraftingByClockDelta(beforeMin, this.timeManager.getMinutes());
+
+    const lang = this.i18n.getLanguage();
+    const attrName = ATTRIBUTE_CATALOG[attrId].names[lang];
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#E8A849', '#D9B45B', 16);
+    this.farming.spawnFloatingText(
+      this.player.x,
+      this.player.y - 44,
+      `+1 ${attrName}`,
+      '#E8A849'
+    );
+    this.pushToast(
+      `${this.i18n.t('gymWorkoutCompleteToast')}: +1 ${attrName} (${newLvl})`,
+      'reward'
+    );
+    this.playTone(523.25, 0.075, 0.05);
+    setTimeout(() => this.playTone(783.99, 0.1, 0.05), 75);
+
+    if (hitExhaustion) {
+      this.confirmSleep(true);
+    } else {
+      this.emitSnapshot(true);
+    }
+  }
+
+  private grantSkillXp(skillId: SkillId, amount: number): void {
+    const res = this.characterStats.addSkillXp(skillId, amount);
+    if (res.leveledUp) {
+      const lang = this.i18n.getLanguage();
+      const skillName = SKILL_CATALOG[skillId].names[lang];
+      this.pushToast(
+        `${skillName} ${this.i18n.t('characterLevelShort')} ${res.newLevel}!`,
+        'reward'
+      );
+      this.playCardDiscoveryChime();
+    }
+    if (res.triggeredProfession) {
+      this.professionChoiceIndex = 0;
+      this.ledgerOpen = false;
+      this.radialOpen = false;
+      this.emitSnapshot(true);
+    }
+  }
+
+  public setProfessionChoiceIndex(index: number): void {
+    const clamped = index === 0 ? 0 : 1;
+    if (this.professionChoiceIndex === clamped) return;
+    this.professionChoiceIndex = clamped;
+    this.playTone(480 + clamped * 60, 0.04, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public chooseProfession(skillId: SkillId, professionId: ProfessionId): void {
+    if (!this.characterStats.chooseProfession(skillId, professionId)) return;
+    const lang = this.i18n.getLanguage();
+    const prof = SKILL_CATALOG[skillId].professions.find((p) => p.id === professionId);
+    if (prof) {
+      this.pushToast(
+        `${this.i18n.t('professionChosenToast')}: ${prof.names[lang]}`,
+        'reward'
+      );
+    }
+    this.professionChoiceIndex = 0;
+    this.farming.spawnBurst(this.player.x, this.player.y - 26, '#D9B45B', '#3FE0A0', 20);
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  /** Stage 08B Debug Tool ([F3] when [F1] Safe Area mode is ON): +100 Farming XP to test Level 5 Profession choice */
+  public debugAddSkillXp(): void {
+    if (this.gameState !== 'PLAYING') return;
+    this.pushToast(this.i18n.t('debugSkillXpToast'), 'reward');
+    this.grantSkillXp('farming', 100);
+    this.emitSnapshot(true);
+  }
+
+  /** Stage 08A Debug Tool ([F2] when [F1] Safe Area debug mode is ON): +200 affinity to nearest NPC */
+  public debugBoostNearestNpcAffinity(): void {
+    if (this.gameState !== 'PLAYING') return;
+
+    let targetId: NpcId | null = null;
+    let bestDist = Infinity;
+    for (const npc of this.map.npcs) {
+      const dist = Math.hypot(this.player.x - npc.x, this.player.y - npc.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        targetId = npc.npcId;
+      }
+    }
+
+    // If on Farm with only Gideon far away, allow boosting nearest romanceable NPC (Helena) or Gideon
+    if (!targetId) {
+      targetId = 'helena';
+    }
+
+    this.relationships.addAffinity(targetId, 200);
+    const lang = this.i18n.getLanguage();
+    const npcName = NPC_CATALOG[targetId].names[lang];
+    const hearts = this.relationships.getHearts(targetId);
+
+    const npcEntity = this.map.npcs.find((n) => n.npcId === targetId);
+    if (npcEntity) {
+      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 26, '#E8A849', '#D9B45B', 14);
+      this.farming.spawnFloatingText(npcEntity.x, npcEntity.y - 42, `+200 ♥ (${hearts}/10)`, '#E8A849');
+    }
+    this.pushToast(`${this.i18n.t('debugAffinityToast')}: ${npcName} (${hearts}/10 ♥)`, 'affinity');
+    this.playTone(659.25, 0.075, 0.05);
+    this.emitSnapshot(true);
+  }
+
+  public giveEquippedGiftToNpc(npcId: NpcId): void {
+    const itemId = this.getEquippedGiftableItem();
+    if (!itemId) return;
+
+    if (this.relationships.hasGiftedToday(npcId)) {
+      const npcName = NPC_CATALOG[npcId].names[this.i18n.getLanguage()];
+      this.pushToast(`${npcName} ${this.i18n.t('npcGiftAlreadyGiven')}`, 'warning');
+      this.playTone(210, 0.09, 0.05);
+      return;
+    }
+
+    const consumed = this.farming.consumeOneFromSlot(this.farming.selectedSlot);
+    if (!consumed) return;
+
+    const { tier, affinityDelta } = evaluateGiftPreference(npcId, itemId);
+    this.relationships.markGiftedToday(npcId);
+    const callbacks = this.getDialogueCallbacks();
+    callbacks.onAffinityChange(npcId, affinityDelta);
+
+    const npcEntity = this.map.npcs.find((n) => n.npcId === npcId);
+    if (npcEntity) {
+      const burstColor = tier === 'love' ? '#E8A849' : tier === 'like' ? '#3FE0A0' : '#D9B45B';
+      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 26, burstColor, '#EFE4CE', 14);
+    }
+
+    const reactionNodes = buildGiftReactionDialogue(npcId, tier, itemId);
+    this.dialogue.start(`gift_${npcId}`, reactionNodes, 'gift', callbacks);
+    this.playTone(tier === 'love' ? 659.25 : 554.37, 0.08, 0.05);
+    if (tier === 'love') {
+      setTimeout(() => this.playTone(880, 0.12, 0.05), 75);
+    }
+    this.emitSnapshot(true);
+  }
+
+  public selectDialogueChoice(index: number): void {
+    if (!this.dialogue.isActive()) return;
+    if (this.dialogue.setSelectedChoice(index)) {
+      this.playTone(450 + index * 32, 0.04, 0.035);
+      this.emitSnapshot(true);
+    }
+  }
+
+  public advanceDialogue(explicitChoiceIndex?: number): void {
+    if (!this.dialogue.isActive()) return;
+    const outcome = this.dialogue.advanceOrSelect(
+      this.getPlayerIdentityContext(),
+      this.getDialogueCallbacks(),
+      explicitChoiceIndex
+    );
+    if (outcome === 'completed_line') {
+      this.playTone(420, 0.035, 0.03);
+    } else if (outcome === 'advanced') {
+      this.playTone(510, 0.05, 0.04);
+    } else {
+      this.playTone(392, 0.055, 0.04);
+    }
+    this.emitSnapshot(true);
+  }
+
+  // ================= STAGE 06 / 08B: ALL 5 SHOPS =================
+
+  public openShop(shopId: ShopId = 'bakery'): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.activeShopId = shopId;
+    this.shopOpen = true;
+    this.shopTab = 'buy';
+    this.shopSelectedIndex = 0;
+    this.radialOpen = false;
+    this.playTone(554.37, 0.07, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeShop(): void {
+    if (!this.shopOpen) return;
+    this.shopOpen = false;
+    this.playTone(392, 0.055, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public setShopTab(tab: ShopTab): void {
+    if (tab === 'sell' && !SHOPS_CATALOG[this.activeShopId].supportsSellTab) return;
+    if (this.shopTab === tab) return;
+    this.shopTab = tab;
+    this.shopSelectedIndex = 0;
+    this.playTone(tab === 'buy' ? 523.25 : 466.16, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public selectShopIndex(index: number): void {
+    const count = this.getShopListLength();
+    if (count <= 0) {
+      this.shopSelectedIndex = 0;
+      return;
+    }
+    const clamped = ((index % count) + count) % count;
+    if (clamped === this.shopSelectedIndex) return;
+    this.shopSelectedIndex = clamped;
+    this.playTone(440 + clamped * 22, 0.035, 0.03);
+    this.emitSnapshot(true);
+  }
+
+  private getSellableSlotIndices(): number[] {
+    const indices: number[] = [];
+    for (let i = 0; i < this.farming.inventory.length; i++) {
+      const slot = this.farming.inventory[i];
+      if (slot.id && slot.quantity && slot.quantity > 0) {
+        const def = ITEM_CATALOG[slot.id];
+        if (isSellableGoodsKind(def.kind)) {
+          indices.push(i);
+        }
+      }
+    }
+    return indices;
+  }
+
+  private getActiveShopOffers(): ShopOfferEntry[] {
+    const base = [...SHOPS_CATALOG[this.activeShopId].offers];
+    if (this.activeShopId === 'bakery' && this.eternalPactUnlocked) {
+      base.push({
+        offerId: 'bakery_eternal_pact_flower',
+        kind: 'item',
+        itemId: 'seed_eternal_pact_flower',
+        price: 350,
+      });
+    }
+    return base;
+  }
+
+  private getShopListLength(): number {
+    return this.shopTab === 'buy'
+      ? this.getActiveShopOffers().length
+      : this.getSellableSlotIndices().length;
+  }
+
+  public buyShopEntry(index = this.shopSelectedIndex): void {
+    const offer = this.getActiveShopOffers()[index];
+    if (!offer) return;
+
+    const lang = this.i18n.getLanguage();
+    const discountRate = this.getCombinedShopDiscountRate();
+    const finalPrice = Math.round(offer.price * (1 - discountRate));
+
+    if (offer.kind === 'backpack_upgrade') {
+      if (this.farming.backpackUpgraded) return;
+      if (this.farming.gold < finalPrice) {
+        this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+      this.farming.gold -= finalPrice;
+      this.farming.expandBackpack();
+      this.pushToast(this.i18n.t('shopBackpackUpgradedToast'), 'reward');
+      this.playCardDiscoveryChime();
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (offer.kind === 'furniture' && offer.furnitureId) {
+      if (this.ownedFurnitureIds.includes(offer.furnitureId)) return;
+      if (this.farming.gold < finalPrice) {
+        this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+      this.farming.gold -= finalPrice;
+      this.ownedFurnitureIds.push(offer.furnitureId);
+      if (offer.furnitureId === 'wooden_crib') {
+        this.relationships.installCrib();
+      }
+      this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
+      const furnName = FURNITURE_CATALOG[offer.furnitureId].names[lang];
+      this.pushToast(`${this.i18n.t('shopFurnitureBoughtToast')}: ${furnName}`, 'reward');
+      this.playCardDiscoveryChime();
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (offer.kind === 'outfit' && offer.outfitId) {
+      const alreadyOwned = this.ownedOutfitIds.includes(offer.outfitId);
+      if (!alreadyOwned) {
+        if (this.farming.gold < finalPrice) {
+          this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+          this.playTone(190, 0.1, 0.055);
+          return;
+        }
+        this.farming.gold -= finalPrice;
+        this.ownedOutfitIds.push(offer.outfitId);
+      }
+      this.player.setAppearance({
+        ...this.player.appearance,
+        outfitId: offer.outfitId,
+      });
+      const outfitName = OUTFIT_CATALOG[offer.outfitId].names[lang];
+      this.pushToast(`${this.i18n.t('shopOutfitEquippedToast')}: ${outfitName}`, 'reward');
+      this.playTone(587.33, 0.07, 0.05);
+      setTimeout(() => this.playTone(880, 0.09, 0.045), 65);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (offer.kind === 'item' && offer.itemId) {
+      const res = this.farming.buyShopItem(offer.itemId, finalPrice);
+      if (res.bought) {
+        const itemName = ITEM_CATALOG[offer.itemId].names[lang];
+        this.pushToast(`${this.i18n.t('shopBoughtToast')} ${itemName}`, 'reward');
+        this.playTone(587.33, 0.065, 0.05);
+        setTimeout(() => this.playTone(783.99, 0.08, 0.045), 60);
+        this.emitSnapshot(true);
+      } else if (res.reason === 'no_gold') {
+        this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+      } else if (res.reason === 'inventory_full') {
+        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+      }
+    }
+  }
+
+  public sellShopEntry(listIndex = this.shopSelectedIndex, sellAll = false): void {
+    const sellable = this.getSellableSlotIndices();
+    const slotIndex = sellable[listIndex];
+    if (slotIndex === undefined) return;
+
+    const hasCard01 = this.cards.isUnlocked(1);
+    const hasTiller = this.characterStats.hasProfession('farming_tiller');
+    const hasArtisan = this.characterStats.hasProfession('farming_artisan');
+    const hasFisher = this.characterStats.hasProfession('fishing_fisher');
+    const res = this.farming.sellInventorySlotDirect(
+      slotIndex,
+      sellAll,
+      hasCard01,
+      hasTiller,
+      hasArtisan,
+      hasFisher
+    );
+    if (res.soldCount <= 0) return;
+
+    const goldWord = this.i18n.t('goldLabel');
+    this.pushToast(
+      `${this.i18n.t('shopSoldToast')} +${res.goldEarned} ${goldWord}`,
+      'reward'
+    );
+    this.playTone(659.25, 0.07, 0.05);
+    setTimeout(() => this.playTone(880, 0.09, 0.045), 60);
+
+    const remaining = this.getSellableSlotIndices().length;
+    if (remaining === 0) {
+      this.shopSelectedIndex = 0;
+    } else if (this.shopSelectedIndex >= remaining) {
+      this.shopSelectedIndex = remaining - 1;
+    }
+    this.emitSnapshot(true);
+  }
+
+  // ================= STAGE 07: CRAFTING BENCHES =================
+
+  public openCraftingStation(stationId: CraftingStationId): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.craftingOpenStation = stationId;
+    this.craftingSelectedIndex = 0;
+    this.radialOpen = false;
+    this.playTone(523.25, 0.065, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeCraftingStation(): void {
+    if (this.craftingOpenStation === null) return;
+    this.craftingOpenStation = null;
+    this.playTone(392, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public selectCraftingRecipe(index: number): void {
+    if (!this.craftingOpenStation) return;
+    const recipes = getRecipesForStation(this.craftingOpenStation);
+    if (recipes.length === 0) return;
+    const clamped = ((index % recipes.length) + recipes.length) % recipes.length;
+    if (clamped === this.craftingSelectedIndex) return;
+    this.craftingSelectedIndex = clamped;
+    this.playTone(440 + clamped * 28, 0.035, 0.03);
+    this.emitSnapshot(true);
+  }
+
+  public startSelectedRecipe(explicitRecipeId?: string): void {
+    if (!this.craftingOpenStation) return;
+    const stationId = this.craftingOpenStation;
+    const recipes = getRecipesForStation(stationId);
+    const recipe = explicitRecipeId
+      ? recipes.find((r) => r.id === explicitRecipeId)
+      : recipes[this.craftingSelectedIndex];
+    if (!recipe) return;
+
+    const res = this.crafting.startRecipe(stationId, recipe.id, this.farming);
+    if (!res.started) {
+      const msg =
+        res.reason === 'busy'
+          ? this.i18n.t('craftingBusyTitle')
+          : this.i18n.t('craftingMissingIngredients');
+      this.pushToast(msg, 'warning');
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+
+    const lang = this.i18n.getLanguage();
+    const outName = ITEM_CATALOG[recipe.outputItemId].names[lang];
+    this.pushToast(`${this.i18n.t('craftingStartedToast')}: ${outName}`, 'reward');
+
+    if (recipe.reputationEffect) {
+      const tycoonDelta = recipe.reputationEffect.tycoon ?? 0;
+      if (tycoonDelta !== 0) {
+        const appliedTycoon = this.relationships.addReputation('tycoon', tycoonDelta);
+        if (appliedTycoon !== 0) {
+          const sign = appliedTycoon > 0 ? '+' : '';
+          this.pushToast(
+            `${sign}${appliedTycoon} ${this.i18n.t('reputationTycoon')}`,
+            'tycoon'
+          );
+        }
+      }
+      const benDelta = recipe.reputationEffect.benefactor ?? 0;
+      if (benDelta !== 0) {
+        const appliedBen = this.relationships.addReputation('benefactor', benDelta);
+        if (appliedBen !== 0) {
+          const sign = appliedBen > 0 ? '+' : '';
+          this.pushToast(
+            `${sign}${appliedBen} ${this.i18n.t('reputationBenefactor')}`,
+            appliedBen > 0 ? 'benefactor' : 'warning'
+          );
+        }
+      }
+    }
+
+    this.playTone(554.37, 0.07, 0.05);
+    setTimeout(() => this.playTone(659.25, 0.08, 0.045), 65);
+    this.craftingOpenStation = null;
+    this.emitSnapshot(true);
+  }
+
+  public collectCraftingStation(stationId: CraftingStationId): void {
+    const res = this.crafting.collectReady(stationId, this.farming);
+    if (res.inventoryFull) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.09, 0.05);
+      return;
+    }
+    if (!res.collected || !res.itemId) return;
+
+    const lang = this.i18n.getLanguage();
+    const itemName = ITEM_CATALOG[res.itemId].names[lang];
+    const zone = this.farmMap.craftingZones.find((z) => z.stationId === stationId);
+    if (zone) {
+      this.farming.spawnBurst(zone.x, zone.y - 18, '#D9B45B', '#3FE0A0', 14);
+      this.farming.spawnFloatingText(
+        zone.x,
+        zone.y - 26,
+        `+${res.quantity} ${itemName}`,
+        '#D9B45B'
+      );
+    }
+    this.pushToast(`${this.i18n.t('craftingCollectedToast')}: +${res.quantity} ${itemName}`, 'reward');
+    this.grantSkillXp('farming', 12);
+    this.craftCountForDex += 1;
+    if (this.craftCountForDex % 2 === 1) {
+      this.characterStats.addAttribute('dexterity', 1);
+    }
+    if (stationId === 'alchemy') {
+      this.characterStats.addAttribute('wisdom', 1);
+    }
+    this.playTone(659.25, 0.07, 0.05);
+    setTimeout(() => this.playTone(880, 0.1, 0.045), 65);
+    this.emitSnapshot(true);
+  }
+
+  // ================= STAGE 07: CIVIC DECREES & WORKS BOARD =================
+
+  public openCivicBoard(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.civicBoardOpen = true;
+    this.civicBoardTab = 'decrees';
+    this.civicBoardSelectedIndex = 0;
+    this.radialOpen = false;
+    this.playTone(493.88, 0.065, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeCivicBoard(): void {
+    if (!this.civicBoardOpen) return;
+    this.civicBoardOpen = false;
+    this.playTone(392, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public setCivicBoardTab(tab: CivicBoardTab): void {
+    if (this.civicBoardTab === tab) return;
+    this.civicBoardTab = tab;
+    this.civicBoardSelectedIndex = 0;
+    this.playTone(tab === 'decrees' ? 523.25 : 587.33, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public selectCivicBoardIndex(index: number): void {
+    const count =
+      this.civicBoardTab === 'decrees'
+        ? ECONOMY_DATA.decrees.length
+        : ECONOMY_DATA.civicWorks.length;
+    if (count <= 0) return;
+    const clamped = ((index % count) + count) % count;
+    if (clamped === this.civicBoardSelectedIndex) return;
+    this.civicBoardSelectedIndex = clamped;
+    this.playTone(440 + clamped * 26, 0.035, 0.03);
+    this.emitSnapshot(true);
+  }
+
+  public deliverDecree(decreeId: DecreeId): void {
+    const res = this.civic.deliverDecree(decreeId, this.farming, this.relationships);
+    if (!res.delivered || !res.decree) {
+      if (res.reason === 'missing_items') {
+        this.pushToast(this.i18n.t('civicDecreeMissingItems'), 'warning');
+      }
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+
+    const d = res.decree;
+    const sealsWord = this.i18n.t('civicSealsShort');
+    const goldWord = this.i18n.t('goldLabel');
+    this.pushToast(
+      `${this.i18n.t('civicDecreeDeliveredToast')}: +${d.rewardGold} ${goldWord}, +${d.rewardSeals} ${sealsWord}`,
+      'reward'
+    );
+    if (d.rewardBenefactor) {
+      this.pushToast(
+        `+${d.rewardBenefactor} ${this.i18n.t('reputationBenefactor')}`,
+        'benefactor'
+      );
+    }
+    this.characterStats.addAttribute('faith', 1);
+    this.playTone(587.33, 0.075, 0.05);
+    setTimeout(() => this.playTone(783.99, 0.1, 0.05), 70);
+    this.emitSnapshot(true);
+  }
+
+  public buildCivicWork(workId: CivicWorkId): void {
+    const res = this.civic.buildCivicWork(workId, this.farming, this.relationships);
+    if (!res.built || !res.work) {
+      if (res.reason === 'insufficient_resources') {
+        this.pushToast(this.i18n.t('civicWorkNotEnoughResources'), 'warning');
+      }
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+
+    const work = res.work;
+    this.squareMap.applyCivicWorks(
+      this.civic.isWorkCompleted('work_bakery_restoration'),
+      this.civic.isWorkCompleted('work_mist_distillery')
+    );
+
+    const lang = this.i18n.getLanguage();
+    this.pushToast(
+      `${this.i18n.t('civicWorkBuiltToast')}: ${work.titles[lang]}`,
+      work.path === 'benefactor' ? 'benefactor' : 'tycoon'
+    );
+    if (work.reputationEffect.benefactor !== 0) {
+      const sign = work.reputationEffect.benefactor > 0 ? '+' : '';
+      this.pushToast(
+        `${sign}${work.reputationEffect.benefactor} ${this.i18n.t('reputationBenefactor')}`,
+        work.reputationEffect.benefactor > 0 ? 'benefactor' : 'warning'
+      );
+    }
+    if (work.reputationEffect.tycoon !== 0) {
+      const sign = work.reputationEffect.tycoon > 0 ? '+' : '';
+      this.pushToast(
+        `${sign}${work.reputationEffect.tycoon} ${this.i18n.t('reputationTycoon')}`,
+        'tycoon'
+      );
+    }
+
+    this.characterStats.addAttribute('faith', 1);
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  private advanceCraftingByClockDelta(beforeMinutes: number, afterMinutes: number): void {
+    const delta = afterMinutes - beforeMinutes;
+    if (delta <= 0) return;
+    const newlyReady = this.crafting.advanceMinutes(delta);
+    if (newlyReady.length > 0) {
+      const lang = this.i18n.getLanguage();
+      const readyText = this.i18n.t('stationCollectPromptKeyboard').replace(/^\[E\]\s*/, '');
+      for (const stationId of newlyReady) {
+        const stationDef = getStationDef(stationId);
+        this.pushToast(`${stationDef.names[lang]} · ${readyText}`, 'reward');
+      }
+      this.playTone(659.25, 0.07, 0.045);
+      setTimeout(() => this.playTone(783.99, 0.09, 0.04), 70);
+    }
+  }
+
+  // ================= HOTBAR & LEDGER =================
+
+  public selectHotbarSlot(index: number): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    const clamped = ((index % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
+    if (this.farming.selectedSlot === clamped) return;
+    this.farming.selectSlot(clamped);
+    this.playTone(460 + clamped * 24, 0.045, 0.035);
+    this.emitSnapshot();
+  }
+
+  public toggleLedger(forceState?: boolean, targetTab?: LedgerTab): void {
+    if (this.gameState !== 'PLAYING') return;
+    if (
+      this.pauseOpen ||
+      this.elevatorModalOpen ||
+      this.fishing.isActive() ||
+      this.dialogue.isActive() ||
+      this.shopOpen ||
+      this.craftingOpenStation !== null ||
+      this.civicBoardOpen ||
+      this.npcActionMenu !== null ||
+      this.sleepPromptOpen ||
+      this.sleepFadePhase !== 'none' ||
+      this.mapFadePhase !== 'none' ||
+      this.cardLoreModalId !== null ||
+      this.characterStats.getPendingProfessionSkill() !== null
+    ) {
+      return;
+    }
+
+    const next = forceState !== undefined ? forceState : !this.ledgerOpen;
+    if (targetTab) {
+      this.ledgerTab = targetTab;
+    }
+    if (next === this.ledgerOpen && !targetTab) return;
+
+    this.ledgerOpen = next;
+    if (next) {
+      this.radialOpen = false;
+    }
+    this.playTone(next ? 587 : 415, 0.06, 0.045);
+    this.emitSnapshot();
+  }
+
+  public setLedgerTab(tab: LedgerTab): void {
+    if (this.ledgerTab === tab) return;
+    this.ledgerTab = tab;
+    const freq =
+      tab === 'inventory'
+        ? 494
+        : tab === 'character'
+        ? 523
+        : tab === 'cards'
+        ? 554
+        : tab === 'relationships'
+        ? 587
+        : 622;
+    this.playTone(freq, 0.05, 0.04);
+    this.emitSnapshot();
+  }
+
+  private cycleLedgerTab(delta: number): void {
+    const idx = LEDGER_TABS_ORDER.indexOf(this.ledgerTab);
+    const nextIdx = (idx + delta + LEDGER_TABS_ORDER.length) % LEDGER_TABS_ORDER.length;
+    this.setLedgerTab(LEDGER_TABS_ORDER[nextIdx]);
+  }
+
+  public selectInventorySlot(index: number): void {
+    const maxIdx = Math.max(0, this.farming.inventory.length - 1);
+    const clamped = Math.max(0, Math.min(maxIdx, index));
+    if (clamped === this.inventorySelectedIndex) return;
+    this.inventorySelectedIndex = clamped;
+    this.playTone(420 + clamped * 12, 0.038, 0.03);
+    this.emitSnapshot();
+  }
+
+  public eatSelectedInventoryItem(index = this.inventorySelectedIndex): void {
+    const hasHerbalist = this.characterStats.hasProfession('botany_herbalist');
+    const needsHp = this.mines.hp < this.mines.maxHp;
+    const res = this.farming.eatFromSlot(index, hasHerbalist, needsHp);
+    if (res.ate) {
+      this.energyWarningTimer = 0;
+      const hpHealed = needsHp ? this.mines.heal(res.restored) : 0;
+      const label = this.i18n.t('energyRestoredToast');
+      const hpSuffix = hpHealed > 0 ? ` · +${hpHealed} HP` : '';
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        `+${res.restored} ${label}${hpSuffix}`,
+        '#3FE0A0'
+      );
+      this.playTone(587.33, 0.07, 0.05);
+      setTimeout(() => this.playTone(739.99, 0.08, 0.045), 60);
+      this.emitSnapshot(true);
+    } else if (res.alreadyFull) {
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        this.i18n.t('energyFullToast'),
+        '#D9B45B'
+      );
+      this.playTone(340, 0.05, 0.035);
+    }
+  }
+
+  public equipSelectedInventoryItem(index = this.inventorySelectedIndex): void {
+    const slot = this.farming.inventory[index];
+    if (!slot || !slot.id) return;
+    const swapped = this.farming.equipOrSwapToActiveHotbar(index);
+    if (swapped) {
+      this.playTone(523.25, 0.055, 0.045);
+      this.emitSnapshot();
+    }
+  }
+
+  public selectAlbumCard(index: number): void {
+    const clamped = Math.max(0, Math.min(LEGEND_CARDS_CATALOG.length - 1, index));
+    if (clamped === this.albumSelectedIndex) return;
+    this.albumSelectedIndex = clamped;
+    this.playTone(440 + clamped * 14, 0.04, 0.03);
+    this.emitSnapshot();
+  }
+
+  public updateRadialPointer(normX: number, normY: number): void {
+    if (!this.radialOpen) return;
+    const dx = normX - 0.5;
+    const dy = (normY - 0.5) * (SCREEN.HEIGHT / SCREEN.WIDTH);
+    if (Math.hypot(dx, dy) < 0.035) return;
+
+    const idx = this.angleToRadialSlice(Math.atan2(dy, dx));
+    if (idx !== this.radialHoveredIndex) {
+      this.radialHoveredIndex = idx;
+      this.playTone(480 + idx * 28, 0.03, 0.025);
+      this.emitSnapshot();
+    }
+  }
+
+  public setRadialHoveredIndex(index: number): void {
+    if (!this.radialOpen) return;
+    const clamped = ((index % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
+    if (clamped === this.radialHoveredIndex) return;
+    this.radialHoveredIndex = clamped;
+    this.playTone(480 + clamped * 28, 0.03, 0.025);
+    this.emitSnapshot();
+  }
+
+  private angleToRadialSlice(rad: number): number {
+    const deg = (rad * 180) / Math.PI;
+    const shifted = (deg + 120 + 360) % 360;
+    return Math.floor(shifted / 60) % HOTBAR_SIZE;
+  }
+
+  public closeCardLoreModal(): void {
+    if (this.cardLoreModalId === null) return;
+    this.cardLoreModalId = null;
+    this.playTone(440, 0.055, 0.04);
+    this.emitSnapshot();
+  }
+
+  public setSleepFocus(choice: SleepPromptFocus): void {
+    if (this.sleepFocus === choice) return;
+    this.sleepFocus = choice;
+    this.playTone(choice === 'yes' ? 494 : choice === 'crib' ? 587 : 415, 0.045, 0.035);
+    this.emitSnapshot();
+  }
+
+  public cancelSleepPrompt(): void {
+    if (!this.sleepPromptOpen) return;
+    this.sleepPromptOpen = false;
+    this.playTone(392, 0.05, 0.04);
+    this.emitSnapshot();
+  }
+
+  public confirmSleep(exhausted = false): void {
+    if (this.sleepFadePhase !== 'none') return;
+    this.sleepPromptOpen = false;
+    this.ledgerOpen = false;
+    this.shopOpen = false;
+    this.craftingOpenStation = null;
+    this.civicBoardOpen = false;
+    this.npcActionMenu = null;
+    this.radialOpen = false;
+    this.cardLoreModalId = null;
+    this.pendingExhausted = exhausted;
+    this.sleepFadePhase = 'fading_out';
+    this.playTone(330, 0.14, 0.045);
+    this.emitSnapshot();
+  }
+
+  public wakeUpNextDay(): void {
+    if (this.sleepFadePhase !== 'summary') return;
+
+    this.timeManager.advanceDay();
+    this.crafting.completeAllOvernight();
+    const spouseBonus =
+      this.relationships.spouseId !== null
+        ? RELATIONSHIP_CONFIG.SPOUSE_MORNING_ENERGY_BONUS
+        : 0;
+    this.farming.simulateNextDay(this.civic.getDailyPassiveGold(), spouseBonus);
+    this.relationships.resetDailyGifts();
+    this.characterStats.resetDailyLimits();
+    this.woodsMap.respawnWoodsForage();
+    this.mines.restoreFullHp();
+    if (this.currentMap !== 'farm') {
+      this.switchActiveMap('farm');
+    }
+    this.player.reset();
+    this.energyWarningTimer = 0;
+
+    if (spouseBonus > 0) {
+      this.pushToast(this.i18n.t('romanceMarriedMorningToast'), 'affinity');
+    }
+
+    this.daySummary = null;
+    this.sleepFadePhase = 'fading_in';
+    this.saveGameNow(true);
+    this.playTone(523.25, 0.08, 0.05);
+    setTimeout(() => this.playTone(659.25, 0.12, 0.045), 75);
+    this.emitSnapshot(true);
+  }
+
+  // ================= STAGE 08C: SAVE/LOAD JSON, PAUSE MENU, FISHING, WOODS & MINES =================
+
+  public buildSaveData(): SaveGameData {
+    const timeState = this.timeManager.exportState();
+    const relSnap = this.relationships.getSnapshot(this.player.appearance.gender);
+    const statsSnap = this.characterStats.getSnapshot();
+    return {
+      version: SAVE_SCHEMA_VERSION,
+      savedAt: new Date().toISOString(),
+      language: this.i18n.getLanguage(),
+      playerName: resolveDisplayName(this.playerName, this.i18n.getLanguage()),
+      appearance: { ...this.player.appearance },
+      currentMap: this.currentMap === 'mines' ? 'farm' : this.currentMap,
+      playerX: this.currentMap === 'mines' ? 4.5 * WORLD.TILE_SIZE : Math.round(this.player.x),
+      playerY: this.currentMap === 'mines' ? 8.2 * WORLD.TILE_SIZE : Math.round(this.player.y),
+      time: timeState,
+      economy: {
+        gold: this.farming.gold,
+        civicSeals: this.civic.civicSeals,
+        energy: this.farming.energy,
+        maxEnergy: this.farming.maxEnergy,
+        hp: this.mines.hp,
+        selectedSlot: this.farming.selectedSlot,
+        backpackUpgraded: this.farming.backpackUpgraded,
+        inventorySlots: this.farming.getInventorySnapshots(),
+        ownedFurnitureIds: [...this.ownedFurnitureIds],
+        ownedOutfitIds: [...this.ownedOutfitIds],
+      },
+      farmPlots: this.farming.exportPlots(),
+      craftingStations: this.crafting.exportState(),
+      civic: {
+        completedDecreeIds: this.civic.getCompletedDecreeIds(),
+        completedWorkIds: this.civic.getCompletedWorkIds(),
+      },
+      relationships: {
+        npcs: relSnap.npcs.map((n) => ({
+          id: n.id,
+          met: n.met,
+          points: n.points,
+          giftedToday: n.giftedToday,
+          isDating: n.isDating,
+        })),
+        benefactor: relSnap.benefactor,
+        tycoon: relSnap.tycoon,
+        spouseId: relSnap.spouseId,
+        cribInstalled: relSnap.cribInstalled,
+        hasChild: relSnap.hasChild,
+        familyStatus: relSnap.familyStatus,
+        familyMode: relSnap.familyMode,
+        familyProgressDays: relSnap.familyProgressDays,
+      },
+      characterStats: {
+        attributes: { ...statsSnap.attributes },
+        skills: statsSnap.skills.map((s) => ({
+          id: s.id,
+          level: s.level,
+          xp: s.xp,
+          professionId: s.professionId,
+        })),
+        workoutsToday: statsSnap.workoutsToday,
+        churchCharityDoneToday: statsSnap.churchCharityDoneToday,
+        churchStudyDoneToday: statsSnap.churchStudyDoneToday,
+        mariaTaskDoneToday: statsSnap.mariaTaskDoneToday,
+      },
+      progression: {
+        prologueCompleted: this.prologueCompleted,
+        scene02Completed: this.scene02Completed,
+        scene03Completed: this.scene03Completed,
+        unlockedCardIds: this.cards.getUnlockedIds(),
+        unlockedAchievementIds: this.achievements.getUnlockedIds(),
+        unlockedElevatorFloors: this.mines.getUnlockedElevatorFloors(),
+        eternalPactUnlocked: this.eternalPactUnlocked,
+      },
+    };
+  }
+
+  public saveGameNow(silentAutoSave = false): boolean {
+    const data = this.buildSaveData();
+    const ok = saveToLocalStorage(data);
+    if (ok) {
+      this.hasSavedGameFlag = true;
+      this.savedGameSummary = {
+        playerName: resolveDisplayName(data.playerName ?? this.playerName, data.language),
+        day: data.time.day,
+        season: data.time.season,
+      };
+      this.lastSavedAt = data.savedAt;
+      if (!silentAutoSave) {
+        this.pushToast(this.i18n.t('saveSuccessToast'), 'reward');
+        this.playTone(659.25, 0.07, 0.05);
+        setTimeout(() => this.playTone(880, 0.09, 0.045), 65);
+      }
+      this.emitSnapshot(true);
+    }
+    return ok;
+  }
+
+  public exportSaveJson(): void {
+    const data = this.buildSaveData();
+    saveToLocalStorage(data);
+    this.hasSavedGameFlag = true;
+    this.savedGameSummary = {
+      playerName: resolveDisplayName(data.playerName ?? this.playerName, data.language),
+      day: data.time.day,
+      season: data.time.season,
+    };
+    this.lastSavedAt = data.savedAt;
+    exportSaveToJsonFile(data);
+    this.pushToast(this.i18n.t('saveSuccessToast'), 'reward');
+    this.playTone(587.33, 0.07, 0.05);
+    this.emitSnapshot(true);
+  }
+
+  public importSaveFromText(rawJson: string): boolean {
+    const parsed = parseSaveJson(rawJson);
+    if (!parsed) {
+      this.pushToast(this.i18n.t('loadInvalidToast'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return false;
+    }
+    saveToLocalStorage(parsed);
+    this.applySaveData(parsed);
+    this.pauseOpen = false;
+    this.pushToast(this.i18n.t('loadSuccessToast'), 'reward');
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  public continueSavedGame(): void {
+    const saved = loadFromLocalStorage();
+    if (!saved) {
+      this.hasSavedGameFlag = false;
+      this.savedGameSummary = null;
+      this.startGame();
+      return;
+    }
+    this.applySaveData(saved);
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  private applySaveData(data: SaveGameData): void {
+    const targetLang = data.language ?? 'pt-BR';
+    this.i18n.setLanguage(targetLang);
+    this.playerName = resolveDisplayName(data.playerName ?? '', targetLang);
+    this.savedGameSummary = {
+      playerName: this.playerName,
+      day: data.time?.day ?? 1,
+      season: data.time?.season ?? 'spring',
+    };
+    this.player.setAppearance({
+      ...this.player.appearance,
+      ...(data.appearance ?? {}),
+    });
+    this.timeManager.restoreState(data.time);
+    this.farming.restoreState({
+      gold: data.economy.gold,
+      day: data.time.day,
+      energy: data.economy.energy,
+      maxEnergy: data.economy.maxEnergy,
+      selectedSlot: data.economy.selectedSlot,
+      backpackUpgraded: data.economy.backpackUpgraded,
+      inventorySlots: data.economy.inventorySlots,
+      plots: data.farmPlots ?? [],
+    });
+    this.ownedFurnitureIds = [...(data.economy.ownedFurnitureIds ?? [])];
+    this.ownedOutfitIds =
+      data.economy.ownedOutfitIds && data.economy.ownedOutfitIds.length > 0
+        ? [...data.economy.ownedOutfitIds]
+        : ['farm_default'];
+
+    this.crafting.restoreState(data.craftingStations ?? []);
+    this.civic.restoreState({
+      civicSeals: data.economy.civicSeals ?? 0,
+      completedDecreeIds: data.civic?.completedDecreeIds ?? [],
+      completedWorkIds: data.civic?.completedWorkIds ?? [],
+    });
+    this.squareMap.applyCivicWorks(
+      this.civic.isWorkCompleted('work_bakery_restoration'),
+      this.civic.isWorkCompleted('work_mist_distillery')
+    );
+
+    if (data.relationships) {
+      this.relationships.restoreState(data.relationships);
+    }
+    if (data.characterStats) {
+      this.characterStats.restoreState(data.characterStats);
+    }
+
+    this.prologueCompleted = Boolean(data.progression.prologueCompleted);
+    this.scene02Completed = Boolean(data.progression.scene02Completed);
+    this.scene03Completed = Boolean(data.progression.scene03Completed);
+    this.eternalPactUnlocked = Boolean(data.progression.eternalPactUnlocked);
+    this.cards.restoreUnlocked(data.progression.unlockedCardIds ?? []);
+    this.achievements.restoreUnlocked(data.progression.unlockedAchievementIds ?? []);
+    this.mines.restoreState(
+      data.economy.hp ?? MINE_CONFIG.MAX_HP,
+      data.progression.unlockedElevatorFloors ?? [1]
+    );
+
+    this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
+    this.woodsMap.respawnWoodsForage();
+
+    const safeMap: MapId = data.currentMap && data.currentMap !== 'mines' ? data.currentMap : 'farm';
+    this.switchActiveMap(safeMap);
+    this.player.x = data.playerX ?? 10.5 * WORLD.TILE_SIZE;
+    this.player.y = data.playerY ?? 8.6 * WORLD.TILE_SIZE;
+    this.player.facing = 'south';
+
+    this.gameState = 'PLAYING';
+    this.pauseOpen = false;
+    this.ledgerOpen = false;
+    this.shopOpen = false;
+    this.craftingOpenStation = null;
+    this.civicBoardOpen = false;
+    this.npcActionMenu = null;
+    this.radialOpen = false;
+    this.sleepPromptOpen = false;
+    this.cardLoreModalId = null;
+    this.elevatorModalOpen = false;
+    this.fishing.cancel();
+    this.daySummary = null;
+    this.sleepFadePhase = 'none';
+    this.mapFadePhase = 'none';
+    this.fadeAlpha = 0;
+    this.hasSavedGameFlag = true;
+    this.lastSavedAt = data.savedAt ?? null;
+  }
+
+  public togglePause(force?: boolean): void {
+    if (this.gameState !== 'PLAYING') return;
+    if (
+      !this.pauseOpen &&
+      (this.dialogue.isActive() ||
+        this.fishing.isActive() ||
+        this.elevatorModalOpen ||
+        this.sleepFadePhase !== 'none' ||
+        this.mapFadePhase !== 'none' ||
+        this.characterStats.getPendingProfessionSkill() !== null)
+    ) {
+      return;
+    }
+    const next = force !== undefined ? force : !this.pauseOpen;
+    if (next === this.pauseOpen) return;
+    this.pauseOpen = next;
+    this.pauseSelectedIndex = 0;
+    this.radialOpen = false;
+    this.playTone(next ? 523.25 : 392, 0.06, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public selectPauseIndex(idx: number): void {
+    const clamped = ((idx % PAUSE_OPTIONS.length) + PAUSE_OPTIONS.length) % PAUSE_OPTIONS.length;
+    if (clamped === this.pauseSelectedIndex) return;
+    this.pauseSelectedIndex = clamped;
+    this.playTone(440 + clamped * 28, 0.04, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public executePauseOption(opt?: PauseOptionId): void {
+    const chosen = opt ?? PAUSE_OPTIONS[this.pauseSelectedIndex];
+    if (chosen === 'resume') {
+      this.togglePause(false);
+    } else if (chosen === 'save') {
+      this.saveGameNow(false);
+    } else if (chosen === 'export') {
+      this.exportSaveJson();
+    } else if (chosen === 'language') {
+      this.toggleLanguage();
+    }
+  }
+
+  public setFishingMouseHold(held: boolean): void {
+    this.fishingMouseHold = held;
+  }
+
+  public cancelFishing(): void {
+    if (!this.fishing.isActive()) return;
+    this.fishing.cancel();
+    this.fishingMouseHold = false;
+    this.playTone(320, 0.07, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  private tryStartFishing(): boolean {
+    if (this.currentMap !== 'beach') return false;
+    const zone = this.map.getFishingZoneAt(this.player.x, this.player.y);
+    if (!zone) return false;
+
+    const equipped = this.farming.getEquippedSlot();
+    const isBasicRod = equipped.id === 'fishing_rod_basic';
+    const isFiberRod = equipped.id === 'fishing_rod_fiber';
+    if (!isBasicRod && !isFiberRod) {
+      this.pushToast(this.i18n.t('fishingNeedRodToast'), 'warning');
+      this.playTone(210, 0.09, 0.05);
+      return true;
+    }
+
+    const hasBait = this.farming.getItemCount('bait_mist') > 0;
+    if (hasBait) {
+      this.farming.consumeItemsById('bait_mist', 1);
+    }
+
+    const timeSnap = this.timeManager.getSnapshot();
+    const isEveningOrNight = this.timeManager.isEveningFishWindow();
+    const isShadowDay = timeSnap.weekdayIndex === 6;
+    const catchingCard10 =
+      !this.cards.isUnlocked(10) && (isEveningOrNight || isShadowDay);
+
+    this.fishingMouseHold = false;
+    this.fishing.start({
+      dexterityLevel: this.characterStats.attributes.dexterity,
+      hasFiberglassRod: isFiberRod,
+      hasFisherProfession: this.characterStats.hasProfession('fishing_fisher'),
+      hasBait,
+      isEveningOrNight,
+      isShadowDay,
+      catchingCard10,
+    });
+    this.farming.spawnBurst(this.player.x, this.player.y + 18, '#6EC6E6', '#3FE0A0', 12);
+    this.playTone(480, 0.07, 0.05);
+    setTimeout(() => this.playTone(620, 0.08, 0.045), 65);
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private tryForageWoods(): boolean {
+    if (this.currentMap !== 'woods') return false;
+    const node = this.map.getNearestForageNode(this.player.x, this.player.y);
+    if (!node) return false;
+
+    const hasGatherer = this.characterStats.hasProfession('botany_gatherer');
+    const qty = hasGatherer && Math.random() < 0.35 ? 2 : 1;
+    const added = this.farming.addItemToInventory(node.itemId, qty);
+    if (!added) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.09, 0.05);
+      return true;
+    }
+
+    node.collected = true;
+    const lang = this.i18n.getLanguage();
+    const itemName = ITEM_CATALOG[node.itemId].names[lang];
+    this.farming.spawnBurst(node.x, node.y - 6, '#3FE0A0', '#D9B45B', 12);
+    this.farming.spawnFloatingText(node.x, node.y - 18, `+${qty} ${itemName}`, '#3FE0A0');
+    this.pushToast(`${this.i18n.t('forageCollectedToast')}: +${qty} ${itemName}`, 'reward');
+    this.grantSkillXp('botany', 22);
+    this.playTone(587.33, 0.07, 0.05);
+    setTimeout(() => this.playTone(783.99, 0.09, 0.045), 65);
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private interactBarnHatch(): void {
+    if (!this.scene03Completed) {
+      this.dialogue.start(
+        'barn_scene_03',
+        buildBarnScene03Nodes(),
+        'barn3_1',
+        this.getDialogueCallbacks()
+      );
+      this.playTone(440, 0.07, 0.05);
+      this.emitSnapshot(true);
+      return;
+    }
+    if (this.mines.getUnlockedElevatorFloors().length > 1) {
+      this.openElevatorModal();
+    } else {
+      this.enterMineFloor(1);
+    }
+  }
+
+  public enterMineFloor(floor: number): void {
+    const totalDays = this.timeManager.exportState().totalDaysElapsed;
+    const res = this.mines.enterFloor(
+      floor,
+      totalDays,
+      this.cards.isUnlocked(11),
+      this.cards.isUnlocked(12)
+    );
+    this.elevatorModalOpen = false;
+    if (res.newlyUnlockedElevator !== null) {
+      this.pushToast(
+        `${this.i18n.t('minesElevatorUnlockedToast')} (${res.newlyUnlockedElevator})`,
+        'reward'
+      );
+    }
+    this.beginMapTransition('mines', 14.5 * WORLD.TILE_SIZE, 5.2 * WORLD.TILE_SIZE, 'south');
+  }
+
+  public openElevatorModal(): void {
+    this.elevatorModalOpen = true;
+    this.elevatorSelectedIndex = 0;
+    this.playTone(493.88, 0.06, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeElevatorModal(): void {
+    if (!this.elevatorModalOpen) return;
+    this.elevatorModalOpen = false;
+    this.playTone(392, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public selectElevatorIndex(idx: number): void {
+    const clamped = ((idx % ELEVATOR_FLOORS.length) + ELEVATOR_FLOORS.length) % ELEVATOR_FLOORS.length;
+    if (clamped === this.elevatorSelectedIndex) return;
+    this.elevatorSelectedIndex = clamped;
+    this.playTone(460 + clamped * 36, 0.04, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public confirmElevatorFloor(explicitFloor?: number): void {
+    const floor = explicitFloor ?? ELEVATOR_FLOORS[this.elevatorSelectedIndex];
+    if (!this.mines.getUnlockedElevatorFloors().includes(floor)) {
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+    this.enterMineFloor(floor);
+  }
+
+  private performMineSwordAttack(): void {
+    const outcome = this.mines.performSwordSwing(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      this.characterStats.attributes.strength,
+      this.characterStats.attributes.dexterity,
+      this.characterStats.hasProfession('combat_fighter'),
+      this.characterStats.hasProfession('combat_scout')
+    );
+    if (!outcome) return;
+
+    this.playTone(outcome.hitCount > 0 ? 520 : 280, 0.065, 0.055);
+    if (outcome.critCount > 0) {
+      setTimeout(() => this.playTone(880, 0.075, 0.05), 40);
+    }
+
+    const lang = this.i18n.getLanguage();
+    for (const enemy of outcome.defeated) {
+      this.farming.addItemToInventory(enemy.dropItem, 1);
+      this.farming.gold += enemy.bonusGold;
+      this.farming.dailyGoldEarned += enemy.bonusGold;
+      this.grantSkillXp('combat', enemy.xp);
+      const dropName = ITEM_CATALOG[enemy.dropItem].names[lang];
+      this.farming.spawnBurst(enemy.x, enemy.y, '#3FE0A0', '#D9B45B', 14);
+      this.farming.spawnFloatingText(
+        enemy.x,
+        enemy.y - 16,
+        `+${dropName} · +${enemy.bonusGold}g`,
+        '#D9B45B'
+      );
+    }
+    this.emitSnapshot(true);
+  }
+
+  private performMinePickaxeStrike(explicitX?: number, explicitY?: number): void {
+    const offset = {
+      north: { x: 0, y: -28 },
+      south: { x: 0, y: 24 },
+      east: { x: 28, y: 0 },
+      west: { x: -28, y: 0 },
+    }[this.player.facing];
+    const targetX = explicitX ?? this.player.x + offset.x;
+    const targetY = explicitY ?? this.player.y + offset.y;
+
+    const energyCost = Math.max(
+      1,
+      Math.round(MINE_CONFIG.PICKAXE_ENERGY_BASE * this.characterStats.getToolEnergyMultiplier())
+    );
+    if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
+      this.triggerEnergyWarning();
+      return;
+    }
+
+    const res = this.mines.strikeRock(
+      targetX,
+      targetY,
+      this.characterStats.attributes.strength,
+      this.characterStats.hasProfession('mining_miner'),
+      this.characterStats.hasProfession('mining_geologist')
+    );
+    if (!res) return;
+
+    this.farming.energy = Math.max(0, this.farming.energy - energyCost);
+    this.farming.spawnBurst(res.x, res.y, '#7F8898', '#D9B45B', res.broken ? 12 : 6);
+    this.playTone(res.broken ? 260 : 340, 0.07, 0.055);
+    this.grantSkillXp('mining', res.miningXp);
+
+    if (res.broken && res.dropItem) {
+      const added = this.farming.addItemToInventory(res.dropItem, res.dropQty);
+      const lang = this.i18n.getLanguage();
+      const itemName = ITEM_CATALOG[res.dropItem].names[lang];
+      if (added) {
+        this.farming.spawnFloatingText(res.x, res.y - 14, `+${res.dropQty} ${itemName}`, '#3FE0A0');
+      } else {
+        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      }
+    }
+
+    if (res.revealedLadder) {
+      this.pushToast(this.i18n.t('minesLadderRevealedToast'), 'reward');
+      this.playTone(659.25, 0.08, 0.05);
+    }
+
+    if (res.foundCard11) {
+      this.pushToast(this.i18n.t('minesCard11Toast'), 'reward');
+      this.collectCardPickup(11, res.x, res.y);
+    }
+
+    this.emitSnapshot(true);
+  }
+
+  public debugAdvanceTime(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    const beforeMin = this.timeManager.getMinutes();
+    const hitExhaustion = this.timeManager.advanceHours(2);
+    const afterMin = this.timeManager.getMinutes();
+    this.advanceCraftingByClockDelta(beforeMin, afterMin);
+
+    const formatted = this.timeManager.getFormattedTime();
+    this.farming.spawnFloatingText(this.player.x, this.player.y - 44, formatted, '#D9B45B');
+    this.playTone(466, 0.06, 0.04);
+
+    if (hitExhaustion) {
+      this.confirmSleep(true);
+    } else {
+      this.emitSnapshot();
+    }
+  }
+
+  public handleCanvasClick(normX: number, normY: number): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking() || this.radialOpen) return;
+
+    const canvasX = normX * SCREEN.WIDTH;
+    const canvasY = normY * SCREEN.HEIGHT;
+    const worldX = canvasX + this.renderer.camX;
+    const worldY = canvasY + this.renderer.camY;
+    const isNightWindow = this.timeManager.isNightCardWindow();
+
+    // 1. Clicking a visible nearby collectible Legend Card
+    const nearPickup = this.cards.getNearestPickup(
+      this.currentMap,
+      this.player.x,
+      this.player.y,
+      isNightWindow,
+      this.timeManager.isEveningCardWindow()
+    );
+    if (nearPickup && Math.hypot(worldX - nearPickup.x, worldY - (nearPickup.y - 8)) <= 28) {
+      this.collectCardPickup(nearPickup.cardId, nearPickup.x, nearPickup.y);
+      return;
+    }
+
+    // 2. Clicking nearby NPC (Gideon, Bartolomeu, or Dona Clara)
+    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y);
+    if (nearNpc && Math.hypot(worldX - nearNpc.x, worldY - (nearNpc.y - 22)) <= 36) {
+      this.interactWithNpc(nearNpc);
+      return;
+    }
+
+    // 3. Clicking Bakery Counter in Cinzaverde Square
+    const counter = this.map.bakeryCounterZone;
+    if (
+      counter &&
+      this.isNearBakeryCounter() &&
+      Math.hypot(worldX - counter.x, worldY - (counter.y - 10)) <= 48
+    ) {
+      this.openShop('bakery');
+      return;
+    }
+
+    // 3b. Clicking any of the 4 new Shop Counters (General, Furniture, Tailor, Beach)
+    const nearShop = this.map.getNearestShopZone(this.player.x, this.player.y);
+    if (nearShop && Math.hypot(worldX - nearShop.x, worldY - (nearShop.y - 16)) <= 56) {
+      this.openShop(nearShop.shopId);
+      return;
+    }
+
+    // 3c. Clicking Gym Training Equipment (Weights, Mirror, Ropes)
+    const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
+    if (nearGym && Math.hypot(worldX - nearGym.x, worldY - (nearGym.y - 18)) <= 56) {
+      this.trainAtGym(nearGym.activityId);
+      return;
+    }
+
+    // 3d. Clicking Chapel Manuscript Lectern
+    const lectern = this.map.chapelLecternZone;
+    if (lectern && this.isNearChapelLectern() && Math.hypot(worldX - lectern.x, worldY - (lectern.y - 12)) <= 36) {
+      this.doChurchStudy();
+      return;
+    }
+
+    // 3e. Clicking Farmhouse Interior Bed -> Sleep Prompt
+    const bed = this.map.bedZone;
+    if (bed && this.isNearBed() && Math.hypot(worldX - bed.x, worldY - bed.y) <= 52) {
+      this.openSleepPrompt();
+      return;
+    }
+
+    // 4. Clicking Notice Board in Cinzaverde Square (Civic Decrees & Works Board)
+    const board = this.map.noticeBoardZone;
+    if (
+      board &&
+      this.isNearNoticeBoard() &&
+      Math.hypot(worldX - board.x, worldY - (board.y - 12)) <= 34
+    ) {
+      this.openCivicBoard();
+      return;
+    }
+
+    // 4b. Clicking a Crafting Station near the Barn (Farm)
+    const nearStation = this.map.getNearestCraftingStation(this.player.x, this.player.y);
+    if (
+      nearStation &&
+      Math.hypot(worldX - nearStation.x, worldY - (nearStation.y - 14)) <= 36
+    ) {
+      const stSnap = this.crafting.getStationSnapshot(nearStation.stationId);
+      if (stSnap.status === 'ready') {
+        this.collectCraftingStation(nearStation.stationId);
+      } else {
+        this.openCraftingStation(nearStation.stationId);
+      }
+      return;
+    }
+
+    // 5. Clicking the Shipping Box beside the house (Farm)
+    const box = this.map.shippingBoxZone;
+    if (box && this.isNearShippingBox() && Math.hypot(worldX - box.x, worldY - box.y) <= 28) {
+      this.interactShippingBox();
+      return;
+    }
+
+    // 6. Clicking the house front door when standing on the porch -> Enter Farmhouse Interior!
+    const door = this.map.houseDoorZone;
+    if (
+      door &&
+      this.isNearHouseDoor() &&
+      Math.hypot(worldX - door.x, worldY - (door.y - 24)) <= 36
+    ) {
+      this.beginMapTransition('house', 15 * WORLD.TILE_SIZE, 14.3 * WORLD.TILE_SIZE, 'north');
+      return;
+    }
+
+    // 6b. Clicking Ancient Barn Hatch (Farm) -> Scene 03 or Catacombs/Mines
+    const hatch = this.map.barnHatchZone;
+    if (
+      hatch &&
+      this.isNearBarnHatch() &&
+      Math.hypot(worldX - hatch.x, worldY - (hatch.y - 16)) <= 44
+    ) {
+      this.interactBarnHatch();
+      return;
+    }
+
+    // 6c. Clicking Forage Node in Whispering Woods
+    if (this.currentMap === 'woods') {
+      const forage = this.map.getNearestForageNode(this.player.x, this.player.y);
+      if (forage && Math.hypot(worldX - forage.x, worldY - forage.y) <= 36) {
+        this.tryForageWoods();
+        return;
+      }
+    }
+
+    // 6d. Clicking Fishing waters at Mist Pier
+    if (this.currentMap === 'beach' && this.map.getFishingZoneAt(this.player.x, this.player.y)) {
+      if (this.tryStartFishing()) return;
+    }
+
+    // 6e. Clicking inside Catacombs / Mines (Ladders, Elevator, Vault, Sword or Pickaxe)
+    if (this.currentMap === 'mines' && this.mines.floorState) {
+      const fl = this.mines.floorState;
+      if (
+        Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius &&
+        Math.hypot(worldX - fl.upLadder.x, worldY - fl.upLadder.y) <= 38
+      ) {
+        this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
+        return;
+      }
+      if (
+        fl.downLadder &&
+        Math.hypot(this.player.x - fl.downLadder.x, this.player.y - fl.downLadder.y) <= 42 &&
+        Math.hypot(worldX - fl.downLadder.x, worldY - fl.downLadder.y) <= 38
+      ) {
+        this.enterMineFloor(this.mines.currentFloor + 1);
+        return;
+      }
+      if (
+        fl.elevatorZone &&
+        Math.hypot(this.player.x - fl.elevatorZone.x, this.player.y - fl.elevatorZone.y) <= fl.elevatorZone.radius &&
+        Math.hypot(worldX - fl.elevatorZone.x, worldY - fl.elevatorZone.y) <= 40
+      ) {
+        this.openElevatorModal();
+        return;
+      }
+      if (
+        fl.vaultZone &&
+        !fl.vaultZone.opened &&
+        Math.hypot(this.player.x - fl.vaultZone.x, this.player.y - fl.vaultZone.y) <= fl.vaultZone.radius &&
+        Math.hypot(worldX - fl.vaultZone.x, worldY - fl.vaultZone.y) <= 46
+      ) {
+        fl.vaultZone.opened = true;
+        this.pushToast(this.i18n.t('minesCard12Toast'), 'reward');
+        this.collectCardPickup(12, fl.vaultZone.x, fl.vaultZone.y);
+        return;
+      }
+
+      const dx = worldX - this.player.x;
+      const dy = worldY - this.player.y;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        this.player.facing = dx >= 0 ? 'east' : 'west';
+      } else {
+        this.player.facing = dy >= 0 ? 'south' : 'north';
+      }
+      const equipped = this.farming.getEquippedSlot();
+      if (equipped.id === 'rusty_sword') {
+        this.performMineSwordAttack();
+        return;
+      }
+      if (equipped.id === 'iron_pickaxe') {
+        this.performMinePickaxeStrike(worldX, worldY);
+        return;
+      }
+      if (equipped.id && isEdibleItem(equipped.kind)) {
+        this.eatSelectedInventoryItem(this.farming.selectedSlot);
+        return;
+      }
+      return;
+    }
+
+    // 7. On Farm, click to use equipped tool/seed/fertilizer/food; elsewhere allow eating equipped food
+    if (this.currentMap !== 'farm') {
+      const slot = this.farming.inventory[this.farming.selectedSlot];
+      if (slot?.id && isEdibleItem(slot.kind)) {
+        this.eatSelectedInventoryItem(this.farming.selectedSlot);
+      }
+      return;
+    }
+
+    const clickedCol = Math.floor(worldX / WORLD.TILE_SIZE);
+    const clickedRow = Math.floor(worldY / WORLD.TILE_SIZE);
+    const tileCenterX = clickedCol * WORLD.TILE_SIZE + 16;
+    const tileCenterY = clickedRow * WORLD.TILE_SIZE + 16;
+
+    const distToClick = Math.hypot(tileCenterX - this.player.x, tileCenterY - (this.player.y - 6));
+    if (distToClick <= WORLD.TILE_SIZE * 2.1) {
+      const dx = tileCenterX - this.player.x;
+      const dy = tileCenterY - (this.player.y - 6);
+      if (Math.abs(dx) > Math.abs(dy)) {
+        this.player.facing = dx >= 0 ? 'east' : 'west';
+      } else {
+        this.player.facing = dy >= 0 ? 'south' : 'north';
+      }
+      this.performUseItemOn(clickedCol, clickedRow);
+    } else {
+      const ahead = this.farming.getTargetTileAhead(
+        this.player.x,
+        this.player.y,
+        this.player.facing
+      );
+      this.performUseItemOn(ahead.col, ahead.row);
+    }
+  }
+
+  private openSleepPrompt(): void {
+    this.sleepPromptOpen = true;
+    this.sleepFocus = 'yes';
+    this.playTone(480, 0.06, 0.045);
+    this.emitSnapshot();
+  }
+
+  private interactShippingBox(): void {
+    const box = this.map.shippingBoxZone;
+    if (!box) return;
+    const hasCard01 = this.cards.isUnlocked(1);
+    const hasTiller = this.characterStats.hasProfession('farming_tiller');
+    const hasArtisan = this.characterStats.hasProfession('farming_artisan');
+    const hasFisher = this.characterStats.hasProfession('fishing_fisher');
+    const res = this.farming.shipAllHarvestedCrops(hasCard01, hasTiller, hasArtisan, hasFisher);
+
+    if (res.itemsShipped <= 0) {
+      this.farming.spawnFloatingText(
+        box.x,
+        box.y - 18,
+        this.i18n.t('shippingBoxEmptyToast'),
+        '#EFE4CE'
+      );
+      this.playTone(260, 0.06, 0.04);
+      return;
+    }
+
+    const goldWord = this.i18n.t('goldLabel');
+    const shippedWord = this.i18n.t('shippingBoxShippedLabel');
+    this.farming.spawnFloatingText(
+      box.x,
+      box.y - 22,
+      `${shippedWord}: +${res.goldEarned} ${goldWord}`,
+      '#D9B45B'
+    );
+    if (res.bonusApplied) {
+      this.farming.spawnFloatingText(
+        box.x,
+        box.y - 10,
+        this.i18n.t('card01BonusTag'),
+        '#3FE0A0'
+      );
+    }
+    this.farming.spawnBurst(box.x, box.y - 8, '#D9B45B', '#E8A849', 14);
+    this.playTone(587.33, 0.07, 0.055);
+    setTimeout(() => this.playTone(880, 0.11, 0.05), 65);
+    this.emitSnapshot();
+  }
+
+  private performUseItemOn(col: number, row: number): void {
+    const res = this.farming.useEquippedOnTile(
+      col,
+      row,
+      this.characterStats.getToolEnergyMultiplier(),
+      this.characterStats.hasProfession('botany_herbalist')
+    );
+    if (res.outOfEnergy) {
+      this.triggerEnergyWarning();
+      return;
+    }
+    if (res.alreadyFertilized) {
+      this.pushToast(this.i18n.t('fertilizerAlreadyApplied'), 'warning');
+      this.playTone(220, 0.08, 0.045);
+      return;
+    }
+    if (!res.performed) return;
+
+    if (res.kind === 'till') {
+      this.grantSkillXp('farming', 5);
+      this.playTone(190, 0.065, 0.06);
+    } else if (res.kind === 'water') {
+      this.grantSkillXp('farming', 5);
+      this.playTone(540, 0.075, 0.045);
+    } else if (res.kind === 'plant') {
+      this.grantSkillXp('farming', 6);
+      this.playTone(360, 0.06, 0.05);
+    } else if (res.kind === 'fertilize') {
+      this.farming.spawnFloatingText(
+        col * WORLD.TILE_SIZE + 16,
+        row * WORLD.TILE_SIZE + 2,
+        this.i18n.t('fertilizerAppliedToast'),
+        '#3FE0A0'
+      );
+      this.playTone(493.88, 0.065, 0.05);
+      setTimeout(() => this.playTone(659.25, 0.075, 0.04), 55);
+    } else if (res.kind === 'eat' && res.energyRestored) {
+      this.energyWarningTimer = 0;
+      const label = this.i18n.t('energyRestoredToast');
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        `+${res.energyRestored} ${label}`,
+        '#3FE0A0'
+      );
+      this.playTone(587.33, 0.07, 0.05);
+      setTimeout(() => this.playTone(739.99, 0.08, 0.045), 60);
+    }
+    this.emitSnapshot();
+  }
+
+  private performHarvestOrInteract(): void {
+    const isNightWindow = this.timeManager.isNightCardWindow();
+
+    // 1. Pick up nearby visible Legend Card
+    const pickup = this.cards.getNearestPickup(
+      this.currentMap,
+      this.player.x,
+      this.player.y,
+      isNightWindow,
+      this.timeManager.isEveningCardWindow()
+    );
+    if (pickup) {
+      this.collectCardPickup(pickup.cardId, pickup.x, pickup.y);
+      return;
+    }
+
+    // 2. Talk / Gift / Shop / Church / Romance nearby NPC
+    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y);
+    if (nearNpc) {
+      this.interactWithNpc(nearNpc);
+      return;
+    }
+
+    // 3. Bakery Counter Shop (Cinzaverde Square)
+    if (this.isNearBakeryCounter()) {
+      this.openShop('bakery');
+      return;
+    }
+
+    // 3b. Any of the 4 New Shops (General, Furniture, Tailor, Beach)
+    const nearShop = this.map.getNearestShopZone(this.player.x, this.player.y);
+    if (nearShop) {
+      this.openShop(nearShop.shopId);
+      return;
+    }
+
+    // 3c. Gym Equipment (Weights, Mirror, Ropes)
+    const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
+    if (nearGym) {
+      this.trainAtGym(nearGym.activityId);
+      return;
+    }
+
+    // 3d. Chapel Manuscript Lectern (Church Square)
+    if (this.isNearChapelLectern()) {
+      this.doChurchStudy();
+      return;
+    }
+
+    // 3e. Farmhouse Interior Bed -> Sleep Prompt
+    if (this.isNearBed()) {
+      this.openSleepPrompt();
+      return;
+    }
+
+    // 4. Town Hall Notice Board — Civic Decrees & Works (Cinzaverde Square)
+    if (this.isNearNoticeBoard()) {
+      this.openCivicBoard();
+      return;
+    }
+
+    // 4b. Crafting Stations near the Ancient Barn (Farm)
+    const nearStation = this.map.getNearestCraftingStation(this.player.x, this.player.y);
+    if (nearStation) {
+      const stSnap = this.crafting.getStationSnapshot(nearStation.stationId);
+      if (stSnap.status === 'ready') {
+        this.collectCraftingStation(nearStation.stationId);
+      } else {
+        this.openCraftingStation(nearStation.stationId);
+      }
+      return;
+    }
+
+    // 5. Shipping Box beside the house (Farm)
+    if (this.isNearShippingBox()) {
+      this.interactShippingBox();
+      return;
+    }
+
+    // 6. House front door (Farm) -> Enter Visitable Farmhouse Interior!
+    if (this.isNearHouseDoor()) {
+      this.beginMapTransition('house', 15 * WORLD.TILE_SIZE, 14.3 * WORLD.TILE_SIZE, 'north');
+      return;
+    }
+
+    // 6b. Ancient Barn Hatch (Farm) -> Scene 03 or Enter Catacombs / Mines
+    if (this.isNearBarnHatch()) {
+      this.interactBarnHatch();
+      return;
+    }
+
+    // 6c. Whispering Woods Forage Nodes
+    if (this.currentMap === 'woods' && this.tryForageWoods()) {
+      return;
+    }
+
+    // 6d. Mines Ladders, Elevator & Floor 10 Vault
+    if (this.currentMap === 'mines' && this.mines.floorState) {
+      const fl = this.mines.floorState;
+      if (Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius) {
+        this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
+        return;
+      }
+      if (
+        fl.downLadder &&
+        Math.hypot(this.player.x - fl.downLadder.x, this.player.y - fl.downLadder.y) <= 42
+      ) {
+        this.enterMineFloor(this.mines.currentFloor + 1);
+        return;
+      }
+      if (
+        fl.elevatorZone &&
+        Math.hypot(this.player.x - fl.elevatorZone.x, this.player.y - fl.elevatorZone.y) <= fl.elevatorZone.radius
+      ) {
+        this.openElevatorModal();
+        return;
+      }
+      if (
+        fl.vaultZone &&
+        !fl.vaultZone.opened &&
+        Math.hypot(this.player.x - fl.vaultZone.x, this.player.y - fl.vaultZone.y) <= fl.vaultZone.radius
+      ) {
+        fl.vaultZone.opened = true;
+        this.pushToast(this.i18n.t('minesCard12Toast'), 'reward');
+        this.collectCardPickup(12, fl.vaultZone.x, fl.vaultZone.y);
+        return;
+      }
+    }
+
+    // 7. Harvest Mature (Stage 4) crop on the tile ahead (Farm only) — 0 Energy cost
+    if (this.currentMap !== 'farm') return;
+
+    const ahead = this.farming.getTargetTileAhead(
+      this.player.x,
+      this.player.y,
+      this.player.facing
+    );
+    let result = this.farming.harvestTile(ahead.col, ahead.row, this.i18n.getLanguage());
+    if (!result.harvested && !result.inventoryFull) {
+      const underCol = Math.floor(this.player.x / WORLD.TILE_SIZE);
+      const underRow = Math.floor((this.player.y - 6) / WORLD.TILE_SIZE);
+      result = this.farming.harvestTile(underCol, underRow, this.i18n.getLanguage());
+    }
+
+    if (result.inventoryFull) {
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 42,
+        this.i18n.t('inventoryFullToast'),
+        '#E8A849'
+      );
+      this.playTone(210, 0.09, 0.05);
+      return;
+    }
+
+    if (result.harvested) {
+      this.unlockAchievement('first_harvest');
+      this.grantSkillXp('farming', 18);
+      if (result.cropId === 'mist_turnip' || result.cropId === 'ash_fennel') {
+        this.grantSkillXp('botany', 12);
+      }
+      this.playTone(587.33, 0.07, 0.055);
+      setTimeout(() => this.playTone(783.99, 0.09, 0.05), 60);
+      this.emitSnapshot();
+    }
+  }
+
+  private collectCardPickup(cardId: number, x: number, y: number): void {
+    const unlocked = this.cards.unlockCard(cardId);
+    if (!unlocked) return;
+
+    this.characterStats.addAttribute('wisdom', 1);
+    this.farming.spawnBurst(x, y, '#3FE0A0', '#D9B45B', 16);
+    this.playCardDiscoveryChime();
+
+    this.cardLoreModalId = unlocked.id;
+    this.albumSelectedIndex = unlocked.id - 1;
+    if (this.cards.getCount().unlocked >= 12) {
+      this.unlockAchievement('card_guardian');
+      if (!this.eternalPactUnlocked) {
+        this.eternalPactUnlocked = true;
+        this.farming.addItemToInventory('seed_eternal_pact_flower', 3);
+        this.pushToast(this.i18n.t('all12CardsCompleteToast'), 'reward');
+      }
+    }
+    this.emitSnapshot(true);
+  }
+
+  // ================= MAIN LOOP =================
+
+  private tick(dt: number): void {
+    this.elapsedTime += dt;
+    const input = this.input.update(dt);
+
+    if (input.justPressed.toggleSafeArea) {
+      this.toggleSafeArea();
+    }
+    if (input.justPressed.toggleLanguage) {
+      this.toggleLanguage();
+    }
+    if (input.justPressed.debugAddAffinity && this.showSafeArea && this.gameState === 'PLAYING') {
+      this.debugBoostNearestNpcAffinity();
+    }
+    if (input.justPressed.debugAddSkillXp && this.showSafeArea && this.gameState === 'PLAYING') {
+      this.debugAddSkillXp();
+    }
+
+    this.achievements.update(dt);
+
+    if (this.recentCardBannerTimer > 0) {
+      this.recentCardBannerTimer -= dt;
+      if (this.recentCardBannerTimer <= 0) {
+        this.recentCardBannerId = null;
+      }
+    }
+
+    if (this.energyWarningTimer > 0) {
+      this.energyWarningTimer = Math.max(0, this.energyWarningTimer - dt);
+    }
+
+    for (let i = this.toasts.length - 1; i >= 0; i--) {
+      this.toasts[i].timer -= dt;
+      if (this.toasts[i].timer <= 0) {
+        this.toasts.splice(i, 1);
+      }
+    }
+
+    if (this.gameState === 'TITLE_MENU') {
+      this.updateTitleMenu(input);
+    } else if (this.gameState === 'CHARACTER_CREATOR') {
+      this.updateCharacterCreator(input);
+    } else if (this.pauseOpen) {
+      this.updatePauseModal(input);
+    } else if (this.sleepFadePhase !== 'none') {
+      this.updateSleepTransition(dt, input);
+    } else if (this.mapFadePhase !== 'none') {
+      this.updateMapTransition(dt);
+    } else if (this.fishing.isActive()) {
+      this.updateFishing(dt, input);
+    } else if (this.elevatorModalOpen) {
+      this.updateElevatorModal(input);
+    } else if (this.characterStats.getPendingProfessionSkill() !== null) {
+      this.updateProfessionModal(input);
+    } else if (this.dialogue.isActive()) {
+      this.updateDialogue(dt, input);
+    } else if (this.cardLoreModalId !== null) {
+      this.updateCardLoreModal(input);
+    } else if (this.sleepPromptOpen) {
+      this.updateSleepPrompt(input);
+    } else if (this.shopOpen) {
+      this.updateShopModal(input);
+    } else if (this.craftingOpenStation !== null) {
+      this.updateCraftingModal(input);
+    } else if (this.civicBoardOpen) {
+      this.updateCivicBoardModal(input);
+    } else if (this.npcActionMenu !== null) {
+      this.updateNpcActionMenu(input);
+    } else if (this.ledgerOpen) {
+      this.updateLedger(input);
+    } else {
+      this.updatePlaying(dt, input);
+    }
+
+    this.farming.updateEffects(dt);
+    this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime);
+
+    const timeSnap = this.timeManager.getSnapshot();
+    const fogMultiplier =
+      this.gameState !== 'PLAYING' ? 1.35 : this.timeManager.getFogMultiplier();
+
+    const canShowWorldPrompts =
+      this.gameState === 'PLAYING' && !this.isAnyModalBlocking() && !this.radialOpen;
+    const isXbox = this.input.state.activeMode === 'gamepad';
+
+    const nearNpc =
+      canShowWorldPrompts && this.nearNpcId
+        ? this.map.npcs.find((n) => n.id === this.nearNpcId) ?? null
+        : null;
+    const giftItemId = this.getEquippedGiftableItem();
+    const nearNpcIntroDone = nearNpc
+      ? nearNpc.npcId === 'gideon'
+        ? this.prologueCompleted
+        : nearNpc.npcId === 'bartolomeu' || nearNpc.npcId === 'clara'
+        ? this.scene02Completed
+        : true
+      : false;
+    const nearNpcPrompt = nearNpc
+      ? {
+          x: nearNpc.x,
+          y: nearNpc.y,
+          text:
+            giftItemId && nearNpcIntroDone
+              ? `${isXbox ? '[A]' : '[E]'} ${this.i18n.t(nearNpc.nameKey)} · [X] ${this.i18n.t('npcActionGiveGift')}`
+              : `${isXbox ? '[A]' : '[E]'} ${this.i18n.t(nearNpc.nameKey)}`,
+        }
+      : null;
+
+    const nearPickup = canShowWorldPrompts
+      ? this.cards.getNearestPickup(
+          this.currentMap,
+          this.player.x,
+          this.player.y,
+          timeSnap.nightCardWindow,
+          this.timeManager.isEveningCardWindow()
+        )
+      : null;
+    const pickupPrompt = nearPickup
+      ? {
+          x: nearPickup.x,
+          y: nearPickup.y,
+          text: isXbox
+            ? this.i18n.t('pickupCardPromptXbox')
+            : this.i18n.t('pickupCardPromptKeyboard'),
+        }
+      : null;
+
+    let worldPrompt: { x: number; y: number; text: string } | null = null;
+    if (canShowWorldPrompts && !nearPickup) {
+      const nearStation = this.map.getNearestCraftingStation(this.player.x, this.player.y);
+      const nearShop = this.map.getNearestShopZone(this.player.x, this.player.y);
+      const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
+      if (this.map.bakeryCounterZone && this.isNearBakeryCounter()) {
+        worldPrompt = {
+          x: this.map.bakeryCounterZone.x,
+          y: this.map.bakeryCounterZone.y - 30,
+          text: isXbox
+            ? this.i18n.t('bakeryCounterPromptXbox')
+            : this.i18n.t('bakeryCounterPromptKeyboard'),
+        };
+      } else if (nearShop) {
+        let shopPrompt: string;
+        if (nearShop.shopId === 'general') {
+          shopPrompt = isXbox
+            ? this.i18n.t('shopGeneralPromptXbox')
+            : this.i18n.t('shopGeneralPromptKeyboard');
+        } else if (nearShop.shopId === 'furniture') {
+          shopPrompt = isXbox
+            ? this.i18n.t('shopFurniturePromptXbox')
+            : this.i18n.t('shopFurniturePromptKeyboard');
+        } else if (nearShop.shopId === 'tailor') {
+          shopPrompt = isXbox
+            ? this.i18n.t('shopTailorPromptXbox')
+            : this.i18n.t('shopTailorPromptKeyboard');
+        } else {
+          shopPrompt = isXbox
+            ? this.i18n.t('shopBeachPromptXbox')
+            : this.i18n.t('shopBeachPromptKeyboard');
+        }
+        worldPrompt = {
+          x: nearShop.x,
+          y: nearShop.y - 36,
+          text: shopPrompt,
+        };
+      } else if (nearGym) {
+        let gymPrompt: string;
+        if (nearGym.activityId === 'weights') {
+          gymPrompt = isXbox
+            ? this.i18n.t('gymWeightsPromptXbox')
+            : this.i18n.t('gymWeightsPromptKeyboard');
+        } else if (nearGym.activityId === 'mirror') {
+          gymPrompt = isXbox
+            ? this.i18n.t('gymMirrorPromptXbox')
+            : this.i18n.t('gymMirrorPromptKeyboard');
+        } else {
+          gymPrompt = isXbox
+            ? this.i18n.t('gymRopesPromptXbox')
+            : this.i18n.t('gymRopesPromptKeyboard');
+        }
+        worldPrompt = {
+          x: nearGym.x,
+          y: nearGym.y - 38,
+          text: gymPrompt,
+        };
+      } else if (this.map.chapelLecternZone && this.isNearChapelLectern()) {
+        worldPrompt = {
+          x: this.map.chapelLecternZone.x,
+          y: this.map.chapelLecternZone.y - 32,
+          text: isXbox
+            ? this.i18n.t('churchLecternPromptXbox')
+            : this.i18n.t('churchLecternPromptKeyboard'),
+        };
+      } else if (this.map.bedZone && this.isNearBed()) {
+        worldPrompt = {
+          x: this.map.bedZone.x - 16,
+          y: this.map.bedZone.y - 38,
+          text: isXbox
+            ? this.i18n.t('sleepBedPromptXbox')
+            : this.i18n.t('sleepBedPromptKeyboard'),
+        };
+      } else if (this.map.noticeBoardZone && this.isNearNoticeBoard()) {
+        worldPrompt = {
+          x: this.map.noticeBoardZone.x,
+          y: this.map.noticeBoardZone.y - 34,
+          text: isXbox
+            ? this.i18n.t('noticeBoardPromptXbox')
+            : this.i18n.t('noticeBoardPromptKeyboard'),
+        };
+      } else if (nearStation) {
+        const stSnap = this.crafting.getStationSnapshot(nearStation.stationId);
+        let text: string;
+        if (stSnap.status === 'ready') {
+          text = isXbox
+            ? this.i18n.t('stationCollectPromptXbox')
+            : this.i18n.t('stationCollectPromptKeyboard');
+        } else if (nearStation.stationId === 'mill') {
+          text = isXbox
+            ? this.i18n.t('stationPromptMillXbox')
+            : this.i18n.t('stationPromptMillKeyboard');
+        } else if (nearStation.stationId === 'oven') {
+          text = isXbox
+            ? this.i18n.t('stationPromptOvenXbox')
+            : this.i18n.t('stationPromptOvenKeyboard');
+        } else {
+          text = isXbox
+            ? this.i18n.t('stationPromptAlchemyXbox')
+            : this.i18n.t('stationPromptAlchemyKeyboard');
+        }
+        worldPrompt = {
+          x: nearStation.x,
+          y: nearStation.y - 34,
+          text,
+        };
+      } else if (this.map.shippingBoxZone && this.isNearShippingBox()) {
+        worldPrompt = {
+          x: this.map.shippingBoxZone.x,
+          y: this.map.shippingBoxZone.y - 24,
+          text: isXbox
+            ? this.i18n.t('shippingBoxPromptXbox')
+            : this.i18n.t('shippingBoxPromptKeyboard'),
+        };
+      } else if (this.map.houseDoorZone && this.isNearHouseDoor()) {
+        worldPrompt = {
+          x: this.map.houseDoorZone.x,
+          y: this.map.houseDoorZone.y - 44,
+          text: isXbox
+            ? this.i18n.t('enterHousePromptXbox')
+            : this.i18n.t('enterHousePromptKeyboard'),
+        };
+      } else if (this.map.barnHatchZone && this.isNearBarnHatch()) {
+        worldPrompt = {
+          x: this.map.barnHatchZone.x,
+          y: this.map.barnHatchZone.y - 34,
+          text: this.scene03Completed
+            ? isXbox
+              ? this.i18n.t('minesEnterPromptXbox')
+              : this.i18n.t('minesEnterPromptKeyboard')
+            : isXbox
+            ? this.i18n.t('barnHatchPromptXbox')
+            : this.i18n.t('barnHatchPromptKeyboard'),
+        };
+      } else if (this.currentMap === 'woods') {
+        const nearForage = this.map.getNearestForageNode(this.player.x, this.player.y);
+        if (nearForage) {
+          worldPrompt = {
+            x: nearForage.x,
+            y: nearForage.y - 24,
+            text: isXbox
+              ? this.i18n.t('foragePromptXbox')
+              : this.i18n.t('foragePromptKeyboard'),
+          };
+        }
+      } else if (this.currentMap === 'beach') {
+        const nearFish = this.map.getFishingZoneAt(this.player.x, this.player.y);
+        if (nearFish) {
+          worldPrompt = {
+            x: this.player.x,
+            y: this.player.y - 44,
+            text: isXbox
+              ? this.i18n.t('fishingPromptXbox')
+              : this.i18n.t('fishingPromptKeyboard'),
+          };
+        }
+      } else if (this.currentMap === 'mines' && this.mines.floorState) {
+        const fl = this.mines.floorState;
+        if (Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius) {
+          worldPrompt = {
+            x: fl.upLadder.x,
+            y: fl.upLadder.y - 28,
+            text: isXbox
+              ? this.i18n.t('minesUpLadderPromptXbox')
+              : this.i18n.t('minesUpLadderPromptKeyboard'),
+          };
+        } else if (
+          fl.downLadder &&
+          Math.hypot(this.player.x - fl.downLadder.x, this.player.y - fl.downLadder.y) <= 42
+        ) {
+          worldPrompt = {
+            x: fl.downLadder.x,
+            y: fl.downLadder.y - 28,
+            text: isXbox
+              ? this.i18n.t('minesDownLadderPromptXbox')
+              : this.i18n.t('minesDownLadderPromptKeyboard'),
+          };
+        } else if (
+          fl.elevatorZone &&
+          Math.hypot(this.player.x - fl.elevatorZone.x, this.player.y - fl.elevatorZone.y) <= fl.elevatorZone.radius
+        ) {
+          worldPrompt = {
+            x: fl.elevatorZone.x,
+            y: fl.elevatorZone.y - 30,
+            text: isXbox
+              ? this.i18n.t('minesElevatorPromptXbox')
+              : this.i18n.t('minesElevatorPromptKeyboard'),
+          };
+        } else if (
+          fl.vaultZone &&
+          !fl.vaultZone.opened &&
+          Math.hypot(this.player.x - fl.vaultZone.x, this.player.y - fl.vaultZone.y) <= fl.vaultZone.radius
+        ) {
+          worldPrompt = {
+            x: fl.vaultZone.x,
+            y: fl.vaultZone.y - 30,
+            text: isXbox
+              ? this.i18n.t('minesVaultPromptXbox')
+              : this.i18n.t('minesVaultPromptKeyboard'),
+          };
+        }
+      }
+    }
+
+    // Directional transition sign cues across all 6 connected maps
+    let exitSignPrompt: { x: number; y: number; text: string } | null = null;
+    if (canShowWorldPrompts) {
+      const T = WORLD.TILE_SIZE;
+      if (
+        this.currentMap === 'farm' &&
+        this.player.x >= 25 * T &&
+        this.player.y >= 8.5 * T &&
+        this.player.y <= 13.5 * T
+      ) {
+        exitSignPrompt = {
+          x: 28 * T + 8,
+          y: 10 * T - 4,
+          text: this.i18n.t('exitToSquarePrompt'),
+        };
+      } else if (
+        this.currentMap === 'farm' &&
+        this.player.y <= 4.5 * T &&
+        this.player.x >= 18 * T &&
+        this.player.x <= 23 * T
+      ) {
+        exitSignPrompt = {
+          x: 20.5 * T,
+          y: 2 * T,
+          text: this.i18n.t('exitToWoodsPrompt'),
+        };
+      } else if (this.currentMap === 'woods' && this.player.y >= 16 * T) {
+        exitSignPrompt = {
+          x: 15 * T,
+          y: 18.2 * T,
+          text: this.i18n.t('exitFromWoodsToFarmPrompt'),
+        };
+      } else if (this.currentMap === 'house' && this.player.y >= 13.5 * T) {
+        exitSignPrompt = {
+          x: 15 * T,
+          y: 15 * T - 6,
+          text: this.i18n.t('exitHousePrompt'),
+        };
+      } else if (this.currentMap === 'square') {
+        if (this.player.x <= 5 * T && this.player.y >= 8.5 * T && this.player.y <= 13.5 * T) {
+          exitSignPrompt = {
+            x: 2 * T + 8,
+            y: 10 * T - 4,
+            text: this.i18n.t('exitToFarmPrompt'),
+          };
+        } else if (this.player.y <= 4 * T && this.player.x >= 10 * T && this.player.x <= 14 * T) {
+          exitSignPrompt = {
+            x: 12 * T,
+            y: 1.5 * T,
+            text: this.i18n.t('exitToChurchPrompt'),
+          };
+        } else if (
+          this.player.x >= 25 * T &&
+          this.player.y >= 8.5 * T &&
+          this.player.y <= 13.5 * T
+        ) {
+          exitSignPrompt = {
+            x: 27.5 * T,
+            y: 10 * T - 4,
+            text: this.i18n.t('exitToGymPrompt'),
+          };
+        } else if (
+          this.player.y >= 16 * T &&
+          this.player.x >= 12.5 * T &&
+          this.player.x <= 17.5 * T
+        ) {
+          exitSignPrompt = {
+            x: 15 * T,
+            y: 18.2 * T,
+            text: this.i18n.t('exitToBeachPrompt'),
+          };
+        }
+      } else if (this.currentMap === 'church' && this.player.y >= 16 * T) {
+        exitSignPrompt = {
+          x: 15 * T,
+          y: 18.2 * T,
+          text: this.i18n.t('exitToSquareSouthPrompt'),
+        };
+      } else if (this.currentMap === 'gym' && this.player.x <= 5 * T) {
+        exitSignPrompt = {
+          x: 2.5 * T,
+          y: 10 * T,
+          text: this.i18n.t('exitToSquareWestPrompt'),
+        };
+      } else if (this.currentMap === 'beach' && this.player.y <= 4 * T) {
+        exitSignPrompt = {
+          x: 15 * T,
+          y: 1.6 * T,
+          text: this.i18n.t('exitToSquareNorthPrompt'),
+        };
+      }
+    }
+
+    const assetStats = this.assets.getStats();
+    const debugAssetsText = `Assets: ${assetStats.loaded}/${assetStats.total} ${this.i18n.t(
+      'debugAssetsSuffix'
+    )}`;
+
+    const showGhostShipShimmer =
+      this.currentMap === 'beach' &&
+      !this.cards.isUnlocked(10) &&
+      (this.timeManager.isEveningFishWindow() || timeSnap.weekdayIndex === 6);
+
+    this.renderer.render(
+      this.gameState,
+      this.map,
+      this.player,
+      this.farming,
+      this.cards,
+      timeSnap,
+      fogMultiplier,
+      this.elapsedTime,
+      this.showSafeArea,
+      nearNpcPrompt,
+      pickupPrompt,
+      worldPrompt,
+      exitSignPrompt,
+      debugAssetsText,
+      this.fadeAlpha,
+      this.crafting.getAllSnapshots(),
+      this.civic.isWorkCompleted('work_bakery_restoration'),
+      this.currentMap === 'mines' ? this.mines.floorState : null,
+      this.currentMap === 'mines' ? this.mines.activeSlash : null,
+      showGhostShipShimmer
+    );
+
+    this.emitSnapshot();
+  }
+
+  private updateCraftingModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel) {
+      this.closeCraftingStation();
+      return;
+    }
+    if (jp.menuUp || jp.menuLeft) {
+      this.selectCraftingRecipe(this.craftingSelectedIndex - 1);
+      return;
+    }
+    if (jp.menuDown || jp.menuRight) {
+      this.selectCraftingRecipe(this.craftingSelectedIndex + 1);
+      return;
+    }
+    if (jp.confirm) {
+      this.startSelectedRecipe();
+    }
+  }
+
+  private updateCivicBoardModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel) {
+      this.closeCivicBoard();
+      return;
+    }
+    if (jp.tabPrev || jp.hotbarPrev || jp.menuLeft) {
+      this.setCivicBoardTab(this.civicBoardTab === 'decrees' ? 'works' : 'decrees');
+      return;
+    }
+    if (jp.tabNext || jp.hotbarNext || jp.menuRight) {
+      this.setCivicBoardTab(this.civicBoardTab === 'decrees' ? 'works' : 'decrees');
+      return;
+    }
+    if (jp.menuUp) {
+      this.selectCivicBoardIndex(this.civicBoardSelectedIndex - 1);
+      return;
+    }
+    if (jp.menuDown) {
+      this.selectCivicBoardIndex(this.civicBoardSelectedIndex + 1);
+      return;
+    }
+    if (jp.confirm) {
+      if (this.civicBoardTab === 'decrees') {
+        const decree = ECONOMY_DATA.decrees[this.civicBoardSelectedIndex];
+        if (decree) this.deliverDecree(decree.id);
+      } else {
+        const work = ECONOMY_DATA.civicWorks[this.civicBoardSelectedIndex];
+        if (work) this.buildCivicWork(work.id);
+      }
+    }
+  }
+
+  private updateNpcActionMenu(input: ReturnType<InputManager['update']>): void {
+    if (!this.npcActionMenu) return;
+    const jp = input.justPressed;
+    if (jp.cancel) {
+      this.closeNpcActionMenu();
+      return;
+    }
+    const opts = this.npcActionMenu.availableOptions;
+    const currentIdx = Math.max(0, opts.indexOf(this.npcActionMenu.selectedOption));
+    if (jp.menuUp || jp.menuLeft) {
+      this.setNpcActionMenuOption(opts[(currentIdx - 1 + opts.length) % opts.length]);
+      return;
+    }
+    if (jp.menuDown || jp.menuRight) {
+      this.setNpcActionMenuOption(opts[(currentIdx + 1) % opts.length]);
+      return;
+    }
+    if (jp.useItem && opts.includes('gift')) {
+      this.confirmNpcActionMenu('gift');
+      return;
+    }
+    if (jp.confirm || jp.harvestOrInteract) {
+      this.confirmNpcActionMenu();
+    }
+  }
+
+  private updateProfessionModal(input: ReturnType<InputManager['update']>): void {
+    const skillId = this.characterStats.getPendingProfessionSkill();
+    if (!skillId) return;
+    const jp = input.justPressed;
+    if (jp.menuLeft || jp.menuUp || jp.tabPrev) {
+      this.setProfessionChoiceIndex(0);
+      return;
+    }
+    if (jp.menuRight || jp.menuDown || jp.tabNext) {
+      this.setProfessionChoiceIndex(1);
+      return;
+    }
+    if (jp.confirm || jp.harvestOrInteract) {
+      const prof = SKILL_CATALOG[skillId].professions[this.professionChoiceIndex];
+      if (prof) {
+        this.chooseProfession(skillId, prof.id);
+      }
+    }
+  }
+
+  private updateShopModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel) {
+      this.closeShop();
+      return;
+    }
+
+    const canSell = SHOPS_CATALOG[this.activeShopId].supportsSellTab;
+    if (canSell && (jp.tabPrev || jp.hotbarPrev || jp.menuLeft)) {
+      this.setShopTab(this.shopTab === 'buy' ? 'sell' : 'buy');
+      return;
+    }
+    if (canSell && (jp.tabNext || jp.hotbarNext || jp.menuRight)) {
+      this.setShopTab(this.shopTab === 'buy' ? 'sell' : 'buy');
+      return;
+    }
+
+    if (jp.menuUp) {
+      this.selectShopIndex(this.shopSelectedIndex - 1);
+      return;
+    }
+    if (jp.menuDown) {
+      this.selectShopIndex(this.shopSelectedIndex + 1);
+      return;
+    }
+
+    if (this.shopTab === 'buy') {
+      if (jp.confirm) {
+        this.buyShopEntry(this.shopSelectedIndex);
+      }
+    } else {
+      if (jp.eatItem) {
+        this.sellShopEntry(this.shopSelectedIndex, true);
+      } else if (jp.confirm) {
+        this.sellShopEntry(this.shopSelectedIndex, false);
+      }
+    }
+  }
+
+  private updateDialogue(dt: number, input: ReturnType<InputManager['update']>): void {
+    const callbacks = this.getDialogueCallbacks();
+    const playerCtx = this.getPlayerIdentityContext();
+    this.dialogue.update(dt, playerCtx, callbacks);
+
+    const jp = input.justPressed;
+    const snap = this.dialogue.getSnapshot(playerCtx);
+    if (!snap) return;
+
+    if (snap.isLineComplete && snap.choices.length > 0) {
+      if (jp.menuUp || jp.menuLeft) {
+        if (this.dialogue.moveChoice(-1)) {
+          this.playTone(460, 0.04, 0.035);
+        }
+      } else if (jp.menuDown || jp.menuRight) {
+        if (this.dialogue.moveChoice(1)) {
+          this.playTone(500, 0.04, 0.035);
+        }
+      }
+    }
+
+    if (jp.confirm || jp.harvestOrInteract) {
+      this.advanceDialogue();
+    }
+  }
+
+  private updatePauseModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel || jp.start) {
+      this.togglePause(false);
+      return;
+    }
+    if (jp.menuUp || jp.menuLeft) {
+      this.selectPauseIndex(this.pauseSelectedIndex - 1);
+      return;
+    }
+    if (jp.menuDown || jp.menuRight) {
+      this.selectPauseIndex(this.pauseSelectedIndex + 1);
+      return;
+    }
+    if (jp.confirm) {
+      const opt = PAUSE_OPTIONS[this.pauseSelectedIndex];
+      if (opt !== 'import') {
+        this.executePauseOption(opt);
+      }
+    }
+  }
+
+  private updateElevatorModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel) {
+      this.closeElevatorModal();
+      return;
+    }
+    if (jp.menuUp || jp.menuLeft) {
+      this.selectElevatorIndex(this.elevatorSelectedIndex - 1);
+      return;
+    }
+    if (jp.menuDown || jp.menuRight) {
+      this.selectElevatorIndex(this.elevatorSelectedIndex + 1);
+      return;
+    }
+    if (jp.confirm || jp.harvestOrInteract) {
+      this.confirmElevatorFloor();
+    }
+  }
+
+  private updateFishing(dt: number, input: ReturnType<InputManager['update']>): void {
+    if (input.justPressed.cancel) {
+      this.cancelFishing();
+      return;
+    }
+
+    const res = this.fishing.update(dt, input.fishingHold || this.fishingMouseHold);
+    if (!res || !res.finished) return;
+
+    this.fishingMouseHold = false;
+    if (res.caught) {
+      const spec = FISH_SPECIES.find((f) => f.id === res.fishId) ?? FISH_SPECIES[0];
+      const added = this.farming.addItemToInventory(res.fishId, 1);
+      const lang = this.i18n.getLanguage();
+      const fishName = spec.names[lang];
+      this.grantSkillXp('fishing', spec.xpReward);
+      this.characterStats.addAttribute('dexterity', 1);
+      this.farming.spawnBurst(this.player.x, this.player.y - 20, '#3FE0A0', '#D9B45B', 16);
+      this.farming.spawnFloatingText(this.player.x, this.player.y - 36, `+1 ${fishName}`, '#3FE0A0');
+      this.pushToast(
+        added
+          ? `${this.i18n.t('fishingCaughtToast')}: ${fishName}`
+          : this.i18n.t('inventoryFullToast'),
+        added ? 'reward' : 'warning'
+      );
+      this.playCardDiscoveryChime();
+      if (res.isCard10Catch) {
+        this.pushToast(this.i18n.t('fishingCard10Toast'), 'reward');
+        this.collectCardPickup(10, this.player.x, this.player.y);
+      }
+    } else {
+      this.pushToast(this.i18n.t('fishingEscapedToast'), 'warning');
+      this.playTone(190, 0.12, 0.055);
+    }
+    this.emitSnapshot(true);
+  }
+
+  private updateTitleMenu(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+
+    if (jp.start) {
+      if (this.hasSavedGameFlag) {
+        this.continueSavedGame();
+      } else {
+        this.startGame();
+      }
+      return;
+    }
+
+    if (jp.menuLeft) {
+      if (this.titleFocus !== 'lang-pt') {
+        this.titleFocus = 'lang-pt';
+        this.i18n.setLanguage('pt-BR');
+        this.playTone(440, 0.055, 0.045);
+      }
+    } else if (jp.menuRight) {
+      if (this.titleFocus !== 'lang-en') {
+        this.titleFocus = 'lang-en';
+        this.i18n.setLanguage('en');
+        this.playTone(494, 0.055, 0.045);
+      }
+    } else if (jp.menuDown) {
+      if (this.titleFocus === 'lang-pt' || this.titleFocus === 'lang-en') {
+        this.titleFocus = this.hasSavedGameFlag ? 'continue' : 'play';
+        this.playTone(554, 0.055, 0.045);
+      } else if (this.titleFocus === 'continue') {
+        this.titleFocus = 'play';
+        this.playTone(554, 0.055, 0.045);
+      }
+    } else if (jp.menuUp) {
+      if (this.titleFocus === 'play') {
+        this.titleFocus = this.hasSavedGameFlag
+          ? 'continue'
+          : this.i18n.getLanguage() === 'pt-BR'
+          ? 'lang-pt'
+          : 'lang-en';
+        this.playTone(466, 0.055, 0.045);
+      } else if (this.titleFocus === 'continue') {
+        this.titleFocus = this.i18n.getLanguage() === 'pt-BR' ? 'lang-pt' : 'lang-en';
+        this.playTone(466, 0.055, 0.045);
+      }
+    }
+
+    if (jp.confirm) {
+      if (this.titleFocus === 'lang-pt') {
+        this.i18n.setLanguage('pt-BR');
+        this.titleFocus = this.hasSavedGameFlag ? 'continue' : 'play';
+        this.playTone(554, 0.06, 0.05);
+      } else if (this.titleFocus === 'lang-en') {
+        this.i18n.setLanguage('en');
+        this.titleFocus = this.hasSavedGameFlag ? 'continue' : 'play';
+        this.playTone(554, 0.06, 0.05);
+      } else if (this.titleFocus === 'continue') {
+        this.continueSavedGame();
+      } else if (this.titleFocus === 'play') {
+        this.startGame();
+      }
+    }
+  }
+
+  private updateCharacterCreator(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+
+    // Virtual Keyboard navigation mode (100% Xbox Controller + Keyboard)
+    if (this.virtualKeyboardOpen) {
+      if (jp.start) {
+        this.pressVirtualKeyboardKey('OK');
+        return;
+      }
+      if (jp.cancel) {
+        this.toggleVirtualKeyboard(false);
+        return;
+      }
+      if (jp.useItem || jp.eatItem) {
+        this.backspacePlayerName();
+        return;
+      }
+      if (jp.menuUp) {
+        this.setVirtualKeyboardCursor(this.virtualKeyboardRow - 1, this.virtualKeyboardCol);
+        return;
+      }
+      if (jp.menuDown) {
+        this.setVirtualKeyboardCursor(this.virtualKeyboardRow + 1, this.virtualKeyboardCol);
+        return;
+      }
+      if (jp.menuLeft) {
+        let nextCol = this.virtualKeyboardCol - 1;
+        if (this.virtualKeyboardRow === 3 && this.virtualKeyboardCol === 9) {
+          nextCol = 7;
+        }
+        this.setVirtualKeyboardCursor(this.virtualKeyboardRow, nextCol);
+        return;
+      }
+      if (jp.menuRight) {
+        let nextCol = this.virtualKeyboardCol + 1;
+        if (this.virtualKeyboardRow === 3 && this.virtualKeyboardCol === 8) {
+          nextCol = 0;
+        }
+        this.setVirtualKeyboardCursor(this.virtualKeyboardRow, nextCol);
+        return;
+      }
+      if (jp.confirm) {
+        this.pressVirtualKeyboardKey();
+      }
+      return;
+    }
+
+    if (jp.start) {
+      this.confirmCharacterCreation();
+      return;
+    }
+
+    const rowIdx = CREATOR_ROWS_ORDER.indexOf(this.creatorFocusRow);
+    if (jp.menuUp) {
+      const next =
+        CREATOR_ROWS_ORDER[(rowIdx - 1 + CREATOR_ROWS_ORDER.length) % CREATOR_ROWS_ORDER.length];
+      this.setCreatorFocusRow(next);
+      return;
+    }
+    if (jp.menuDown) {
+      const next = CREATOR_ROWS_ORDER[(rowIdx + 1) % CREATOR_ROWS_ORDER.length];
+      this.setCreatorFocusRow(next);
+      return;
+    }
+
+    if (this.creatorFocusRow !== 'confirm' && this.creatorFocusRow !== 'name') {
+      if (jp.menuLeft) {
+        this.cycleCreatorOption(this.creatorFocusRow, -1);
+        return;
+      }
+      if (jp.menuRight) {
+        this.cycleCreatorOption(this.creatorFocusRow, 1);
+        return;
+      }
+    }
+
+    if (jp.confirm) {
+      if (this.creatorFocusRow === 'name') {
+        this.toggleVirtualKeyboard(true);
+      } else if (this.creatorFocusRow === 'confirm') {
+        this.confirmCharacterCreation();
+      } else {
+        this.setCreatorFocusRow('confirm');
+      }
+    }
+  }
+
+  private updateSleepPrompt(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel) {
+      this.cancelSleepPrompt();
+      return;
+    }
+    const canInstallCrib =
+      this.relationships.spouseId !== null && !this.relationships.cribInstalled;
+    const options: SleepPromptFocus[] = canInstallCrib ? ['yes', 'no', 'crib'] : ['yes', 'no'];
+    const idx = Math.max(0, options.indexOf(this.sleepFocus));
+
+    if (jp.menuLeft || jp.menuUp) {
+      this.setSleepFocus(options[(idx - 1 + options.length) % options.length]);
+    } else if (jp.menuRight || jp.menuDown) {
+      this.setSleepFocus(options[(idx + 1) % options.length]);
+    }
+    if (jp.confirm) {
+      if (this.sleepFocus === 'yes') {
+        this.confirmSleep(false);
+      } else if (this.sleepFocus === 'crib') {
+        this.installNurseryCrib();
+      } else {
+        this.cancelSleepPrompt();
+      }
+    }
+  }
+
+  private updateSleepTransition(dt: number, input: ReturnType<InputManager['update']>): void {
+    const FADE_SPEED = 2.2;
+
+    if (this.sleepFadePhase === 'fading_out') {
+      this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * FADE_SPEED);
+      if (this.fadeAlpha >= 1) {
+        const snap = this.timeManager.getSnapshot();
+        const familyRes = this.relationships.advanceFamilyDay();
+        let familyMilestoneNote: string | null = null;
+        if (familyRes.milestone === 'day7') {
+          familyMilestoneNote = this.i18n.t('familyDay7Note');
+        } else if (familyRes.milestone === 'day13') {
+          familyMilestoneNote = this.i18n.t('familyDay13Note');
+        } else if (familyRes.milestone === 'born') {
+          this.pendingChildArrival = true;
+          this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, true);
+        }
+
+        this.daySummary = {
+          day: snap.day,
+          season: snap.season,
+          weekdayIndex: snap.weekdayIndex,
+          goldEarned: this.farming.dailyGoldEarned,
+          passiveGoldEarned: this.civic.getDailyPassiveGold(),
+          harvestsCount: this.farming.dailyHarvests,
+          shippedItemsCount: this.farming.shippedItemsToday,
+          exhausted: this.pendingExhausted,
+          familyMilestoneNote,
+        };
+        this.sleepFadePhase = 'summary';
+      }
+    } else if (this.sleepFadePhase === 'summary') {
+      if (input.justPressed.confirm || input.justPressed.harvestOrInteract) {
+        this.wakeUpNextDay();
+      }
+    } else if (this.sleepFadePhase === 'fading_in') {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * FADE_SPEED);
+      if (this.fadeAlpha <= 0) {
+        this.fadeAlpha = 0;
+        this.sleepFadePhase = 'none';
+        if (this.pendingChildArrival && this.relationships.spouseId) {
+          this.pendingChildArrival = false;
+          this.dialogue.start(
+            'family_quest_new_generation',
+            buildFamilyQuestScene(this.relationships.spouseId, this.player.appearance.gender),
+            'fam_1',
+            this.getDialogueCallbacks()
+          );
+          this.emitSnapshot(true);
+        }
+      }
+    }
+  }
+
+  private updateCardLoreModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.confirm || jp.cancel || jp.harvestOrInteract) {
+      this.closeCardLoreModal();
+    }
+  }
+
+  private updateLedger(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+
+    if (jp.toggleLedger || jp.cancel) {
+      this.toggleLedger(false);
+      return;
+    }
+
+    if (jp.tabPrev) {
+      this.cycleLedgerTab(-1);
+      return;
+    }
+    if (jp.tabNext) {
+      this.cycleLedgerTab(1);
+      return;
+    }
+
+    if (this.ledgerTab === 'inventory') {
+      const total = this.farming.inventory.length;
+      const cols = total > 12 ? 6 : 4;
+      if (jp.menuRight) {
+        this.selectInventorySlot((this.inventorySelectedIndex + 1) % total);
+      } else if (jp.menuLeft) {
+        this.selectInventorySlot((this.inventorySelectedIndex - 1 + total) % total);
+      } else if (jp.menuDown) {
+        this.selectInventorySlot((this.inventorySelectedIndex + cols) % total);
+      } else if (jp.menuUp) {
+        this.selectInventorySlot((this.inventorySelectedIndex - cols + total) % total);
+      }
+
+      if (jp.eatItem) {
+        this.eatSelectedInventoryItem(this.inventorySelectedIndex);
+      }
+      if (jp.confirm) {
+        this.equipSelectedInventoryItem(this.inventorySelectedIndex);
+      }
+    } else if (this.ledgerTab === 'cards') {
+      const cols = 4;
+      const total = LEGEND_CARDS_CATALOG.length;
+      if (jp.menuRight) {
+        this.selectAlbumCard((this.albumSelectedIndex + 1) % total);
+      } else if (jp.menuLeft) {
+        this.selectAlbumCard((this.albumSelectedIndex - 1 + total) % total);
+      } else if (jp.menuDown) {
+        this.selectAlbumCard((this.albumSelectedIndex + cols) % total);
+      } else if (jp.menuUp) {
+        this.selectAlbumCard((this.albumSelectedIndex - cols + total) % total);
+      }
+    }
+  }
+
+  private updatePlaying(dt: number, input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+
+    // 1. Handle Radial Tool Wheel ([LT] held on Xbox / [Q] held on Keyboard)
+    if (input.radialHeld) {
+      if (!this.radialOpen) {
+        this.radialOpen = true;
+        this.radialHoveredIndex = this.farming.selectedSlot;
+        this.playTone(494, 0.045, 0.035);
+      }
+
+      const beforeRadialMin = this.timeManager.getMinutes();
+      const hitExhaustion = this.timeManager.update(dt * 0.25, false);
+      this.advanceCraftingByClockDelta(beforeRadialMin, this.timeManager.getMinutes());
+      if (hitExhaustion) {
+        this.radialOpen = false;
+        this.confirmSleep(true);
+        return;
+      }
+
+      const aimX = Math.hypot(input.rawStickX, input.rawStickY) > 0.28 ? input.rawStickX : input.moveX;
+      const aimY = Math.hypot(input.rawStickX, input.rawStickY) > 0.28 ? input.rawStickY : input.moveY;
+      if (Math.hypot(aimX, aimY) > 0.28) {
+        const idx = this.angleToRadialSlice(Math.atan2(aimY, aimX));
+        if (idx !== this.radialHoveredIndex) {
+          this.radialHoveredIndex = idx;
+          this.playTone(480 + idx * 28, 0.03, 0.025);
+        }
+      }
+      return;
+    } else if (this.radialOpen) {
+      this.radialOpen = false;
+      this.farming.selectSlot(this.radialHoveredIndex);
+      this.playTone(587.33, 0.055, 0.045);
+    }
+
+    // 2. Advance real-time in-game clock & crafting benches
+    const beforeMin = this.timeManager.getMinutes();
+    const hitExhaustion = this.timeManager.update(dt, false);
+    this.advanceCraftingByClockDelta(beforeMin, this.timeManager.getMinutes());
+    if (hitExhaustion) {
+      this.confirmSleep(true);
+      return;
+    }
+
+    // 2b. Pause Menu ([Menu/Start] Xbox or [Esc] Keyboard)
+    if (jp.start || jp.cancel) {
+      this.togglePause(true);
+      return;
+    }
+
+    // 3. Toggle Livro-Caixa ([Y] Xbox or [I] / [Tab] Keyboard)
+    if (jp.toggleLedger) {
+      this.toggleLedger(true);
+      return;
+    }
+
+    // 4. Hotbar slot switching ([LB/RB], [1-6], Mouse Wheel)
+    if (jp.selectSlotIndex !== null) {
+      this.selectHotbarSlot(jp.selectSlotIndex);
+    } else if (jp.hotbarPrev) {
+      this.farming.cycleSlot(-1);
+      this.playTone(460 + this.farming.selectedSlot * 24, 0.04, 0.032);
+    } else if (jp.hotbarNext) {
+      this.farming.cycleSlot(1);
+      this.playTone(460 + this.farming.selectedSlot * 24, 0.04, 0.032);
+    }
+
+    // 5. Player movement & collisions (scaled by Endurance attribute!)
+    this.player.update(
+      dt,
+      input,
+      this.map.colliders,
+      this.characterStats.getMoveSpeedMultiplier()
+    );
+
+    // 5b. Check Map Transition Triggers across all connected maps
+    const T = WORLD.TILE_SIZE;
+    if (this.currentMap === 'farm') {
+      if (this.map.eastExitZone) {
+        const ez = this.map.eastExitZone;
+        if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
+          this.beginMapTransition('square', 2.4 * T, 11 * T, 'east');
+          return;
+        }
+      }
+      if (this.map.northExitZone) {
+        const nz = this.map.northExitZone;
+        if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
+          this.beginMapTransition('woods', 15 * T, 17.5 * T, 'north');
+          return;
+        }
+      }
+    } else if (this.currentMap === 'woods' && this.map.southExitZone) {
+      const sz = this.map.southExitZone;
+      if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
+        this.beginMapTransition('farm', 20.5 * T, 3.6 * T, 'south');
+        return;
+      }
+    } else if (this.currentMap === 'house' && this.map.southExitZone) {
+      const sz = this.map.southExitZone;
+      if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
+        this.beginMapTransition('farm', 10.5 * T, 8.6 * T, 'south');
+        return;
+      }
+    } else if (this.currentMap === 'square') {
+      if (this.map.westExitZone) {
+        const wz = this.map.westExitZone;
+        if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
+          this.beginMapTransition('farm', 27.5 * T, 11 * T, 'west');
+          return;
+        }
+      }
+      if (this.map.northExitZone) {
+        const nz = this.map.northExitZone;
+        if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
+          this.beginMapTransition('church', 15 * T, 17.4 * T, 'north');
+          return;
+        }
+      }
+      if (this.map.eastExitZone) {
+        const ez = this.map.eastExitZone;
+        if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
+          this.beginMapTransition('gym', 2.4 * T, 10.5 * T, 'east');
+          return;
+        }
+      }
+      if (this.map.southExitZone) {
+        const sz = this.map.southExitZone;
+        if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
+          this.beginMapTransition('beach', 15 * T, 2.4 * T, 'south');
+          return;
+        }
+      }
+    } else if (this.currentMap === 'church' && this.map.southExitZone) {
+      const sz = this.map.southExitZone;
+      if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
+        this.beginMapTransition('square', 12 * T, 2.2 * T, 'south');
+        return;
+      }
+    } else if (this.currentMap === 'gym' && this.map.westExitZone) {
+      const wz = this.map.westExitZone;
+      if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
+        this.beginMapTransition('square', 27.4 * T, 11 * T, 'west');
+        return;
+      }
+    } else if (this.currentMap === 'beach' && this.map.northExitZone) {
+      const nz = this.map.northExitZone;
+      if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
+        this.beginMapTransition('square', 15 * T, 17.4 * T, 'north');
+        return;
+      }
+    }
+
+    // 5c. Real-time Mines Enemies & Contact Damage
+    if (this.currentMap === 'mines') {
+      const mineTick = this.mines.update(dt, this.player.x, this.player.y);
+      if (mineTick.playerDamaged > 0) {
+        this.farming.spawnFloatingText(
+          this.player.x,
+          this.player.y - 38,
+          `-${mineTick.playerDamaged} HP`,
+          '#9E2A2B'
+        );
+        this.farming.spawnBurst(this.player.x, this.player.y - 12, '#9E2A2B', '#EFE4CE', 8);
+        this.playTone(150, 0.12, 0.065);
+      }
+      if (mineTick.playerDefeated) {
+        const lostGold = Math.floor(this.farming.gold * 0.1);
+        this.farming.gold = Math.max(0, this.farming.gold - lostGold);
+        this.mines.hp = 50;
+        this.pushToast(this.i18n.t('minesFaintedToast'), 'warning');
+        this.beginMapTransition('farm', 10.5 * T, 8.6 * T, 'south');
+        return;
+      }
+    }
+
+    const nearest = this.map.getNearestNpc(this.player.x, this.player.y);
+    this.nearNpcId = nearest ? nearest.id : null;
+
+    // 6. Use equipped tool/seed/food/rod/sword/pickaxe — OR give gift directly via [X] beside NPC!
+    if (jp.useItem) {
+      const giftItemId = this.getEquippedGiftableItem();
+      const introDone = nearest
+        ? nearest.npcId === 'gideon'
+          ? this.prologueCompleted
+          : nearest.npcId === 'bartolomeu' || nearest.npcId === 'clara'
+          ? this.scene02Completed
+          : true
+        : false;
+
+      if (nearest && giftItemId && introDone) {
+        this.giveEquippedGiftToNpc(nearest.npcId);
+        return;
+      }
+
+      if (this.currentMap === 'beach' && this.map.getFishingZoneAt(this.player.x, this.player.y)) {
+        if (this.tryStartFishing()) return;
+      }
+
+      if (this.currentMap === 'mines') {
+        const equipped = this.farming.getEquippedSlot();
+        if (equipped.id === 'rusty_sword') {
+          this.performMineSwordAttack();
+          return;
+        }
+        if (equipped.id === 'iron_pickaxe') {
+          this.performMinePickaxeStrike();
+          return;
+        }
+        if (equipped.id && isEdibleItem(equipped.kind)) {
+          this.eatSelectedInventoryItem(this.farming.selectedSlot);
+          return;
+        }
+      } else if (this.currentMap === 'farm') {
+        const ahead = this.farming.getTargetTileAhead(
+          this.player.x,
+          this.player.y,
+          this.player.facing
+        );
+        this.performUseItemOn(ahead.col, ahead.row);
+      } else {
+        const slot = this.farming.inventory[this.farming.selectedSlot];
+        if (slot?.id && isEdibleItem(slot.kind)) {
+          this.eatSelectedInventoryItem(this.farming.selectedSlot);
+        }
+      }
+    }
+
+    // 7. Pick up card, talk/gift NPC, Shop, Forage, Mines ladders/vault, Notice Board, Shipping Box, sleep, or harvest ([A] / [E])
+    if (jp.harvestOrInteract) {
+      this.performHarvestOrInteract();
+    }
+
+    // 8. Debug shortcut ([T] Keyboard): accelerate clock +2 hours
+    if (jp.simulateNextDay) {
+      this.debugAdvanceTime();
+    }
+  }
+
+  public destroy(): void {
+    this.destroyed = true;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.input.destroy();
+    this.assets.destroy();
+    if (this.audioCtx) {
+      void this.audioCtx.close().catch(() => undefined);
+      this.audioCtx = null;
+    }
+    this.listeners.clear();
+  }
+}
+
+export { ITEM_CATALOG };

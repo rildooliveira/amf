@@ -1,0 +1,793 @@
+import type { GenderId } from './characterCreator';
+import { Language } from './game/config';
+import type { ItemId } from './game/farming';
+
+export type NpcId =
+  | 'gideon'
+  | 'bartolomeu'
+  | 'clara'
+  | 'helena'
+  | 'silas'
+  | 'livia'
+  | 'camila'
+  | 'mateus'
+  | 'tenorio'
+  | 'maria_helena'
+  | 'bruto'
+  | 'lucas'
+  | 'rafael'
+  | 'beatriz'
+  | 'sofia'
+  | 'arthur';
+
+export type ReputationKind = 'benefactor' | 'tycoon';
+export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
+export type GiftReactionTier = 'love' | 'like' | 'neutral';
+export type FamilyStatus = 'none' | 'in_progress' | 'completed';
+export type FamilyMode = 'pregnancy' | 'adoption';
+
+export interface NpcProfileDefinition {
+  id: NpcId;
+  gender: 'male' | 'female' | 'none';
+  romanceEligible: boolean;
+  names: Record<Language, string>;
+  roles: Record<Language, string>;
+  bio: Record<Language, string>;
+}
+
+export interface NpcRelationshipSnapshot {
+  id: NpcId;
+  met: boolean;
+  points: number;
+  hearts: number;
+  maxHearts: number;
+  progressInHeart: number; // 0..99
+  giftedToday: boolean;
+  romanceEligible: boolean;
+  romanceCompatible: boolean;
+  isDating: boolean;
+  isSpouse: boolean;
+  canDate: boolean;
+  canPropose: boolean;
+  canFamilyQuest: boolean;
+}
+
+export interface RelationshipsSnapshot {
+  npcs: NpcRelationshipSnapshot[];
+  benefactor: number;
+  tycoon: number;
+  civicProfile: CivicProfile;
+  spouseId: NpcId | null;
+  cribInstalled: boolean;
+  hasChild: boolean;
+  familyStatus: FamilyStatus;
+  familyMode: FamilyMode | null;
+  familyProgressDays: number;
+  familyTotalDays: number;
+}
+
+export const RELATIONSHIP_CONFIG = {
+  POINTS_PER_HEART: 100,
+  MAX_HEARTS: 10,
+  MAX_POINTS: 1000,
+  DATING_MIN_HEARTS: 8,
+  PROPOSAL_MIN_HEARTS: 10,
+  CRIB_COST_GOLD: 300,
+  SPOUSE_MORNING_ENERGY_BONUS: 15,
+  FAMILY_GESTATION_DAYS: 14,
+  FAMILY_QUEST_GOLD_REWARD: 500,
+  FAMILY_QUEST_SEALS_REWARD: 2,
+  FAMILY_QUEST_MAX_ENERGY_BONUS: 10,
+} as const;
+
+export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = [
+  'helena',
+  'silas',
+  'livia',
+  'camila',
+  'mateus',
+  'lucas',
+  'rafael',
+  'beatriz',
+  'sofia',
+  'arthur',
+];
+
+export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
+  gideon: {
+    id: 'gideon',
+    gender: 'none',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Gideão', en: 'Gideon' },
+    roles: {
+      'pt-BR': 'Inventariante & Guardião do Portão Leste',
+      en: 'Caretaker & Watcher of the East Gate',
+    },
+    bio: {
+      'pt-BR':
+        'Um espantalho de cartola cinza e língua afiada que guarda os limites da Fazenda Raiz-Funda desde os tempos de Alistair Vane.',
+      en: 'A sharp-tongued scarecrow in a gray top hat who has guarded the borders of Deep-Root Farm since Alistair Vane’s days.',
+    },
+  },
+  bartolomeu: {
+    id: 'bartolomeu',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Prefeito Bartolomeu', en: 'Mayor Bartolomeu' },
+    roles: {
+      'pt-BR': 'Prefeito de Cinzaverde & Guardião dos Tributos',
+      en: 'Mayor of Cinzaverde & Keeper of Ledgers',
+    },
+    bio: {
+      'pt-BR':
+        'Bartolomeu Vesper administra Cinzaverde entre pilhas de carimbos, decretos e guias territoriais. Tem pavor de juros atrasados — e uma queda secreta por morangos frescos.',
+      en: 'Bartolomeu Vesper governs Cinzaverde amid stacks of stamps, decrees, and territorial charters. He dreads overdue taxes—and harbors a secret weakness for fresh strawberries.',
+    },
+  },
+  clara: {
+    id: 'clara',
+    gender: 'female',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Dona Clara', en: 'Dona Clara' },
+    roles: {
+      'pt-BR': 'Padeira & Mercadora de Sementes da Praça',
+      en: 'Baker & Square Seed Merchant',
+    },
+    bio: {
+      'pt-BR':
+        'Dona Clara Moinho mantém o forno aceso mesmo nas noites mais brumosas. Seu pão de infusão de ervas sustenta meia vila e aquece quem acaba de chegar.',
+      en: 'Dona Clara Moinho keeps her hearth glowing through the thickest mists. Her herbal infusion bread sustains half the town and warms every newcomer.',
+    },
+  },
+  helena: {
+    id: 'helena',
+    gender: 'female',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Helena Ferro-Frio', en: 'Helena Cold-Iron' },
+    roles: {
+      'pt-BR': 'Ferreira & Artífice da Forja Nordeste',
+      en: 'Blacksmith & Artificer of the Northeast Forge',
+    },
+    bio: {
+      'pt-BR':
+        'Mestra da bigorna de Cinzaverde, Helena forja arados e lampiões com precisão inabalável. Por trás do olhar firme, guarda um coração leal e apaixonado por doces de morango.',
+      en: 'Master of Cinzaverde’s anvil, Helena forges plows and lanterns with steady precision. Beneath her steely gaze beats a fiercely loyal heart with a soft spot for strawberry jam.',
+    },
+  },
+  silas: {
+    id: 'silas',
+    gender: 'male',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Dr. Silas Orvalho', en: 'Dr. Silas Dew' },
+    roles: {
+      'pt-BR': 'Boticário & Alquimista da Orla Norte',
+      en: 'Apothecary & Alchemist of the North Edge',
+    },
+    bio: {
+      'pt-BR':
+        'Estudioso das raízes lunares e névoas de Cinzaverde, Silas cataloga cada erva que nasce perto da floresta sombria. Aprecia mentes curiosas e infusões de erva-doce.',
+      en: 'Scholar of lunar roots and Ashgreen mists, Silas catalogs every herb near the dark woods. He admires curious minds and fragrant ash-fennel infusions.',
+    },
+  },
+  livia: {
+    id: 'livia',
+    gender: 'female',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Irmã Lívia', en: 'Sister Livia' },
+    roles: {
+      'pt-BR': 'Guardiã da Capela & Cronista do Coreto',
+      en: 'Chapel Keeper & Gazebo Chronicler',
+    },
+    bio: {
+      'pt-BR':
+        'Lívia cuida dos arquivos antigos e das flores de hera junto ao Coreto. Sua serenidade ilumina Cinzaverde mesmo nos Dias das Sombras.',
+      en: 'Livia tends the ancient chronicles and ivy blossoms around the Gazebo. Her calm presence brings warmth to Cinzaverde even on Shadow Days.',
+    },
+  },
+  camila: {
+    id: 'camila',
+    gender: 'female',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Camila Ritmo', en: 'Camila Rhythm' },
+    roles: {
+      'pt-BR': 'Instrutora de Postura & Carisma · Academia Ferro & Vigor',
+      en: 'Posture & Charisma Instructor · Iron & Vigor Gym',
+    },
+    bio: {
+      'pt-BR':
+        'Cheia de energia e elegância, Camila comanda os treinos de postura e oratória na Academia Ferro & Vigor. Adora pão quente e morangos revigorantes.',
+      en: 'Bursting with energy and grace, Camila leads posture and oratory drills at Iron & Vigor Gym. She loves warm bread and energizing berries.',
+    },
+  },
+  mateus: {
+    id: 'mateus',
+    gender: 'male',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Mateus das Docas', en: 'Mateus of the Docks' },
+    roles: {
+      'pt-BR': 'Carpinteiro Naval · Praça da Praia & Cais',
+      en: 'Shipwright · Beach Square & Pier',
+    },
+    bio: {
+      'pt-BR':
+        'Mateus repara barcos e pranchas cobertas de bruma na Praça da Praia. Sonhador e protetor, sempre traz histórias do mar e adora farinha dourada e pães caseiros.',
+      en: 'Mateus repairs mist-wrapped boats along Beach Square. Warm-hearted and protective, he shares sea tales and loves golden flour and homemade loaves.',
+    },
+  },
+  tenorio: {
+    id: 'tenorio',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Padre Tenório', en: 'Father Tenório' },
+    roles: {
+      'pt-BR': 'Pároco da Capela Antiga · Praça da Igreja',
+      en: 'Priest of the Ancient Chapel · Church Square',
+    },
+    bio: {
+      'pt-BR':
+        'Acolhedor e sábio, Padre Tenório celebra as bênçãos de casamento, conduz obras de caridade comunitárias e guarda manuscritos raros na Capela.',
+      en: 'Warm and wise, Father Tenório blesses weddings, guides daily acts of charity, and safeguards ancient manuscripts inside the Chapel.',
+    },
+  },
+  maria_helena: {
+    id: 'maria_helena',
+    gender: 'female',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Beata Maria Helena', en: 'Devout Maria Helena' },
+    roles: {
+      'pt-BR': 'Zeladora dos Lírios · Praça da Igreja',
+      en: 'Lily Caretaker · Church Square',
+    },
+    bio: {
+      'pt-BR':
+        'Conhece cada canto antigo de Cinzaverde. Cuida dos lírios do adro e adora sussurrar pistas sobre as 12 Cartas perdidas de Alistair Vane.',
+      en: 'Knows every ancient corner of Cinzaverde. Tends the churchyard lilies and gladly shares quiet hints about Alistair Vane’s 12 lost Cards.',
+    },
+  },
+  bruto: {
+    id: 'bruto',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Mestre Bruto Valente', en: 'Master Bruto Valente' },
+    roles: {
+      'pt-BR': 'Treinador de Força · Academia Ferro & Vigor',
+      en: 'Strength Coach · Iron & Vigor Gym',
+    },
+    bio: {
+      'pt-BR':
+        'De bigode impecável e camisa listrada retrô, Mestre Bruto ergue halteres de ferro fundido desde o amanhecer e exige disciplina de ferro.',
+      en: 'Sporting an impeccable mustache and retro striped singlet, Master Bruto lifts cast-iron barbells at dawn and preaches iron discipline.',
+    },
+  },
+  lucas: {
+    id: 'lucas',
+    gender: 'male',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Lucas Vento-Sul', en: 'Lucas South-Wind' },
+    roles: {
+      'pt-BR': 'Mercador · Loja Geral de Itens',
+      en: 'Merchant · South-Wind General Store',
+    },
+    bio: {
+      'pt-BR':
+        'Atencioso e organizado, Lucas abastece Cinzaverde com sementes, biofertilizantes e mochilas reforçadas. Aprecia muito Nabos da Bruma frescos.',
+      en: 'Attentive and organized, Lucas stocks Cinzaverde with seeds, bio-fertilizers, and sturdy packs. He dearly appreciates fresh Mist-Turnips.',
+    },
+  },
+  rafael: {
+    id: 'rafael',
+    gender: 'male',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Rafael Lenha-Forte', en: 'Rafael Strong-Wood' },
+    roles: {
+      'pt-BR': 'Marceneiro · Loja de Decoração & Móveis',
+      en: 'Carpenter · Strong-Wood Furniture Shop',
+    },
+    bio: {
+      'pt-BR':
+        'Artesão de mãos firmes que talha estantes, tapetes e berços de madeira nobre para os lares de Cinzaverde. Adora pão quentinho e trigo dourado.',
+      en: 'Steady-handed woodworker carving bookcases, lamps, and hardwood cribs for Cinzaverde homes. Loves warm loaves and golden wheat.',
+    },
+  },
+  beatriz: {
+    id: 'beatriz',
+    gender: 'female',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Beatriz Agulha-Dourada', en: 'Beatriz Golden-Needle' },
+    roles: {
+      'pt-BR': 'Estilista · Loja de Roupas & Alfaiataria',
+      en: 'Tailor · Golden-Needle Tailor Shop',
+    },
+    bio: {
+      'pt-BR':
+        'Costureira visionária que combina elegância gótica com tecidos práticos para a fazenda. Tem paixão por compota de morango e erva-doce.',
+      en: 'Visionary seamstress blending gothic elegance with sturdy farm fabrics. Passionate about strawberry jam and aromatic ash-fennel.',
+    },
+  },
+  sofia: {
+    id: 'sofia',
+    gender: 'female',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Sofia Maré-Alta', en: 'Sofia High-Tide' },
+    roles: {
+      'pt-BR': 'Mestra do Cais · Loja da Praia',
+      en: 'Pier Master · Beach & Tackle Shop',
+    },
+    bio: {
+      'pt-BR':
+        'Navegadora destemida de olhar sereno que mantém a Loja da Praia abastecida de varas e Iscas de Névoa. Adora morangos frescos e pão de ervas.',
+      en: 'Fearless sailor with a calm gaze keeping the Beach Shop stocked with rods and Mist Bait. Loves fresh strawberries and herbal bread.',
+    },
+  },
+  arthur: {
+    id: 'arthur',
+    gender: 'male',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Arthur Sombrio', en: 'Arthur Shadowbrook' },
+    roles: {
+      'pt-BR': 'Cronista & Arquivista · Praça da Igreja',
+      en: 'Chronicler & Archivist · Church Square',
+    },
+    bio: {
+      'pt-BR':
+        'Poeta reservado que transcreve crônicas antigas sob os lampiões do adro da Igreja. Encanta-se por erva-doce aromática e nabos luminosos.',
+      en: 'Reserved poet transcribing ancient chronicles beneath the churchyard lamps. Enchanted by fragrant ash-fennel and glowing mist-turnips.',
+    },
+  },
+};
+
+export function isRomanceCompatible(playerGender: GenderId, npcId: NpcId): boolean {
+  const profile = NPC_CATALOG[npcId];
+  if (!profile || !profile.romanceEligible) return false;
+  if (playerGender === 'other') return true;
+  if (playerGender === 'male') return profile.gender === 'female';
+  return profile.gender === 'male';
+}
+
+export function evaluateGiftPreference(
+  npcId: NpcId,
+  itemId: ItemId
+): { tier: GiftReactionTier; affinityDelta: number } {
+  if (npcId === 'clara') {
+    if (itemId === 'food_clara_bread' || itemId === 'food_strawberry_jam') {
+      return { tier: 'love', affinityDelta: 80 };
+    }
+    if (
+      itemId === 'crop_mist_turnip' ||
+      itemId === 'crop_ash_fennel' ||
+      itemId === 'proc_golden_flour'
+    ) {
+      return { tier: 'like', affinityDelta: 40 };
+    }
+    return { tier: 'neutral', affinityDelta: 15 };
+  }
+
+  if (npcId === 'bartolomeu') {
+    if (itemId === 'crop_wall_strawberry' || itemId === 'food_strawberry_jam') {
+      return { tier: 'love', affinityDelta: 80 };
+    }
+    if (itemId === 'food_clara_bread' || itemId === 'crop_golden_wheat') {
+      return { tier: 'like', affinityDelta: 40 };
+    }
+    return { tier: 'neutral', affinityDelta: 15 };
+  }
+
+  if (npcId === 'helena') {
+    if (itemId === 'food_strawberry_jam' || itemId === 'food_clara_bread') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'crop_wall_strawberry' || itemId === 'proc_golden_flour') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'silas') {
+    if (itemId === 'crop_ash_fennel' || itemId === 'crop_mist_turnip') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'food_strawberry_jam' || itemId === 'food_clara_bread') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'livia') {
+    if (itemId === 'crop_mist_turnip' || itemId === 'food_clara_bread') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'crop_ash_fennel' || itemId === 'food_strawberry_jam') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'camila') {
+    if (itemId === 'crop_wall_strawberry' || itemId === 'food_clara_bread') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'food_strawberry_jam' || itemId === 'crop_golden_wheat') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'mateus') {
+    if (itemId === 'proc_golden_flour' || itemId === 'food_clara_bread') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'crop_golden_wheat' || itemId === 'food_strawberry_jam') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'lucas') {
+    if (itemId === 'crop_mist_turnip' || itemId === 'proc_golden_flour') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'crop_golden_wheat' || itemId === 'food_clara_bread') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'rafael') {
+    if (itemId === 'food_clara_bread' || itemId === 'crop_golden_wheat') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'proc_golden_flour' || itemId === 'food_strawberry_jam') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'beatriz') {
+    if (itemId === 'food_strawberry_jam' || itemId === 'crop_ash_fennel') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'crop_wall_strawberry' || itemId === 'crop_mist_turnip') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'sofia') {
+    if (itemId === 'crop_wall_strawberry' || itemId === 'food_clara_bread') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'food_strawberry_jam' || itemId === 'crop_mist_turnip') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'arthur') {
+    if (itemId === 'crop_ash_fennel' || itemId === 'crop_mist_turnip') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'food_clara_bread' || itemId === 'food_strawberry_jam') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'tenorio' || npcId === 'maria_helena') {
+    if (itemId === 'food_clara_bread' || itemId === 'crop_ash_fennel') {
+      return { tier: 'love', affinityDelta: 75 };
+    }
+    if (itemId === 'crop_mist_turnip' || itemId === 'food_strawberry_jam') {
+      return { tier: 'like', affinityDelta: 40 };
+    }
+    return { tier: 'neutral', affinityDelta: 15 };
+  }
+
+  if (npcId === 'bruto') {
+    if (itemId === 'food_clara_bread' || itemId === 'food_strawberry_jam') {
+      return { tier: 'love', affinityDelta: 75 };
+    }
+    if (itemId === 'crop_wall_strawberry' || itemId === 'crop_golden_wheat') {
+      return { tier: 'like', affinityDelta: 40 };
+    }
+    return { tier: 'neutral', affinityDelta: 15 };
+  }
+
+  // Gideon
+  if (itemId === 'crop_mist_turnip' || itemId === 'food_clara_bread') {
+    return { tier: 'like', affinityDelta: 40 };
+  }
+  return { tier: 'neutral', affinityDelta: 15 };
+}
+
+function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
+  return {
+    gideon: value,
+    bartolomeu: value,
+    clara: value,
+    helena: value,
+    silas: value,
+    livia: value,
+    camila: value,
+    mateus: value,
+    tenorio: value,
+    maria_helena: value,
+    bruto: value,
+    lucas: value,
+    rafael: value,
+    beatriz: value,
+    sofia: value,
+    arthur: value,
+  };
+}
+
+export class RelationshipSystem {
+  private affinity: Record<NpcId, number> = createZeroNpcRecord(0);
+  private met: Record<NpcId, boolean> = createZeroNpcRecord(false);
+  private giftedToday: Record<NpcId, boolean> = createZeroNpcRecord(false);
+  private datingNpcIds = new Set<NpcId>();
+  public spouseId: NpcId | null = null;
+  public cribInstalled = false;
+  public hasChild = false;
+  public familyStatus: FamilyStatus = 'none';
+  public familyMode: FamilyMode | null = null;
+  public familyProgressDays = 0;
+  private benefactor = 0;
+  private tycoon = 0;
+
+  public reset(): void {
+    this.affinity = createZeroNpcRecord(0);
+    this.met = createZeroNpcRecord(false);
+    this.giftedToday = createZeroNpcRecord(false);
+    this.datingNpcIds.clear();
+    this.spouseId = null;
+    this.cribInstalled = false;
+    this.hasChild = false;
+    this.familyStatus = 'none';
+    this.familyMode = null;
+    this.familyProgressDays = 0;
+    this.benefactor = 0;
+    this.tycoon = 0;
+  }
+
+  public resetDailyGifts(): void {
+    this.giftedToday = createZeroNpcRecord(false);
+  }
+
+  public markMet(npcId: NpcId): void {
+    this.met[npcId] = true;
+  }
+
+  public hasMet(npcId: NpcId): boolean {
+    return this.met[npcId] ?? false;
+  }
+
+  public hasGiftedToday(npcId: NpcId): boolean {
+    return this.giftedToday[npcId] ?? false;
+  }
+
+  public markGiftedToday(npcId: NpcId): void {
+    this.giftedToday[npcId] = true;
+  }
+
+  public getAffinity(npcId: NpcId): number {
+    return this.affinity[npcId] ?? 0;
+  }
+
+  public getHearts(npcId: NpcId): number {
+    const pts = this.getAffinity(npcId);
+    return Math.min(
+      RELATIONSHIP_CONFIG.MAX_HEARTS,
+      Math.floor(pts / RELATIONSHIP_CONFIG.POINTS_PER_HEART)
+    );
+  }
+
+  public isDating(npcId: NpcId): boolean {
+    return this.datingNpcIds.has(npcId) || this.spouseId === npcId;
+  }
+
+  public isSpouse(npcId: NpcId): boolean {
+    return this.spouseId === npcId;
+  }
+
+  public canDate(npcId: NpcId, playerGender: GenderId): boolean {
+    if (!isRomanceCompatible(playerGender, npcId)) return false;
+    if (this.spouseId !== null) return false;
+    if (this.datingNpcIds.has(npcId)) return false;
+    return this.getHearts(npcId) >= RELATIONSHIP_CONFIG.DATING_MIN_HEARTS;
+  }
+
+  public canPropose(npcId: NpcId, playerGender: GenderId): boolean {
+    if (!isRomanceCompatible(playerGender, npcId)) return false;
+    if (this.spouseId !== null) return false;
+    return this.getHearts(npcId) >= RELATIONSHIP_CONFIG.PROPOSAL_MIN_HEARTS;
+  }
+
+  public canStartFamilyQuest(npcId: NpcId): boolean {
+    return (
+      this.spouseId === npcId &&
+      this.cribInstalled &&
+      this.familyStatus === 'none' &&
+      !this.hasChild &&
+      this.getHearts(npcId) >= RELATIONSHIP_CONFIG.PROPOSAL_MIN_HEARTS
+    );
+  }
+
+  public startDating(npcId: NpcId): boolean {
+    if (this.spouseId !== null) return false;
+    this.met[npcId] = true;
+    this.datingNpcIds.add(npcId);
+    return true;
+  }
+
+  public marry(npcId: NpcId): boolean {
+    if (this.spouseId !== null) return false;
+    this.met[npcId] = true;
+    this.datingNpcIds.add(npcId);
+    this.spouseId = npcId;
+    return true;
+  }
+
+  public installCrib(): boolean {
+    if (this.cribInstalled) return false;
+    this.cribInstalled = true;
+    return true;
+  }
+
+  /**
+   * Starts the realistic 14-day pregnancy or adoption timeline.
+   */
+  public startFamilyProgress(mode: FamilyMode): boolean {
+    if (this.spouseId === null || !this.cribInstalled || this.familyStatus !== 'none') {
+      return false;
+    }
+    this.familyStatus = 'in_progress';
+    this.familyMode = mode;
+    this.familyProgressDays = 0;
+    return true;
+  }
+
+  /**
+   * Advances the 14-day pregnancy / adoption counter by 1 night on sleep.
+   */
+  public advanceFamilyDay(): {
+    advanced: boolean;
+    day: number;
+    milestone: 'day7' | 'day13' | 'born' | null;
+  } {
+    if (this.familyStatus !== 'in_progress') {
+      return { advanced: false, day: this.familyProgressDays, milestone: null };
+    }
+    this.familyProgressDays = Math.min(
+      RELATIONSHIP_CONFIG.FAMILY_GESTATION_DAYS,
+      this.familyProgressDays + 1
+    );
+    if (this.familyProgressDays >= RELATIONSHIP_CONFIG.FAMILY_GESTATION_DAYS) {
+      this.familyStatus = 'completed';
+      this.hasChild = true;
+      return { advanced: true, day: this.familyProgressDays, milestone: 'born' };
+    }
+    if (this.familyProgressDays === 7) {
+      return { advanced: true, day: 7, milestone: 'day7' };
+    }
+    if (this.familyProgressDays === 13) {
+      return { advanced: true, day: 13, milestone: 'day13' };
+    }
+    return { advanced: true, day: this.familyProgressDays, milestone: null };
+  }
+
+  public completeFamilyQuest(): boolean {
+    if (this.spouseId === null || !this.cribInstalled || this.hasChild) return false;
+    this.familyStatus = 'completed';
+    this.familyProgressDays = RELATIONSHIP_CONFIG.FAMILY_GESTATION_DAYS;
+    this.hasChild = true;
+    return true;
+  }
+
+  public addAffinity(npcId: NpcId, delta: number): number {
+    this.met[npcId] = true;
+    const prev = this.affinity[npcId] ?? 0;
+    const next = Math.max(0, Math.min(RELATIONSHIP_CONFIG.MAX_POINTS, prev + delta));
+    this.affinity[npcId] = next;
+    return delta;
+  }
+
+  public addReputation(kind: ReputationKind, delta: number): number {
+    if (delta === 0) return 0;
+    if (kind === 'benefactor') {
+      this.benefactor = Math.max(0, this.benefactor + delta);
+    } else {
+      this.tycoon = Math.max(0, this.tycoon + delta);
+    }
+    return delta;
+  }
+
+  public getCivicProfile(): CivicProfile {
+    if (this.benefactor > this.tycoon) return 'benefactor';
+    if (this.tycoon > this.benefactor) return 'tycoon';
+    return 'balanced';
+  }
+
+  public getSnapshot(playerGender: GenderId = 'male'): RelationshipsSnapshot {
+    const npcIds = Object.keys(NPC_CATALOG) as NpcId[];
+    const npcs: NpcRelationshipSnapshot[] = npcIds.map((id) => {
+      const points = this.affinity[id] ?? 0;
+      const hearts = Math.min(
+        RELATIONSHIP_CONFIG.MAX_HEARTS,
+        Math.floor(points / RELATIONSHIP_CONFIG.POINTS_PER_HEART)
+      );
+      const progressInHeart =
+        hearts >= RELATIONSHIP_CONFIG.MAX_HEARTS
+          ? RELATIONSHIP_CONFIG.POINTS_PER_HEART
+          : points % RELATIONSHIP_CONFIG.POINTS_PER_HEART;
+
+      const profile = NPC_CATALOG[id];
+      const romanceCompatible = isRomanceCompatible(playerGender, id);
+
+      return {
+        id,
+        met: this.met[id] ?? false,
+        points,
+        hearts,
+        maxHearts: RELATIONSHIP_CONFIG.MAX_HEARTS,
+        progressInHeart,
+        giftedToday: this.giftedToday[id] ?? false,
+        romanceEligible: profile.romanceEligible,
+        romanceCompatible,
+        isDating: this.isDating(id),
+        isSpouse: this.isSpouse(id),
+        canDate: this.canDate(id, playerGender),
+        canPropose: this.canPropose(id, playerGender),
+        canFamilyQuest: this.canStartFamilyQuest(id),
+      };
+    });
+
+    return {
+      npcs,
+      benefactor: this.benefactor,
+      tycoon: this.tycoon,
+      civicProfile: this.getCivicProfile(),
+      spouseId: this.spouseId,
+      cribInstalled: this.cribInstalled,
+      hasChild: this.hasChild,
+      familyStatus: this.familyStatus,
+      familyMode: this.familyMode,
+      familyProgressDays: this.familyProgressDays,
+      familyTotalDays: RELATIONSHIP_CONFIG.FAMILY_GESTATION_DAYS,
+    };
+  }
+
+  public restoreState(data: {
+    npcs: Array<{
+      id: NpcId;
+      met: boolean;
+      points: number;
+      giftedToday: boolean;
+      isDating: boolean;
+    }>;
+    benefactor: number;
+    tycoon: number;
+    spouseId: NpcId | null;
+    cribInstalled: boolean;
+    hasChild: boolean;
+    familyStatus: FamilyStatus;
+    familyMode: FamilyMode | null;
+    familyProgressDays: number;
+  }): void {
+    this.reset();
+    for (const n of data.npcs) {
+      if (!(n.id in NPC_CATALOG)) continue;
+      this.met[n.id] = Boolean(n.met);
+      this.affinity[n.id] = Math.max(0, Math.min(RELATIONSHIP_CONFIG.MAX_POINTS, Math.round(n.points)));
+      this.giftedToday[n.id] = Boolean(n.giftedToday);
+      if (n.isDating) this.datingNpcIds.add(n.id);
+    }
+    this.benefactor = Math.max(0, Math.round(data.benefactor ?? 0));
+    this.tycoon = Math.max(0, Math.round(data.tycoon ?? 0));
+    this.spouseId = data.spouseId ?? null;
+    this.cribInstalled = Boolean(data.cribInstalled);
+    this.hasChild = Boolean(data.hasChild);
+    this.familyStatus = data.familyStatus ?? (this.hasChild ? 'completed' : 'none');
+    this.familyMode = data.familyMode ?? null;
+    this.familyProgressDays = Math.max(0, Math.round(data.familyProgressDays ?? 0));
+  }
+}

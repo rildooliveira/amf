@@ -1,0 +1,6 @@
+{
+  "name": "Aventura Mágica na Fazenda — Magical Farm Adventure",
+  "description": "Cozy-Gothic 2D top-down farming adventure core (640x360 Xbox 16:9 pixel art) with native PT-BR/EN bilingual support and Gamepad-First controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1604 @@
+import { AssetKey } from '../assetManager';
+import { ECONOMY_DATA } from '../data/economy';
+import { Direction, InventorySlotSnapshot, Language, WORLD } from './config';
+
+export type CropId =
+  | 'mist_turnip'
+  | 'golden_wheat'
+  | 'ash_fennel'
+  | 'wall_strawberry'
+  | 'eternal_pact_flower';
+
+export type ItemKind =
+  | 'tool'
+  | 'seed'
+  | 'crop'
+  | 'food'
+  | 'processed'
+  | 'fertilizer'
+  | 'bait'
+  | 'fish'
+  | 'forage'
+  | 'ore'
+  | 'drop';
+
+export type FertilizerType = 'none' | 'organic' | 'corrosive';
+
+export type ItemId =
+  | 'hoe'
+  | 'watering_can'
+  | 'fishing_rod_basic'
+  | 'fishing_rod_fiber'
+  | 'iron_pickaxe'
+  | 'rusty_sword'
+  | 'bait_mist'
+  | 'seed_mist_turnip'
+  | 'seed_golden_wheat'
+  | 'seed_ash_fennel'
+  | 'seed_wall_strawberry'
+  | 'seed_eternal_pact_flower'
+  | 'crop_mist_turnip'
+  | 'crop_golden_wheat'
+  | 'crop_ash_fennel'
+  | 'crop_wall_strawberry'
+  | 'crop_eternal_pact_flower'
+  | 'proc_golden_flour'
+  | 'food_clara_bread'
+  | 'food_strawberry_jam'
+  | 'fert_organic_bio'
+  | 'fert_corrosive_silas'
+  | 'fish_needle'
+  | 'fish_catfish'
+  | 'fish_ghost_salmon'
+  | 'hardwood'
+  | 'phosphor_mushroom'
+  | 'rare_herb'
+  | 'copper_ore'
+  | 'iron_ore'
+  | 'gold_ore'
+  | 'mist_quartz'
+  | 'emerald_crystal'
+  | 'mist_essence'
+  | 'shadow_wing'
+  | 'ancient_bone';
+
+/** Backward-compatible alias used by icons/hotbar */
+export type HotbarItemId = ItemId;
+
+export interface ShopCatalogEntry {
+  itemId: ItemId;
+  price: number;
+}
+
+export const SHOP_BUY_CATALOG: ShopCatalogEntry[] = [
+  { itemId: 'seed_mist_turnip', price: 20 },
+  { itemId: 'seed_golden_wheat', price: 30 },
+  { itemId: 'seed_ash_fennel', price: 45 },
+  { itemId: 'seed_wall_strawberry', price: 80 },
+  { itemId: 'food_clara_bread', price: 310 },
+];
+
+export function isGiftableItem(kind: ItemKind | null): boolean {
+  return (
+    kind === 'crop' ||
+    kind === 'food' ||
+    kind === 'processed' ||
+    kind === 'fish' ||
+    kind === 'forage' ||
+    kind === 'ore'
+  );
+}
+
+export function isEdibleItem(kind: ItemKind | null): boolean {
+  return kind === 'crop' || kind === 'food' || kind === 'fish' || kind === 'forage';
+}
+
+export function isSellableGoodsKind(kind: ItemKind | null): boolean {
+  return (
+    kind === 'crop' ||
+    kind === 'processed' ||
+    kind === 'food' ||
+    kind === 'fertilizer' ||
+    kind === 'fish' ||
+    kind === 'forage' ||
+    kind === 'ore' ||
+    kind === 'drop'
+  );
+}
+
+export interface CropDefinition {
+  id: CropId;
+  seedItemId: ItemId;
+  cropItemId: ItemId;
+  assetKey: AssetKey;
+  seedCost: number;
+  sellPrice: number;
+  energyRestore: number;
+  harvestYield: number;
+  daysToMature: number;
+  regrowDays: number | null;
+  names: Record<Language, string>;
+  seedNames: Record<Language, string>;
+  hasMatureGlow: boolean;
+}
+
+export interface ItemDefinition {
+  id: ItemId;
+  kind: ItemKind;
+  cropId?: CropId;
+  names: Record<Language, string>;
+  descriptions: Record<Language, string>;
+  sellPrice: number | null;
+  energyRestore: number | null;
+  fertilizerType?: 'organic' | 'corrosive';
+  growthBonusDays?: number;
+}
+
+export const ENERGY_CONFIG = {
+  MAX: 100,
+  TILL_COST: 4,
+  WATER_COST: 2,
+  HARVEST_COST: 0,
+} as const;
+
+export const INVENTORY_SIZE = 12;
+export const HOTBAR_SIZE = 6;
+
+export const CROP_CATALOG: Record<CropId, CropDefinition> = {
+  mist_turnip: {
+    id: 'mist_turnip',
+    seedItemId: 'seed_mist_turnip',
+    cropItemId: 'crop_mist_turnip',
+    assetKey: 'cropMistTurnip',
+    seedCost: 20,
+    sellPrice: 45,
+    energyRestore: 25,
+    harvestYield: 1,
+    daysToMature: 4,
+    regrowDays: null,
+    names: {
+      'pt-BR': 'Nabo da Bruma',
+      en: 'Mist-Turnip',
+    },
+    seedNames: {
+      'pt-BR': 'Semente: Nabo da Bruma',
+      en: 'Mist-Turnip Seed',
+    },
+    hasMatureGlow: true,
+  },
+  golden_wheat: {
+    id: 'golden_wheat',
+    seedItemId: 'seed_golden_wheat',
+    cropItemId: 'crop_golden_wheat',
+    assetKey: 'cropGoldenWheat',
+    seedCost: 30,
+    sellPrice: 35,
+    energyRestore: 15,
+    harvestYield: 2,
+    daysToMature: 5,
+    regrowDays: null,
+    names: {
+      'pt-BR': 'Trigo Dourado',
+      en: 'Golden Wheat',
+    },
+    seedNames: {
+      'pt-BR': 'Semente: Trigo Dourado',
+      en: 'Golden Wheat Seed',
+    },
+    hasMatureGlow: false,
+  },
+  ash_fennel: {
+    id: 'ash_fennel',
+    seedItemId: 'seed_ash_fennel',
+    cropItemId: 'crop_ash_fennel',
+    assetKey: 'cropAshFennel',
+    seedCost: 45,
+    sellPrice: 65,
+    energyRestore: 30,
+    harvestYield: 1,
+    daysToMature: 6,
+    regrowDays: 3,
+    names: {
+      'pt-BR': 'Erva-Doce de Cinza',
+      en: 'Ash-Fennel',
+    },
+    seedNames: {
+      'pt-BR': 'Semente: Erva-Doce de Cinza',
+      en: 'Ash-Fennel Seed',
+    },
+    hasMatureGlow: false,
+  },
+  wall_strawberry: {
+    id: 'wall_strawberry',
+    seedItemId: 'seed_wall_strawberry',
+    cropItemId: 'crop_wall_strawberry',
+    assetKey: 'cropWallStrawberry',
+    seedCost: 80,
+    sellPrice: 75,
+    energyRestore: 40,
+    harvestYield: 2,
+    daysToMature: 8,
+    regrowDays: 4,
+    names: {
+      'pt-BR': 'Morango de Muro',
+      en: 'Wall-Strawberry',
+    },
+    seedNames: {
+      'pt-BR': 'Semente: Morango de Muro',
+      en: 'Wall-Strawberry Seed',
+    },
+    hasMatureGlow: false,
+  },
+  eternal_pact_flower: {
+    id: 'eternal_pact_flower',
+    seedItemId: 'seed_eternal_pact_flower',
+    cropItemId: 'crop_eternal_pact_flower',
+    assetKey: 'cropEternalPactFlower',
+    seedCost: 350,
+    sellPrice: 1200,
+    energyRestore: 80,
+    harvestYield: 1,
+    daysToMature: 5,
+    regrowDays: null,
+    names: {
+      'pt-BR': 'Flor do Pacto Eterno',
+      en: 'Eternal Pact Flower',
+    },
+    seedNames: {
+      'pt-BR': 'Semente: Flor do Pacto Eterno',
+      en: 'Eternal Pact Flower Seed',
+    },
+    hasMatureGlow: true,
+  },
+};
+
+export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
+  hoe: {
+    id: 'hoe',
+    kind: 'tool',
+    names: { 'pt-BR': 'Enxada', en: 'Hoe' },
+    descriptions: {
+      'pt-BR': 'Ferramenta de ferro forjado para arar a terra da Fazenda Raiz-Funda. Consome 4 de energia.',
+      en: 'Forged iron tool for tilling fertile plots on Deep-Root Farm. Costs 4 energy.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  watering_can: {
+    id: 'watering_can',
+    kind: 'tool',
+    names: { 'pt-BR': 'Regador', en: 'Watering Can' },
+    descriptions: {
+      'pt-BR': 'Umedece o solo arado para que as sementes cresçam ao amanhecer. Consome 2 de energia.',
+      en: 'Waters tilled soil so planted crops grow overnight. Costs 2 energy.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  seed_mist_turnip: {
+    id: 'seed_mist_turnip',
+    kind: 'seed',
+    cropId: 'mist_turnip',
+    names: { 'pt-BR': 'Semente: Nabo da Bruma', en: 'Mist-Turnip Seed' },
+    descriptions: {
+      'pt-BR': 'Amadurece em 4 dias de Primavera. Raiz luminosa apreciada pela névoa da fazenda.',
+      en: 'Matures in 4 Spring days. A luminous root nourished by farm mist.',
+    },
+    sellPrice: 10,
+    energyRestore: null,
+  },
+  seed_golden_wheat: {
+    id: 'seed_golden_wheat',
+    kind: 'seed',
+    cropId: 'golden_wheat',
+    names: { 'pt-BR': 'Semente: Trigo Dourado', en: 'Golden Wheat Seed' },
+    descriptions: {
+      'pt-BR': 'Amadurece em 5 dias e rende 2 feixes dourados por colheita.',
+      en: 'Matures in 5 days and yields 2 golden sheaves per harvest.',
+    },
+    sellPrice: 15,
+    energyRestore: null,
+  },
+  seed_ash_fennel: {
+    id: 'seed_ash_fennel',
+    kind: 'seed',
+    cropId: 'ash_fennel',
+    names: { 'pt-BR': 'Semente: Erva-Doce de Cinza', en: 'Ash-Fennel Seed' },
+    descriptions: {
+      'pt-BR': 'Amadurece em 6 dias e rebrota a cada 3 dias após colhida.',
+      en: 'Matures in 6 days and regrows every 3 days after harvest.',
+    },
+    sellPrice: 22,
+    energyRestore: null,
+  },
+  seed_wall_strawberry: {
+    id: 'seed_wall_strawberry',
+    kind: 'seed',
+    cropId: 'wall_strawberry',
+    names: { 'pt-BR': 'Semente: Morango de Muro', en: 'Wall-Strawberry Seed' },
+    descriptions: {
+      'pt-BR': 'Amadurece em 8 dias, rende 2 frutos por colheita e rebrota em 4 dias.',
+      en: 'Matures in 8 days, yields 2 berries per harvest, and regrows every 4 days.',
+    },
+    sellPrice: 40,
+    energyRestore: null,
+  },
+  crop_mist_turnip: {
+    id: 'crop_mist_turnip',
+    kind: 'crop',
+    cropId: 'mist_turnip',
+    names: { 'pt-BR': 'Nabo da Bruma', en: 'Mist-Turnip' },
+    descriptions: {
+      'pt-BR': 'Raiz tenra com suave brilho esmeralda. Pode ser consumida para recuperar energia ou vendida na Caixa de Embarque.',
+      en: 'Tender root with a gentle emerald sheen. Eat to restore energy or place in the Shipping Box to sell.',
+    },
+    sellPrice: 45,
+    energyRestore: 25,
+  },
+  crop_golden_wheat: {
+    id: 'crop_golden_wheat',
+    kind: 'crop',
+    cropId: 'golden_wheat',
+    names: { 'pt-BR': 'Trigo Dourado', en: 'Golden Wheat' },
+    descriptions: {
+      'pt-BR': 'Espigas aromáticas colhidas sob o sol suave. Mastigue grãos frescos para um rápido fôlego ou venda na Caixa de Embarque.',
+      en: 'Aromatic golden sheaves. Chew fresh grains for quick stamina or ship for coins.',
+    },
+    sellPrice: 35,
+    energyRestore: 15,
+  },
+  crop_ash_fennel: {
+    id: 'crop_ash_fennel',
+    kind: 'crop',
+    cropId: 'ash_fennel',
+    names: { 'pt-BR': 'Erva-Doce de Cinza', en: 'Ash-Fennel' },
+    descriptions: {
+      'pt-BR': 'Bulbo prateado e perfumado. Restaura bastante energia ou rende bom ouro no embarque.',
+      en: 'Silvery fragrant fennel bulb. Restores generous energy or sells well in the Shipping Box.',
+    },
+    sellPrice: 65,
+    energyRestore: 30,
+  },
+  crop_wall_strawberry: {
+    id: 'crop_wall_strawberry',
+    kind: 'crop',
+    cropId: 'wall_strawberry',
+    names: { 'pt-BR': 'Morango de Muro', en: 'Wall-Strawberry' },
+    descriptions: {
+      'pt-BR': 'Fruto rubi doce e revigorante que cresce junto a muros antigos. Excelente fonte de energia e lucro.',
+      en: 'Sweet, restorative ruby berry prized across Ashgreen. Excellent energy boost and market value.',
+    },
+    sellPrice: 75,
+    energyRestore: 40,
+  },
+  fishing_rod_basic: {
+    id: 'fishing_rod_basic',
+    kind: 'tool',
+    names: { 'pt-BR': 'Vara de Pescar Básica', en: 'Basic Fishing Rod' },
+    descriptions: {
+      'pt-BR': 'Vara de bambu envernizado vendida no Cais por Sofia Maré-Alta. Pronta para pescar nas águas da bruma.',
+      en: 'Varnished bamboo rod sold by Sofia High-Tide at the Pier. Ready for fishing misty coastal waters.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  fishing_rod_fiber: {
+    id: 'fishing_rod_fiber',
+    kind: 'tool',
+    names: { 'pt-BR': 'Vara de Fibra', en: 'Fiberglass Rod' },
+    descriptions: {
+      'pt-BR': 'Vara reforçada com carretilha de latão compatível com Iscas de Névoa para peixes raros do Cais.',
+      en: 'Reinforced rod with brass reel compatible with Mist Bait for rare Pier catches.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  bait_mist: {
+    id: 'bait_mist',
+    kind: 'bait',
+    names: { 'pt-BR': 'Isca de Névoa', en: 'Mist Bait' },
+    descriptions: {
+      'pt-BR': 'Isca aromática com brilho esmeralda sutil que atrai peixes das águas profundas do Cais.',
+      en: 'Fragrant bait with a faint emerald shimmer that lures deep-water fish at the Pier.',
+    },
+    sellPrice: 10,
+    energyRestore: null,
+  },
+  proc_golden_flour: ECONOMY_DATA.processedItems[0],
+  food_clara_bread: ECONOMY_DATA.processedItems[1],
+  food_strawberry_jam: ECONOMY_DATA.processedItems[2],
+  fert_organic_bio: ECONOMY_DATA.processedItems[3],
+  fert_corrosive_silas: ECONOMY_DATA.processedItems[4],
+  iron_pickaxe: {
+    id: 'iron_pickaxe',
+    kind: 'tool',
+    names: { 'pt-BR': 'Picareta de Ferro', en: 'Iron Pickaxe' },
+    descriptions: {
+      'pt-BR': 'Entregue por Gideão na Cena 03. Quebra rochas e extrai minérios exclusivos nas Catacumbas.',
+      en: 'Given by Gideon in Scene 03. Breaks rocks and mines exclusive ores inside the Catacombs.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  rusty_sword: {
+    id: 'rusty_sword',
+    kind: 'tool',
+    names: { 'pt-BR': 'Espada Enferrujada', en: 'Rusty Sword' },
+    descriptions: {
+      'pt-BR': 'Lâmina antiga entregue por Gideão. Desfere cortes frontais em tempo real nas Catacumbas.',
+      en: 'Ancient blade given by Gideon. Unleashes real-time front slash arcs in the Catacombs.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  seed_eternal_pact_flower: {
+    id: 'seed_eternal_pact_flower',
+    kind: 'seed',
+    cropId: 'eternal_pact_flower',
+    names: { 'pt-BR': 'Semente: Flor do Pacto Eterno', en: 'Eternal Pact Flower Seed' },
+    descriptions: {
+      'pt-BR': 'Semente lendária desbloqueada com 12/12 Cartas. Floresce em 5 dias e vale 1.200 moedas.',
+      en: 'Legendary seed unlocked with 12/12 Cards. Blooms in 5 days and sells for 1,200 gold.',
+    },
+    sellPrice: 175,
+    energyRestore: null,
+  },
+  crop_eternal_pact_flower: {
+    id: 'crop_eternal_pact_flower',
+    kind: 'crop',
+    cropId: 'eternal_pact_flower',
+    names: { 'pt-BR': 'Flor do Pacto Eterno', en: 'Eternal Pact Flower' },
+    descriptions: {
+      'pt-BR': 'Pétalas douradas e esmeralda nascidas do pacto completo de Alistair Vane. Vale 1.200 moedas.',
+      en: 'Golden-emerald petals born from Alistair Vane’s completed pact. Sells for 1,200 gold.',
+    },
+    sellPrice: 1200,
+    energyRestore: 80,
+  },
+  fish_needle: {
+    id: 'fish_needle',
+    kind: 'fish',
+    names: { 'pt-BR': 'Peixe-Agulha do Cais', en: 'Pier Needlefish' },
+    descriptions: {
+      'pt-BR': 'Peixe prateado ágil pescado nos trapiches do Cais da Neblina.',
+      en: 'Nimble silver fish caught off the wooden docks of Mist Pier.',
+    },
+    sellPrice: 65,
+    energyRestore: 22,
+  },
+  fish_catfish: {
+    id: 'fish_catfish',
+    kind: 'fish',
+    names: { 'pt-BR': 'Bagre da Névoa', en: 'Mist Catfish' },
+    descriptions: {
+      'pt-BR': 'Bagre robusto das águas frias costeiras de Cinzaverde.',
+      en: 'Stout catfish from Cinzaverde’s cool misty coastal waters.',
+    },
+    sellPrice: 110,
+    energyRestore: 34,
+  },
+  fish_ghost_salmon: {
+    id: 'fish_ghost_salmon',
+    kind: 'fish',
+    names: { 'pt-BR': 'Salmão Fantasma da Bruma', en: 'Mist Ghost Salmon' },
+    descriptions: {
+      'pt-BR': 'Peixe translúcido raro avistado à noite ou no Dia das Sombras. Altíssimo valor.',
+      en: 'Rare translucent salmon spotted at night or on Shadow Day. Highly prized.',
+    },
+    sellPrice: 260,
+    energyRestore: 55,
+  },
+  hardwood: {
+    id: 'hardwood',
+    kind: 'forage',
+    names: { 'pt-BR': 'Madeira Nobre', en: 'Hardwood' },
+    descriptions: {
+      'pt-BR': 'Tora densa colhida no Bosque dos Sussurros. Muito procurada por carpinteiros.',
+      en: 'Dense timber gathered in Whispering Woods. Prized by woodworkers.',
+    },
+    sellPrice: 45,
+    energyRestore: null,
+  },
+  phosphor_mushroom: {
+    id: 'phosphor_mushroom',
+    kind: 'forage',
+    names: { 'pt-BR': 'Cogumelo-Fósforo', en: 'Phosphor Mushroom' },
+    descriptions: {
+      'pt-BR': 'Cogumelo bioluminescente (#3FE0A0) do Bosque. Restaura energia e vida ou rende ótimo ouro.',
+      en: 'Bioluminescent (#3FE0A0) forest mushroom. Restores energy & HP or sells well.',
+    },
+    sellPrice: 70,
+    energyRestore: 32,
+  },
+  rare_herb: {
+    id: 'rare_herb',
+    kind: 'forage',
+    names: { 'pt-BR': 'Erva Rara', en: 'Rare Herb' },
+    descriptions: {
+      'pt-BR': 'Folhagem aromática colhida perto dos menires antigos. Excelente para alquimia e vigor.',
+      en: 'Aromatic foliage gathered near the ancient menhirs. Prized for alchemy and vitality.',
+    },
+    sellPrice: 85,
+    energyRestore: 28,
+  },
+  copper_ore: {
+    id: 'copper_ore',
+    kind: 'ore',
+    names: { 'pt-BR': 'Minério de Cobre', en: 'Copper Ore' },
+    descriptions: {
+      'pt-BR': 'Minério exclusivo das Catacumbas Municipais. Vale 45 moedas.',
+      en: 'Exclusive ore mined inside the Municipal Catacombs. Sells for 45 gold.',
+    },
+    sellPrice: 45,
+    energyRestore: null,
+  },
+  iron_ore: {
+    id: 'iron_ore',
+    kind: 'ore',
+    names: { 'pt-BR': 'Minério de Ferro', en: 'Iron Ore' },
+    descriptions: {
+      'pt-BR': 'Minério resistente exclusivo das galerias fundas das Catacumbas. Vale 85 moedas.',
+      en: 'Sturdy ore exclusive to the Municipal Catacombs. Sells for 85 gold.',
+    },
+    sellPrice: 85,
+    energyRestore: null,
+  },
+  gold_ore: {
+    id: 'gold_ore',
+    kind: 'ore',
+    names: { 'pt-BR': 'Minério de Ouro', en: 'Gold Ore' },
+    descriptions: {
+      'pt-BR': 'Pepita brilhante encontrada a partir do Andar 5 das Catacumbas. Vale 160 moedas.',
+      en: 'Gleaming gold vein mined from Floor 5 onward in the Catacombs. Sells for 160 gold.',
+    },
+    sellPrice: 160,
+    energyRestore: null,
+  },
+  mist_quartz: {
+    id: 'mist_quartz',
+    kind: 'ore',
+    names: { 'pt-BR': 'Quartzo da Bruma', en: 'Mist Quartz' },
+    descriptions: {
+      'pt-BR': 'Cristal opalescente exclusivo das Catacumbas Municipais. Vale 120 moedas.',
+      en: 'Opalescent crystal exclusive to the Municipal Catacombs. Sells for 120 gold.',
+    },
+    sellPrice: 120,
+    energyRestore: null,
+  },
+  emerald_crystal: {
+    id: 'emerald_crystal',
+    kind: 'ore',
+    names: { 'pt-BR': 'Cristal Esmeralda', en: 'Emerald Crystal' },
+    descriptions: {
+      'pt-BR': 'Gema rara pulsante encontrada apenas nos Andares 6 a 10 das Catacumbas. Vale 300 moedas.',
+      en: 'Rare pulsing emerald gem found only on Catacombs Floors 6–10. Sells for 300 gold.',
+    },
+    sellPrice: 300,
+    energyRestore: null,
+  },
+  mist_essence: {
+    id: 'mist_essence',
+    kind: 'drop',
+    names: { 'pt-BR': 'Essência da Bruma', en: 'Mist Essence' },
+    descriptions: {
+      'pt-BR': 'Resíduo mágico deixado por Slimes da Névoa nas Catacumbas.',
+      en: 'Arcane residue dropped by Mist Slimes in the Catacombs.',
+    },
+    sellPrice: 55,
+    energyRestore: null,
+  },
+  shadow_wing: {
+    id: 'shadow_wing',
+    kind: 'drop',
+    names: { 'pt-BR': 'Asa Sombria', en: 'Shadow Wing' },
+    descriptions: {
+      'pt-BR': 'Membrana escura deixada por Morcegos das Catacumbas.',
+      en: 'Dark membrane dropped by Catacomb Bats.',
+    },
+    sellPrice: 85,
+    energyRestore: null,
+  },
+  ancient_bone: {
+    id: 'ancient_bone',
+    kind: 'drop',
+    names: { 'pt-BR': 'Osso Antigo', en: 'Ancient Bone' },
+    descriptions: {
+      'pt-BR': 'Relíquia deixada por Esqueletos Burocratas nos andares profundos.',
+      en: 'Relic dropped by Bureaucrat Skeletons in the deep catacombs.',
+    },
+    sellPrice: 125,
+    energyRestore: null,
+  },
+};
+
+export interface InventorySlot {
+  index: number;
+  id: ItemId | null;
+  kind: ItemKind | null;
+  cropId?: CropId;
+  quantity: number | null; // null for permanent tools or empty slots
+}
+
+export interface PlantedCrop {
+  cropId: CropId;
+  daysGrown: number;
+  stage: 0 | 1 | 2 | 3 | 4;
+  isRegrowing: boolean;
+  regrowDaysLeft: number;
+}
+
+export interface ArableTileState {
+  col: number;
+  row: number;
+  tilled: boolean;
+  watered: boolean;
+  fertilizer: FertilizerType;
+  crop: PlantedCrop | null;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface FarmParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  size: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface UseActionResult {
+  performed: boolean;
+  kind: 'till' | 'water' | 'plant' | 'eat' | 'fertilize' | 'none';
+  outOfEnergy: boolean;
+  alreadyFertilized?: boolean;
+  energyRestored?: number;
+  col: number;
+  row: number;
+}
+
+export interface HarvestResult {
+  harvested: boolean;
+  inventoryFull: boolean;
+  cropId?: CropId;
+  quantity: number;
+  regrew: boolean;
+  col: number;
+  row: number;
+}
+
+export interface EatResult {
+  ate: boolean;
+  alreadyFull: boolean;
+  restored: number;
+  itemId?: ItemId;
+}
+
+export interface ShipResult {
+  itemsShipped: number;
+  goldEarned: number;
+  bonusApplied: boolean;
+}
+
+export const ARABLE_BOUNDS = {
+  MIN_COL: 6,
+  MAX_COL: 18,
+  MIN_ROW: 10,
+  MAX_ROW: 15,
+} as const;
+
+export class FarmingSystem {
+  /** Unified 12-slot (expandable to 18-slot) inventory; slots 0..5 correspond directly to the 6-slot Quick Hotbar */
+  public inventory: InventorySlot[] = [];
+  public backpackUpgraded = false;
+  public selectedSlot = 0;
+
+  public gold = 100;
+  public day = 1;
+  public energy: number = ENERGY_CONFIG.MAX;
+  public maxEnergy: number = ENERGY_CONFIG.MAX;
+
+  public totalHarvested = 0;
+  public dailyGoldEarned = 0;
+  public pendingShippedGold = 0;
+  public dailyHarvests = 0;
+  public shippedItemsToday = 0;
+  public harvestedCounts: Record<CropId, number> = {
+    mist_turnip: 0,
+    golden_wheat: 0,
+    ash_fennel: 0,
+    wall_strawberry: 0,
+    eternal_pact_flower: 0,
+  };
+
+  public tiles: Map<string, ArableTileState> = new Map();
+  public floatingTexts: FloatingText[] = [];
+  public particles: FarmParticle[] = [];
+
+  constructor() {
+    this.reset();
+  }
+
+  public expandBackpack(): boolean {
+    if (this.backpackUpgraded) return false;
+    this.backpackUpgraded = true;
+    for (let i = this.inventory.length; i < 18; i++) {
+      this.inventory.push({ index: i, id: null, kind: null, quantity: null });
+    }
+    return true;
+  }
+
+  public hasItem(itemId: ItemId): boolean {
+    return this.inventory.some(
+      (s) => s.id === itemId && (s.quantity === null || s.quantity > 0)
+    );
+  }
+
+  public reset(): void {
+    this.selectedSlot = 0;
+    this.backpackUpgraded = false;
+    this.gold = 100;
+    this.day = 1;
+    this.maxEnergy = ENERGY_CONFIG.MAX;
+    this.energy = this.maxEnergy;
+    this.totalHarvested = 0;
+    this.dailyGoldEarned = 0;
+    this.pendingShippedGold = 0;
+    this.dailyHarvests = 0;
+    this.shippedItemsToday = 0;
+    this.harvestedCounts = {
+      mist_turnip: 0,
+      golden_wheat: 0,
+      ash_fennel: 0,
+      wall_strawberry: 0,
+      eternal_pact_flower: 0,
+    };
+
+    // 12-slot Inventory: Slots 0..5 start with Hoe, Watering Can, and 10 of each Spring seed
+    this.inventory = [
+      { index: 0, id: 'hoe', kind: 'tool', quantity: null },
+      { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
+      { index: 2, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
+      { index: 3, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
+      { index: 4, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
+      { index: 5, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
+      { index: 6, id: null, kind: null, quantity: null },
+      { index: 7, id: null, kind: null, quantity: null },
+      { index: 8, id: null, kind: null, quantity: null },
+      { index: 9, id: null, kind: null, quantity: null },
+      { index: 10, id: null, kind: null, quantity: null },
+      { index: 11, id: null, kind: null, quantity: null },
+    ];
+
+    this.tiles.clear();
+    for (let r = ARABLE_BOUNDS.MIN_ROW; r <= ARABLE_BOUNDS.MAX_ROW; r++) {
+      for (let c = ARABLE_BOUNDS.MIN_COL; c <= ARABLE_BOUNDS.MAX_COL; c++) {
+        this.tiles.set(this.key(c, r), {
+          col: c,
+          row: r,
+          tilled: false,
+          watered: false,
+          fertilizer: 'none',
+          crop: null,
+        });
+      }
+    }
+
+    this.floatingTexts = [];
+    this.particles = [];
+  }
+
+  public key(col: number, row: number): string {
+    return `${col},${row}`;
+  }
+
+  public isArable(col: number, row: number): boolean {
+    return (
+      col >= ARABLE_BOUNDS.MIN_COL &&
+      col <= ARABLE_BOUNDS.MAX_COL &&
+      row >= ARABLE_BOUNDS.MIN_ROW &&
+      row <= ARABLE_BOUNDS.MAX_ROW
+    );
+  }
+
+  public getTile(col: number, row: number): ArableTileState | null {
+    return this.tiles.get(this.key(col, row)) ?? null;
+  }
+
+  public getHotbarSnapshots(): InventorySlotSnapshot[] {
+    return this.inventory.slice(0, HOTBAR_SIZE).map((s) => ({ ...s }));
+  }
+
+  public getInventorySnapshots(): InventorySlotSnapshot[] {
+    return this.inventory.map((s) => ({ ...s }));
+  }
+
+  public getEquippedSlot(): InventorySlot {
+    return this.inventory[this.selectedSlot];
+  }
+
+  public selectSlot(index: number): void {
+    this.selectedSlot = ((index % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
+  }
+
+  public cycleSlot(delta: number): void {
+    this.selectSlot(this.selectedSlot + delta);
+  }
+
+  public restoreFullEnergy(bonus = 0): void {
+    this.energy = this.maxEnergy + Math.max(0, bonus);
+  }
+
+  public addMaxEnergy(bonus: number): void {
+    if (bonus <= 0) return;
+    this.maxEnergy += bonus;
+    this.energy = Math.min(this.maxEnergy + 15, this.energy + bonus);
+  }
+
+  /**
+   * Swaps an inventory slot (0..11) into the currently active Quick Hotbar slot (0..5),
+   * or selects it directly if it's already in the Quick Hotbar.
+   */
+  public equipOrSwapToActiveHotbar(inventoryIndex: number): boolean {
+    if (inventoryIndex < 0 || inventoryIndex >= this.inventory.length) return false;
+
+    if (inventoryIndex < HOTBAR_SIZE) {
+      this.selectedSlot = inventoryIndex;
+      return true;
+    }
+
+    const activeIdx = this.selectedSlot;
+    const targetSlot = this.inventory[inventoryIndex];
+    const activeSlot = this.inventory[activeIdx];
+
+    // Swap contents while preserving slot indices
+    const temp = {
+      id: activeSlot.id,
+      kind: activeSlot.kind,
+      cropId: activeSlot.cropId,
+      quantity: activeSlot.quantity,
+    };
+
+    activeSlot.id = targetSlot.id;
+    activeSlot.kind = targetSlot.kind;
+    activeSlot.cropId = targetSlot.cropId;
+    activeSlot.quantity = targetSlot.quantity;
+
+    targetSlot.id = temp.id;
+    targetSlot.kind = temp.kind;
+    targetSlot.cropId = temp.cropId;
+    targetSlot.quantity = temp.quantity;
+
+    return true;
+  }
+
+  /**
+   * Adds stackable item (harvested crop or seed) to the 12-slot inventory.
+   * Prefers stacking onto an existing matching slot, otherwise uses the first empty slot.
+   */
+  public addItemToInventory(itemId: ItemId, quantity: number): boolean {
+    if (quantity <= 0) return true;
+    const def = ITEM_CATALOG[itemId];
+
+    // Tools (e.g. Fishing Rods) are permanent non-stackable items
+    if (def.kind === 'tool') {
+      if (this.hasItem(itemId)) return false;
+      for (let i = HOTBAR_SIZE; i < this.inventory.length; i++) {
+        const slot = this.inventory[i];
+        if (slot.id === null) {
+          slot.id = def.id;
+          slot.kind = 'tool';
+          slot.cropId = undefined;
+          slot.quantity = null;
+          return true;
+        }
+      }
+      for (let i = 0; i < HOTBAR_SIZE; i++) {
+        const slot = this.inventory[i];
+        if (slot.id === null) {
+          slot.id = def.id;
+          slot.kind = 'tool';
+          slot.cropId = undefined;
+          slot.quantity = null;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 1. Try stacking on an existing slot with the same item
+    for (const slot of this.inventory) {
+      if (slot.id === itemId && slot.quantity !== null) {
+        slot.quantity += quantity;
+        return true;
+      }
+    }
+
+    // 2. Place in first empty slot (prefer backpack slots 6..N first so starter hotbar stays tidy, then 0..5)
+    for (let i = HOTBAR_SIZE; i < this.inventory.length; i++) {
+      const slot = this.inventory[i];
+      if (slot.id === null) {
+        slot.id = def.id;
+        slot.kind = def.kind;
+        slot.cropId = def.cropId;
+        slot.quantity = quantity;
+        return true;
+      }
+    }
+    for (let i = 0; i < HOTBAR_SIZE; i++) {
+      const slot = this.inventory[i];
+      if (slot.id === null) {
+        slot.id = def.id;
+        slot.kind = def.kind;
+        slot.cropId = def.cropId;
+        slot.quantity = quantity;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Consumes 1 unit of an edible harvested crop or baked food from an inventory slot to restore energy.
+   */
+  public eatFromSlot(
+    slotIndex: number,
+    herbalistBonus = false,
+    allowWhenEnergyFull = false
+  ): EatResult {
+    const slot = this.inventory[slotIndex];
+    if (!slot || !slot.id || !isEdibleItem(slot.kind) || (slot.quantity ?? 0) <= 0) {
+      return { ate: false, alreadyFull: false, restored: 0 };
+    }
+
+    const def = ITEM_CATALOG[slot.id];
+    const baseRestore = def.energyRestore ?? 0;
+    const restoreAmount = herbalistBonus ? Math.round(baseRestore * 1.2) : baseRestore;
+    if (restoreAmount <= 0) {
+      return { ate: false, alreadyFull: false, restored: 0 };
+    }
+
+    if (this.energy >= this.maxEnergy && !allowWhenEnergyFull) {
+      return { ate: false, alreadyFull: true, restored: 0, itemId: slot.id };
+    }
+
+    const before = this.energy;
+    this.energy = Math.min(this.maxEnergy, this.energy + restoreAmount);
+    const restored = Math.max(this.energy - before, allowWhenEnergyFull ? restoreAmount : 0);
+
+    this.consumeOneFromSlot(slotIndex);
+
+    return { ate: true, alreadyFull: false, restored, itemId: def.id };
+  }
+
+  /**
+   * Decrements 1 item from the given inventory slot (clears slot if stack reaches 0).
+   */
+  public consumeOneFromSlot(slotIndex: number): ItemId | null {
+    const slot = this.inventory[slotIndex];
+    if (!slot || !slot.id || (slot.quantity ?? 0) <= 0) return null;
+    const itemId = slot.id;
+    slot.quantity = (slot.quantity ?? 1) - 1;
+    if (slot.quantity <= 0) {
+      slot.id = null;
+      slot.kind = null;
+      slot.cropId = undefined;
+      slot.quantity = null;
+    }
+    return itemId;
+  }
+
+  /**
+   * Counts total quantity of a given itemId across all 12 inventory slots.
+   */
+  public getItemCount(itemId: ItemId): number {
+    let total = 0;
+    for (const slot of this.inventory) {
+      if (slot.id === itemId && slot.quantity !== null) {
+        total += slot.quantity;
+      }
+    }
+    return total;
+  }
+
+  /**
+   * Consumes `quantity` units of a given itemId across inventory slots.
+   * Returns true if successful, false (with no changes) if player doesn't have enough.
+   */
+  public consumeItemsById(itemId: ItemId, quantity: number): boolean {
+    if (quantity <= 0) return true;
+    if (this.getItemCount(itemId) < quantity) return false;
+
+    let remaining = quantity;
+    // Prefer consuming from backpack slots (6..N) before hotbar (0..5)
+    const order: number[] = [];
+    for (let i = HOTBAR_SIZE; i < this.inventory.length; i++) order.push(i);
+    for (let i = 0; i < HOTBAR_SIZE; i++) order.push(i);
+    for (const idx of order) {
+      if (remaining <= 0) break;
+      const slot = this.inventory[idx];
+      if (slot && slot.id === itemId && (slot.quantity ?? 0) > 0) {
+        const take = Math.min(remaining, slot.quantity ?? 0);
+        slot.quantity = (slot.quantity ?? 0) - take;
+        remaining -= take;
+        if (slot.quantity <= 0) {
+          slot.id = null;
+          slot.kind = null;
+          slot.cropId = undefined;
+          slot.quantity = null;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Purchases 1 unit from Clara's Bakery & Seed Shop directly with gold.
+   */
+  public buyShopItem(
+    itemId: ItemId,
+    price: number
+  ): { bought: boolean; reason?: 'no_gold' | 'inventory_full' } {
+    if (this.gold < price) {
+      return { bought: false, reason: 'no_gold' };
+    }
+    const added = this.addItemToInventory(itemId, 1);
+    if (!added) {
+      return { bought: false, reason: 'inventory_full' };
+    }
+    this.gold -= price;
+    return { bought: true };
+  }
+
+  public computeSellUnitPrice(
+    basePrice: number,
+    kind: ItemKind | null,
+    hasCard01Bonus: boolean,
+    hasTillerProfession = false,
+    hasArtisanProfession = false,
+    hasFisherProfession = false
+  ): number {
+    let mult = 1;
+    if (kind === 'crop') {
+      if (hasCard01Bonus) mult += 0.1;
+      if (hasTillerProfession) mult += 0.15;
+    } else if (kind === 'processed' || kind === 'food') {
+      if (hasArtisanProfession) mult += 0.25;
+    } else if (kind === 'fish') {
+      if (hasFisherProfession) mult += 0.25;
+    }
+    return Math.round(basePrice * mult);
+  }
+
+  /**
+   * Sells 1 or all units of a sellable slot directly at the shop for immediate gold.
+   */
+  public sellInventorySlotDirect(
+    slotIndex: number,
+    sellAll: boolean,
+    hasCard01Bonus: boolean,
+    hasTillerProfession = false,
+    hasArtisanProfession = false,
+    hasFisherProfession = false
+  ): { soldCount: number; goldEarned: number; itemId?: ItemId } {
+    const slot = this.inventory[slotIndex];
+    if (!slot || !slot.id || !isSellableGoodsKind(slot.kind) || (slot.quantity ?? 0) <= 0) {
+      return { soldCount: 0, goldEarned: 0 };
+    }
+    const def = ITEM_CATALOG[slot.id];
+    const baseUnitPrice = def.sellPrice ?? 0;
+    if (baseUnitPrice <= 0) return { soldCount: 0, goldEarned: 0 };
+
+    const unitPrice = this.computeSellUnitPrice(
+      baseUnitPrice,
+      slot.kind,
+      hasCard01Bonus,
+      hasTillerProfession,
+      hasArtisanProfession,
+      hasFisherProfession
+    );
+    const available = slot.quantity ?? 0;
+    const soldCount = sellAll ? available : 1;
+    const goldEarned = unitPrice * soldCount;
+    const soldItemId = slot.id;
+
+    slot.quantity = available - soldCount;
+    if (slot.quantity <= 0) {
+      slot.id = null;
+      slot.kind = null;
+      slot.cropId = undefined;
+      slot.quantity = null;
+    }
+
+    this.gold += goldEarned;
+    this.dailyGoldEarned += goldEarned;
+    return { soldCount, goldEarned, itemId: soldItemId };
+  }
+
+  /**
+   * Ships all harvested crops and processed goods currently in the inventory via the Shipping Box.
+   */
+  public shipAllHarvestedCrops(
+    hasCard01Bonus: boolean,
+    hasTillerProfession = false,
+    hasArtisanProfession = false,
+    hasFisherProfession = false
+  ): ShipResult {
+    let itemsShipped = 0;
+    let totalGold = 0;
+    let appliedCropBonus = false;
+
+    for (const slot of this.inventory) {
+      if (slot.id && isSellableGoodsKind(slot.kind) && (slot.quantity ?? 0) > 0) {
+        const def = ITEM_CATALOG[slot.id];
+        const qty = slot.quantity ?? 0;
+        const basePrice = def.sellPrice ?? 0;
+        const unitPrice = this.computeSellUnitPrice(
+          basePrice,
+          slot.kind,
+          hasCard01Bonus,
+          hasTillerProfession,
+          hasArtisanProfession,
+          hasFisherProfession
+        );
+        if (slot.kind === 'crop' && (hasCard01Bonus || hasTillerProfession)) {
+          appliedCropBonus = true;
+        }
+        itemsShipped += qty;
+        totalGold += unitPrice * qty;
+
+        slot.id = null;
+        slot.kind = null;
+        slot.cropId = undefined;
+        slot.quantity = null;
+      }
+    }
+
+    if (itemsShipped <= 0) {
+      return { itemsShipped: 0, goldEarned: 0, bonusApplied: false };
+    }
+
+    this.pendingShippedGold += totalGold;
+    this.dailyGoldEarned += totalGold;
+    this.shippedItemsToday += itemsShipped;
+
+    return {
+      itemsShipped,
+      goldEarned: totalGold,
+      bonusApplied: appliedCropBonus,
+    };
+  }
+
+  /**
+   * Computes the 32x32 tile immediately in front of the player's facing direction.
+   */
+  public getTargetTileAhead(
+    playerX: number,
+    playerY: number,
+    facing: Direction
+  ): { col: number; row: number } {
+    const baseCol = Math.floor(playerX / WORLD.TILE_SIZE);
+    const baseRow = Math.floor((playerY - 6) / WORLD.TILE_SIZE);
+
+    let dc = 0;
+    let dr = 0;
+    if (facing === 'north') dr = -1;
+    else if (facing === 'south') dr = 1;
+    else if (facing === 'west') dc = -1;
+    else if (facing === 'east') dc = 1;
+
+    return {
+      col: Math.max(0, Math.min(WORLD.COLS - 1, baseCol + dc)),
+      row: Math.max(0, Math.min(WORLD.ROWS - 1, baseRow + dr)),
+    };
+  }
+
+  /**
+   * Uses the currently equipped tool, seed, or edible crop on the target tile (col, row).
+   * Enforces Energy costs (Hoe: 4, Watering Can: 2). Blocks heavy tools when out of energy!
+   */
+  public useEquippedOnTile(
+    col: number,
+    row: number,
+    toolEnergyMultiplier = 1,
+    herbalistBonus = false
+  ): UseActionResult {
+    const slot = this.getEquippedSlot();
+
+    // If an edible harvested crop or baked food was swapped into the hotbar, allow eating it directly!
+    if (slot.id && isEdibleItem(slot.kind)) {
+      const eat = this.eatFromSlot(this.selectedSlot, herbalistBonus);
+      if (eat.ate) {
+        return {
+          performed: true,
+          kind: 'eat',
+          outOfEnergy: false,
+          energyRestored: eat.restored,
+          col,
+          row,
+        };
+      }
+      return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+    }
+
+    const tile = this.getTile(col, row);
+    if (!tile || !slot.id) {
+      return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+    }
+
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+
+    if (slot.id === 'hoe') {
+      if (!tile.tilled) {
+        const tillCost = Math.max(1, Math.round(ENERGY_CONFIG.TILL_COST * toolEnergyMultiplier));
+        if (this.energy <= 0 || this.energy < tillCost) {
+          return { performed: false, kind: 'none', outOfEnergy: true, col, row };
+        }
+        this.energy = Math.max(0, this.energy - tillCost);
+        tile.tilled = true;
+        tile.watered = false;
+        this.spawnBurst(cx, cy, '#4A3528', '#604534', 8);
+        return { performed: true, kind: 'till', outOfEnergy: false, col, row };
+      }
+      return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+    }
+
+    if (slot.id === 'watering_can') {
+      if (tile.tilled && !tile.watered) {
+        const waterCost = Math.max(1, Math.round(ENERGY_CONFIG.WATER_COST * toolEnergyMultiplier));
+        if (this.energy <= 0 || this.energy < waterCost) {
+          return { performed: false, kind: 'none', outOfEnergy: true, col, row };
+        }
+        this.energy = Math.max(0, this.energy - waterCost);
+        tile.watered = true;
+        this.spawnBurst(cx, cy - 2, '#6EC6E6', '#A6FFE0', 9);
+        return { performed: true, kind: 'water', outOfEnergy: false, col, row };
+      }
+      return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+    }
+
+    if (slot.kind === 'seed' && slot.cropId && (slot.quantity ?? 0) > 0) {
+      if (tile.tilled && !tile.crop) {
+        tile.crop = {
+          cropId: slot.cropId,
+          daysGrown: 0,
+          stage: 0,
+          isRegrowing: false,
+          regrowDaysLeft: 0,
+        };
+        slot.quantity = (slot.quantity ?? 1) - 1;
+        this.spawnBurst(cx, cy, '#D9B45B', '#EFE4CE', 6);
+        return { performed: true, kind: 'plant', outOfEnergy: false, col, row };
+      }
+    }
+
+    if (slot.kind === 'fertilizer' && (slot.quantity ?? 0) > 0) {
+      if (tile.tilled) {
+        if (tile.fertilizer !== 'none') {
+          return {
+            performed: false,
+            kind: 'none',
+            outOfEnergy: false,
+            alreadyFertilized: true,
+            col,
+            row,
+          };
+        }
+        const def = ITEM_CATALOG[slot.id];
+        const fertType = def.fertilizerType ?? 'organic';
+        tile.fertilizer = fertType;
+        this.consumeOneFromSlot(this.selectedSlot);
+        if (fertType === 'corrosive') {
+          this.spawnBurst(cx, cy, '#3FE0A0', '#E8A849', 10);
+        } else {
+          this.spawnBurst(cx, cy, '#4C7E56', '#D9B45B', 9);
+        }
+        return { performed: true, kind: 'fertilize', outOfEnergy: false, col, row };
+      }
+    }
+
+    return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+  }
+
+  /**
+   * Harvests a Mature (Stage 4) crop on the target tile (0 energy cost).
+   * Adds harvested items to the 12-slot Inventory so the player can eat, store, or ship them!
+   */
+  public harvestTile(col: number, row: number, language: Language): HarvestResult {
+    const tile = this.getTile(col, row);
+    if (!tile || !tile.crop || tile.crop.stage < 4) {
+      return {
+        harvested: false,
+        inventoryFull: false,
+        quantity: 0,
+        regrew: false,
+        col,
+        row,
+      };
+    }
+
+    const def = CROP_CATALOG[tile.crop.cropId];
+    const quantity = def.harvestYield;
+
+    const added = this.addItemToInventory(def.cropItemId, quantity);
+    if (!added) {
+      return {
+        harvested: false,
+        inventoryFull: true,
+        cropId: def.id,
+        quantity: 0,
+        regrew: false,
+        col,
+        row,
+      };
+    }
+
+    this.totalHarvested += quantity;
+    this.dailyHarvests += quantity;
+    this.harvestedCounts[def.id] += quantity;
+
+    let regrew = false;
+    if (def.regrowDays !== null) {
+      tile.crop.stage = 2;
+      tile.crop.isRegrowing = true;
+      tile.crop.regrowDaysLeft = def.regrowDays;
+      regrew = true;
+    } else {
+      tile.crop = null;
+      tile.fertilizer = 'none';
+    }
+
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 8;
+    const cropName = def.names[language];
+
+    this.spawnFloatingText(cx, cy - 4, `+${quantity} ${cropName}`, '#3FE0A0');
+    this.spawnBurst(cx, cy + 8, '#D9B45B', '#3FE0A0', 12);
+
+    return {
+      harvested: true,
+      inventoryFull: false,
+      cropId: def.id,
+      quantity,
+      regrew,
+      col,
+      row,
+    };
+  }
+
+  /**
+   * Called when waking up on a new morning:
+   * - Pays out pending Shipping Box profit into player gold
+   * - Restores Energy to 100/100
+   * - Advances all watered crops by +1 day & dries soil
+   * - Resets daily counters
+   */
+  public simulateNextDay(passiveGoldBonus = 0, spouseEnergyBonus = 0): number {
+    this.day += 1;
+    this.gold += this.pendingShippedGold + passiveGoldBonus;
+    this.pendingShippedGold = 0;
+    this.dailyGoldEarned = 0;
+    this.dailyHarvests = 0;
+    this.shippedItemsToday = 0;
+    this.restoreFullEnergy(spouseEnergyBonus);
+
+    let grownCount = 0;
+
+    this.tiles.forEach((tile) => {
+      if (tile.watered && tile.crop) {
+        const crop = tile.crop;
+        const def = CROP_CATALOG[crop.cropId];
+        const extraDays =
+          tile.fertilizer === 'corrosive' ? 2 : tile.fertilizer === 'organic' ? 1 : 0;
+        const stepDays = 1 + extraDays;
+
+        if (crop.stage < 4) {
+          if (crop.isRegrowing && def.regrowDays !== null) {
+            crop.regrowDaysLeft = Math.max(0, crop.regrowDaysLeft - stepDays);
+            crop.stage = this.computeRegrowStage(crop.regrowDaysLeft, def.regrowDays);
+          } else {
+            crop.daysGrown += stepDays;
+            crop.stage = this.computeGrowthStage(crop.daysGrown, def.daysToMature);
+          }
+          grownCount += 1;
+        }
+      }
+      tile.watered = false;
+    });
+
+    return grownCount;
+  }
+
+  private computeGrowthStage(daysGrown: number, daysToMature: number): 0 | 1 | 2 | 3 | 4 {
+    if (daysGrown >= daysToMature) return 4;
+    if (daysGrown <= 0) return 0;
+    const ratio = daysGrown / daysToMature;
+    if (ratio >= 0.72) return 3;
+    if (ratio >= 0.44) return 2;
+    return 1;
+  }
+
+  private computeRegrowStage(daysLeft: number, regrowDays: number): 2 | 3 | 4 {
+    if (daysLeft <= 0) return 4;
+    if (daysLeft <= Math.ceil(regrowDays * 0.5)) return 3;
+    return 2;
+  }
+
+  public spawnFloatingText(x: number, y: number, text: string, color: string): void {
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.45,
+      maxLife: 1.45,
+    });
+  }
+
+  public spawnBurst(
+    x: number,
+    y: number,
+    colorA: string,
+    colorB: string,
+    count: number
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const speed = 18 + Math.random() * 28;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 18,
+        color: i % 2 === 0 ? colorA : colorB,
+        size: Math.random() > 0.45 ? 3 : 2,
+        life: 0.42 + Math.random() * 0.22,
+        maxLife: 0.64,
+      });
+    }
+  }
+
+  public exportPlots(): Array<{
+    col: number;
+    row: number;
+    tilled: boolean;
+    watered: boolean;
+    fertilizer: FertilizerType;
+    cropId: CropId | null;
+    cropDaysGrown: number;
+    cropMature: boolean;
+    cropRegrowing: boolean;
+  }> {
+    const out: Array<{
+      col: number;
+      row: number;
+      tilled: boolean;
+      watered: boolean;
+      fertilizer: FertilizerType;
+      cropId: CropId | null;
+      cropDaysGrown: number;
+      cropMature: boolean;
+      cropRegrowing: boolean;
+    }> = [];
+    this.tiles.forEach((t) => {
+      out.push({
+        col: t.col,
+        row: t.row,
+        tilled: t.tilled,
+        watered: t.watered,
+        fertilizer: t.fertilizer,
+        cropId: t.crop ? t.crop.cropId : null,
+        cropDaysGrown: t.crop ? t.crop.daysGrown : 0,
+        cropMature: t.crop ? t.crop.stage === 4 : false,
+        cropRegrowing: t.crop ? t.crop.isRegrowing : false,
+      });
+    });
+    return out;
+  }
+
+  public restoreState(data: {
+    gold: number;
+    day: number;
+    energy: number;
+    maxEnergy: number;
+    selectedSlot: number;
+    backpackUpgraded: boolean;
+    inventorySlots: InventorySlotSnapshot[];
+    plots: Array<{
+      col: number;
+      row: number;
+      tilled: boolean;
+      watered: boolean;
+      fertilizer: FertilizerType;
+      cropId: CropId | null;
+      cropDaysGrown: number;
+      cropMature: boolean;
+      cropRegrowing: boolean;
+    }>;
+  }): void {
+    this.reset();
+    this.gold = Math.max(0, Math.round(data.gold));
+    this.day = Math.max(1, Math.round(data.day));
+    this.maxEnergy = Math.max(ENERGY_CONFIG.MAX, Math.round(data.maxEnergy));
+    this.energy = Math.max(0, Math.min(this.maxEnergy, Math.round(data.energy)));
+    this.selectedSlot = Math.max(0, Math.min(HOTBAR_SIZE - 1, data.selectedSlot));
+
+    if (data.backpackUpgraded) {
+      this.expandBackpack();
+    }
+
+    const slotCount = this.backpackUpgraded ? 18 : INVENTORY_SIZE;
+    this.inventory = [];
+    for (let i = 0; i < slotCount; i++) {
+      const saved = data.inventorySlots[i];
+      if (saved && saved.id && ITEM_CATALOG[saved.id]) {
+        const def = ITEM_CATALOG[saved.id];
+        this.inventory.push({
+          index: i,
+          id: def.id,
+          kind: def.kind,
+          cropId: def.cropId,
+          quantity: def.kind === 'tool' ? null : saved.quantity ?? 1,
+        });
+      } else {
+        this.inventory.push({ index: i, id: null, kind: null, quantity: null });
+      }
+    }
+
+    for (const p of data.plots) {
+      const key = `${p.col},${p.row}`;
+      const existing = this.tiles.get(key);
+      if (!existing) continue;
+      existing.tilled = p.tilled;
+      existing.watered = p.watered;
+      existing.fertilizer = p.fertilizer ?? 'none';
+      if (p.cropId && CROP_CATALOG[p.cropId]) {
+        const def = CROP_CATALOG[p.cropId];
+        existing.crop = {
+          cropId: p.cropId,
+          daysGrown: p.cropDaysGrown ?? 0,
+          stage: p.cropMature
+            ? 4
+            : this.computeGrowthStage(p.cropDaysGrown ?? 0, def.daysToMature),
+          isRegrowing: Boolean(p.cropRegrowing),
+          regrowDaysLeft: p.cropRegrowing && def.regrowDays ? def.regrowDays : 0,
+        };
+      } else {
+        existing.crop = null;
+      }
+    }
+  }
+
+  public updateEffects(dt: number): void {
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 16 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        this.floatingTexts.splice(i, 1);
+      }
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 68 * dt;
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+}

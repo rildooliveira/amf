@@ -1,0 +1,1343 @@
+import { MouseEvent, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Baby,
+  BookOpen,
+  Gamepad2,
+  Heart,
+  Keyboard,
+  Moon,
+  Pause,
+  Scale,
+  Shield,
+  Sparkles,
+  Sun,
+  Trophy,
+  Zap,
+} from 'lucide-react';
+import { ASSET_MANIFEST } from './assetManager';
+import { DEFAULT_APPEARANCE } from './characterCreator';
+import { CardArtwork } from './components/CardArtFallback';
+import { CharacterCreatorModal } from './components/CharacterCreatorModal';
+import { CivicBoardModal } from './components/CivicBoardModal';
+import { DynamicControlLegend } from './components/ControlPrompts';
+import { CraftingModal } from './components/CraftingModal';
+import { DialogueBox } from './components/DialogueBox';
+import { ElevatorModal } from './components/ElevatorModal';
+import { FishingModal } from './components/FishingModal';
+import { HotbarItemIcon } from './components/HotbarIcons';
+import { LedgerBookModal } from './components/LedgerBookModal';
+import { NpcActionMenu } from './components/NpcActionMenu';
+import { PauseMenuModal } from './components/PauseMenuModal';
+import { ProfessionModal } from './components/ProfessionModal';
+import { RadialWheel } from './components/RadialWheel';
+import { ShopModal } from './components/ShopModal';
+import { getAchievementDef } from './game/achievements';
+import { LEGEND_CARDS_CATALOG } from './game/cards';
+import { SKILL_ORDER } from './game/characterStats';
+import { GameSnapshot, InventorySlotSnapshot, SCREEN } from './game/config';
+import { CROP_CATALOG, ENERGY_CONFIG, ITEM_CATALOG } from './game/farming';
+import { DICTIONARY } from './game/i18n';
+import { GameEngine } from './game/main';
+import { NPC_CATALOG, NpcId } from './relationships';
+
+const INITIAL_INVENTORY: InventorySlotSnapshot[] = [
+  { index: 0, id: 'hoe', kind: 'tool', quantity: null },
+  { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
+  { index: 2, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
+  { index: 3, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
+  { index: 4, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
+  { index: 5, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
+  { index: 6, id: null, kind: null, quantity: null },
+  { index: 7, id: null, kind: null, quantity: null },
+  { index: 8, id: null, kind: null, quantity: null },
+  { index: 9, id: null, kind: null, quantity: null },
+  { index: 10, id: null, kind: null, quantity: null },
+  { index: 11, id: null, kind: null, quantity: null },
+];
+
+const INITIAL_SNAPSHOT: GameSnapshot = {
+  gameState: 'TITLE_MENU',
+  currentMap: 'farm',
+  language: 'pt-BR',
+  activeInput: 'keyboard',
+  isGamepadConnected: false,
+  showSafeArea: false,
+  titleFocus: 'lang-pt',
+  nearNpcId: null,
+  assetsLoaded: 0,
+  assetsTotal: Object.keys(ASSET_MANIFEST).length,
+  logoPtUrl: null,
+  logoEnUrl: null,
+  card02Url: null,
+  card03Url: null,
+  card04Url: null,
+  card05Url: null,
+  card06Url: null,
+  card07Url: null,
+  card08Url: null,
+  card09Url: null,
+  card10Url: null,
+  card11Url: null,
+  card12Url: null,
+  npcPortraitUrls: {
+    gideon: null,
+    bartolomeu: null,
+    clara: null,
+    helena: null,
+    silas: null,
+    livia: null,
+    camila: null,
+    mateus: null,
+    tenorio: null,
+    maria_helena: null,
+    bruto: null,
+    lucas: null,
+    rafael: null,
+    beatriz: null,
+    sofia: null,
+    arthur: null,
+  },
+  gold: 100,
+  civicSeals: 0,
+  shopDiscountRate: 0,
+  shippedGoldToday: 0,
+  day: 1,
+  selectedSlot: 0,
+  hotbarSlots: INITIAL_INVENTORY.slice(0, 6),
+  inventorySlots: INITIAL_INVENTORY,
+  backpackUpgraded: false,
+  unlockedCardIds: [],
+  recentCardBannerId: null,
+  card01BonusActive: false,
+  card02BonusActive: false,
+  timeFormatted: '06:00',
+  season: 'spring',
+  weekdayIndex: 0,
+  dayPhase: 'morning',
+  lanternActive: false,
+  sleepPromptOpen: false,
+  sleepFocus: 'yes',
+  daySummary: null,
+  cardLoreModalId: null,
+  fadeAlpha: 0,
+  energy: ENERGY_CONFIG.MAX,
+  maxEnergy: ENERGY_CONFIG.MAX,
+  energyWarningActive: false,
+  ledgerOpen: false,
+  ledgerTab: 'inventory',
+  inventorySelectedIndex: 0,
+  albumSelectedIndex: 0,
+  radialOpen: false,
+  radialHoveredIndex: 0,
+  dialogue: null,
+  dialoguePortraitUrl: null,
+  relationships: {
+    npcs: (Object.keys(NPC_CATALOG) as NpcId[]).map((id) => ({
+      id,
+      met: false,
+      points: 0,
+      hearts: 0,
+      maxHearts: 10,
+      progressInHeart: 0,
+      giftedToday: false,
+      romanceEligible: NPC_CATALOG[id].romanceEligible,
+      romanceCompatible:
+        NPC_CATALOG[id].romanceEligible && NPC_CATALOG[id].gender === 'female',
+      isDating: false,
+      isSpouse: false,
+      canDate: false,
+      canPropose: false,
+      canFamilyQuest: false,
+    })),
+    benefactor: 0,
+    tycoon: 0,
+    civicProfile: 'balanced',
+    spouseId: null,
+    cribInstalled: false,
+    hasChild: false,
+    familyStatus: 'none',
+    familyMode: null,
+    familyProgressDays: 0,
+    familyTotalDays: 14,
+  },
+  toasts: [],
+  prologueCompleted: false,
+  scene02Completed: false,
+  shopOpen: false,
+  activeShopId: 'bakery',
+  shopTab: 'buy',
+  shopSelectedIndex: 0,
+  ownedFurnitureIds: [],
+  ownedOutfitIds: ['farm_default'],
+  npcActionMenu: null,
+  craftingOpenStation: null,
+  craftingSelectedIndex: 0,
+  craftingStations: [
+    {
+      stationId: 'mill',
+      status: 'idle',
+      recipeId: null,
+      outputItemId: null,
+      elapsedMinutes: 0,
+      totalMinutes: 0,
+      progress: 0,
+    },
+    {
+      stationId: 'oven',
+      status: 'idle',
+      recipeId: null,
+      outputItemId: null,
+      elapsedMinutes: 0,
+      totalMinutes: 0,
+      progress: 0,
+    },
+    {
+      stationId: 'alchemy',
+      status: 'idle',
+      recipeId: null,
+      outputItemId: null,
+      elapsedMinutes: 0,
+      totalMinutes: 0,
+      progress: 0,
+    },
+  ],
+  civicBoardOpen: false,
+  civicBoardTab: 'decrees',
+  civicBoardSelectedIndex: 0,
+  completedDecreeIds: [],
+  completedWorkIds: [],
+  playerName: 'Aventureiro',
+  playerAppearance: { ...DEFAULT_APPEARANCE },
+  creatorFocusRow: 'name',
+  virtualKeyboardOpen: false,
+  virtualKeyboardRow: 0,
+  virtualKeyboardCol: 0,
+  unlockedAchievementIds: [],
+  activeAchievementBanner: null,
+  characterStats: {
+    attributes: {
+      strength: 0,
+      charisma: 0,
+      endurance: 0,
+      wisdom: 0,
+      dexterity: 0,
+      faith: 0,
+    },
+    skills: SKILL_ORDER.map((id) => ({
+      id,
+      level: 1,
+      xp: 0,
+      xpToNext: 100,
+      professionId: null,
+    })),
+    workoutsToday: 0,
+    maxWorkoutsPerDay: 2,
+    churchCharityDoneToday: false,
+    churchStudyDoneToday: false,
+    mariaTaskDoneToday: false,
+    pendingProfessionSkill: null,
+  },
+  professionChoiceIndex: 0,
+  hasSavedGame: false,
+  savedGameSummary: null,
+  pauseOpen: false,
+  pauseSelectedIndex: 0,
+  lastSavedAt: null,
+  fishing: null,
+  scene03Completed: false,
+  mineFloor: 1,
+  mineHp: 100,
+  mineMaxHp: 100,
+  unlockedElevatorFloors: [1],
+  elevatorModalOpen: false,
+  elevatorSelectedIndex: 0,
+  eternalPactUnlocked: false,
+};
+
+export default function App() {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+  const [snapshot, setSnapshot] = useState<GameSnapshot>(INITIAL_SNAPSHOT);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const engine = new GameEngine(canvas, 'pt-BR');
+    engineRef.current = engine;
+    const unsubscribe = engine.subscribe((next) => {
+      setSnapshot(next);
+    });
+    engine.start();
+
+    return () => {
+      unsubscribe();
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const handleCanvasClick = (e: MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const engine = engineRef.current;
+    if (!canvas || !engine) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const normX = (e.clientX - rect.left) / rect.width;
+    const normY = (e.clientY - rect.top) / rect.height;
+    engine.handleCanvasClick(normX, normY);
+  };
+
+  const handleStageMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    const stage = stageRef.current;
+    const engine = engineRef.current;
+    if (!stage || !engine || !snapshot.radialOpen) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const normX = (e.clientX - rect.left) / rect.width;
+    const normY = (e.clientY - rect.top) / rect.height;
+    engine.updateRadialPointer(normX, normY);
+  };
+
+  const t = DICTIONARY[snapshot.language];
+  const isXbox = snapshot.activeInput === 'gamepad';
+  const seasonLabel = t.seasons[snapshot.season];
+  const weekdayLabel = t.civicWeekdays[snapshot.weekdayIndex] ?? t.civicWeekdays[0];
+  const isNightPhase = snapshot.dayPhase === 'twilight' || snapshot.dayPhase === 'night';
+
+  const activeSlot = snapshot.hotbarSlots[snapshot.selectedSlot];
+  const activeItemLabel = (() => {
+    if (!activeSlot || !activeSlot.id) return t.inventoryEmptySlot;
+    const def = ITEM_CATALOG[activeSlot.id];
+    if (activeSlot.kind === 'seed' && activeSlot.cropId) {
+      const cropDef = CROP_CATALOG[activeSlot.cropId];
+      const regrowInfo = cropDef.regrowDays
+        ? ` · ${t.regrowBadge} ${cropDef.regrowDays}${t.daysUnit}`
+        : '';
+      return `${cropDef.seedNames[snapshot.language]} (${cropDef.daysToMature}${t.daysUnit}${regrowInfo})`;
+    }
+    if (
+      (activeSlot.kind === 'crop' ||
+        activeSlot.kind === 'food' ||
+        activeSlot.kind === 'fish' ||
+        activeSlot.kind === 'forage') &&
+      def.energyRestore
+    ) {
+      return `${def.names[snapshot.language]} (+${def.energyRestore} ${t.energyLabel})`;
+    }
+    if (activeSlot.kind === 'fertilizer' && def.growthBonusDays) {
+      return `${def.names[snapshot.language]} (+${def.growthBonusDays}${t.daysUnit})`;
+    }
+    return def.names[snapshot.language];
+  })();
+
+  const energyRatio = Math.max(0, Math.min(1, snapshot.energy / snapshot.maxEnergy));
+  const energyFillColor =
+    energyRatio < 0.2 ? '#9E2A2B' : energyRatio < 0.4 ? '#E8A849' : '#3E6B48';
+  const energyTextClass =
+    energyRatio < 0.2
+      ? 'text-[#E87A7A]'
+      : energyRatio < 0.4
+      ? 'text-[#E8A849]'
+      : 'text-[#EFE4CE]';
+
+  const loreModalCard = snapshot.cardLoreModalId
+    ? LEGEND_CARDS_CATALOG.find((c) => c.id === snapshot.cardLoreModalId) ?? null
+    : null;
+
+  const anyBlockingModal =
+    snapshot.dialogue !== null ||
+    snapshot.ledgerOpen ||
+    snapshot.shopOpen ||
+    snapshot.craftingOpenStation !== null ||
+    snapshot.civicBoardOpen ||
+    snapshot.npcActionMenu !== null ||
+    snapshot.sleepPromptOpen ||
+    snapshot.daySummary !== null ||
+    snapshot.cardLoreModalId !== null ||
+    snapshot.characterStats.pendingProfessionSkill !== null ||
+    snapshot.pauseOpen ||
+    snapshot.elevatorModalOpen ||
+    snapshot.fishing !== null;
+
+  return (
+    <main className="w-screen h-screen bg-[#1B2A38] flex items-center justify-center overflow-hidden">
+      {/* Strict 16:9 Xbox Stage scaled to fill viewport while maintaining exact 16:9 aspect ratio */}
+      <div
+        ref={stageRef}
+        onMouseMove={handleStageMouseMove}
+        className="relative overflow-hidden bg-[#1B2A38] shadow-[0_0_48px_rgba(0,0,0,0.65)] w-[min(100vw,calc(100vh*16/9))] h-[min(100vh,calc(100vw*9/16))]"
+      >
+        {/* Fixed 640x360 Pixel-Art Canvas scaled with crisp pixelated rendering */}
+        <canvas
+          ref={canvasRef}
+          width={SCREEN.WIDTH}
+          height={SCREEN.HEIGHT}
+          onClick={handleCanvasClick}
+          className="pixel-canvas block w-full h-full cursor-crosshair"
+        />
+
+        {/* 90% Title-Safe Area Container (exact 5% margin on all four edges for Xbox / TV) */}
+        <div className="pointer-events-none absolute inset-[5%] flex flex-col justify-between">
+          {snapshot.gameState === 'TITLE_MENU' ? (
+            /* ================= TITLE SCREEN / LANGUAGE SELECTOR ================= */
+            <div className="pointer-events-auto relative flex-1 flex flex-col items-center justify-center px-4">
+              <div
+                className="pointer-events-none absolute -inset-[6%] bg-[radial-gradient(ellipse_at_center,rgba(27,42,56,0.72)_0%,rgba(27,42,56,0.34)_62%,rgba(27,42,56,0.14)_100%)]"
+                aria-hidden="true"
+              />
+
+              <section
+                aria-label={t.gameTitle}
+                className="relative z-10 w-full max-w-[min(86%,540px)] flex flex-col items-center text-center"
+              >
+                {(snapshot.language === 'pt-BR' ? snapshot.logoPtUrl : snapshot.logoEnUrl) ? (
+                  <img
+                    src={
+                      (snapshot.language === 'pt-BR' ? snapshot.logoPtUrl : snapshot.logoEnUrl) ?? ''
+                    }
+                    alt={t.gameTitle}
+                    referrerPolicy="no-referrer"
+                    className="pixel-canvas max-h-[clamp(3.2rem,11vh,6.5rem)] w-auto object-contain drop-shadow-[0_3px_10px_rgba(27,42,56,0.95)]"
+                  />
+                ) : (
+                  <h1 className="font-gothic font-bold text-[#EFE4CE] tracking-wide leading-tight text-balance text-[clamp(1.35rem,3.3vw,2.7rem)] drop-shadow-[0_3px_10px_rgba(27,42,56,0.95)]">
+                    {t.gameTitle}
+                  </h1>
+                )}
+
+                <div
+                  className="mt-2 mb-3 h-[2px] w-32 bg-gradient-to-r from-transparent via-[#D9B45B] to-transparent"
+                  aria-hidden="true"
+                />
+
+                <p className="font-ui text-[#EFE4CE]/90 tracking-[0.01em] text-[clamp(0.72rem,1.25vw,0.96rem)] drop-shadow-[0_2px_6px_rgba(27,42,56,0.95)] mb-5">
+                  {t.gameSubtitle}
+                </p>
+
+                <div className="parchment-frame w-full max-w-[min(100%,410px)] p-4 sm:p-5 flex flex-col gap-3.5">
+                  <div className="flex items-center justify-between text-[#D9B45B] font-pixel tracking-wide text-xs sm:text-sm">
+                    <span>{t.selectLanguage}</span>
+                    <span className="text-[#EFE4CE]/75 font-pixel text-[11px] sm:text-xs">
+                      {isXbox ? t.inputXbox : t.inputKeyboard}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      data-focused={snapshot.titleFocus === 'lang-pt'}
+                      aria-pressed={snapshot.language === 'pt-BR'}
+                      onMouseEnter={() => engineRef.current?.setTitleFocus('lang-pt')}
+                      onClick={() => engineRef.current?.selectLanguage('pt-BR', 'play')}
+                      className="parchment-button cursor-pointer px-3 py-2.5 min-h-[42px] flex items-center justify-center gap-2 font-pixel text-sm sm:text-base whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#D9B45B]"
+                    >
+                      <span
+                        className={`text-xs ${
+                          snapshot.language === 'pt-BR' ? 'text-[#D9B45B]' : 'text-[#EFE4CE]/35'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        ◆
+                      </span>
+                      <span>{t.languagePtBr}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-focused={snapshot.titleFocus === 'lang-en'}
+                      aria-pressed={snapshot.language === 'en'}
+                      onMouseEnter={() => engineRef.current?.setTitleFocus('lang-en')}
+                      onClick={() => engineRef.current?.selectLanguage('en', 'play')}
+                      className="parchment-button cursor-pointer px-3 py-2.5 min-h-[42px] flex items-center justify-center gap-2 font-pixel text-sm sm:text-base whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#D9B45B]"
+                    >
+                      <span
+                        className={`text-xs ${
+                          snapshot.language === 'en' ? 'text-[#D9B45B]' : 'text-[#EFE4CE]/35'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        ◆
+                      </span>
+                      <span>{t.languageEn}</span>
+                    </button>
+                  </div>
+
+                  {snapshot.hasSavedGame && (
+                    <button
+                      type="button"
+                      data-focused={snapshot.titleFocus === 'continue'}
+                      onMouseEnter={() => engineRef.current?.setTitleFocus('continue')}
+                      onClick={() => engineRef.current?.continueSavedGame()}
+                      className="parchment-cta cursor-pointer w-full py-2 px-5 min-h-[46px] flex flex-col items-center justify-center gap-0.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#EFE4CE]"
+                    >
+                      <span className="font-gothic font-bold tracking-wider text-base sm:text-lg leading-tight">
+                        {t.titleContinueButton}
+                      </span>
+                      {snapshot.savedGameSummary && (
+                        <span className="font-pixel text-[10px] sm:text-[11px] text-[#EFE4CE]/90 tracking-wide leading-none">
+                          {snapshot.savedGameSummary.playerName} ·{' '}
+                          {t.seasons[snapshot.savedGameSummary.season]}, {t.dayLabel}{' '}
+                          {snapshot.savedGameSummary.day}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    data-focused={snapshot.titleFocus === 'play'}
+                    onMouseEnter={() => engineRef.current?.setTitleFocus('play')}
+                    onClick={() => engineRef.current?.startGame()}
+                    className={`${
+                      snapshot.hasSavedGame ? 'parchment-button' : 'parchment-cta'
+                    } cursor-pointer w-full py-2.5 px-5 min-h-[44px] flex items-center justify-center gap-2.5 font-gothic font-bold tracking-wider text-base sm:text-lg whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#EFE4CE]`}
+                  >
+                    <span>
+                      {snapshot.hasSavedGame ? t.titleNewGameButton : t.playButton}
+                    </span>
+                  </button>
+                </div>
+
+                <p className="mt-4 font-pixel text-[#EFE4CE]/90 text-[clamp(0.65rem,1.05vw,0.82rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] tracking-wide">
+                  {isXbox ? t.titleHintXbox : t.titleHintKeyboard}
+                </p>
+              </section>
+            </div>
+          ) : snapshot.gameState === 'CHARACTER_CREATOR' ? (
+            /* ================= CHARACTER CREATOR (STAGE 08A + CUSTOM NAME / XBOX VKB) ================= */
+            <CharacterCreatorModal
+              playerName={snapshot.playerName}
+              appearance={snapshot.playerAppearance}
+              focusRow={snapshot.creatorFocusRow}
+              virtualKeyboardOpen={snapshot.virtualKeyboardOpen}
+              virtualKeyboardRow={snapshot.virtualKeyboardRow}
+              virtualKeyboardCol={snapshot.virtualKeyboardCol}
+              language={snapshot.language}
+              isXbox={isXbox}
+              t={t}
+              onFocusRow={(row) => engineRef.current?.setCreatorFocusRow(row)}
+              onChangeName={(name) => engineRef.current?.setPlayerName(name)}
+              onToggleVirtualKeyboard={(open) => engineRef.current?.toggleVirtualKeyboard(open)}
+              onHoverVirtualKey={(r, c) => engineRef.current?.setVirtualKeyboardCursor(r, c)}
+              onPressVirtualKey={(key) => engineRef.current?.pressVirtualKeyboardKey(key)}
+              onBackspaceName={() => engineRef.current?.backspacePlayerName()}
+              onCycleOption={(row, delta) => engineRef.current?.cycleCreatorOption(row, delta)}
+              onSetField={(patch) => engineRef.current?.setPlayerAppearanceField(patch)}
+              onConfirm={() => engineRef.current?.confirmCharacterCreation()}
+            />
+          ) : (
+            /* ================= GAMEPLAY HUD (STRICTLY INSIDE 90% SAFE AREA) ================= */
+            <>
+              {/* Xbox Achievement Unlock Banner (Top-Center, Dark Parchment + Civic Gold) */}
+              {snapshot.activeAchievementBanner && (() => {
+                const achDef = getAchievementDef(snapshot.activeAchievementBanner.id);
+                return (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-40 parchment-frame border-2 border-[#D9B45B] px-3.5 py-2 shadow-[0_6px_22px_rgba(27,42,56,0.95)] flex items-center gap-2.5 min-w-[230px] max-w-[92%]"
+                  >
+                    <div className="w-8 h-8 shrink-0 bg-[#3A2E1E] border border-[#D9B45B] flex items-center justify-center text-[#D9B45B]">
+                      <Trophy className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex flex-col">
+                      <span className="font-pixel text-[9px] sm:text-[10px] text-[#D9B45B] uppercase tracking-wider leading-none">
+                        {t.achievementUnlockedBannerLabel}
+                      </span>
+                      <span className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate mt-0.5">
+                        {achDef.titles[snapshot.language]}
+                      </span>
+                    </div>
+                    <span className="ml-auto pl-2 font-pixel text-xs font-bold text-[#D9B45B] tabular-nums shrink-0">
+                      {achDef.gamerscore}G
+                    </span>
+                  </div>
+                );
+              })()}
+              <header className="flex items-start justify-between gap-3 w-full">
+                {/* Top-Left: Location Name + Compact System Controls & Discreet Affinity/Reputation Toasts */}
+                <div className="flex flex-col items-start gap-1.5">
+                  <div className="parchment-frame px-3 py-1.5 sm:px-3.5 sm:py-2 pointer-events-auto flex flex-col gap-1.5">
+                    <span className="font-gothic font-bold text-[#EFE4CE] tracking-wide whitespace-nowrap block leading-none text-[clamp(0.74rem,1.25vw,0.98rem)]">
+                      {snapshot.currentMap === 'house'
+                        ? t.locationHouseName
+                        : snapshot.currentMap === 'square'
+                        ? t.locationSquareName
+                        : snapshot.currentMap === 'church'
+                        ? t.locationChurchName
+                        : snapshot.currentMap === 'gym'
+                        ? t.locationGymName
+                        : snapshot.currentMap === 'beach'
+                        ? t.locationBeachName
+                        : snapshot.currentMap === 'woods'
+                        ? t.locationWoodsName
+                        : snapshot.currentMap === 'mines'
+                        ? `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}`
+                        : t.locationName}
+                    </span>
+
+                    <div className="flex items-center gap-1.5 sm:gap-2 font-pixel text-[#EFE4CE]/90 leading-none text-[clamp(0.54rem,0.85vw,0.72rem)] whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        {isXbox ? (
+                          <Gamepad2 className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
+                        ) : (
+                          <Keyboard className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
+                        )}
+                        <span>{isXbox ? t.inputXbox : t.inputKeyboard}</span>
+                      </span>
+
+                      <span className="text-[#D9B45B]/50" aria-hidden="true">
+                        ·
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.toggleLanguage()}
+                        className="cursor-pointer hover:text-[#D9B45B] transition-colors shrink-0"
+                      >
+                        {isXbox ? t.langHudBadgeGamepad : t.langHudBadge}
+                      </button>
+
+                      <span className="text-[#D9B45B]/50" aria-hidden="true">
+                        ·
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.toggleSafeArea()}
+                        aria-pressed={snapshot.showSafeArea}
+                        className={`cursor-pointer transition-colors shrink-0 ${
+                          snapshot.showSafeArea ? 'text-[#D9B45B]' : 'hover:text-[#D9B45B]'
+                        }`}
+                      >
+                        {t.safeAreaHud}
+                      </button>
+
+                      <span className="text-[#D9B45B]/50" aria-hidden="true">
+                        ·
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.toggleLedger(true, 'inventory')}
+                        className="cursor-pointer inline-flex items-center gap-1 text-[#D9B45B] hover:text-[#EFE4CE] transition-colors shrink-0"
+                      >
+                        <BookOpen className="w-3 h-3" aria-hidden="true" />
+                        <span>{t.ledgerHudLabel}</span>
+                      </button>
+
+                      <span className="text-[#D9B45B]/50" aria-hidden="true">
+                        ·
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.toggleLedger(true, 'cards')}
+                        className="cursor-pointer text-[#3FE0A0] hover:text-[#D9B45B] transition-colors tabular-nums shrink-0"
+                      >
+                        {t.cardsHudLabel} {snapshot.unlockedCardIds.length}/12
+                      </button>
+
+                      <span className="text-[#D9B45B]/50" aria-hidden="true">
+                        ·
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.togglePause(true)}
+                        className="cursor-pointer inline-flex items-center gap-1 text-[#EFE4CE]/90 hover:text-[#D9B45B] transition-colors shrink-0"
+                      >
+                        <Pause className="w-3 h-3" aria-hidden="true" />
+                        <span>{t.pauseHudButton}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Discreet Affinity / Civic Reputation / Welcome Gift Toasts */}
+                  {snapshot.toasts.length > 0 && (
+                    <div
+                      aria-live="polite"
+                      className="flex flex-col items-start gap-1"
+                    >
+                      {snapshot.toasts.map((toast) => (
+                        <div
+                          key={toast.id}
+                          className={`px-2.5 py-1 bg-[#241E1C]/95 border shadow-[0_3px_10px_rgba(27,42,56,0.85)] flex items-center gap-1.5 font-pixel text-[clamp(0.58rem,0.9vw,0.75rem)] leading-none ${
+                            toast.tone === 'warning' ? 'border-[#9E2A2B]' : 'border-[#D9B45B]'
+                          }`}
+                        >
+                          {toast.tone === 'affinity' && (
+                            <Heart
+                              className="w-3 h-3 text-[#A65238] fill-[#A65238] shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {(toast.tone === 'benefactor' || toast.tone === 'tycoon') && (
+                            <Scale
+                              className={`w-3 h-3 shrink-0 ${
+                                toast.tone === 'benefactor' ? 'text-[#3FE0A0]' : 'text-[#E8A849]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {toast.tone === 'reward' && (
+                            <Sparkles
+                              className="w-3 h-3 text-[#D9B45B] shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {toast.tone === 'warning' && (
+                            <AlertTriangle
+                              className="w-3 h-3 text-[#E8A849] shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span
+                            className={
+                              toast.tone === 'benefactor'
+                                ? 'text-[#3FE0A0]'
+                                : toast.tone === 'tycoon' || toast.tone === 'reward'
+                                ? 'text-[#D9B45B]'
+                                : toast.tone === 'warning'
+                                ? 'text-[#E8A849]'
+                                : 'text-[#EFE4CE]'
+                            }
+                          >
+                            {toast.text}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Top-Right: Civic Ledger Clock Box + Energy Bar + [T] +2h Debug Shortcut */}
+                <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
+                  <div className="parchment-frame px-3 py-1.5 sm:px-3.5 sm:py-2 min-w-[clamp(155px,19vw,234px)] flex flex-col gap-1">
+                    {/* Clock + Season & Day */}
+                    <div className="flex items-center justify-between gap-3 leading-none">
+                      <span className="inline-flex items-center gap-1.5 font-pixel font-bold text-[#EFE4CE] tabular-nums text-[clamp(0.76rem,1.25vw,1rem)]">
+                        {isNightPhase ? (
+                          <Moon className="w-3.5 h-3.5 text-[#3FE0A0]" aria-hidden="true" />
+                        ) : (
+                          <Sun className="w-3.5 h-3.5 text-[#E8A849]" aria-hidden="true" />
+                        )}
+                        <span>{snapshot.timeFormatted}</span>
+                      </span>
+
+                      <span className="font-pixel text-[#EFE4CE]/90 tabular-nums whitespace-nowrap text-[clamp(0.58rem,0.9vw,0.76rem)]">
+                        {seasonLabel} — {t.dayLabel} {snapshot.day}
+                      </span>
+                    </div>
+
+                    {/* Civic Weekday */}
+                    <div className="font-pixel text-[#D9B45B] leading-none whitespace-nowrap text-[clamp(0.54rem,0.84vw,0.72rem)]">
+                      {weekdayLabel}
+                    </div>
+
+                    {/* Ledger Divider + Gold + Civic Seals */}
+                    <div className="mt-0.5 pt-1 border-t border-[#4A3528] flex items-center justify-between gap-2 leading-none font-pixel text-[clamp(0.58rem,0.92vw,0.78rem)]">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[#EFE4CE]/70">{t.goldLabel}</span>
+                        <span className="font-bold text-[#D9B45B] tabular-nums">
+                          {snapshot.gold}
+                        </span>
+                        {snapshot.shippedGoldToday > 0 && (
+                          <span className="text-[#3FE0A0] text-[clamp(0.5rem,0.76vw,0.65rem)] tabular-nums">
+                            (+{snapshot.shippedGoldToday})
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        title={t.civicSealsLabel}
+                        className="inline-flex items-center gap-1 pl-2 border-l border-[#4A3528]"
+                      >
+                        <svg
+                          viewBox="0 0 12 12"
+                          className="w-3 h-3 shrink-0"
+                          aria-hidden="true"
+                        >
+                          <circle
+                            cx="6"
+                            cy="6"
+                            r="5"
+                            fill="#9E2A2B"
+                            stroke="#D9B45B"
+                            strokeWidth="1.2"
+                          />
+                          <circle cx="6" cy="6" r="2" fill="#D9B45B" />
+                        </svg>
+                        <span className="font-bold text-[#EFE4CE] tabular-nums">
+                          {snapshot.civicSeals}
+                        </span>
+                        <span className="text-[#EFE4CE]/65 text-[clamp(0.48rem,0.72vw,0.62rem)]">
+                          {t.civicSealsShort}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Energy / Stamina Bar */}
+                    <div className="mt-0.5 pt-1 border-t border-[#4A3528]/80 flex flex-col gap-1">
+                      <div className="flex items-center justify-between leading-none font-pixel text-[clamp(0.52rem,0.82vw,0.68rem)]">
+                        <span className="inline-flex items-center gap-1 text-[#EFE4CE]/80">
+                          <Zap className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
+                          <span>{t.energyLabel}</span>
+                        </span>
+                        <span className={`font-bold tabular-nums ${energyTextClass}`}>
+                          {snapshot.energy}/{snapshot.maxEnergy}
+                        </span>
+                      </div>
+                      <svg
+                        viewBox="0 0 100 8"
+                        preserveAspectRatio="none"
+                        role="progressbar"
+                        aria-label={t.energyLabel}
+                        aria-valuenow={snapshot.energy}
+                        aria-valuemin={0}
+                        aria-valuemax={snapshot.maxEnergy}
+                        className="w-full h-2 block bg-[#191513] border border-[#4A3528]"
+                      >
+                        <rect
+                          x="0"
+                          y="0"
+                          width={Math.round(energyRatio * 100)}
+                          height="8"
+                          fill={energyFillColor}
+                        />
+                        <rect
+                          x="0"
+                          y="0"
+                          width={Math.round(energyRatio * 100)}
+                          height="2"
+                          fill="#EFE4CE"
+                          opacity="0.22"
+                        />
+                      </svg>
+                    </div>
+
+                    {/* Mines / Catacombs HP Bar (Visible Inside Mines) */}
+                    {snapshot.currentMap === 'mines' && (() => {
+                      const hpRatio = Math.max(
+                        0,
+                        Math.min(1, snapshot.mineHp / Math.max(1, snapshot.mineMaxHp))
+                      );
+                      return (
+                        <div className="mt-0.5 pt-1 border-t border-[#4A3528]/80 flex flex-col gap-1">
+                          <div className="flex items-center justify-between leading-none font-pixel text-[clamp(0.52rem,0.82vw,0.68rem)]">
+                            <span className="inline-flex items-center gap-1 text-[#E87A7A]">
+                              <Shield className="w-3 h-3 text-[#9E2A2B]" aria-hidden="true" />
+                              <span>{t.minesHpLabel}</span>
+                            </span>
+                            <span className="font-bold tabular-nums text-[#EFE4CE]">
+                              {snapshot.mineHp}/{snapshot.mineMaxHp}
+                            </span>
+                          </div>
+                          <svg
+                            viewBox="0 0 100 8"
+                            preserveAspectRatio="none"
+                            role="progressbar"
+                            aria-label={t.minesHpLabel}
+                            aria-valuenow={snapshot.mineHp}
+                            aria-valuemin={0}
+                            aria-valuemax={snapshot.mineMaxHp}
+                            className="w-full h-2 block bg-[#191513] border border-[#4A3528]"
+                          >
+                            <rect
+                              x="0"
+                              y="0"
+                              width={Math.round(hpRatio * 100)}
+                              height="8"
+                              fill="#9E2A2B"
+                            />
+                            <rect
+                              x="0"
+                              y="0"
+                              width={Math.round(hpRatio * 100)}
+                              height="2"
+                              fill="#EFE4CE"
+                              opacity="0.22"
+                            />
+                          </svg>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Debug shortcuts ([T] +2h & [F2] +200 Affinity when Safe Area / Debug Mode is toggled) */}
+                  {!anyBlockingModal && (
+                    <div className="flex flex-col items-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.debugAdvanceTime()}
+                        title={t.debugAdvanceTimeTitle}
+                        className="parchment-button cursor-pointer px-2.5 py-1 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#D9B45B] hover:text-[#EFE4CE] whitespace-nowrap shrink-0"
+                      >
+                        {isXbox ? t.debugAdvanceTimeShortXbox : t.debugAdvanceTimeShort}
+                      </button>
+
+                      {snapshot.showSafeArea && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => engineRef.current?.debugBoostNearestNpcAffinity()}
+                            className="parchment-button cursor-pointer px-2.5 py-1 font-pixel text-[clamp(0.52rem,0.78vw,0.68rem)] text-[#3FE0A0] hover:text-[#EFE4CE] whitespace-nowrap shrink-0"
+                          >
+                            {t.debugAffinityButton}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => engineRef.current?.debugAddSkillXp()}
+                            className="parchment-button cursor-pointer px-2.5 py-1 font-pixel text-[clamp(0.52rem,0.78vw,0.68rem)] text-[#D9B45B] hover:text-[#EFE4CE] whitespace-nowrap shrink-0"
+                          >
+                            {t.debugSkillXpButton}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </header>
+
+              {/* Bilingual Out-of-Energy Warning Banner */}
+              {snapshot.energyWarningActive && !anyBlockingModal && (
+                <div
+                  role="alert"
+                  className="self-center px-3.5 py-1.5 bg-[#241E1C]/95 border-2 border-[#9E2A2B] shadow-[0_4px_14px_rgba(27,42,56,0.9)] font-pixel text-[#EFE4CE] text-[clamp(0.66rem,1.05vw,0.86rem)] flex items-center gap-2"
+                >
+                  <Zap className="w-3.5 h-3.5 text-[#E8A849] shrink-0" aria-hidden="true" />
+                  <span>{t.outOfEnergyWarning}</span>
+                </div>
+              )}
+
+              {/* Bottom-Center: 6-Slot Quick Hotbar + Dynamic Xbox/Keyboard Legend */}
+              {!anyBlockingModal && (
+                <footer className="flex flex-col items-center gap-1.5 w-full">
+                  <div className="font-pixel text-[#EFE4CE] text-[clamp(0.6rem,0.95vw,0.78rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] whitespace-nowrap">
+                    {activeItemLabel}
+                  </div>
+
+                  <div
+                    role="toolbar"
+                    aria-label="Hotbar"
+                    className="pointer-events-auto parchment-frame p-1 sm:p-1.5 flex items-center gap-1 sm:gap-1.5"
+                  >
+                    {snapshot.hotbarSlots.map((slot, idx) => {
+                      const isSelected = snapshot.selectedSlot === idx;
+                      const qty = slot.quantity;
+                      const isDepleted = qty !== null && qty <= 0;
+
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => engineRef.current?.selectHotbarSlot(idx)}
+                          aria-pressed={isSelected}
+                          className={`relative cursor-pointer w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-[#D9B45B] ${
+                            isSelected
+                              ? 'bg-[#352B25] border-2 border-[#D9B45B] shadow-[inset_0_0_8px_rgba(217,180,91,0.32)]'
+                              : 'bg-[#241E1C] border border-[#4A3528] hover:border-[#D9B45B]/60'
+                          } ${isDepleted ? 'opacity-45' : ''}`}
+                        >
+                          <span className="absolute top-0.5 left-1 font-pixel text-[9px] sm:text-[10px] leading-none text-[#EFE4CE]/65 tabular-nums">
+                            {idx + 1}
+                          </span>
+
+                          {slot.id ? (
+                            <HotbarItemIcon itemId={slot.id} />
+                          ) : (
+                            <span className="font-pixel text-[10px] text-[#EFE4CE]/20">—</span>
+                          )}
+
+                          {qty !== null && (
+                            <span className="absolute bottom-0.5 right-1 font-pixel text-[9px] sm:text-[11px] font-semibold leading-none text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
+                              {qty}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <DynamicControlLegend isXbox={isXbox} t={t} language={snapshot.language} />
+                </footer>
+              )}
+
+              {/* ================= BRANCHING DIALOGUE BOX (SCENE 01 & GIDEON BARKS) ================= */}
+              {snapshot.dialogue && (
+                <DialogueBox
+                  dialogue={snapshot.dialogue}
+                  portraitUrl={snapshot.dialoguePortraitUrl}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onAdvance={(choiceIdx) => engineRef.current?.advanceDialogue(choiceIdx)}
+                  onHoverChoice={(choiceIdx) => engineRef.current?.selectDialogueChoice(choiceIdx)}
+                />
+              )}
+
+              {/* ================= XBOX / KEYBOARD RADIAL TOOL WHEEL ([LT] / [Q] HELD) ================= */}
+              {snapshot.radialOpen && !anyBlockingModal && (
+                <RadialWheel
+                  slots={snapshot.hotbarSlots}
+                  hoveredIndex={snapshot.radialHoveredIndex}
+                  selectedSlot={snapshot.selectedSlot}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onHoverSlice={(idx) => engineRef.current?.setRadialHoveredIndex(idx)}
+                />
+              )}
+
+              {/* ================= SLEEP CONFIRMATION PROMPT ================= */}
+              {snapshot.sleepPromptOpen && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={t.sleepModalQuestion}
+                  className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#1B2A38]/55 p-3"
+                >
+                  <div className="parchment-frame w-full max-w-[min(90%,360px)] p-4 sm:p-5 flex flex-col items-center text-center gap-4">
+                    <h2 className="font-gothic font-bold text-[#EFE4CE] text-[clamp(0.95rem,1.6vw,1.25rem)] leading-snug">
+                      {t.sleepModalQuestion}
+                    </h2>
+
+                    <div className="grid grid-cols-2 gap-3 w-full">
+                      <button
+                        type="button"
+                        data-focused={snapshot.sleepFocus === 'yes'}
+                        onMouseEnter={() => engineRef.current?.setSleepFocus('yes')}
+                        onClick={() => engineRef.current?.confirmSleep(false)}
+                        className="parchment-cta cursor-pointer py-2 px-4 min-h-[42px] font-pixel text-sm sm:text-base whitespace-nowrap"
+                      >
+                        {t.sleepYes}
+                      </button>
+
+                      <button
+                        type="button"
+                        data-focused={snapshot.sleepFocus === 'no'}
+                        onMouseEnter={() => engineRef.current?.setSleepFocus('no')}
+                        onClick={() => engineRef.current?.cancelSleepPrompt()}
+                        className="parchment-button cursor-pointer py-2 px-4 min-h-[42px] font-pixel text-sm sm:text-base whitespace-nowrap"
+                      >
+                        {t.sleepNo}
+                      </button>
+                    </div>
+
+                    {snapshot.relationships.spouseId !== null &&
+                      !snapshot.relationships.cribInstalled && (
+                        <button
+                          type="button"
+                          data-focused={snapshot.sleepFocus === 'crib'}
+                          onMouseEnter={() => engineRef.current?.setSleepFocus('crib')}
+                          onClick={() => engineRef.current?.installNurseryCrib()}
+                          className="parchment-button cursor-pointer w-full py-2 px-3 min-h-[40px] flex items-center justify-center gap-1.5 font-pixel text-xs sm:text-sm text-[#3FE0A0] hover:text-[#EFE4CE]"
+                        >
+                          <Baby className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>{t.cribInstallAction}</span>
+                        </button>
+                      )}
+
+                    <p className="font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/75">
+                      {isXbox ? t.sleepHintXbox : t.sleepHintKeyboard}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* ================= DAY SUMMARY ("BALANÇO DO DIA") ================= */}
+              {snapshot.daySummary && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={t.daySummaryTitle}
+                  className="pointer-events-auto absolute inset-0 flex items-center justify-center p-3"
+                >
+                  <div className="parchment-frame w-full max-w-[min(92%,440px)] p-4 sm:p-6 flex flex-col gap-4">
+                    <div className="text-center border-b border-[#4A3528] pb-3">
+                      <h2 className="font-gothic font-bold text-[#D9B45B] text-[clamp(1.1rem,2vw,1.5rem)] tracking-wide">
+                        {t.daySummaryTitle}
+                      </h2>
+                      <p className="font-pixel text-xs sm:text-sm text-[#EFE4CE]/90 mt-1">
+                        {t.seasons[snapshot.daySummary.season]} — {t.dayLabel}{' '}
+                        {snapshot.daySummary.day} ·{' '}
+                        {t.civicWeekdays[snapshot.daySummary.weekdayIndex]}
+                      </p>
+                      {snapshot.daySummary.exhausted && (
+                        <p className="font-ui text-xs text-[#E8A849] mt-1.5">
+                          {t.daySummaryExhaustedNote}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-2.5 font-pixel text-xs sm:text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#EFE4CE]/80">{t.daySummaryClosedDay}</span>
+                        <span className="text-[#EFE4CE] tabular-nums">
+                          {t.dayLabel} {snapshot.daySummary.day}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#EFE4CE]/80">{t.daySummaryHarvests}</span>
+                        <span className="text-[#3FE0A0] tabular-nums font-bold">
+                          {snapshot.daySummary.harvestsCount}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#EFE4CE]/80">{t.daySummaryShippedItems}</span>
+                        <span className="text-[#EFE4CE] tabular-nums font-bold">
+                          {snapshot.daySummary.shippedItemsCount}
+                        </span>
+                      </div>
+                      {snapshot.daySummary.passiveGoldEarned > 0 && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#3FE0A0]">{t.daySummaryPassiveGold}</span>
+                          <span className="text-[#3FE0A0] tabular-nums font-bold">
+                            +{snapshot.daySummary.passiveGoldEarned} {t.goldLabel}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between pt-2 border-t border-[#4A3528]">
+                        <span className="text-[#EFE4CE]">{t.daySummaryGoldEarned}</span>
+                        <span className="text-[#D9B45B] tabular-nums font-bold text-sm sm:text-base">
+                          +{snapshot.daySummary.goldEarned + snapshot.daySummary.passiveGoldEarned}{' '}
+                          {t.goldLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    {snapshot.daySummary.familyMilestoneNote && (
+                      <div className="border border-[#D9B45B]/70 bg-[#2C231D] px-3 py-2 text-center font-ui text-xs text-[#3FE0A0] leading-relaxed">
+                        {snapshot.daySummary.familyMilestoneNote}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      data-focused="true"
+                      onClick={() => engineRef.current?.wakeUpNextDay()}
+                      className="parchment-cta cursor-pointer w-full py-2.5 px-4 min-h-[44px] font-pixel text-sm sm:text-base tracking-wide whitespace-nowrap"
+                    >
+                      {isXbox ? t.daySummaryWakeXbox : t.daySummaryWakeKeyboard}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* ================= CARD DISCOVERY LORE MODAL (E.G. CARD #01 / #02) ================= */}
+              {loreModalCard && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={loreModalCard.names[snapshot.language]}
+                  className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#1B2A38]/75 p-3"
+                >
+                  <div className="parchment-frame w-full max-w-[min(94%,540px)] p-4 sm:p-5 flex flex-col gap-4">
+                    <div className="flex items-center justify-between border-b border-[#4A3528] pb-2">
+                      <span className="inline-flex items-center gap-1.5 font-pixel text-xs sm:text-sm text-[#3FE0A0]">
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t.cardsDiscoveredToast}</span>
+                      </span>
+                      <span className="font-pixel text-xs text-[#D9B45B] tabular-nums">
+                        {snapshot.unlockedCardIds.length} / 12
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+                      <div className="shrink-0">
+                        <CardArtwork
+                          cardId={loreModalCard.id}
+                          imageUrl={
+                            loreModalCard.id === 2
+                              ? snapshot.card02Url
+                              : loreModalCard.id === 3
+                              ? snapshot.card03Url
+                              : loreModalCard.id === 4
+                              ? snapshot.card04Url
+                              : loreModalCard.id === 5
+                              ? snapshot.card05Url
+                              : loreModalCard.id === 6
+                              ? snapshot.card06Url
+                              : loreModalCard.id === 7
+                              ? snapshot.card07Url
+                              : loreModalCard.id === 8
+                              ? snapshot.card08Url
+                              : loreModalCard.id === 9
+                              ? snapshot.card09Url
+                              : loreModalCard.id === 10
+                              ? snapshot.card10Url
+                              : loreModalCard.id === 11
+                              ? snapshot.card11Url
+                              : loreModalCard.id === 12
+                              ? snapshot.card12Url
+                              : null
+                          }
+                          alt={loreModalCard.names[snapshot.language]}
+                        />
+                      </div>
+
+                      <div className="flex flex-col text-left gap-1.5">
+                        <span className="font-pixel text-xs text-[#D9B45B]">
+                          {loreModalCard.titles[snapshot.language]}
+                        </span>
+                        <h2 className="font-gothic font-bold text-[#EFE4CE] text-base sm:text-lg leading-snug">
+                          {loreModalCard.names[snapshot.language]}
+                        </h2>
+                        <p className="font-ui text-xs sm:text-sm text-[#EFE4CE]/90 leading-relaxed">
+                          {loreModalCard.lore[snapshot.language]}
+                        </p>
+                        <div className="mt-1 pt-1.5 border-t border-[#4A3528]/80 font-pixel text-xs text-[#3FE0A0]">
+                          {t.cardPassiveBonusLabel}: {loreModalCard.passiveBonus[snapshot.language]}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-focused="true"
+                      onClick={() => engineRef.current?.closeCardLoreModal()}
+                      className="parchment-cta cursor-pointer w-full py-2.5 px-4 min-h-[42px] font-pixel text-sm sm:text-base whitespace-nowrap"
+                    >
+                      {isXbox ? t.cardLoreContinueXbox : t.cardLoreContinueKeyboard}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* ================= "LIVRO-CAIXA" (INVENTÁRIO + 12 CARTAS + RELAÇÕES + CONQUISTAS) ================= */}
+              {snapshot.ledgerOpen && (
+                <LedgerBookModal
+                  snapshot={snapshot}
+                  t={t}
+                  onClose={() => engineRef.current?.toggleLedger(false)}
+                  onSelectTab={(tab) => engineRef.current?.setLedgerTab(tab)}
+                  onSelectInventorySlot={(idx) => engineRef.current?.selectInventorySlot(idx)}
+                  onEatItem={(idx) => engineRef.current?.eatSelectedInventoryItem(idx)}
+                  onEquipItem={(idx) => engineRef.current?.equipSelectedInventoryItem(idx)}
+                  onSelectAlbumCard={(idx) => engineRef.current?.selectAlbumCard(idx)}
+                  onAskToDate={(npcId) => engineRef.current?.askNpcToDate(npcId)}
+                  onPropose={(npcId) => engineRef.current?.proposeToNpc(npcId)}
+                  onStartFamilyQuest={(npcId) => engineRef.current?.startFamilyQuest(npcId)}
+                />
+              )}
+
+              {/* ================= BAKERY & SEED SHOP MODAL (DONA CLARA) ================= */}
+              {snapshot.shopOpen && (
+                <ShopModal
+                  snapshot={snapshot}
+                  t={t}
+                  onClose={() => engineRef.current?.closeShop()}
+                  onSelectTab={(tab) => engineRef.current?.setShopTab(tab)}
+                  onSelectIndex={(idx) => engineRef.current?.selectShopIndex(idx)}
+                  onBuy={(idx) => engineRef.current?.buyShopEntry(idx)}
+                  onSell={(listIdx, sellAll) =>
+                    engineRef.current?.sellShopEntry(listIdx, sellAll)
+                  }
+                />
+              )}
+
+              {/* ================= CRAFTING BENCH MODAL (MILL / OVEN / ALCHEMY) ================= */}
+              {snapshot.craftingOpenStation && (
+                <CraftingModal
+                  stationId={snapshot.craftingOpenStation}
+                  snapshot={snapshot}
+                  t={t}
+                  onClose={() => engineRef.current?.closeCraftingStation()}
+                  onSelectRecipe={(idx) => engineRef.current?.selectCraftingRecipe(idx)}
+                  onStartRecipe={(recipeId) => engineRef.current?.startSelectedRecipe(recipeId)}
+                />
+              )}
+
+              {/* ================= TOWN HALL CIVIC DECREES & WORKS BOARD ================= */}
+              {snapshot.civicBoardOpen && (
+                <CivicBoardModal
+                  snapshot={snapshot}
+                  t={t}
+                  onClose={() => engineRef.current?.closeCivicBoard()}
+                  onSelectTab={(tab) => engineRef.current?.setCivicBoardTab(tab)}
+                  onSelectIndex={(idx) => engineRef.current?.selectCivicBoardIndex(idx)}
+                  onDeliverDecree={(id) => engineRef.current?.deliverDecree(id)}
+                  onBuildWork={(id) => engineRef.current?.buildCivicWork(id)}
+                />
+              )}
+
+              {/* ================= CONTEXTUAL NPC ACTION MENU (TALK / GIFT / ROMANCE / FAMILY) ================= */}
+              {snapshot.npcActionMenu && (
+                <NpcActionMenu
+                  menu={snapshot.npcActionMenu}
+                  portraitUrls={snapshot.npcPortraitUrls}
+                  playerGender={snapshot.playerAppearance.gender}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onSelectOption={(opt) => engineRef.current?.setNpcActionMenuOption(opt)}
+                  onConfirm={(opt) => engineRef.current?.confirmNpcActionMenu(opt)}
+                  onClose={() => engineRef.current?.closeNpcActionMenu()}
+                />
+              )}
+
+              {/* ================= LEVEL 5 PROFESSION CHOICE MODAL (STAGE 08B) ================= */}
+              {snapshot.characterStats.pendingProfessionSkill && (
+                <ProfessionModal
+                  skillId={snapshot.characterStats.pendingProfessionSkill}
+                  selectedIndex={snapshot.professionChoiceIndex}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onHoverIndex={(idx) => engineRef.current?.setProfessionChoiceIndex(idx)}
+                  onChoose={(skillId, profId) =>
+                    engineRef.current?.chooseProfession(skillId, profId)
+                  }
+                />
+              )}
+
+              {/* ================= FISHING MINIGAME MODAL (STAGE 08C) ================= */}
+              {snapshot.fishing && snapshot.fishing.active && (
+                <FishingModal
+                  fishing={snapshot.fishing}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onHoldChange={(held) => engineRef.current?.setFishingMouseHold(held)}
+                  onCancel={() => engineRef.current?.cancelFishing()}
+                />
+              )}
+
+              {/* ================= CATACOMBS ELEVATOR MODAL (STAGE 08C) ================= */}
+              {snapshot.elevatorModalOpen && (
+                <ElevatorModal
+                  unlockedFloors={snapshot.unlockedElevatorFloors}
+                  selectedIndex={snapshot.elevatorSelectedIndex}
+                  currentFloor={snapshot.mineFloor}
+                  isXbox={isXbox}
+                  t={t}
+                  onSelectIndex={(idx) => engineRef.current?.selectElevatorIndex(idx)}
+                  onConfirmFloor={(floor) => engineRef.current?.confirmElevatorFloor(floor)}
+                  onClose={() => engineRef.current?.closeElevatorModal()}
+                />
+              )}
+
+              {/* ================= PAUSE & SAVE/LOAD JSON MENU MODAL (STAGE 08C) ================= */}
+              {snapshot.pauseOpen && (
+                <PauseMenuModal
+                  selectedIndex={snapshot.pauseSelectedIndex}
+                  lastSavedAt={snapshot.lastSavedAt}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onSelectIndex={(idx) => engineRef.current?.selectPauseIndex(idx)}
+                  onExecute={(opt) => engineRef.current?.executePauseOption(opt)}
+                  onImportJson={(rawText) => engineRef.current?.importSaveFromText(rawText)}
+                  onClose={() => engineRef.current?.togglePause(false)}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

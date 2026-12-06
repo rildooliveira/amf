@@ -1,0 +1,310 @@
+import {
+  Baby,
+  BookOpen,
+  Flower2,
+  Gift,
+  Heart,
+  HelpCircle,
+  MessageSquare,
+  ShoppingBag,
+  Sparkles,
+} from 'lucide-react';
+import type { GenderId } from '../characterCreator';
+import { Language, NpcActionMenuState, NpcMenuOptionId } from '../game/config';
+import { ITEM_CATALOG } from '../game/farming';
+import { TranslationDictionary } from '../game/i18n';
+import { NPC_CATALOG, NpcId } from '../relationships';
+import { ControlPromptBadge } from './ControlPrompts';
+import { HotbarItemIcon } from './HotbarIcons';
+import { PortraitView } from './PortraitView';
+
+interface NpcActionMenuProps {
+  menu: NpcActionMenuState;
+  portraitUrls: Record<NpcId, string | null>;
+  playerGender: GenderId;
+  language: Language;
+  isXbox: boolean;
+  t: TranslationDictionary;
+  onSelectOption: (option: NpcMenuOptionId) => void;
+  onConfirm: (explicitOption?: NpcMenuOptionId) => void;
+  onClose: () => void;
+}
+
+/**
+ * Contextual Cozy-Gothic NPC interaction menu supporting Talk, Open Shop,
+ * Chapel Activities (Charity, Study, Lily Task, Card Hint), Gift, Dating, Marriage & 14-Day Family.
+ */
+export function NpcActionMenu({
+  menu,
+  portraitUrls,
+  playerGender,
+  language,
+  isXbox,
+  t,
+  onSelectOption,
+  onConfirm,
+  onClose,
+}: NpcActionMenuProps) {
+  const npcDef = NPC_CATALOG[menu.npcId];
+  const itemDef = menu.giftItemId ? ITEM_CATALOG[menu.giftItemId] : null;
+  const familyActionLabel =
+    playerGender === 'other' ? t.romanceAdoptionAction : t.romanceChildAction;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={npcDef.names[language]}
+      className="pointer-events-auto absolute inset-0 flex items-end justify-center pb-4 sm:pb-6 bg-[#1B2A38]/40 p-2"
+    >
+      <div className="parchment-frame w-full max-w-[min(92%,440px)] p-3 sm:p-4 flex flex-col gap-3">
+        {/* NPC Header */}
+        <div className="flex items-center gap-2.5 border-b border-[#4A3528] pb-2">
+          <PortraitView
+            speakerId={menu.npcId}
+            expression="neutral"
+            imageUrl={portraitUrls[menu.npcId]}
+            alt={npcDef.names[language]}
+            sizeClass="w-12 h-12"
+          />
+          <div className="min-w-0">
+            <h2 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-tight truncate">
+              {npcDef.names[language]}
+            </h2>
+            <p className="font-pixel text-[10px] sm:text-xs text-[#D9B45B] truncate">
+              {npcDef.roles[language]}
+            </p>
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-col gap-1.5 max-h-[210px] overflow-y-auto">
+          <button
+            type="button"
+            data-focused={menu.selectedOption === 'talk'}
+            onMouseEnter={() => onSelectOption('talk')}
+            onClick={() => onConfirm('talk')}
+            className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+              menu.selectedOption === 'talk'
+                ? 'bg-[#382E28] border-2 border-[#D9B45B] text-[#EFE4CE]'
+                : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#D9B45B]/60'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <MessageSquare className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
+              <span>{t.npcActionTalk}</span>
+            </span>
+            <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="E" />
+          </button>
+
+          {menu.availableOptions.includes('shop') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'shop'}
+              onMouseEnter={() => onSelectOption('shop')}
+              onClick={() => onConfirm('shop')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'shop'
+                  ? 'bg-[#3A2E20] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#D9B45B]/90 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <ShoppingBag className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
+                <span>{t.shopOpenAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('church_charity') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'church_charity'}
+              onMouseEnter={() => onSelectOption('church_charity')}
+              onClick={() => onConfirm('church_charity')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'church_charity'
+                  ? 'bg-[#23362C] border-2 border-[#3FE0A0] text-[#EFE4CE]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/85 hover:border-[#3FE0A0]/70'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-[#3FE0A0]" aria-hidden="true" />
+                <span>{t.churchCharityAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('church_study') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'church_study'}
+              onMouseEnter={() => onSelectOption('church_study')}
+              onClick={() => onConfirm('church_study')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'church_study'
+                  ? 'bg-[#282B3A] border-2 border-[#D9B45B] text-[#EFE4CE]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/85 hover:border-[#D9B45B]/70'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <BookOpen className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
+                <span>{t.churchStudyAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('maria_task') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'maria_task'}
+              onMouseEnter={() => onSelectOption('maria_task')}
+              onClick={() => onConfirm('maria_task')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'maria_task'
+                  ? 'bg-[#23362C] border-2 border-[#3FE0A0] text-[#EFE4CE]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/85 hover:border-[#3FE0A0]/70'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Flower2 className="w-3.5 h-3.5 text-[#3FE0A0]" aria-hidden="true" />
+                <span>{t.mariaTaskAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('maria_hint') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'maria_hint'}
+              onMouseEnter={() => onSelectOption('maria_hint')}
+              onClick={() => onConfirm('maria_hint')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'maria_hint'
+                  ? 'bg-[#382E28] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/85 hover:border-[#D9B45B]/70'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <HelpCircle className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
+                <span>{t.mariaHintAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.giftItemId && itemDef && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'gift'}
+              onMouseEnter={() => onSelectOption('gift')}
+              onClick={() => onConfirm('gift')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'gift'
+                  ? 'bg-[#382E28] border-2 border-[#D9B45B] text-[#EFE4CE]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#D9B45B]/60'
+              } ${menu.alreadyGiftedToday ? 'opacity-65' : ''}`}
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Gift className="w-3.5 h-3.5 text-[#3FE0A0] shrink-0" aria-hidden="true" />
+                <HotbarItemIcon
+                  itemId={menu.giftItemId}
+                  className="w-5 h-5 pixel-canvas shrink-0"
+                />
+                <span className="truncate">
+                  {t.npcActionGiveGift}: {itemDef.names[language]}
+                </span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="X" />
+            </button>
+          )}
+
+          {menu.canDate && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'date'}
+              onMouseEnter={() => onSelectOption('date')}
+              onClick={() => onConfirm('date')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'date'
+                  ? 'bg-[#3D2628] border-2 border-[#D9B45B] text-[#EFE4CE]'
+                  : 'bg-[#26191B] border border-[#A65238] text-[#EFE4CE]/90 hover:border-[#D9B45B]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Heart
+                  className="w-3.5 h-3.5 text-[#E87A7A] fill-[#E87A7A] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{t.romanceAskDateAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.canPropose && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'propose'}
+              onMouseEnter={() => onSelectOption('propose')}
+              onClick={() => onConfirm('propose')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'propose'
+                  ? 'bg-[#3E3120] border-2 border-[#D9B45B] text-[#EFE4CE]'
+                  : 'bg-[#272017] border border-[#D9B45B]/80 text-[#D9B45B] hover:border-[#D9B45B]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-[#D9B45B] shrink-0" aria-hidden="true" />
+                <span className="truncate">{t.romanceProposeAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.canFamilyQuest && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'family'}
+              onMouseEnter={() => onSelectOption('family')}
+              onClick={() => onConfirm('family')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'family'
+                  ? 'bg-[#23362C] border-2 border-[#3FE0A0] text-[#EFE4CE]'
+                  : 'bg-[#192620] border border-[#3E6B48] text-[#3FE0A0] hover:border-[#3FE0A0]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Baby className="w-3.5 h-3.5 text-[#3FE0A0] shrink-0" aria-hidden="true" />
+                <span className="truncate">{familyActionLabel}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.giftItemId && menu.alreadyGiftedToday && (
+            <p className="font-pixel text-[10px] text-[#E8A849] text-center">
+              {npcDef.names[language]} {t.npcGiftAlreadyGiven}
+            </p>
+          )}
+        </div>
+
+        {/* Cancel Row */}
+        <div className="pt-1.5 border-t border-[#4A3528] flex items-center justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer inline-flex items-center gap-1.5 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/75 hover:text-[#D9B45B]"
+          >
+            <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
+            <span>{t.promptBack}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,302 @@
+import type { CreatorRowId, PlayerAppearance } from '../characterCreator';
+import type { CivicWorkId, CraftingStationId, DecreeId } from '../data/economy';
+import type { FurnitureId, OutfitId, ShopId } from '../data/shops';
+import type { DialogueSnapshot } from '../dialogue';
+import type { NpcId, RelationshipsSnapshot } from '../relationships';
+import type { DayPhase, SeasonId } from '../time';
+import type { AchievementBannerState, AchievementId } from './achievements';
+import type { CharacterStatsSnapshot } from './characterStats';
+import type { CropId, ItemId, ItemKind } from './farming';
+import type { FishingMinigameSnapshot } from './fishing';
+import type { SavedGameSummary } from '../saveSystem';
+
+export type GameState = 'TITLE_MENU' | 'CHARACTER_CREATOR' | 'PLAYING';
+export type MapId = 'farm' | 'house' | 'square' | 'church' | 'gym' | 'beach' | 'woods' | 'mines';
+export type Language = 'pt-BR' | 'en';
+export type Direction = 'north' | 'south' | 'east' | 'west';
+export type InputMode = 'gamepad' | 'keyboard';
+export type TitleFocus = 'lang-pt' | 'lang-en' | 'continue' | 'play';
+export type PauseOptionId = 'resume' | 'save' | 'export' | 'import' | 'language';
+export type LedgerTab = 'inventory' | 'cards' | 'relationships' | 'character' | 'achievements';
+export type ShopTab = 'buy' | 'sell';
+export type CivicBoardTab = 'decrees' | 'works';
+export type SleepPromptFocus = 'yes' | 'no' | 'crib';
+
+export type NpcMenuOptionId =
+  | 'talk'
+  | 'gift'
+  | 'shop'
+  | 'date'
+  | 'propose'
+  | 'family'
+  | 'church_charity'
+  | 'church_study'
+  | 'maria_task'
+  | 'maria_hint';
+
+export interface NotificationToast {
+  id: number;
+  text: string;
+  tone: 'affinity' | 'benefactor' | 'tycoon' | 'reward' | 'warning';
+}
+
+export interface NpcActionMenuState {
+  npcId: NpcId;
+  giftItemId: ItemId | null;
+  alreadyGiftedToday: boolean;
+  canDate: boolean;
+  canPropose: boolean;
+  canFamilyQuest: boolean;
+  availableOptions: NpcMenuOptionId[];
+  selectedOption: NpcMenuOptionId;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface InventorySlotSnapshot {
+  index: number;
+  id: ItemId | null;
+  kind: ItemKind | null;
+  cropId?: CropId;
+  quantity: number | null;
+}
+
+export interface CraftingStationSnapshot {
+  stationId: CraftingStationId;
+  status: 'idle' | 'processing' | 'ready';
+  recipeId: string | null;
+  outputItemId: ItemId | null;
+  elapsedMinutes: number;
+  totalMinutes: number;
+  progress: number; // 0..1
+}
+
+export interface DaySummaryData {
+  day: number;
+  season: SeasonId;
+  weekdayIndex: number;
+  goldEarned: number;
+  passiveGoldEarned: number;
+  harvestsCount: number;
+  shippedItemsCount: number;
+  exhausted: boolean;
+  familyMilestoneNote?: string | null;
+}
+
+export interface GameSnapshot {
+  gameState: GameState;
+  currentMap: MapId;
+  language: Language;
+  activeInput: InputMode;
+  isGamepadConnected: boolean;
+  showSafeArea: boolean;
+  titleFocus: TitleFocus;
+  nearNpcId: string | null;
+  assetsLoaded: number;
+  assetsTotal: number;
+  logoPtUrl: string | null;
+  logoEnUrl: string | null;
+  card02Url: string | null;
+  card03Url: string | null;
+  card04Url: string | null;
+  card05Url: string | null;
+  card06Url: string | null;
+  card07Url: string | null;
+  card08Url: string | null;
+  card09Url: string | null;
+  card10Url: string | null;
+  card11Url: string | null;
+  card12Url: string | null;
+  npcPortraitUrls: Record<NpcId, string | null>;
+  // Stage 02/04/07: Spring Farming, Inventory, Currencies & 12 Cards
+  gold: number;
+  civicSeals: number;
+  shippedGoldToday: number;
+  day: number;
+  selectedSlot: number;
+  hotbarSlots: InventorySlotSnapshot[];
+  inventorySlots: InventorySlotSnapshot[];
+  backpackUpgraded: boolean;
+  unlockedCardIds: number[];
+  recentCardBannerId: number | null;
+  card01BonusActive: boolean;
+  card02BonusActive: boolean;
+  // Stage 03: Clock, Civic Calendar, Sleep & Card Lore Modal
+  timeFormatted: string;
+  season: SeasonId;
+  weekdayIndex: number;
+  dayPhase: DayPhase;
+  lanternActive: boolean;
+  sleepPromptOpen: boolean;
+  sleepFocus: SleepPromptFocus;
+  daySummary: DaySummaryData | null;
+  cardLoreModalId: number | null;
+  fadeAlpha: number;
+  // Stage 04: Energy, Ledger Book (Inventory + 12 Cards), Xbox Radial Wheel
+  energy: number;
+  maxEnergy: number;
+  energyWarningActive: boolean;
+  ledgerOpen: boolean;
+  ledgerTab: LedgerTab;
+  inventorySelectedIndex: number;
+  albumSelectedIndex: number;
+  radialOpen: boolean;
+  radialHoveredIndex: number;
+  // Stage 05: Branching Dialogue, Portraits, Affinity & Civic Reputation
+  dialogue: DialogueSnapshot | null;
+  dialoguePortraitUrl: string | null;
+  relationships: RelationshipsSnapshot;
+  toasts: NotificationToast[];
+  prologueCompleted: boolean;
+  // Stage 06/08B: Central Square, Scene 02, 5 Shops & Gifting
+  scene02Completed: boolean;
+  shopOpen: boolean;
+  activeShopId: ShopId;
+  shopTab: ShopTab;
+  shopSelectedIndex: number;
+  shopDiscountRate: number;
+  npcActionMenu: NpcActionMenuState | null;
+  // Stage 07: Crafting Benches, Civic Decrees & Public Works
+  craftingOpenStation: CraftingStationId | null;
+  craftingSelectedIndex: number;
+  craftingStations: CraftingStationSnapshot[];
+  civicBoardOpen: boolean;
+  civicBoardTab: CivicBoardTab;
+  civicBoardSelectedIndex: number;
+  completedDecreeIds: DecreeId[];
+  completedWorkIds: CivicWorkId[];
+  // Stage 08A: Character Creator, Romance, Family Quest & Xbox Achievements
+  playerName: string;
+  playerAppearance: PlayerAppearance;
+  creatorFocusRow: CreatorRowId;
+  virtualKeyboardOpen: boolean;
+  virtualKeyboardRow: number;
+  virtualKeyboardCol: number;
+  unlockedAchievementIds: AchievementId[];
+  activeAchievementBanner: AchievementBannerState | null;
+  // Stage 08B: House Furniture, Outfits, 6 Attributes, 5 Skills & Professions
+  ownedFurnitureIds: FurnitureId[];
+  ownedOutfitIds: OutfitId[];
+  characterStats: CharacterStatsSnapshot;
+  professionChoiceIndex: number;
+  // Stage 08C: Fishing, Woods, Scene 03, Mines Combat/Elevator, 12/12 Flower & Save/Pause
+  hasSavedGame: boolean;
+  savedGameSummary: SavedGameSummary | null;
+  pauseOpen: boolean;
+  pauseSelectedIndex: number;
+  lastSavedAt: string | null;
+  fishing: FishingMinigameSnapshot | null;
+  scene03Completed: boolean;
+  mineFloor: number;
+  mineHp: number;
+  mineMaxHp: number;
+  unlockedElevatorFloors: number[];
+  elevatorModalOpen: boolean;
+  elevatorSelectedIndex: number;
+  eternalPactUnlocked: boolean;
+}
+
+/**
+ * Official Cozy-Gothic color palette for "Aventura Mágica na Fazenda" / "Magical Farm Adventure".
+ */
+export const PALETTE = {
+  // Core Official Palette
+  grass: '#3E6B48',
+  soil: '#4A3528',
+  roof: '#A65238',
+  lamp: '#E8A849',
+  night: '#1B2A38',
+  fog: '#5B587A',
+  stone: '#363D4A',
+  rune: '#3FE0A0',
+  uiBg: '#241E1C',
+  uiText: '#EFE4CE',
+  uiGold: '#D9B45B',
+  crimson: '#9E2A2B',
+
+  // Pixel-art tonal derivations strictly anchored to the official palette
+  grassLight: '#4C7E56',
+  grassDark: '#2E5338',
+  grassDeep: '#223E2D',
+  soilLight: '#604534',
+  soilDark: '#36251C',
+  soilFurrow: '#2C1E16',
+  woodPlank: '#5C4232',
+  woodMid: '#523A2B',
+  woodDark: '#3A281E',
+  woodTrim: '#755640',
+  roofLight: '#BF6446',
+  roofDark: '#7C3A27',
+  roofShadow: '#58281B',
+  stoneLight: '#4E5869',
+  stoneDark: '#262C36',
+  lampCore: '#FFF0B8',
+  runeCore: '#A6FFE0',
+  runeDark: '#1F8F64',
+  hatGray: '#646D7A',
+  hatGrayLight: '#808A99',
+  hatGrayDark: '#3C434F',
+  cloak: '#2D3846',
+  cloakLight: '#415063',
+  skin: '#E6C29F',
+  skinShadow: '#C49A74',
+  scarf: '#A65238',
+} as const;
+
+export const SCREEN = {
+  WIDTH: 640,
+  HEIGHT: 360,
+  ASPECT_RATIO: 16 / 9,
+  SAFE_AREA_MARGIN: 0.05, // 5% per edge = 90% Title-Safe Area
+  SAFE_X: 32, // 640 * 0.05
+  SAFE_Y: 18, // 360 * 0.05
+  SAFE_W: 576, // 640 * 0.90
+  SAFE_H: 324, // 360 * 0.90
+} as const;
+
+export const WORLD = {
+  TILE_SIZE: 32,
+  COLS: 30,
+  ROWS: 20,
+  WIDTH: 30 * 32, // 960 px
+  HEIGHT: 20 * 32, // 640 px
+} as const;
+
+export const PLAYER_CONFIG = {
+  SPRITE_WIDTH: 32,
+  SPRITE_HEIGHT: 48,
+  HITBOX_WIDTH: 16,
+  HITBOX_HEIGHT: 12,
+  WALK_SPEED: 94,
+  SPRINT_SPEED: 152,
+  START_TILE_X: 10.5,
+  START_TILE_Y: 8.6,
+} as const;
+
+export const GAMEPAD_CONFIG = {
+  STICK_DEADZONE: 0.18,
+  MENU_AXIS_THRESHOLD: 0.52,
+  MENU_REPEAT_DELAY: 0.22,
+  TRIGGER_THRESHOLD: 0.25,
+  BUTTONS: {
+    A: 0,
+    B: 1,
+    X: 2,
+    Y: 3,
+    LB: 4,
+    RB: 5,
+    LT: 6,
+    RT: 7,
+    VIEW: 8, // Xbox View / Back button
+    MENU: 9, // Xbox Menu / Start button
+    DPAD_UP: 12,
+    DPAD_DOWN: 13,
+    DPAD_LEFT: 14,
+    DPAD_RIGHT: 15,
+  },
+} as const;

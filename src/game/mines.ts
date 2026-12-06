@@ -1,0 +1,600 @@
+import { Direction, WORLD } from './config';
+import type { ItemId } from './farming';
+
+export type MineEnemyKind = 'slime' | 'bat' | 'skeleton';
+
+export type MineRockKind = 'stone' | 'copper' | 'iron' | 'gold' | 'quartz' | 'emerald' | 'card11';
+
+export interface MineRockEntity {
+  id: number;
+  col: number;
+  row: number;
+  x: number;
+  y: number;
+  kind: MineRockKind;
+  hp: number;
+  maxHp: number;
+  hasLadder: boolean;
+  hitFlash: number;
+}
+
+export interface MineEnemyEntity {
+  id: number;
+  kind: MineEnemyKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  xpReward: number;
+  hitFlash: number;
+  invulnTimer: number;
+  aiTimer: number;
+  hopPhase: number;
+}
+
+export interface SwordSlashEffect {
+  x: number;
+  y: number;
+  facing: Direction;
+  timer: number;
+  duration: number;
+  isCrit: boolean;
+}
+
+export interface MineFloorState {
+  floor: number; // 1..10
+  rocks: MineRockEntity[];
+  enemies: MineEnemyEntity[];
+  downLadder: { col: number; row: number; x: number; y: number } | null;
+  upLadder: { x: number; y: number; radius: number };
+  elevatorZone: { x: number; y: number; radius: number } | null;
+  vaultZone: { x: number; y: number; radius: number; opened: boolean } | null;
+}
+
+export interface SwordSwingOutcome {
+  hitCount: number;
+  critCount: number;
+  defeated: Array<{
+    kind: MineEnemyKind;
+    xp: number;
+    dropItem: ItemId;
+    bonusGold: number;
+    x: number;
+    y: number;
+  }>;
+}
+
+export interface RockStrikeOutcome {
+  hit: boolean;
+  broken: boolean;
+  x: number;
+  y: number;
+  dropItem: ItemId | null;
+  dropQty: number;
+  revealedLadder: boolean;
+  foundCard11: boolean;
+  miningXp: number;
+}
+
+export const MINE_CONFIG = {
+  MAX_FLOOR: 10,
+  MAX_HP: 100,
+  SWING_COOLDOWN: 0.34,
+  PICKAXE_ENERGY_BASE: 3,
+} as const;
+
+export const ELEVATOR_CHECKPOINTS: readonly number[] = [1, 5, 10];
+
+/**
+ * Procedural Municipal Catacombs / Mines System (Floors 1 to 10).
+ * Manages floor generation, mineable ore rocks, real-time sword combat,
+ * 3 themed enemies, HP/damage/invulnerability, Floor 5 & 10 Elevator unlock,
+ * Card #11 (Floor 5) and Card #12 Vault (Floor 10).
+ */
+export class MinesSystem {
+  public hp: number = MINE_CONFIG.MAX_HP;
+  public maxHp: number = MINE_CONFIG.MAX_HP;
+  public currentFloor = 1;
+  public unlockedElevatorFloors = new Set<number>([1]);
+  public floorState: MineFloorState | null = null;
+  public activeSlash: SwordSlashEffect | null = null;
+  public playerInvulnTimer = 0;
+  public swingCooldown = 0;
+
+  private nextEntityId = 1;
+
+  public reset(): void {
+    this.hp = MINE_CONFIG.MAX_HP;
+    this.maxHp = MINE_CONFIG.MAX_HP;
+    this.currentFloor = 1;
+    this.unlockedElevatorFloors = new Set<number>([1]);
+    this.floorState = null;
+    this.activeSlash = null;
+    this.playerInvulnTimer = 0;
+    this.swingCooldown = 0;
+    this.nextEntityId = 1;
+  }
+
+  public heal(amount: number): number {
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + Math.round(amount));
+    return this.hp - before;
+  }
+
+  public restoreFullHp(): void {
+    this.hp = this.maxHp;
+  }
+
+  public getUnlockedElevatorFloors(): number[] {
+    return Array.from(this.unlockedElevatorFloors).sort((a, b) => a - b);
+  }
+
+  public restoreState(hp: number, elevatorFloors: number[]): void {
+    this.hp = Math.max(10, Math.min(this.maxHp, Math.round(hp)));
+    this.unlockedElevatorFloors = new Set<number>([1, ...elevatorFloors.filter((f) => f === 5 || f === 10)]);
+  }
+
+  /**
+   * Generates a clean, walkable procedural chamber for Floors 1..10.
+   * Returns newly unlocked elevator milestone (5 or 10) if reached for the first time.
+   */
+  public enterFloor(
+    floor: number,
+    daySeed: number,
+    card11Collected: boolean,
+    card12Collected: boolean
+  ): { newlyUnlockedElevator: number | null } {
+    const clamped = Math.max(1, Math.min(MINE_CONFIG.MAX_FLOOR, floor));
+    this.currentFloor = clamped;
+    this.activeSlash = null;
+    this.playerInvulnTimer = 0.6;
+
+    let newlyUnlockedElevator: number | null = null;
+    if ((clamped === 5 || clamped === 10) && !this.unlockedElevatorFloors.has(clamped)) {
+      this.unlockedElevatorFloors.add(clamped);
+      newlyUnlockedElevator = clamped;
+    }
+
+    const T = WORLD.TILE_SIZE;
+    const rocks: MineRockEntity[] = [];
+    const enemies: MineEnemyEntity[] = [];
+    const occupied = new Set<string>();
+
+    // Keep entrance area (cols 12..17, rows 3..6) clear for player spawn + ladders + elevator
+    for (let r = 3; r <= 6; r++) {
+      for (let c = 12; c <= 17; c++) {
+        occupied.add(`${c},${r}`);
+      }
+    }
+
+    // Deterministic seeded RNG per floor + day
+    let s = (clamped * 7919 + daySeed * 104729 + 1337) >>> 0;
+    const rand = (): number => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+
+    // Floor 5 Special: Glowing Card #11 rock in eastern alcove if not yet collected
+    if (clamped === 5 && !card11Collected) {
+      const c11 = 22;
+      const r11 = 10;
+      occupied.add(`${c11},${r11}`);
+      rocks.push({
+        id: this.nextEntityId++,
+        col: c11,
+        row: r11,
+        x: c11 * T + 16,
+        y: r11 * T + 16,
+        kind: 'card11',
+        hp: 2,
+        maxHp: 2,
+        hasLadder: false,
+        hitFlash: 0,
+      });
+    }
+
+    // Floor 10 Special: Ancient Vault chamber center-south for Card #12
+    const vaultZone =
+      clamped === 10
+        ? {
+            x: 15 * T,
+            y: 12 * T + 16,
+            radius: 46,
+            opened: card12Collected,
+          }
+        : null;
+
+    if (vaultZone) {
+      for (let r = 10; r <= 14; r++) {
+        for (let c = 13; c <= 17; c++) {
+          occupied.add(`${c},${r}`);
+        }
+      }
+    }
+
+    // Generate 18..26 mineable rocks inside playable chamber (cols 5..24, rows 5..15)
+    const rockCount = clamped === 10 ? 16 : 20 + Math.floor(rand() * 7);
+    for (let i = 0; i < rockCount * 3 && rocks.length < rockCount; i++) {
+      const col = 5 + Math.floor(rand() * 20);
+      const row = 5 + Math.floor(rand() * 11);
+      const key = `${col},${row}`;
+      if (occupied.has(key)) continue;
+      occupied.add(key);
+
+      const roll = rand();
+      let kind: MineRockKind = 'stone';
+      if (clamped >= 6 && roll < 0.14) kind = 'emerald';
+      else if (clamped >= 5 && roll < 0.34) kind = 'gold';
+      else if (clamped >= 2 && roll < 0.5) kind = 'quartz';
+      else if (clamped >= 2 && roll < 0.72) kind = 'iron';
+      else if (roll < 0.88) kind = 'copper';
+
+      const baseHp =
+        kind === 'emerald' || kind === 'gold' ? 4 : kind === 'iron' || kind === 'quartz' ? 3 : 2;
+
+      rocks.push({
+        id: this.nextEntityId++,
+        col,
+        row,
+        x: col * T + 16,
+        y: row * T + 16,
+        kind,
+        hp: baseHp,
+        maxHp: baseHp,
+        hasLadder: false,
+        hitFlash: 0,
+      });
+    }
+
+    // Guarantee a hidden ladder under one of the first few normal rocks (floors 1..9)
+    // plus on Floor 5 & 10 keep a convenient open descent on Floor 5 so elevator travel feels great
+    let downLadder: MineFloorState['downLadder'] = null;
+    if (clamped < MINE_CONFIG.MAX_FLOOR) {
+      const normalRocks = rocks.filter((r) => r.kind !== 'card11');
+      if (normalRocks.length > 0) {
+        const chosen = normalRocks[Math.floor(rand() * Math.min(6, normalRocks.length))];
+        chosen.hasLadder = true;
+      } else {
+        downLadder = { col: 15, row: 14, x: 15 * T + 16, y: 14 * T + 16 };
+      }
+    }
+
+    // Spawn 3..6 thematic enemies scaled by floor
+    const enemyCount = Math.min(6, 2 + Math.ceil(clamped * 0.45));
+    for (let i = 0; i < enemyCount * 3 && enemies.length < enemyCount; i++) {
+      const col = 6 + Math.floor(rand() * 18);
+      const row = 7 + Math.floor(rand() * 9);
+      const key = `${col},${row}`;
+      if (occupied.has(key)) continue;
+      occupied.add(key);
+
+      let kind: MineEnemyKind = 'slime';
+      const eRoll = rand();
+      if (clamped >= 5 && eRoll < 0.36) kind = 'skeleton';
+      else if (clamped >= 3 && eRoll < 0.68) kind = 'bat';
+      else kind = 'slime';
+
+      const hpScale = 1 + (clamped - 1) * 0.1;
+      const spec =
+        kind === 'skeleton'
+          ? { hp: Math.round(52 * hpScale), speed: 56, dmg: 14, xp: 48 }
+          : kind === 'bat'
+          ? { hp: Math.round(36 * hpScale), speed: 78, dmg: 11, xp: 32 }
+          : { hp: Math.round(30 * hpScale), speed: 40, dmg: 8, xp: 20 };
+
+      enemies.push({
+        id: this.nextEntityId++,
+        kind,
+        x: col * T + 16,
+        y: row * T + 16,
+        vx: 0,
+        vy: 0,
+        hp: spec.hp,
+        maxHp: spec.hp,
+        speed: spec.speed,
+        damage: spec.dmg,
+        xpReward: spec.xp,
+        hitFlash: 0,
+        invulnTimer: 0,
+        aiTimer: rand() * 1.2,
+        hopPhase: rand() * Math.PI * 2,
+      });
+    }
+
+    this.floorState = {
+      floor: clamped,
+      rocks,
+      enemies,
+      downLadder,
+      upLadder: { x: 14 * T + 16, y: 4 * T + 16, radius: 36 },
+      elevatorZone:
+        clamped === 1 || clamped === 5 || clamped === 10
+          ? { x: 17 * T + 16, y: 4 * T + 16, radius: 38 }
+          : null,
+      vaultZone,
+    };
+
+    return { newlyUnlockedElevator };
+  }
+
+  /**
+   * Real-time sword swing with visible arc, knockback, Strength damage scaling & Dexterity crits.
+   */
+  public performSwordSwing(
+    px: number,
+    py: number,
+    facing: Direction,
+    strength: number,
+    dexterity: number,
+    hasFighterProf: boolean,
+    hasScoutProf: boolean
+  ): SwordSwingOutcome | null {
+    if (!this.floorState || this.swingCooldown > 0) return null;
+    this.swingCooldown = MINE_CONFIG.SWING_COOLDOWN;
+
+    const range = 46;
+    const offset = {
+      north: { x: 0, y: -24 },
+      south: { x: 0, y: 20 },
+      east: { x: 26, y: -2 },
+      west: { x: -26, y: -2 },
+    }[facing];
+
+    const cx = px + offset.x;
+    const cy = py + offset.y;
+
+    const critChance = Math.min(0.65, 0.1 + dexterity * 0.03 + (hasScoutProf ? 0.15 : 0));
+    const baseDmg = Math.round((18 + strength * 3) * (hasFighterProf ? 1.2 : 1));
+
+    let hitCount = 0;
+    let critCount = 0;
+    const defeated: SwordSwingOutcome['defeated'] = [];
+
+    for (let i = this.floorState.enemies.length - 1; i >= 0; i--) {
+      const e = this.floorState.enemies[i];
+      if (e.invulnTimer > 0) continue;
+      const dist = Math.hypot(e.x - cx, e.y - cy);
+      if (dist <= range) {
+        const isCrit = Math.random() < critChance;
+        const dmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
+        e.hp -= dmg;
+        e.hitFlash = 0.22;
+        e.invulnTimer = 0.24;
+        hitCount += 1;
+        if (isCrit) critCount += 1;
+
+        // Knockback away from player
+        const dx = e.x - px;
+        const dy = e.y - py;
+        const mag = Math.max(1, Math.hypot(dx, dy));
+        e.vx = (dx / mag) * 185;
+        e.vy = (dy / mag) * 185;
+
+        if (e.hp <= 0) {
+          this.floorState.enemies.splice(i, 1);
+          const dropItem: ItemId =
+            e.kind === 'skeleton'
+              ? 'ancient_bone'
+              : e.kind === 'bat'
+              ? 'shadow_wing'
+              : 'mist_essence';
+          const bonusGold = e.kind === 'skeleton' ? 25 + this.currentFloor * 4 : 8 + this.currentFloor * 2;
+          defeated.push({
+            kind: e.kind,
+            xp: e.xpReward,
+            dropItem,
+            bonusGold,
+            x: e.x,
+            y: e.y,
+          });
+        }
+      }
+    }
+
+    this.activeSlash = {
+      x: cx,
+      y: cy,
+      facing,
+      timer: 0.18,
+      duration: 0.18,
+      isCrit: critCount > 0,
+    };
+
+    return { hitCount, critCount, defeated };
+  }
+
+  /**
+   * Pickaxe strike against the nearest mine rock in front of the player (or clicked point).
+   * Strength reduces swings needed; Mining professions increase ore/gem yield.
+   */
+  public strikeRock(
+    targetX: number,
+    targetY: number,
+    strength: number,
+    hasMinerProf: boolean,
+    hasGeologistProf: boolean
+  ): RockStrikeOutcome | null {
+    if (!this.floorState) return null;
+
+    let bestIdx = -1;
+    let bestDist = 42;
+    for (let i = 0; i < this.floorState.rocks.length; i++) {
+      const r = this.floorState.rocks[i];
+      const d = Math.hypot(r.x - targetX, r.y - targetY);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx < 0) return null;
+    const rock = this.floorState.rocks[bestIdx];
+    const power = 1 + Math.floor(strength / 3);
+    rock.hp -= power;
+    rock.hitFlash = 0.2;
+
+    if (rock.hp > 0) {
+      return {
+        hit: true,
+        broken: false,
+        x: rock.x,
+        y: rock.y,
+        dropItem: null,
+        dropQty: 0,
+        revealedLadder: false,
+        foundCard11: false,
+        miningXp: 4,
+      };
+    }
+
+    // Rock broken!
+    this.floorState.rocks.splice(bestIdx, 1);
+
+    let revealedLadder = false;
+    if (
+      this.currentFloor < MINE_CONFIG.MAX_FLOOR &&
+      !this.floorState.downLadder &&
+      (rock.hasLadder || this.floorState.rocks.length <= 2)
+    ) {
+      this.floorState.downLadder = {
+        col: rock.col,
+        row: rock.row,
+        x: rock.x,
+        y: rock.y,
+      };
+      revealedLadder = true;
+    }
+
+    let dropItem: ItemId | null = null;
+    let dropQty = 1;
+    let foundCard11 = false;
+
+    if (rock.kind === 'card11') {
+      foundCard11 = true;
+      dropItem = 'iron_ore';
+      dropQty = 2;
+    } else if (rock.kind === 'copper') {
+      dropItem = 'copper_ore';
+      dropQty = hasMinerProf && Math.random() < 0.45 ? 2 : 1;
+    } else if (rock.kind === 'iron') {
+      dropItem = 'iron_ore';
+      dropQty = hasMinerProf && Math.random() < 0.45 ? 2 : 1;
+    } else if (rock.kind === 'gold') {
+      dropItem = 'gold_ore';
+      dropQty = hasMinerProf && Math.random() < 0.4 ? 2 : 1;
+    } else if (rock.kind === 'quartz') {
+      dropItem = 'mist_quartz';
+      dropQty = hasGeologistProf && Math.random() < 0.5 ? 2 : 1;
+    } else if (rock.kind === 'emerald') {
+      dropItem = 'emerald_crystal';
+      dropQty = hasGeologistProf && Math.random() < 0.45 ? 2 : 1;
+    } else if (Math.random() < 0.4) {
+      dropItem = this.currentFloor >= 4 ? 'iron_ore' : 'copper_ore';
+      dropQty = 1;
+    }
+
+    return {
+      hit: true,
+      broken: true,
+      x: rock.x,
+      y: rock.y,
+      dropItem,
+      dropQty,
+      revealedLadder,
+      foundCard11,
+      miningXp: rock.kind === 'emerald' || rock.kind === 'gold' ? 28 : 18,
+    };
+  }
+
+  /**
+   * Advances enemy AI, knockback decay, slash animation, and player contact damage.
+   * Returns damage taken by player this frame (and whether HP reached 0).
+   */
+  public update(
+    dt: number,
+    playerX: number,
+    playerY: number
+  ): { playerDamaged: number; playerDefeated: boolean } {
+    if (this.swingCooldown > 0) this.swingCooldown = Math.max(0, this.swingCooldown - dt);
+    if (this.playerInvulnTimer > 0) this.playerInvulnTimer = Math.max(0, this.playerInvulnTimer - dt);
+
+    if (this.activeSlash) {
+      this.activeSlash.timer -= dt;
+      if (this.activeSlash.timer <= 0) this.activeSlash = null;
+    }
+
+    if (!this.floorState) return { playerDamaged: 0, playerDefeated: false };
+
+    for (const r of this.floorState.rocks) {
+      if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt);
+    }
+
+    const T = WORLD.TILE_SIZE;
+    const minX = 4 * T + 20;
+    const maxX = 25 * T - 20;
+    const minY = 4 * T + 20;
+    const maxY = 16 * T - 20;
+
+    let playerDamaged = 0;
+
+    for (const e of this.floorState.enemies) {
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.invulnTimer > 0) e.invulnTimer = Math.max(0, e.invulnTimer - dt);
+      e.hopPhase += dt * (e.kind === 'bat' ? 11 : 5.2);
+
+      // Decay knockback velocity
+      e.vx *= Math.pow(0.002, dt);
+      e.vy *= Math.pow(0.002, dt);
+
+      const dx = playerX - e.x;
+      const dy = playerY - e.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+
+      let moveX = 0;
+      let moveY = 0;
+
+      if (e.kind === 'slime') {
+        // Rhythmic hop pursuit when player is within 240px
+        if (dist < 240) {
+          const hopBoost = Math.sin(e.hopPhase) > 0.15 ? 1.45 : 0.25;
+          moveX = (dx / dist) * e.speed * hopBoost;
+          moveY = (dy / dist) * e.speed * hopBoost;
+        }
+      } else if (e.kind === 'bat') {
+        // Fast swooping diagonal flight
+        if (dist < 280) {
+          const perpX = -dy / dist;
+          const perpY = dx / dist;
+          const sway = Math.sin(e.hopPhase * 0.7) * 0.45;
+          moveX = (dx / dist + perpX * sway) * e.speed;
+          moveY = (dy / dist + perpY * sway) * e.speed;
+        }
+      } else {
+        // Bureaucrat Skeleton: steady determined march
+        if (dist < 290) {
+          moveX = (dx / dist) * e.speed;
+          moveY = (dy / dist) * e.speed;
+        }
+      }
+
+      e.x = Math.max(minX, Math.min(maxX, e.x + (moveX + e.vx) * dt));
+      e.y = Math.max(minY, Math.min(maxY, e.y + (moveY + e.vy) * dt));
+
+      // Contact damage to player
+      if (this.playerInvulnTimer <= 0 && dist < 21) {
+        this.hp = Math.max(0, this.hp - e.damage);
+        playerDamaged = e.damage;
+        this.playerInvulnTimer = 0.95;
+      }
+    }
+
+    return {
+      playerDamaged,
+      playerDefeated: this.hp <= 0,
+    };
+  }
+}

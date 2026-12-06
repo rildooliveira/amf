@@ -1,0 +1,690 @@
+import {
+  Backpack,
+  Check,
+  Coins,
+  Home,
+  Shirt,
+  ShoppingBag,
+  Sparkles,
+  Sprout,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  FURNITURE_CATALOG,
+  OUTFIT_CATALOG,
+  ShopOfferEntry,
+  SHOPS_CATALOG,
+} from '../data/shops';
+import { GameSnapshot, ShopTab } from '../game/config';
+import {
+  CROP_CATALOG,
+  isSellableGoodsKind,
+  ITEM_CATALOG,
+  ItemKind,
+} from '../game/farming';
+import { TranslationDictionary } from '../game/i18n';
+import { NPC_CATALOG } from '../relationships';
+import { ControlPromptBadge } from './ControlPrompts';
+import { HotbarItemIcon } from './HotbarIcons';
+import { PortraitView } from './PortraitView';
+
+interface ShopModalProps {
+  snapshot: GameSnapshot;
+  t: TranslationDictionary;
+  onClose: () => void;
+  onSelectTab: (tab: ShopTab) => void;
+  onSelectIndex: (index: number) => void;
+  onBuy: (index: number) => void;
+  onSell: (listIndex: number, sellAll: boolean) => void;
+}
+
+function OutfitSwatchIcon({
+  coat,
+  scarf,
+  trim,
+  className = 'w-7 h-7',
+}: {
+  coat: string;
+  scarf: string;
+  trim: string;
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+      <rect x="4" y="2" width="8" height="3" fill={scarf} />
+      <rect x="3" y="5" width="10" height="9" fill={coat} />
+      <rect x="2" y="6" width="2" height="6" fill={coat} />
+      <rect x="12" y="6" width="2" height="6" fill={coat} />
+      <rect x="7" y="5" width="2" height="9" fill={trim} />
+      <rect x="6" y="7" width="1" height="1" fill="#EFE4CE" />
+      <rect x="6" y="10" width="1" height="1" fill="#EFE4CE" />
+    </svg>
+  );
+}
+
+/**
+ * Unified 5-Shop Modal (strictly inside 90% Title-Safe Area):
+ * - Bakery & Seeds (Dona Clara)
+ * - South-Wind General Store (Lucas — seeds, biofertilizer, Expanded 18-Slot Backpack)
+ * - Strong-Wood Furniture & Decor (Rafael — 5 home furniture pieces + Wooden Crib)
+ * - Golden-Needle Tailor Shop (Beatriz — 4 live-equipped outfits)
+ * - Beach & Pier Tackle Shop (Sofia — Fishing Rods + Mist Bait)
+ */
+export function ShopModal({
+  snapshot,
+  t,
+  onClose,
+  onSelectTab,
+  onSelectIndex,
+  onBuy,
+  onSell,
+}: ShopModalProps) {
+  const isXbox = snapshot.activeInput === 'gamepad';
+  const lang = snapshot.language;
+  const shopDef = SHOPS_CATALOG[snapshot.activeShopId];
+  const keeperDef = NPC_CATALOG[shopDef.keeperNpcId];
+
+  const sellableSlots = snapshot.inventorySlots.filter(
+    (slot) => slot.id !== null && isSellableGoodsKind(slot.kind) && (slot.quantity ?? 0) > 0
+  );
+
+  const countOwnedItem = (itemId: string): number => {
+    let total = 0;
+    for (const slot of snapshot.inventorySlots) {
+      if (slot.id === itemId && slot.quantity !== null) {
+        total += slot.quantity;
+      }
+    }
+    return total;
+  };
+
+  const hasDiscount = snapshot.shopDiscountRate > 0;
+  const discountPct = Math.round(snapshot.shopDiscountRate * 100);
+  const getBuyPrice = (basePrice: number): number =>
+    hasDiscount ? Math.round(basePrice * (1 - snapshot.shopDiscountRate)) : basePrice;
+
+  const hasTiller = snapshot.characterStats.skills.some(
+    (s) => s.professionId === 'farming_tiller'
+  );
+  const hasArtisan = snapshot.characterStats.skills.some(
+    (s) => s.professionId === 'farming_artisan'
+  );
+  const hasFisher = snapshot.characterStats.skills.some(
+    (s) => s.professionId === 'fishing_fisher'
+  );
+
+  const getSellUnitPrice = (basePrice: number, kind: ItemKind): number => {
+    let mult = 1;
+    if (kind === 'crop') {
+      if (snapshot.card01BonusActive) mult += 0.1;
+      if (hasTiller) mult += 0.15;
+    } else if (kind === 'processed' || kind === 'food') {
+      if (hasArtisan) mult += 0.25;
+    } else if (kind === 'fish') {
+      if (hasFisher) mult += 0.25;
+    }
+    return Math.round(basePrice * mult);
+  };
+
+  const getSellCategoryLabel = (kind: ItemKind): string => {
+    if (kind === 'processed') return t.inventoryCategoryProcessed;
+    if (kind === 'fertilizer') return t.inventoryCategoryFertilizer;
+    if (kind === 'food') return t.inventoryCategoryFood;
+    if (kind === 'fish') return t.inventoryCategoryFish;
+    if (kind === 'forage') return t.inventoryCategoryForage;
+    if (kind === 'ore') return t.inventoryCategoryOre;
+    if (kind === 'drop') return t.inventoryCategoryDrop;
+    return t.inventoryCategoryCrop;
+  };
+
+  const getOfferMeta = (offer: ShopOfferEntry) => {
+    if (offer.kind === 'backpack_upgrade') {
+      return {
+        title: offer.names?.[lang] ?? t.shopBackpackUpgradedBadge,
+        description: offer.descriptions?.[lang] ?? '',
+        category: t.shopBackpackUpgradedBadge,
+        alreadyOwned: snapshot.backpackUpgraded,
+        isEquipped: false,
+        badge: snapshot.backpackUpgraded ? t.shopBackpackUpgradedBadge : null,
+      };
+    }
+    if (offer.kind === 'furniture' && offer.furnitureId) {
+      const f = FURNITURE_CATALOG[offer.furnitureId];
+      const owned = snapshot.ownedFurnitureIds.includes(offer.furnitureId);
+      return {
+        title: f.names[lang],
+        description: f.descriptions[lang],
+        category: t.shopFurnitureInstalledBadge,
+        alreadyOwned: owned,
+        isEquipped: false,
+        badge: owned ? t.shopFurnitureInstalledBadge : null,
+      };
+    }
+    if (offer.kind === 'outfit' && offer.outfitId) {
+      const o = OUTFIT_CATALOG[offer.outfitId];
+      const owned = snapshot.ownedOutfitIds.includes(offer.outfitId);
+      const wearing = snapshot.playerAppearance.outfitId === offer.outfitId;
+      return {
+        title: o.names[lang],
+        description: o.descriptions[lang],
+        category: t.shopEquipOutfitAction,
+        alreadyOwned: owned,
+        isEquipped: wearing,
+        badge: wearing ? t.shopEquippedBadge : owned ? t.shopOwnedBadge : null,
+      };
+    }
+    const itemDef = offer.itemId ? ITEM_CATALOG[offer.itemId] : null;
+    const isOwnedTool =
+      itemDef?.kind === 'tool' &&
+      snapshot.inventorySlots.some((s) => s.id === itemDef.id);
+    return {
+      title: itemDef?.names[lang] ?? '',
+      description: itemDef?.descriptions[lang] ?? '',
+      category:
+        itemDef?.kind === 'food'
+          ? t.inventoryCategoryFood
+          : itemDef?.kind === 'fertilizer'
+          ? t.inventoryCategoryFertilizer
+          : itemDef?.kind === 'tool'
+          ? t.inventoryCategoryTool
+          : itemDef?.kind === 'bait'
+          ? t.inventoryCategoryBait
+          : t.inventoryCategorySeed,
+      alreadyOwned: Boolean(isOwnedTool),
+      isEquipped: false,
+      badge: isOwnedTool ? t.shopOwnedBadge : null,
+    };
+  };
+
+  const renderOfferIcon = (offer: ShopOfferEntry, large = false) => {
+    const size = large ? 'w-8 h-8' : 'w-7 h-7';
+    if (offer.kind === 'backpack_upgrade') {
+      return <Backpack className={`${size} text-[#D9B45B]`} aria-hidden="true" />;
+    }
+    if (offer.kind === 'furniture') {
+      return <Home className={`${size} text-[#E8A849]`} aria-hidden="true" />;
+    }
+    if (offer.kind === 'outfit' && offer.outfitId) {
+      const o = OUTFIT_CATALOG[offer.outfitId];
+      return (
+        <OutfitSwatchIcon
+          coat={o.swatchCoat}
+          scarf={o.swatchScarf}
+          trim={o.swatchTrim}
+          className={`${size} pixel-canvas`}
+        />
+      );
+    }
+    if (offer.itemId) {
+      return <HotbarItemIcon itemId={offer.itemId} className={`${size} pixel-canvas`} />;
+    }
+    return <Shirt className={`${size} text-[#D9B45B]`} aria-hidden="true" />;
+  };
+
+  const activeOffers: ShopOfferEntry[] =
+    snapshot.activeShopId === 'bakery' && snapshot.eternalPactUnlocked
+      ? [
+          ...shopDef.offers,
+          {
+            offerId: 'bakery_eternal_pact_flower',
+            kind: 'item',
+            itemId: 'seed_eternal_pact_flower',
+            price: 350,
+          },
+        ]
+      : shopDef.offers;
+
+  const focusedOffer =
+    snapshot.shopTab === 'buy'
+      ? activeOffers[snapshot.shopSelectedIndex] ?? activeOffers[0] ?? null
+      : null;
+  const focusedMeta = focusedOffer ? getOfferMeta(focusedOffer) : null;
+  const focusedItemDef = focusedOffer?.itemId ? ITEM_CATALOG[focusedOffer.itemId] : null;
+
+  const focusedSellSlot =
+    snapshot.shopTab === 'sell'
+      ? sellableSlots[snapshot.shopSelectedIndex] ?? sellableSlots[0] ?? null
+      : null;
+  const focusedSellDef = focusedSellSlot?.id ? ITEM_CATALOG[focusedSellSlot.id] : null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={shopDef.titles[lang]}
+      className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#1B2A38]/78 p-1.5 sm:p-3"
+    >
+      <div className="parchment-frame w-full max-w-[min(98%,760px)] max-h-full p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        {/* Header Bar: Shopkeeper Portrait + Shop Title + Gold + Close */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3528] pb-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <PortraitView
+              speakerId={shopDef.keeperNpcId}
+              expression="happy"
+              imageUrl={snapshot.npcPortraitUrls[shopDef.keeperNpcId]}
+              alt={keeperDef.names[lang]}
+              sizeClass="w-11 h-11 sm:w-12 sm:h-12"
+            />
+            <div className="min-w-0">
+              <h2 className="font-gothic font-bold text-[#EFE4CE] text-[clamp(0.9rem,1.55vw,1.22rem)] leading-tight truncate">
+                {shopDef.titles[lang]}
+              </h2>
+              <p className="font-ui text-[#EFE4CE]/72 text-[clamp(0.56rem,0.88vw,0.72rem)] truncate">
+                {shopDef.subtitles[lang]}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="bg-[#1D1816] border border-[#D9B45B]/75 px-2.5 py-1 flex items-center gap-1.5 font-pixel text-xs sm:text-sm">
+              <Coins className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
+              <span className="text-[#D9B45B] font-bold tabular-nums">{snapshot.gold}</span>
+              <span className="text-[#EFE4CE]/70 text-[10px] sm:text-xs">{t.goldLabel}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.cardsAlbumClose}
+              className="parchment-button cursor-pointer p-1.5 text-[#EFE4CE] hover:text-[#D9B45B]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Switcher */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {shopDef.supportsSellTab && (
+              <ControlPromptBadge isXbox={isXbox} xboxButton="LB" keyboardKey="Q" />
+            )}
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.shopTab === 'buy'}
+              onClick={() => onSelectTab('buy')}
+              className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                snapshot.shopTab === 'buy'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.shopTabBuy}</span>
+            </button>
+
+            {shopDef.supportsSellTab && (
+              <>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={snapshot.shopTab === 'sell'}
+                  onClick={() => onSelectTab('sell')}
+                  className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    snapshot.shopTab === 'sell'
+                      ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                      : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+                  }`}
+                >
+                  <Sprout className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {t.shopTabSell} ({sellableSlots.length})
+                  </span>
+                </button>
+
+                <ControlPromptBadge isXbox={isXbox} xboxButton="RB" keyboardKey="E" />
+              </>
+            )}
+          </div>
+
+          {hasDiscount && snapshot.shopTab === 'buy' && (
+            <span className="inline-flex items-center gap-1 font-pixel text-[10px] sm:text-xs text-[#3FE0A0] whitespace-nowrap">
+              <Sparkles className="w-3 h-3" aria-hidden="true" />
+              <span>
+                -{discountPct}% {t.shopCharismaDiscountNote}
+              </span>
+            </span>
+          )}
+
+          {snapshot.card01BonusActive && snapshot.shopTab === 'sell' && (
+            <span className="inline-flex items-center gap-1 font-pixel text-[10px] sm:text-xs text-[#3FE0A0] whitespace-nowrap">
+              <Sparkles className="w-3 h-3" aria-hidden="true" />
+              <span>{t.card01BonusTag}</span>
+            </span>
+          )}
+        </div>
+
+        {/* Main Content Grid */}
+        {snapshot.shopTab === 'buy' ? (
+          <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            {/* Buy Catalog List */}
+            <div className="flex flex-col gap-1.5">
+              {activeOffers.map((offer, idx) => {
+                const meta = getOfferMeta(offer);
+                const isFocused = snapshot.shopSelectedIndex === idx;
+                const finalPrice = getBuyPrice(offer.price);
+                const canAfford = snapshot.gold >= finalPrice;
+                const itemDef = offer.itemId ? ITEM_CATALOG[offer.itemId] : null;
+                const ownedQty = offer.itemId ? countOwnedItem(offer.itemId) : 0;
+
+                return (
+                  <button
+                    key={offer.offerId}
+                    type="button"
+                    onMouseEnter={() => onSelectIndex(idx)}
+                    onClick={() => {
+                      onSelectIndex(idx);
+                      onBuy(idx);
+                    }}
+                    className={`cursor-pointer w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                      isFocused
+                        ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.3)]'
+                        : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center">
+                        {renderOfferIcon(offer, false)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                          {meta.title}
+                        </div>
+                        <div className="font-pixel text-[10px] text-[#EFE4CE]/68 flex items-center gap-2 mt-0.5">
+                          {offer.kind === 'item' && itemDef?.kind !== 'tool' && (
+                            <span>
+                              {t.shopOwnedLabel}: {ownedQty}
+                            </span>
+                          )}
+                          {itemDef?.energyRestore && (
+                            <span className="text-[#3FE0A0]">+{itemDef.energyRestore} E</span>
+                          )}
+                          {meta.badge && (
+                            <span className="inline-flex items-center gap-0.5 text-[#3FE0A0]">
+                              <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                              <span>{meta.badge}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {offer.kind === 'outfit' && meta.alreadyOwned ? (
+                      <span className="font-pixel font-bold text-[10px] sm:text-xs text-[#3FE0A0] whitespace-nowrap">
+                        {meta.isEquipped ? t.shopEquippedBadge : t.shopEquipOutfitAction}
+                      </span>
+                    ) : meta.alreadyOwned ? (
+                      <span className="font-pixel font-bold text-[10px] sm:text-xs text-[#3FE0A0] whitespace-nowrap">
+                        {meta.badge}
+                      </span>
+                    ) : (
+                      <span
+                        className={`font-pixel font-bold text-xs sm:text-sm tabular-nums whitespace-nowrap flex items-center gap-1.5 ${
+                          canAfford ? 'text-[#D9B45B]' : 'text-[#E87A7A]'
+                        }`}
+                      >
+                        {hasDiscount && offer.price > 0 && (
+                          <span className="line-through text-[#EFE4CE]/45 text-[10px]">
+                            {offer.price}
+                          </span>
+                        )}
+                        <span>
+                          {finalPrice} {t.goldLabel}
+                        </span>
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Buy Item Details Panel */}
+            <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
+              {focusedOffer && focusedMeta && (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B]/75 flex items-center justify-center">
+                        {renderOfferIcon(focusedOffer, true)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-pixel text-[10px] text-[#D9B45B] mb-0.5">
+                          {focusedMeta.category}
+                        </div>
+                        <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                          {focusedMeta.title}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
+                      {focusedMeta.description}
+                    </p>
+
+                    {focusedItemDef?.cropId && (
+                      <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1 font-pixel text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/70">{t.inventorySellPrice}</span>
+                          <span className="text-[#D9B45B] tabular-nums">
+                            {CROP_CATALOG[focusedItemDef.cropId].sellPrice} {t.goldLabel}
+                            {CROP_CATALOG[focusedItemDef.cropId].harvestYield > 1
+                              ? ` ×${CROP_CATALOG[focusedItemDef.cropId].harvestYield}`
+                              : ''}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {focusedItemDef?.energyRestore !== null &&
+                      focusedItemDef?.energyRestore !== undefined && (
+                        <div className="pt-2 border-t border-[#4A3528]/80 flex items-center justify-between font-pixel text-xs">
+                          <span className="text-[#EFE4CE]/70">{t.inventoryEnergyRestore}</span>
+                          <span className="inline-flex items-center gap-1 text-[#3FE0A0] font-bold tabular-nums">
+                            <Zap className="w-3 h-3" aria-hidden="true" />+
+                            {focusedItemDef.energyRestore} {t.energyLabel}
+                          </span>
+                        </div>
+                      )}
+                  </div>
+
+                  {(() => {
+                    const price = getBuyPrice(focusedOffer.price);
+                    const isOwnedNonOutfit =
+                      focusedOffer.kind !== 'outfit' && focusedMeta.alreadyOwned;
+                    const isWearingOutfit =
+                      focusedOffer.kind === 'outfit' && focusedMeta.isEquipped;
+                    const isEquipOwnedOutfit =
+                      focusedOffer.kind === 'outfit' &&
+                      focusedMeta.alreadyOwned &&
+                      !focusedMeta.isEquipped;
+                    const disabled =
+                      isOwnedNonOutfit ||
+                      isWearingOutfit ||
+                      (!focusedMeta.alreadyOwned && snapshot.gold < price);
+
+                    const buttonLabel = isWearingOutfit
+                      ? t.shopEquippedBadge
+                      : isOwnedNonOutfit
+                      ? focusedMeta.badge ?? t.shopOwnedBadge
+                      : isEquipOwnedOutfit
+                      ? t.shopEquipOutfitAction
+                      : `${t.shopBuyAction} (${price} ${t.goldLabel})`;
+
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => onBuy(snapshot.shopSelectedIndex)}
+                        disabled={disabled}
+                        className={`w-full py-2 px-3 min-h-[40px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap ${
+                          !disabled
+                            ? 'parchment-cta cursor-pointer'
+                            : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                        }`}
+                      >
+                        {!disabled && (
+                          <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                        )}
+                        <span>{buttonLabel}</span>
+                      </button>
+                    );
+                  })()}
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* ================= SELL HARVESTED CROPS TAB ================= */
+          <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            {sellableSlots.length === 0 ? (
+              <div className="md:col-span-2 bg-[#1D1816] border border-[#4A3528] p-6 flex flex-col items-center justify-center text-center gap-2">
+                <Sprout className="w-7 h-7 text-[#D9B45B]/60" aria-hidden="true" />
+                <p className="font-ui text-xs sm:text-sm text-[#EFE4CE]/80 max-w-md">
+                  {t.shopNoSellableCrops}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  {sellableSlots.map((slot, listIdx) => {
+                    if (!slot.id) return null;
+                    const def = ITEM_CATALOG[slot.id];
+                    const isFocused = snapshot.shopSelectedIndex === listIdx;
+                    const unitPrice = getSellUnitPrice(def.sellPrice ?? 0, def.kind);
+
+                    return (
+                      <button
+                        key={slot.index}
+                        type="button"
+                        onMouseEnter={() => onSelectIndex(listIdx)}
+                        onClick={() => onSelectIndex(listIdx)}
+                        className={`cursor-pointer w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                          isFocused
+                            ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.3)]'
+                            : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center">
+                            <HotbarItemIcon itemId={slot.id} className="w-7 h-7 pixel-canvas" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                              {def.names[lang]}
+                            </div>
+                            <div className="font-pixel text-[10px] text-[#EFE4CE]/70 mt-0.5 tabular-nums">
+                              ×{slot.quantity ?? 0} {t.shopOwnedLabel}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span className="font-pixel font-bold text-xs sm:text-sm text-[#D9B45B] tabular-nums whitespace-nowrap">
+                          {unitPrice} {t.goldLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
+                  {focusedSellSlot && focusedSellDef && (
+                    <>
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B]/75 flex items-center justify-center">
+                            <HotbarItemIcon
+                              itemId={focusedSellDef.id}
+                              className="w-8 h-8 pixel-canvas"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-pixel text-[10px] text-[#D9B45B] mb-0.5">
+                              {getSellCategoryLabel(focusedSellDef.kind)} · ×
+                              {focusedSellSlot.quantity ?? 0}
+                            </div>
+                            <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                              {focusedSellDef.names[lang]}
+                            </h3>
+                          </div>
+                        </div>
+
+                        <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
+                          {focusedSellDef.descriptions[lang]}
+                        </p>
+
+                        <div className="pt-2 border-t border-[#4A3528]/80 flex items-center justify-between font-pixel text-xs">
+                          <span className="text-[#EFE4CE]/70">{t.shopPriceLabel}</span>
+                          <span className="text-[#D9B45B] font-bold tabular-nums">
+                            {getSellUnitPrice(focusedSellDef.sellPrice ?? 0, focusedSellDef.kind)}{' '}
+                            {t.goldLabel}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onSell(snapshot.shopSelectedIndex, false)}
+                          className="parchment-cta cursor-pointer w-full py-1.5 px-3 min-h-[38px] flex items-center justify-center gap-2 font-pixel text-xs whitespace-nowrap"
+                        >
+                          <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                          <span>
+                            {t.shopSellOneAction} (+
+                            {getSellUnitPrice(focusedSellDef.sellPrice ?? 0, focusedSellDef.kind)})
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onSell(snapshot.shopSelectedIndex, true)}
+                          className="parchment-button cursor-pointer w-full py-1.5 px-3 min-h-[38px] flex items-center justify-center gap-2 font-pixel text-xs whitespace-nowrap"
+                        >
+                          <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="C" />
+                          <span>
+                            {t.shopSellAllAction} (+
+                            {getSellUnitPrice(focusedSellDef.sellPrice ?? 0, focusedSellDef.kind) *
+                              (focusedSellSlot.quantity ?? 0)}
+                            )
+                          </span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Footer Prompts */}
+        <div className="pt-2 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">
+          <div className="flex flex-wrap items-center gap-3">
+            {shopDef.supportsSellTab && (
+              <span className="inline-flex items-center gap-1">
+                <ControlPromptBadge isXbox={isXbox} xboxButton="LBRB" keyboardKey="Q / E" />
+                <span>{t.promptTabs}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+              <span>{snapshot.shopTab === 'buy' ? t.shopBuyAction : t.shopSellOneAction}</span>
+            </span>
+            {snapshot.shopTab === 'sell' && sellableSlots.length > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="C" />
+                <span>{t.shopSellAllAction}</span>
+              </span>
+            )}
+          </div>
+
+          <span className="inline-flex items-center gap-1">
+            <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
+            <span>{t.promptBack}</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

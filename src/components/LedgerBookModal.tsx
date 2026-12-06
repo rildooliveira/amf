@@ -1,0 +1,1191 @@
+import {
+  Award,
+  Baby,
+  Backpack,
+  BookOpen,
+  CheckCircle2,
+  Dumbbell,
+  Gift,
+  Heart,
+  Landmark,
+  Lock,
+  Scale,
+  Sparkles,
+  Trophy,
+  User,
+  Users,
+  Utensils,
+  X,
+  Zap,
+} from 'lucide-react';
+import { ECONOMY_DATA } from '../data/economy';
+import { ACHIEVEMENTS_CATALOG } from '../game/achievements';
+import { LEGEND_CARDS_CATALOG } from '../game/cards';
+import {
+  ATTRIBUTE_CATALOG,
+  ATTRIBUTE_ORDER,
+  getProfessionDef,
+  SKILL_CATALOG,
+} from '../game/characterStats';
+import { GameSnapshot, LedgerTab } from '../game/config';
+import { HOTBAR_SIZE, ITEM_CATALOG } from '../game/farming';
+import { TranslationDictionary } from '../game/i18n';
+import { formatDialogue, resolveDisplayName } from '../pronouns';
+import { NPC_CATALOG, NpcId, RELATIONSHIP_CONFIG } from '../relationships';
+import { CardArtwork } from './CardArtFallback';
+import { ControlPromptBadge } from './ControlPrompts';
+import { HotbarItemIcon } from './HotbarIcons';
+import { PortraitView } from './PortraitView';
+
+interface LedgerBookModalProps {
+  snapshot: GameSnapshot;
+  t: TranslationDictionary;
+  onClose: () => void;
+  onSelectTab: (tab: LedgerTab) => void;
+  onSelectInventorySlot: (index: number) => void;
+  onEatItem: (index: number) => void;
+  onEquipItem: (index: number) => void;
+  onSelectAlbumCard: (index: number) => void;
+  onAskToDate: (npcId: NpcId) => void;
+  onPropose: (npcId: NpcId) => void;
+  onStartFamilyQuest: (npcId: NpcId) => void;
+}
+
+/**
+ * "Livro-Caixa" — Unified 3-Tab Cozy-Gothic Player Ledger Modal (strictly inside 90% Title-Safe Area).
+ * Tab 1: 12-Slot Inventory (4x3 grid + detail panel + Eat [X]/[C] + Equip/Swap [A]/[Enter]).
+ * Tab 2: 12-Card Album (Alistair Vane's Legend — illuminated unlocked cards + locked hints).
+ * Tab 3: Relationships (Known NPCs, 0-10 Affinity Hearts, and Benefactor vs. Tycoon Civic Reputation).
+ */
+export function LedgerBookModal({
+  snapshot,
+  t,
+  onClose,
+  onSelectTab,
+  onSelectInventorySlot,
+  onEatItem,
+  onEquipItem,
+  onSelectAlbumCard,
+  onAskToDate,
+  onPropose,
+  onStartFamilyQuest,
+}: LedgerBookModalProps) {
+  const isXbox = snapshot.activeInput === 'gamepad';
+  const lang = snapshot.language;
+
+  const focusedInvSlot =
+    snapshot.inventorySlots[snapshot.inventorySelectedIndex] ?? snapshot.inventorySlots[0];
+  const focusedItemDef = focusedInvSlot?.id ? ITEM_CATALOG[focusedInvSlot.id] : null;
+  const isFocusedEdible =
+    focusedItemDef !== null &&
+    focusedItemDef.energyRestore !== null &&
+    (focusedInvSlot?.quantity ?? 0) > 0;
+  const isFocusedInHotbar = snapshot.inventorySelectedIndex < HOTBAR_SIZE;
+  const sellPriceDisplay =
+    focusedItemDef?.sellPrice !== null && focusedItemDef?.sellPrice !== undefined
+      ? focusedItemDef.kind === 'crop' && snapshot.card01BonusActive
+        ? Math.round(focusedItemDef.sellPrice * 1.1)
+        : focusedItemDef.sellPrice
+      : null;
+
+  const selectedCard =
+    LEGEND_CARDS_CATALOG[snapshot.albumSelectedIndex] ?? LEGEND_CARDS_CATALOG[0];
+  const selectedCardUnlocked = snapshot.unlockedCardIds.includes(selectedCard.id);
+
+  const rel = snapshot.relationships;
+  const totalRep = rel.benefactor + rel.tycoon;
+  const benefactorPct = totalRep > 0 ? Math.round((rel.benefactor / totalRep) * 100) : 50;
+  const civicProfileLabel =
+    rel.civicProfile === 'benefactor'
+      ? t.reputationBenefactor
+      : rel.civicProfile === 'tycoon'
+      ? t.reputationTycoon
+      : t.reputationBalanced;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.ledgerTitle}
+      className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#1B2A38]/76 p-1.5 sm:p-3"
+    >
+      <div className="parchment-frame w-full max-w-[min(98%,800px)] max-h-full p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        {/* Header Bar: Title + 3-Tab Switcher ([LB / RB]) + Close */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3528] pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-[#D9B45B] shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="font-gothic font-bold text-[#EFE4CE] text-[clamp(0.9rem,1.55vw,1.2rem)] leading-tight truncate">
+                {t.ledgerTitle}
+              </h2>
+              <p className="font-ui text-[#EFE4CE]/70 text-[clamp(0.56rem,0.88vw,0.72rem)] truncate">
+                {t.ledgerSubtitle}
+              </p>
+            </div>
+          </div>
+
+          {/* 5 Tabs navigable via [LB / RB] or [Q / E] or Click */}
+          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 shrink-0">
+            <ControlPromptBadge isXbox={isXbox} xboxButton="LB" keyboardKey="Q" />
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'inventory'}
+              onClick={() => onSelectTab('inventory')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'inventory'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Backpack className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {lang === 'pt-BR'
+                  ? `Mochila (${snapshot.inventorySlots.length})`
+                  : `Bag (${snapshot.inventorySlots.length})`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'character'}
+              onClick={() => onSelectTab('character')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'character'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.ledgerTabCharacter}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'cards'}
+              onClick={() => onSelectTab('cards')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'cards'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {t.cardsHudLabel} ({snapshot.unlockedCardIds.length}/12)
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'relationships'}
+              onClick={() => onSelectTab('relationships')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'relationships'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.ledgerTabRelationships}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'achievements'}
+              onClick={() => onSelectTab('achievements')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'achievements'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {t.ledgerTabAchievements} ({snapshot.unlockedAchievementIds.length}/
+                {ACHIEVEMENTS_CATALOG.length})
+              </span>
+            </button>
+
+            <ControlPromptBadge isXbox={isXbox} xboxButton="RB" keyboardKey="E" />
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.cardsAlbumClose}
+              className="ml-0.5 parchment-button cursor-pointer p-1.5 text-[#EFE4CE] hover:text-[#D9B45B]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* ================= TAB 1: 12/18-SLOT INVENTORY ================= */}
+        {snapshot.ledgerTab === 'inventory' && (
+          <div className="grid grid-cols-1 md:grid-cols-[1.2fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            <div
+              className={`grid gap-2 content-start ${
+                snapshot.inventorySlots.length > 12 ? 'grid-cols-6' : 'grid-cols-4'
+              }`}
+            >
+              {snapshot.inventorySlots.map((slot, idx) => {
+                const isFocused = snapshot.inventorySelectedIndex === idx;
+                const isInHotbar = idx < HOTBAR_SIZE;
+                const isActiveHotbar = idx === snapshot.selectedSlot;
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => onSelectInventorySlot(idx)}
+                    onDoubleClick={() => onEquipItem(idx)}
+                    className={`relative cursor-pointer p-2 min-h-[56px] sm:min-h-[68px] flex flex-col items-center justify-center transition-colors ${
+                      isFocused
+                        ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
+                        : slot.id
+                        ? 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                        : 'bg-[#1B1614] border border-[#4A3528]/65 hover:border-[#D9B45B]/40'
+                    }`}
+                  >
+                    {isInHotbar && (
+                      <span
+                        className={`absolute top-1 left-1.5 font-pixel text-[9px] leading-none tabular-nums ${
+                          isActiveHotbar ? 'text-[#D9B45B] font-bold' : 'text-[#EFE4CE]/45'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                    )}
+
+                    {slot.id &&
+                      ITEM_CATALOG[slot.id].energyRestore !== null &&
+                      (slot.quantity ?? 0) > 0 && (
+                        <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
+                          +E
+                        </span>
+                      )}
+                    {slot.kind === 'fertilizer' && (slot.quantity ?? 0) > 0 && (
+                      <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
+                        +{slot.id ? ITEM_CATALOG[slot.id].growthBonusDays ?? 1 : 1}
+                        {t.daysUnit}
+                      </span>
+                    )}
+
+                    {slot.id ? (
+                      <HotbarItemIcon
+                        itemId={slot.id}
+                        className="w-7 h-7 sm:w-8 sm:h-8 pixel-canvas"
+                      />
+                    ) : (
+                      <span className="font-pixel text-[10px] text-[#EFE4CE]/20">—</span>
+                    )}
+
+                    {slot.quantity !== null && (
+                      <span className="absolute bottom-1 right-1.5 font-pixel text-[10px] sm:text-[11px] font-bold leading-none text-[#EFE4CE] tabular-nums">
+                        {slot.quantity}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-2.5">
+              {focusedItemDef ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-start gap-3">
+                    <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B]/70 flex items-center justify-center">
+                      <HotbarItemIcon itemId={focusedItemDef.id} className="w-8 h-8 pixel-canvas" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B] leading-none mb-1">
+                        {focusedItemDef.kind === 'tool'
+                          ? t.inventoryCategoryTool
+                          : focusedItemDef.kind === 'seed'
+                          ? t.inventoryCategorySeed
+                          : focusedItemDef.kind === 'food'
+                          ? t.inventoryCategoryFood
+                          : focusedItemDef.kind === 'processed'
+                          ? t.inventoryCategoryProcessed
+                          : focusedItemDef.kind === 'fertilizer'
+                          ? t.inventoryCategoryFertilizer
+                          : focusedItemDef.kind === 'bait'
+                          ? t.inventoryCategoryBait
+                          : focusedItemDef.kind === 'fish'
+                          ? t.inventoryCategoryFish
+                          : focusedItemDef.kind === 'forage'
+                          ? t.inventoryCategoryForage
+                          : focusedItemDef.kind === 'ore'
+                          ? t.inventoryCategoryOre
+                          : focusedItemDef.kind === 'drop'
+                          ? t.inventoryCategoryDrop
+                          : t.inventoryCategoryCrop}
+                        {isFocusedInHotbar ? ` · ${t.inventoryEquippedBadge}` : ''}
+                      </div>
+                      <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                        {focusedItemDef.names[lang]}
+                      </h3>
+                    </div>
+                  </div>
+
+                  <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
+                    {focusedItemDef.descriptions[lang]}
+                  </p>
+
+                  <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-xs">
+                    {sellPriceDisplay !== null && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#EFE4CE]/70">{t.inventorySellPrice}</span>
+                        <span className="text-[#D9B45B] font-bold tabular-nums">
+                          {sellPriceDisplay} {t.goldLabel}
+                          {focusedItemDef.kind === 'crop' && snapshot.card01BonusActive && (
+                            <span className="ml-1.5 text-[10px] text-[#3FE0A0]">
+                              ({t.card01BonusTag})
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    {focusedItemDef.energyRestore !== null && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#EFE4CE]/70">{t.inventoryEnergyRestore}</span>
+                        <span className="inline-flex items-center gap-1 text-[#3FE0A0] font-bold tabular-nums">
+                          <Zap className="w-3 h-3" aria-hidden="true" />+{focusedItemDef.energyRestore}{' '}
+                          {t.energyLabel}
+                        </span>
+                      </div>
+                    )}
+
+                    {focusedItemDef.growthBonusDays !== undefined && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#EFE4CE]/70">{t.inventoryGrowthBonus}</span>
+                        <span className="text-[#3FE0A0] font-bold tabular-nums">
+                          +{focusedItemDef.growthBonusDays}
+                          {t.daysUnit}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <h3 className="font-gothic font-bold text-[#EFE4CE]/65 text-sm sm:text-base">
+                    {t.inventoryEmptySlot}
+                  </h3>
+                  <p className="font-ui text-xs text-[#EFE4CE]/60 leading-relaxed">
+                    {t.inventoryEmptyDesc}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5 pt-2 border-t border-[#4A3528]/80">
+                <div className="flex flex-wrap items-center gap-2">
+                  {isFocusedEdible && (
+                    <button
+                      type="button"
+                      onClick={() => onEatItem(snapshot.inventorySelectedIndex)}
+                      className="parchment-cta cursor-pointer flex-1 py-1.5 px-2.5 flex items-center justify-center gap-1.5 font-pixel text-xs whitespace-nowrap"
+                    >
+                      <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="C" />
+                      <Utensils className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {t.inventoryEatAction} (+{focusedItemDef?.energyRestore})
+                      </span>
+                    </button>
+                  )}
+
+                  {focusedItemDef && (
+                    <button
+                      type="button"
+                      onClick={() => onEquipItem(snapshot.inventorySelectedIndex)}
+                      className="parchment-button cursor-pointer flex-1 py-1.5 px-2.5 flex items-center justify-center gap-1.5 font-pixel text-xs whitespace-nowrap"
+                    >
+                      <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                      <span>{t.inventoryEquipAction}</span>
+                    </button>
+                  )}
+                </div>
+
+                {!isFocusedInHotbar && focusedItemDef && (
+                  <p className="font-pixel text-[10px] text-[#EFE4CE]/60 text-center">
+                    {t.inventorySwapHint} (#{snapshot.selectedSlot + 1})
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 2: CHARACTER (IDENTITY + 6 ATTRIBUTES + 5 SKILLS & PROFESSIONS) ================= */}
+        {snapshot.ledgerTab === 'character' && (() => {
+          const displayName = resolveDisplayName(snapshot.playerName, lang);
+          const genderLabel =
+            snapshot.playerAppearance.gender === 'male'
+              ? t.genderMale
+              : snapshot.playerAppearance.gender === 'female'
+              ? t.genderFemale
+              : t.genderOther;
+          const pronounBadge =
+            lang === 'pt-BR'
+              ? formatDialogue('{pron} / {art}', {
+                  name: displayName,
+                  gender: snapshot.playerAppearance.gender,
+                  language: lang,
+                })
+              : formatDialogue('{pron}/{obj}', {
+                  name: displayName,
+                  gender: snapshot.playerAppearance.gender,
+                  language: lang,
+                });
+
+          return (
+            <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto">
+              {/* Protagonist Identity Banner (Name + Gender & Dynamic Pronouns) */}
+              <div className="bg-[#1D1816] border border-[#D9B45B]/75 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 bg-[#2B231F] border border-[#D9B45B] flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4 text-[#D9B45B]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="block font-pixel text-[9px] text-[#D9B45B] uppercase tracking-wider leading-none">
+                      {t.characterNameLabel}
+                    </span>
+                    <span className="block font-gothic font-bold text-sm sm:text-base text-[#EFE4CE] leading-tight truncate mt-0.5">
+                      {displayName}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 font-pixel text-[10px] sm:text-xs">
+                  <span className="px-2 py-1 bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE] whitespace-nowrap">
+                    {genderLabel}
+                  </span>
+                  <span className="px-2 py-1 bg-[#241E1C] border border-[#D9B45B]/60 text-[#D9B45B] whitespace-nowrap">
+                    {t.characterPronounLabel}: {pronounBadge}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch min-h-0 flex-1">
+                {/* Left Column: 6 Trainable Attributes */}
+                <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 border-b border-[#4A3528] pb-1.5">
+                <h3 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
+                  {t.characterAttributesTitle}
+                </h3>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#241E1C] border border-[#4A3528] font-pixel text-[10px] text-[#EFE4CE] tabular-nums whitespace-nowrap">
+                  <Dumbbell className="w-3 h-3 text-[#E8A849]" aria-hidden="true" />
+                  <span>
+                    {t.gymWorkoutsHudLabel}: {snapshot.characterStats.workoutsToday}/
+                    {snapshot.characterStats.maxWorkoutsPerDay}
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {ATTRIBUTE_ORDER.map((attrId) => {
+                  const def = ATTRIBUTE_CATALOG[attrId];
+                  const lvl = snapshot.characterStats.attributes[attrId] ?? 0;
+                  const fillPct = Math.min(100, Math.round((lvl / 20) * 100));
+
+                  return (
+                    <div
+                      key={attrId}
+                      className="bg-[#241E1C] border border-[#4A3528]/85 px-2.5 py-2 flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-gothic font-bold text-xs sm:text-sm text-[#EFE4CE] leading-none">
+                          {def.names[lang]}
+                        </span>
+                        <span className="px-1.5 py-0.5 bg-[#352B25] border border-[#D9B45B]/75 font-pixel text-[10px] text-[#D9B45B] tabular-nums leading-none">
+                          {t.characterLevelShort} {lvl}
+                        </span>
+                      </div>
+
+                      <svg
+                        viewBox="0 0 100 5"
+                        preserveAspectRatio="none"
+                        className="w-full h-1.5 block bg-[#15110F] border border-[#4A3528]"
+                        aria-hidden="true"
+                      >
+                        <rect x="0" y="0" width={fillPct} height="5" fill="#D9B45B" />
+                      </svg>
+
+                      <p className="font-pixel text-[10px] text-[#3FE0A0]/95 leading-snug">
+                        {def.effectSummary(lvl, lang)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right Column: 5 Skills & Level-5 Professions */}
+            <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 border-b border-[#4A3528] pb-1.5">
+                <h3 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
+                  {t.characterSkillsTitle}
+                </h3>
+                <span className="font-pixel text-[10px] text-[#EFE4CE]/65">
+                  {t.characterLevelShort} 1–10
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {snapshot.characterStats.skills.map((sk) => {
+                  const def = SKILL_CATALOG[sk.id];
+                  const prof = sk.professionId ? getProfessionDef(sk.professionId) : null;
+                  const isMax = sk.level >= 10;
+                  const xpPct = isMax
+                    ? 100
+                    : Math.min(100, Math.round((sk.xp / Math.max(1, sk.xpToNext)) * 100));
+
+                  return (
+                    <div
+                      key={sk.id}
+                      className="bg-[#241E1C] border border-[#4A3528]/85 px-2.5 py-2 flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-gothic font-bold text-xs sm:text-sm text-[#EFE4CE] leading-none">
+                          {def.names[lang]}
+                        </span>
+                        <div className="flex items-center gap-2 font-pixel text-[10px] tabular-nums">
+                          <span className="text-[#EFE4CE]/70">
+                            {isMax ? 'MAX' : `${sk.xp}/${sk.xpToNext} XP`}
+                          </span>
+                          <span className="px-1.5 py-0.5 bg-[#1F3027] border border-[#3E6B48] text-[#3FE0A0] leading-none">
+                            {t.characterLevelShort} {sk.level}/10
+                          </span>
+                        </div>
+                      </div>
+
+                      <svg
+                        viewBox="0 0 100 5"
+                        preserveAspectRatio="none"
+                        className="w-full h-1.5 block bg-[#15110F] border border-[#4A3528]"
+                        aria-hidden="true"
+                      >
+                        <rect x="0" y="0" width={xpPct} height="5" fill="#3E6B48" />
+                      </svg>
+
+                      {prof ? (
+                        <div className="bg-[#2E251B] border border-[#D9B45B]/75 px-2 py-1 flex items-start gap-1.5">
+                          <Award
+                            className="w-3.5 h-3.5 text-[#D9B45B] shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0">
+                            <span className="font-pixel text-[10px] text-[#D9B45B] font-bold">
+                              {prof.names[lang]}
+                            </span>
+                            <span className="font-ui text-[11px] text-[#EFE4CE]/85">
+                              {' — '}
+                              {prof.descriptions[lang]}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="font-pixel text-[10px] text-[#EFE4CE]/55">
+                          {t.characterProfessionNone}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= TAB 3: 12-CARD ALBUM (LEGEND OF ALISTAIR VANE) ================= */}
+        {snapshot.ledgerTab === 'cards' && (
+          <div className="grid grid-cols-1 md:grid-cols-[1.25fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            <div className="grid grid-cols-4 gap-2 content-start">
+              {LEGEND_CARDS_CATALOG.map((card, idx) => {
+                const unlocked = snapshot.unlockedCardIds.includes(card.id);
+                const focused = snapshot.albumSelectedIndex === idx;
+                const numStr = String(card.id).padStart(2, '0');
+
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => onSelectAlbumCard(idx)}
+                    className={`relative cursor-pointer p-2 flex flex-col items-center justify-center gap-1 min-h-[56px] sm:min-h-[68px] transition-colors ${
+                      focused
+                        ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
+                        : unlocked
+                        ? 'bg-[#2C241E] border border-[#D9B45B]/70 hover:border-[#D9B45B]'
+                        : 'bg-[#191513] border border-[#4A3528]/75 hover:border-[#D9B45B]/40'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-1 left-1.5 font-pixel text-[9px] leading-none tabular-nums ${
+                        unlocked ? 'text-[#D9B45B]' : 'text-[#EFE4CE]/30'
+                      }`}
+                    >
+                      #{numStr}
+                    </span>
+
+                    {unlocked ? (
+                      <>
+                        <span className="font-gothic font-bold text-sm sm:text-base leading-none text-[#D9B45B]">
+                          {card.roman}
+                        </span>
+                        <span className="font-pixel text-[9px] sm:text-[10px] leading-tight truncate max-w-full text-[#EFE4CE]">
+                          {card.names[lang]}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4 text-[#EFE4CE]/28" aria-hidden="true" />
+                        <span className="font-pixel text-[9px] leading-tight truncate max-w-full text-[#EFE4CE]/35">
+                          {card.region[lang]}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-2">
+              {selectedCardUnlocked ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-start gap-3">
+                    <div className="shrink-0">
+                      <CardArtwork
+                        cardId={selectedCard.id}
+                        imageUrl={
+                          selectedCard.id === 2
+                            ? snapshot.card02Url
+                            : selectedCard.id === 3
+                            ? snapshot.card03Url
+                            : selectedCard.id === 4
+                            ? snapshot.card04Url
+                            : selectedCard.id === 5
+                            ? snapshot.card05Url
+                            : selectedCard.id === 6
+                            ? snapshot.card06Url
+                            : selectedCard.id === 7
+                            ? snapshot.card07Url
+                            : selectedCard.id === 8
+                            ? snapshot.card08Url
+                            : selectedCard.id === 9
+                            ? snapshot.card09Url
+                            : selectedCard.id === 10
+                            ? snapshot.card10Url
+                            : selectedCard.id === 11
+                            ? snapshot.card11Url
+                            : selectedCard.id === 12
+                            ? snapshot.card12Url
+                            : null
+                        }
+                        alt={selectedCard.names[lang]}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B] mb-0.5">
+                        {selectedCard.titles[lang]}
+                      </div>
+                      <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                        {selectedCard.names[lang]}
+                      </h3>
+                      <div className="font-pixel text-[10px] text-[#EFE4CE]/65 mt-1">
+                        {t.cardRegionLabel}: {selectedCard.region[lang]}
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="font-ui text-xs text-[#EFE4CE]/88 leading-relaxed">
+                    {selectedCard.lore[lang]}
+                  </p>
+
+                  <div className="pt-2 border-t border-[#4A3528]/80">
+                    <div className="font-pixel text-[10px] text-[#3FE0A0] uppercase tracking-wider">
+                      {t.cardPassiveBonusLabel}
+                    </div>
+                    <p className="font-pixel text-xs text-[#EFE4CE] mt-0.5">
+                      {selectedCard.passiveBonus[lang]}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-11 h-14 shrink-0 bg-[#151210] border border-[#4A3528] flex flex-col items-center justify-center gap-1">
+                      <Lock className="w-4 h-4 text-[#EFE4CE]/35" aria-hidden="true" />
+                      <span className="font-gothic text-[10px] text-[#EFE4CE]/35">
+                        {selectedCard.roman}
+                      </span>
+                    </div>
+                    <div>
+                      <div className="font-pixel text-[10px] text-[#D9B45B]/80">
+                        #{String(selectedCard.id).padStart(2, '0')} · {t.cardsUndiscovered}
+                      </div>
+                      <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                        {selectedCard.region[lang]}
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#4A3528]/80">
+                    <div className="font-pixel text-[10px] text-[#D9B45B] mb-1">
+                      {t.cardHintLabel}
+                    </div>
+                    <p className="font-ui text-xs sm:text-sm text-[#EFE4CE]/80 leading-relaxed italic">
+                      “{selectedCard.hint[lang]}”
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 3: RELATIONSHIPS & CIVIC REPUTATION ================= */}
+        {snapshot.ledgerTab === 'relationships' && (
+          <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            {/* Left: Known & Romanceable NPCs + 10-Heart Affinity Meters */}
+            <div className="flex flex-col gap-2.5">
+              {rel.npcs
+                .filter((npc) => npc.id === 'gideon' || npc.met || npc.romanceEligible)
+                .map((npc) => {
+                  const def = NPC_CATALOG[npc.id];
+                  const heartPct = Math.round(
+                    (npc.progressInHeart / RELATIONSHIP_CONFIG.POINTS_PER_HEART) * 100
+                  );
+                  const familyBtnLabel =
+                    snapshot.playerAppearance.gender === 'other'
+                      ? t.romanceAdoptionAction
+                      : t.romanceChildAction;
+
+                  return (
+                    <div
+                      key={npc.id}
+                      className={`bg-[#1D1816] border p-2.5 sm:p-3 flex items-start gap-3 ${
+                        npc.isSpouse
+                          ? 'border-[#D9B45B]'
+                          : npc.isDating
+                          ? 'border-[#A65238]'
+                          : 'border-[#4A3528]'
+                      }`}
+                    >
+                      <PortraitView
+                        speakerId={npc.id}
+                        expression={npc.points >= 20 ? 'happy' : 'neutral'}
+                        imageUrl={snapshot.npcPortraitUrls[npc.id]}
+                        alt={def.names[lang]}
+                        sizeClass="w-14 h-14 sm:w-16 sm:h-16"
+                      />
+
+                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-none truncate">
+                            {def.names[lang]}
+                          </h3>
+                          <span className="font-pixel text-[10px] sm:text-xs text-[#D9B45B] tabular-nums whitespace-nowrap">
+                            {npc.hearts}/{npc.maxHearts} ♥ · {npc.points} {t.affinityPointsUnit}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="font-pixel text-[10px] text-[#D9B45B]/85 leading-none">
+                            {def.roles[lang]}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {npc.isSpouse ? (
+                              <span className="px-1.5 py-0.5 bg-[#3B2E1E] border border-[#D9B45B] font-pixel text-[9px] text-[#D9B45B] leading-none whitespace-nowrap">
+                                {t.romanceSpouseBadge}
+                              </span>
+                            ) : npc.isDating ? (
+                              <span className="px-1.5 py-0.5 bg-[#3A2124] border border-[#A65238] font-pixel text-[9px] text-[#E8A0A0] leading-none whitespace-nowrap">
+                                {t.romanceDatingBadge}
+                              </span>
+                            ) : npc.romanceEligible ? (
+                              <span
+                                className={`px-1.5 py-0.5 font-pixel text-[9px] leading-none whitespace-nowrap border ${
+                                  npc.romanceCompatible
+                                    ? 'bg-[#2C1F22] border-[#A65238]/80 text-[#E8A849]'
+                                    : 'bg-[#241E1C] border-[#4A3528] text-[#EFE4CE]/60'
+                                }`}
+                              >
+                                {npc.romanceCompatible ? t.romanceEligibleTag : t.romanceFriendTag}
+                              </span>
+                            ) : null}
+
+                            {npc.isSpouse && rel.hasChild && (
+                              <span className="px-1.5 py-0.5 bg-[#1B3025] border border-[#3FE0A0] font-pixel text-[9px] text-[#3FE0A0] leading-none whitespace-nowrap">
+                                {t.familyQuestCompletedBadge}
+                              </span>
+                            )}
+
+                            {npc.isSpouse && rel.cribInstalled && !rel.hasChild && (
+                              <span className="px-1.5 py-0.5 bg-[#202B24] border border-[#3E6B48] font-pixel text-[9px] text-[#3FE0A0] leading-none whitespace-nowrap">
+                                {t.cribInstalledBadge}
+                              </span>
+                            )}
+
+                            {npc.giftedToday && (
+                              <span className="inline-flex items-center gap-1 font-pixel text-[9px] text-[#3FE0A0] leading-none whitespace-nowrap">
+                                <Gift className="w-2.5 h-2.5" aria-hidden="true" />
+                                <span>{t.npcGiftedTodayBadge}</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="font-ui text-[11px] sm:text-xs text-[#EFE4CE]/80 leading-snug">
+                          {def.bio[lang]}
+                        </p>
+
+                        {/* 10-Heart Row */}
+                        <div className="flex items-center gap-1 pt-0.5" aria-label={t.affinityHeartsLabel}>
+                          {Array.from({ length: npc.maxHearts }).map((_, idx) => {
+                            const filled = idx < npc.hearts;
+                            return (
+                              <Heart
+                                key={idx}
+                                className={`w-3.5 h-3.5 ${
+                                  filled
+                                    ? 'text-[#A65238] fill-[#A65238]'
+                                    : 'text-[#4A3528] fill-[#241E1C]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                            );
+                          })}
+                        </div>
+
+                        {/* Sub-heart progress bar toward next heart */}
+                        <svg
+                          viewBox="0 0 100 5"
+                          preserveAspectRatio="none"
+                          className="w-full h-1.5 block bg-[#15110F] border border-[#4A3528]"
+                          aria-hidden="true"
+                        >
+                          <rect x="0" y="0" width={heartPct} height="5" fill="#A65238" />
+                        </svg>
+
+                        {/* 14-Day Pregnancy / Adoption Progression Bar */}
+                        {npc.isSpouse && rel.familyStatus === 'in_progress' && (
+                          <div className="mt-1 bg-[#241E1C] border border-[#D9B45B]/75 px-2 py-1.5 flex flex-col gap-1">
+                            <div className="flex items-center justify-between gap-2 font-pixel text-[10px]">
+                              <span className="inline-flex items-center gap-1 text-[#3FE0A0]">
+                                <Baby className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>
+                                  {rel.familyMode === 'adoption'
+                                    ? t.familyAdoptionProgress
+                                    : t.familyPregnancyProgress}
+                                </span>
+                              </span>
+                              <span className="text-[#D9B45B] tabular-nums">
+                                {t.dayLabel} {rel.familyProgressDays} {t.familyDaysUnitOf14}
+                              </span>
+                            </div>
+                            <svg
+                              viewBox="0 0 100 5"
+                              preserveAspectRatio="none"
+                              className="w-full h-1.5 block bg-[#15110F] border border-[#4A3528]"
+                              aria-hidden="true"
+                            >
+                              <rect
+                                x="0"
+                                y="0"
+                                width={Math.min(
+                                  100,
+                                  Math.round(
+                                    (rel.familyProgressDays / Math.max(1, rel.familyTotalDays)) *
+                                      100
+                                  )
+                                )}
+                                height="5"
+                                fill="#3FE0A0"
+                              />
+                            </svg>
+                          </div>
+                        )}
+
+                        {/* Direct Romance / Marriage / Family Quest Actions */}
+                        {(npc.canDate ||
+                          npc.canPropose ||
+                          npc.canFamilyQuest ||
+                          (npc.isSpouse &&
+                            !rel.cribInstalled &&
+                            !rel.hasChild &&
+                            rel.familyStatus === 'none')) && (
+                          <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                            {npc.canDate && (
+                              <button
+                                type="button"
+                                onClick={() => onAskToDate(npc.id)}
+                                className="cursor-pointer px-2.5 py-1 bg-[#3D2628] border border-[#D9B45B] hover:bg-[#4F2F32] font-pixel text-[10px] sm:text-xs text-[#EFE4CE] inline-flex items-center gap-1"
+                              >
+                                <Heart
+                                  className="w-3 h-3 text-[#E87A7A] fill-[#E87A7A]"
+                                  aria-hidden="true"
+                                />
+                                <span>{t.romanceAskDateAction}</span>
+                              </button>
+                            )}
+
+                            {npc.canPropose && (
+                              <button
+                                type="button"
+                                onClick={() => onPropose(npc.id)}
+                                className="parchment-cta cursor-pointer px-2.5 py-1 font-pixel text-[10px] sm:text-xs inline-flex items-center gap-1"
+                              >
+                                <Sparkles className="w-3 h-3" aria-hidden="true" />
+                                <span>{t.romanceProposeAction}</span>
+                              </button>
+                            )}
+
+                            {npc.canFamilyQuest && (
+                              <button
+                                type="button"
+                                onClick={() => onStartFamilyQuest(npc.id)}
+                                className="cursor-pointer px-2.5 py-1 bg-[#1E3328] border border-[#3FE0A0] hover:bg-[#274234] font-pixel text-[10px] sm:text-xs text-[#3FE0A0] inline-flex items-center gap-1"
+                              >
+                                <Baby className="w-3 h-3" aria-hidden="true" />
+                                <span>{familyBtnLabel}</span>
+                              </button>
+                            )}
+
+                            {npc.isSpouse &&
+                              !rel.cribInstalled &&
+                              !rel.hasChild &&
+                              rel.familyStatus === 'none' && (
+                                <span className="font-pixel text-[10px] text-[#E8A849]">
+                                  {t.familyNeedsFurnitureShopHint}
+                                </span>
+                              )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+
+            {/* Right: Civic Reputation (Benfeitor vs. Magnata / Benefactor vs. Tycoon) */}
+            <div className="bg-[#1D1816] border border-[#4A3528] p-3.5 flex flex-col justify-between gap-3">
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center gap-2 border-b border-[#4A3528] pb-2">
+                  <Scale className="w-4 h-4 text-[#D9B45B]" aria-hidden="true" />
+                  <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base">
+                    {t.civicReputationTitle}
+                  </h3>
+                </div>
+
+                <p className="font-ui text-xs text-[#EFE4CE]/80 leading-relaxed">
+                  {t.relationshipsSubtitle}
+                </p>
+
+                <div className="bg-[#241E1C] border border-[#D9B45B]/60 p-2.5 flex items-center justify-between">
+                  <span className="font-pixel text-xs text-[#EFE4CE]/75">
+                    {t.civicProfileLabel}
+                  </span>
+                  <span className="font-gothic font-bold text-sm text-[#D9B45B]">
+                    {civicProfileLabel}
+                  </span>
+                </div>
+
+                {/* Benefactor vs Tycoon Scores & Balance SVG Bar */}
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <div className="flex items-center justify-between font-pixel text-xs tabular-nums">
+                    <span className="text-[#3FE0A0]">
+                      {t.reputationBenefactor}: {rel.benefactor}
+                    </span>
+                    <span className="text-[#E8A849]">
+                      {t.reputationTycoon}: {rel.tycoon}
+                    </span>
+                  </div>
+
+                  <svg
+                    viewBox="0 0 100 10"
+                    preserveAspectRatio="none"
+                    className="w-full h-2.5 block bg-[#15110F] border border-[#4A3528]"
+                    aria-label={t.civicReputationTitle}
+                  >
+                    <rect x="0" y="0" width={benefactorPct} height="10" fill="#3E6B48" />
+                    <rect
+                      x={benefactorPct}
+                      y="0"
+                      width={100 - benefactorPct}
+                      height="10"
+                      fill="#E8A849"
+                    />
+                    <rect x="49.5" y="0" width="1" height="10" fill="#EFE4CE" opacity="0.65" />
+                  </svg>
+                </div>
+
+                {/* Cinzaverde Civic Works Status (Benefactor vs. Tycoon reconstruction) */}
+                <div className="pt-2.5 border-t border-[#4A3528] flex flex-col gap-1.5">
+                  <div className="flex items-center gap-1.5 font-pixel text-[11px] text-[#D9B45B]">
+                    <Landmark className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t.ledgerCivicWorksTitle}</span>
+                  </div>
+
+                  {ECONOMY_DATA.civicWorks.map((work) => {
+                    const built = snapshot.completedWorkIds.includes(work.id);
+                    return (
+                      <div
+                        key={work.id}
+                        className="bg-[#241E1C] border border-[#4A3528]/85 px-2.5 py-1.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-gothic font-bold text-xs text-[#EFE4CE] leading-tight truncate">
+                            {work.titles[lang]}
+                          </div>
+                          <div
+                            className={`font-pixel text-[9px] leading-none mt-0.5 ${
+                              work.path === 'benefactor' ? 'text-[#3FE0A0]' : 'text-[#E8A849]'
+                            }`}
+                          >
+                            {work.subtitles[lang]}
+                          </div>
+                        </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1 font-pixel text-[10px] whitespace-nowrap shrink-0 ${
+                            built ? 'text-[#3FE0A0]' : 'text-[#EFE4CE]/45'
+                          }`}
+                        >
+                          {built && <CheckCircle2 className="w-3 h-3" aria-hidden="true" />}
+                          <span>{built ? t.civicWorkStatusBuilt : t.civicWorkStatusPending}</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 4: XBOX ACHIEVEMENTS ================= */}
+        {snapshot.ledgerTab === 'achievements' && (
+          <div className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1D1816] border border-[#4A3528] px-3 py-2">
+              <div className="min-w-0">
+                <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-tight">
+                  {t.achievementsTitle}
+                </h3>
+                <p className="font-ui text-xs text-[#EFE4CE]/75">{t.achievementsSubtitle}</p>
+              </div>
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#241E1C] border border-[#D9B45B] font-pixel text-xs text-[#D9B45B] tabular-nums">
+                <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {ACHIEVEMENTS_CATALOG.filter((a) =>
+                    snapshot.unlockedAchievementIds.includes(a.id)
+                  ).reduce((acc, a) => acc + a.gamerscore, 0)}{' '}
+                  / {ACHIEVEMENTS_CATALOG.reduce((acc, a) => acc + a.gamerscore, 0)} G
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {ACHIEVEMENTS_CATALOG.map((ach) => {
+                const unlocked = snapshot.unlockedAchievementIds.includes(ach.id);
+                return (
+                  <div
+                    key={ach.id}
+                    className={`p-3 flex items-start gap-3 border transition-colors ${
+                      unlocked
+                        ? 'bg-[#28211B] border-[#D9B45B] shadow-[inset_0_0_12px_rgba(217,180,91,0.18)]'
+                        : 'bg-[#191513] border-[#4A3528]/80 opacity-80'
+                    }`}
+                  >
+                    <div
+                      className={`w-10 h-10 shrink-0 flex items-center justify-center border ${
+                        unlocked
+                          ? 'bg-[#3A2E1E] border-[#D9B45B] text-[#D9B45B]'
+                          : 'bg-[#14110F] border-[#4A3528] text-[#EFE4CE]/30'
+                      }`}
+                    >
+                      {unlocked ? (
+                        <Trophy className="w-5 h-5" aria-hidden="true" />
+                      ) : (
+                        <Lock className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4
+                          className={`font-gothic font-bold text-sm leading-snug ${
+                            unlocked ? 'text-[#EFE4CE]' : 'text-[#EFE4CE]/65'
+                          }`}
+                        >
+                          {ach.titles[lang]}
+                        </h4>
+                        <span
+                          className={`font-pixel text-[10px] px-1.5 py-0.5 border tabular-nums shrink-0 ${
+                            unlocked
+                              ? 'bg-[#3A2E1E] border-[#D9B45B] text-[#D9B45B]'
+                              : 'bg-[#1D1816] border-[#4A3528] text-[#EFE4CE]/45'
+                          }`}
+                        >
+                          {ach.gamerscore}G
+                        </span>
+                      </div>
+
+                      <p className="font-ui text-xs text-[#EFE4CE]/80 leading-relaxed">
+                        {ach.descriptions[lang]}
+                      </p>
+
+                      <div className="pt-0.5">
+                        <span
+                          className={`font-pixel text-[10px] ${
+                            unlocked ? 'text-[#3FE0A0]' : 'text-[#EFE4CE]/45'
+                          }`}
+                        >
+                          {unlocked ? t.achievementUnlockedTag : t.achievementLockedLabel}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Modal Footer with Dynamic Xbox / Keyboard Prompts */}
+        <div className="pt-2 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1">
+              <ControlPromptBadge isXbox={isXbox} xboxButton="LBRB" keyboardKey="Q / E" />
+              <span>{t.promptTabs}</span>
+            </span>
+            {snapshot.ledgerTab === 'inventory' && (
+              <>
+                <span className="inline-flex items-center gap-1">
+                  <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                  <span>{t.promptEquip}</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="C" />
+                  <span>{t.promptEat}</span>
+                </span>
+              </>
+            )}
+          </div>
+
+          <span className="inline-flex items-center gap-1">
+            <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
+            <span>{t.promptBack}</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
