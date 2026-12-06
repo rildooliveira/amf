@@ -1,4 +1,5 @@
 import { AssetManager } from '../assetManager';
+import { AudioSettings, CozyGothicAudioEngine, MusicThemeId } from '../audio';
 import {
   BODY_TYPE_OPTIONS,
   CREATOR_ROWS_ORDER,
@@ -152,7 +153,16 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
   sofia: 'beach',
 };
 
-const PAUSE_OPTIONS: readonly PauseOptionId[] = ['resume', 'save', 'export', 'import', 'language'];
+const PAUSE_OPTIONS: readonly PauseOptionId[] = [
+  'resume',
+  'volume_master',
+  'volume_music',
+  'volume_sfx',
+  'save',
+  'export',
+  'import',
+  'language',
+];
 const ELEVATOR_FLOORS: readonly number[] = [1, 5, 10];
 
 export class GameEngine {
@@ -284,7 +294,10 @@ export class GameEngine {
   private elapsedTime = 0;
   private destroyed = false;
 
-  private audioCtx: AudioContext | null = null;
+  private audio = new CozyGothicAudioEngine();
+  private handleGlobalAudioUnlock = (): void => {
+    this.audio.unlock();
+  };
   private listeners = new Set<SnapshotListener>();
   private lastSnapshotKey = '';
 
@@ -325,14 +338,16 @@ export class GameEngine {
       this.emitSnapshot(true);
     });
 
-    this.assets.subscribe((_stats, loadedKey) => {
-      if (loadedKey === 'farmTileset' || loadedKey === 'townTileset') {
-        this.renderer.rebakeGround(this.map);
-      }
+    this.assets.subscribe(() => {
       this.emitSnapshot(true);
     });
 
-    // Silently attempt to load external assets from /assets/... in background
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pointerdown', this.handleGlobalAudioUnlock, { passive: true });
+      window.addEventListener('keydown', this.handleGlobalAudioUnlock, { passive: true });
+    }
+
+    // Automatically load all real PNG/JPG assets from /assets/... in background
     void this.assets.loadAll();
   }
 
@@ -420,7 +435,7 @@ export class GameEngine {
         this.emitSnapshot(true);
       },
       onTypeBlip: () => {
-        this.playTone(300 + Math.random() * 55, 0.022, 0.018);
+        this.audio.playDialogueBlip();
       },
     };
   }
@@ -475,39 +490,26 @@ export class GameEngine {
       nearNpcId: this.nearNpcId,
       assetsLoaded: assetStats.loaded,
       assetsTotal: assetStats.total,
-      logoPtUrl: this.assets.getImageUrl('logoPt'),
-      logoEnUrl: this.assets.getImageUrl('logoEn'),
-      card02Url: this.assets.getImageUrl('card02'),
-      card03Url: this.assets.getImageUrl('card03'),
-      card04Url: this.assets.getImageUrl('card04'),
-      card05Url: this.assets.getImageUrl('card05'),
-      card06Url: this.assets.getImageUrl('card06'),
-      card07Url: this.assets.getImageUrl('card07'),
-      card08Url: this.assets.getImageUrl('card08'),
-      card09Url: this.assets.getImageUrl('card09'),
-      card10Url: this.assets.getImageUrl('card10'),
-      card11Url: this.assets.getImageUrl('card11'),
-      card12Url: this.assets.getImageUrl('card12'),
+      cardSealedUrl: this.assets.getImageUrl('uiCardSealed'),
       npcPortraitUrls: {
         gideon: this.assets.getImageUrl('gideonNeutral'),
         bartolomeu: this.assets.getImageUrl('bartolomeuNeutral'),
-        clara: this.assets.getImageUrl('claraHappy') ?? this.assets.getImageUrl('claraNeutral'),
-        helena: this.assets.getImageUrl('helenaHappy') ?? this.assets.getImageUrl('helenaNeutral'),
-        silas: this.assets.getImageUrl('silasHappy') ?? this.assets.getImageUrl('silasNeutral'),
-        livia: this.assets.getImageUrl('liviaHappy') ?? this.assets.getImageUrl('liviaNeutral'),
-        camila: this.assets.getImageUrl('camilaHappy') ?? this.assets.getImageUrl('camilaNeutral'),
-        mateus: this.assets.getImageUrl('mateusHappy') ?? this.assets.getImageUrl('mateusNeutral'),
-        tenorio: this.assets.getImageUrl('tenorioHappy') ?? this.assets.getImageUrl('tenorioNeutral'),
-        maria_helena:
-          this.assets.getImageUrl('mariaHelenaHappy') ??
-          this.assets.getImageUrl('mariaHelenaNeutral'),
-        bruto: this.assets.getImageUrl('brutoHappy') ?? this.assets.getImageUrl('brutoNeutral'),
-        lucas: this.assets.getImageUrl('lucasHappy') ?? this.assets.getImageUrl('lucasNeutral'),
-        rafael: this.assets.getImageUrl('rafaelHappy') ?? this.assets.getImageUrl('rafaelNeutral'),
-        beatriz: this.assets.getImageUrl('beatrizHappy') ?? this.assets.getImageUrl('beatrizNeutral'),
-        sofia: this.assets.getImageUrl('sofiaHappy') ?? this.assets.getImageUrl('sofiaNeutral'),
-        arthur: this.assets.getImageUrl('arthurHappy') ?? this.assets.getImageUrl('arthurNeutral'),
+        clara: this.assets.getImageUrl('claraNeutral'),
+        helena: this.assets.getImageUrl('helenaNeutral'),
+        silas: this.assets.getImageUrl('silasNeutral'),
+        livia: this.assets.getImageUrl('liviaNeutral'),
+        camila: this.assets.getImageUrl('camilaNeutral'),
+        mateus: this.assets.getImageUrl('mateusNeutral'),
+        tenorio: this.assets.getImageUrl('tenorioNeutral'),
+        maria_helena: this.assets.getImageUrl('mariaHelenaNeutral'),
+        bruto: this.assets.getImageUrl('brutoNeutral'),
+        lucas: this.assets.getImageUrl('lucasNeutral'),
+        rafael: this.assets.getImageUrl('rafaelNeutral'),
+        beatriz: this.assets.getImageUrl('beatrizNeutral'),
+        sofia: this.assets.getImageUrl('sofiaNeutral'),
+        arthur: this.assets.getImageUrl('brunoNeutral'),
       },
+      audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
       civicSeals: this.civic.civicSeals,
       shopDiscountRate: this.getCombinedShopDiscountRate(),
@@ -625,13 +627,8 @@ export class GameEngine {
       snap.titleFocus,
       snap.nearNpcId ?? '',
       `${snap.assetsLoaded}/${snap.assetsTotal}`,
-      snap.logoPtUrl ? '1' : '0',
-      snap.logoEnUrl ? '1' : '0',
-      snap.card02Url ? '1' : '0',
-      snap.card03Url ? '1' : '0',
-      snap.card04Url ? '1' : '0',
-      snap.card05Url ? '1' : '0',
-      snap.card08Url ? '1' : '0',
+      snap.cardSealedUrl ? '1' : '0',
+      `${snap.audioSettings.master}:${snap.audioSettings.music}:${snap.audioSettings.sfx}`,
       snap.gold,
       snap.civicSeals,
       snap.shopDiscountRate,
@@ -766,39 +763,31 @@ export class GameEngine {
     return isGiftableItem(slot.kind) ? slot.id : null;
   }
 
-  /** Soft Cozy-Gothic Web Audio tactile feedback */
+  /** Soft Cozy-Gothic Web Audio tactile feedback routed through master & SFX buses */
   private playTone(freq: number, duration = 0.075, volume = 0.055): void {
-    try {
-      if (!this.audioCtx) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-        this.audioCtx = new AudioCtx();
-      }
-      if (this.audioCtx.state === 'suspended') {
-        void this.audioCtx.resume();
-      }
-      const now = this.audioCtx.currentTime;
-      const osc = this.audioCtx.createOscillator();
-      const gain = this.audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(volume, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-      osc.connect(gain);
-      gain.connect(this.audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + duration);
-    } catch {
-      // Ignore audio errors gracefully when blocked by browser autoplay policy
-    }
+    this.audio.playTone(freq, duration, volume);
   }
 
   private playCardDiscoveryChime(): void {
-    this.playTone(523.25, 0.09, 0.055);
-    setTimeout(() => this.playTone(659.25, 0.09, 0.05), 80);
-    setTimeout(() => this.playTone(783.99, 0.16, 0.055), 165);
+    this.audio.playCardMagic();
+  }
+
+  public setAudioVolume(channel: keyof AudioSettings, value: number): void {
+    this.audio.unlock();
+    const clamped = Math.max(0, Math.min(1, Math.round(value * 100) / 100));
+    this.audio.setSettings({ [channel]: clamped });
+    this.audio.playUiClick(0.9 + clamped * 0.35);
+    this.emitSnapshot(true);
+  }
+
+  private adjustPauseVolume(
+    opt: 'volume_master' | 'volume_music' | 'volume_sfx',
+    delta: number
+  ): void {
+    const channel: keyof AudioSettings =
+      opt === 'volume_master' ? 'master' : opt === 'volume_music' ? 'music' : 'sfx';
+    const current = this.audio.getSettings()[channel];
+    this.setAudioVolume(channel, current + delta);
   }
 
   private triggerEnergyWarning(): void {
@@ -938,10 +927,7 @@ export class GameEngine {
   private unlockAchievement(id: AchievementId): void {
     const newlyUnlocked = this.achievements.unlock(id);
     if (newlyUnlocked) {
-      this.playTone(523.25, 0.08, 0.055);
-      setTimeout(() => this.playTone(659.25, 0.08, 0.055), 75);
-      setTimeout(() => this.playTone(783.99, 0.1, 0.055), 150);
-      setTimeout(() => this.playTone(1046.5, 0.2, 0.06), 235);
+      this.audio.playAchievement();
       this.emitSnapshot(true);
     }
   }
@@ -1838,8 +1824,7 @@ export class GameEngine {
       if (res.bought) {
         const itemName = ITEM_CATALOG[offer.itemId].names[lang];
         this.pushToast(`${this.i18n.t('shopBoughtToast')} ${itemName}`, 'reward');
-        this.playTone(587.33, 0.065, 0.05);
-        setTimeout(() => this.playTone(783.99, 0.08, 0.045), 60);
+        this.audio.playCoins();
         this.emitSnapshot(true);
       } else if (res.reason === 'no_gold') {
         this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
@@ -1875,8 +1860,7 @@ export class GameEngine {
       `${this.i18n.t('shopSoldToast')} +${res.goldEarned} ${goldWord}`,
       'reward'
     );
-    this.playTone(659.25, 0.07, 0.05);
-    setTimeout(() => this.playTone(880, 0.09, 0.045), 60);
+    this.audio.playCoins();
 
     const remaining = this.getSellableSlotIndices().length;
     if (remaining === 0) {
@@ -2427,6 +2411,9 @@ export class GameEngine {
         unlockedElevatorFloors: this.mines.getUnlockedElevatorFloors(),
         eternalPactUnlocked: this.eternalPactUnlocked,
       },
+      settings: {
+        audio: this.audio.getSettings(),
+      },
     };
   }
 
@@ -2580,6 +2567,9 @@ export class GameEngine {
     this.sleepFadePhase = 'none';
     this.mapFadePhase = 'none';
     this.fadeAlpha = 0;
+    if (data.settings?.audio) {
+      this.audio.setSettings(data.settings.audio);
+    }
     this.hasSavedGameFlag = true;
     this.lastSavedAt = data.savedAt ?? null;
   }
@@ -2618,6 +2608,15 @@ export class GameEngine {
     const chosen = opt ?? PAUSE_OPTIONS[this.pauseSelectedIndex];
     if (chosen === 'resume') {
       this.togglePause(false);
+    } else if (
+      chosen === 'volume_master' ||
+      chosen === 'volume_music' ||
+      chosen === 'volume_sfx'
+    ) {
+      const channel: keyof AudioSettings =
+        chosen === 'volume_master' ? 'master' : chosen === 'volume_music' ? 'music' : 'sfx';
+      const cur = this.audio.getSettings()[channel];
+      this.setAudioVolume(channel, cur > 0 ? 0 : 0.8);
     } else if (chosen === 'save') {
       this.saveGameNow(false);
     } else if (chosen === 'export') {
@@ -2674,6 +2673,7 @@ export class GameEngine {
       isShadowDay,
       catchingCard10,
     });
+    this.player.triggerAction('fishing_rod', this.player.x, this.player.y + 18);
     this.farming.spawnBurst(this.player.x, this.player.y + 18, '#6EC6E6', '#3FE0A0', 12);
     this.playTone(480, 0.07, 0.05);
     setTimeout(() => this.playTone(620, 0.08, 0.045), 65);
@@ -2788,10 +2788,11 @@ export class GameEngine {
     );
     if (!outcome) return;
 
-    this.playTone(outcome.hitCount > 0 ? 520 : 280, 0.065, 0.055);
-    if (outcome.critCount > 0) {
-      setTimeout(() => this.playTone(880, 0.075, 0.05), 40);
+    this.player.triggerAction('rusty_sword');
+    if (outcome.hitCount > 0) {
+      this.renderer.triggerCameraShake(outcome.critCount > 0 ? 3.5 : 2.0, 0.14);
     }
+    this.audio.playSword(outcome.hitCount > 0, outcome.critCount > 0);
 
     const lang = this.i18n.getLanguage();
     for (const enemy of outcome.defeated) {
@@ -2837,11 +2838,17 @@ export class GameEngine {
       this.characterStats.hasProfession('mining_miner'),
       this.characterStats.hasProfession('mining_geologist')
     );
-    if (!res) return;
+    if (!res) {
+      this.player.triggerAction('iron_pickaxe', targetX, targetY);
+      this.audio.playPickaxe(false);
+      return;
+    }
 
     this.farming.energy = Math.max(0, this.farming.energy - energyCost);
+    this.player.triggerAction('iron_pickaxe', res.x, res.y);
+    this.renderer.triggerCameraShake(res.broken ? 2.4 : 1.2, 0.12);
     this.farming.spawnBurst(res.x, res.y, '#7F8898', '#D9B45B', res.broken ? 12 : 6);
-    this.playTone(res.broken ? 260 : 340, 0.07, 0.055);
+    this.audio.playPickaxe(res.broken);
     this.grantSkillXp('mining', res.miningXp);
 
     if (res.broken && res.dropItem) {
@@ -3162,8 +3169,7 @@ export class GameEngine {
       );
     }
     this.farming.spawnBurst(box.x, box.y - 8, '#D9B45B', '#E8A849', 14);
-    this.playTone(587.33, 0.07, 0.055);
-    setTimeout(() => this.playTone(880, 0.11, 0.05), 65);
+    this.audio.playCoins();
     this.emitSnapshot();
   }
 
@@ -3183,14 +3189,37 @@ export class GameEngine {
       this.playTone(220, 0.08, 0.045);
       return;
     }
-    if (!res.performed) return;
+    if (!res.performed) {
+      const equipped = this.farming.getEquippedSlot();
+      const tileCenterX = col * WORLD.TILE_SIZE + 16;
+      const tileCenterY = row * WORLD.TILE_SIZE + 16;
+      if (equipped.id === 'hoe') {
+        this.player.triggerAction('hoe', tileCenterX, tileCenterY);
+        this.audio.playHoe();
+      } else if (equipped.id === 'watering_can') {
+        this.player.triggerAction('watering_can', tileCenterX, tileCenterY);
+        this.audio.playWater();
+      } else if (equipped.id === 'rusty_sword') {
+        this.player.triggerAction('rusty_sword');
+        this.audio.playSword(false, false);
+      } else if (equipped.id === 'iron_pickaxe') {
+        this.player.triggerAction('iron_pickaxe', tileCenterX, tileCenterY);
+        this.audio.playPickaxe(false);
+      }
+      return;
+    }
+
+    const tileCenterX = col * WORLD.TILE_SIZE + 16;
+    const tileCenterY = row * WORLD.TILE_SIZE + 16;
 
     if (res.kind === 'till') {
+      this.player.triggerAction('hoe', tileCenterX, tileCenterY);
       this.grantSkillXp('farming', 5);
-      this.playTone(190, 0.065, 0.06);
+      this.audio.playHoe();
     } else if (res.kind === 'water') {
+      this.player.triggerAction('watering_can', tileCenterX, tileCenterY);
       this.grantSkillXp('farming', 5);
-      this.playTone(540, 0.075, 0.045);
+      this.audio.playWater();
     } else if (res.kind === 'plant') {
       this.grantSkillXp('farming', 6);
       this.playTone(360, 0.06, 0.05);
@@ -3379,8 +3408,7 @@ export class GameEngine {
       if (result.cropId === 'mist_turnip' || result.cropId === 'ash_fennel') {
         this.grantSkillXp('botany', 12);
       }
-      this.playTone(587.33, 0.07, 0.055);
-      setTimeout(() => this.playTone(783.99, 0.09, 0.05), 60);
+      this.audio.playHarvest();
       this.emitSnapshot();
     }
   }
@@ -3408,9 +3436,39 @@ export class GameEngine {
 
   // ================= MAIN LOOP =================
 
+  private resolveAdaptiveMusicTheme(phase: string): MusicThemeId {
+    if (this.gameState !== 'PLAYING') return 'title';
+    if (
+      this.currentMap === 'mines' ||
+      this.currentMap === 'woods' ||
+      phase === 'night' ||
+      phase === 'twilight'
+    ) {
+      return 'night_mines';
+    }
+    if (
+      this.currentMap === 'square' ||
+      this.currentMap === 'church' ||
+      this.currentMap === 'house' ||
+      this.currentMap === 'gym' ||
+      this.currentMap === 'beach'
+    ) {
+      return 'town_church';
+    }
+    return 'farm_day';
+  }
+
   private tick(dt: number): void {
     this.elapsedTime += dt;
     const input = this.input.update(dt);
+
+    if (
+      Math.abs(input.moveX) > 0.12 ||
+      Math.abs(input.moveY) > 0.12 ||
+      Object.values(input.justPressed).some(Boolean)
+    ) {
+      this.audio.unlock();
+    }
 
     if (input.justPressed.toggleSafeArea) {
       this.toggleSafeArea();
@@ -3482,9 +3540,17 @@ export class GameEngine {
     }
 
     this.farming.updateEffects(dt);
-    this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime);
+    this.map.updateNpcs(
+      dt,
+      this.player.x,
+      this.player.y,
+      this.gameState !== 'PLAYING' || this.isAnyModalBlocking()
+    );
+    this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime, dt);
 
     const timeSnap = this.timeManager.getSnapshot();
+    this.audio.setTheme(this.resolveAdaptiveMusicTheme(timeSnap.phase));
+    this.audio.update(dt);
     const fogMultiplier =
       this.gameState !== 'PLAYING' ? 1.35 : this.timeManager.getFogMultiplier();
 
@@ -4036,16 +4102,35 @@ export class GameEngine {
       this.togglePause(false);
       return;
     }
-    if (jp.menuUp || jp.menuLeft) {
+    const opt = PAUSE_OPTIONS[this.pauseSelectedIndex];
+    const isAudioSlider =
+      opt === 'volume_master' || opt === 'volume_music' || opt === 'volume_sfx';
+
+    if (jp.menuUp) {
       this.selectPauseIndex(this.pauseSelectedIndex - 1);
       return;
     }
-    if (jp.menuDown || jp.menuRight) {
+    if (jp.menuDown) {
       this.selectPauseIndex(this.pauseSelectedIndex + 1);
       return;
     }
+    if (jp.menuLeft) {
+      if (isAudioSlider) {
+        this.adjustPauseVolume(opt, -0.1);
+      } else {
+        this.selectPauseIndex(this.pauseSelectedIndex - 1);
+      }
+      return;
+    }
+    if (jp.menuRight) {
+      if (isAudioSlider) {
+        this.adjustPauseVolume(opt, 0.1);
+      } else {
+        this.selectPauseIndex(this.pauseSelectedIndex + 1);
+      }
+      return;
+    }
     if (jp.confirm) {
-      const opt = PAUSE_OPTIONS[this.pauseSelectedIndex];
       if (opt !== 'import') {
         this.executePauseOption(opt);
       }
@@ -4470,7 +4555,8 @@ export class GameEngine {
       dt,
       input,
       this.map.colliders,
-      this.characterStats.getMoveSpeedMultiplier()
+      this.characterStats.getMoveSpeedMultiplier(),
+      this.map.getSurfaceAt(this.player.x, this.player.y)
     );
 
     // 5b. Check Map Transition Triggers across all connected maps
@@ -4554,6 +4640,15 @@ export class GameEngine {
     // 5c. Real-time Mines Enemies & Contact Damage
     if (this.currentMap === 'mines') {
       const mineTick = this.mines.update(dt, this.player.x, this.player.y);
+      if (mineTick.cameraShake > 0) {
+        this.renderer.triggerCameraShake(
+          mineTick.cameraShake,
+          mineTick.playerDamaged > 0 ? 0.22 : 0.14
+        );
+      }
+      for (const stomp of mineTick.stompPoints) {
+        this.farming.spawnBurst(stomp.x, stomp.y, '#7F8898', '#4A3528', 6);
+      }
       if (mineTick.playerDamaged > 0) {
         this.farming.spawnFloatingText(
           this.player.x,
@@ -4562,7 +4657,7 @@ export class GameEngine {
           '#9E2A2B'
         );
         this.farming.spawnBurst(this.player.x, this.player.y - 12, '#9E2A2B', '#EFE4CE', 8);
-        this.playTone(150, 0.12, 0.065);
+        this.audio.playPlayerDamage();
       }
       if (mineTick.playerDefeated) {
         const lostGold = Math.floor(this.farming.gold * 0.1);
@@ -4645,10 +4740,11 @@ export class GameEngine {
     }
     this.input.destroy();
     this.assets.destroy();
-    if (this.audioCtx) {
-      void this.audioCtx.close().catch(() => undefined);
-      this.audioCtx = null;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointerdown', this.handleGlobalAudioUnlock);
+      window.removeEventListener('keydown', this.handleGlobalAudioUnlock);
     }
+    this.audio.destroy();
     this.listeners.clear();
   }
 }

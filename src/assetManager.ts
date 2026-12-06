@@ -1,4 +1,10 @@
-export type AssetCategory = 'sprites' | 'portraits' | 'tiles' | 'crops' | 'ui' | 'audio';
+export type AssetCategory =
+  | 'sprites'
+  | 'portraits'
+  | 'enemies'
+  | 'crops'
+  | 'ui'
+  | 'xbox_store';
 
 export interface AssetManifestEntry {
   path: string;
@@ -8,239 +14,14 @@ export interface AssetManifestEntry {
 }
 
 /**
- * Central asset manifest for automatic loading from public/assets/...
- * Dropping any listed .png into public/assets/... automatically overrides
- * its procedural pixel-art fallback without changing code.
+ * Central asset manifest synchronized with public/assets/ASSET_MANIFEST.json.
+ * Loads all 53 real Cozy-Gothic PNG/JPG assets automatically with crisp pixel rendering
+ * (ctx.imageSmoothingEnabled = false) and seamless procedural fallbacks if any file fails.
  */
 export const ASSET_MANIFEST = {
-  player: {
-    path: '/assets/sprites/player.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  gideon: {
-    path: '/assets/sprites/gideon.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  bartolomeu: {
-    path: '/assets/sprites/bartolomeu.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  clara: {
-    path: '/assets/sprites/clara.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  helena: {
-    path: '/assets/sprites/helena.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  silas: {
-    path: '/assets/sprites/silas.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  livia: {
-    path: '/assets/sprites/livia.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  camila: {
-    path: '/assets/sprites/camila.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  mateus: {
-    path: '/assets/sprites/mateus.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  tenorio: {
-    path: '/assets/sprites/tenorio.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  maria_helena: {
-    path: '/assets/sprites/maria_helena.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  bruto: {
-    path: '/assets/sprites/bruto.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  lucas: {
-    path: '/assets/sprites/lucas.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  rafael: {
-    path: '/assets/sprites/rafael.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  beatriz: {
-    path: '/assets/sprites/beatriz.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  sofia: {
-    path: '/assets/sprites/sofia.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  arthur: {
-    path: '/assets/sprites/arthur.png',
-    category: 'sprites',
-    frameWidth: 32,
-    frameHeight: 48,
-  },
-  house: {
-    path: '/assets/tiles/house.png',
-    category: 'tiles',
-    frameWidth: 192,
-    frameHeight: 150,
-  },
-  barn: {
-    path: '/assets/tiles/barn.png',
-    category: 'tiles',
-    frameWidth: 160,
-    frameHeight: 128,
-  },
-  farmTileset: {
-    path: '/assets/tiles/farm_tileset.png',
-    category: 'tiles',
-    frameWidth: 32,
-    frameHeight: 32,
-  },
-  townTileset: {
-    path: '/assets/tiles/town_tileset.png',
-    category: 'tiles',
-    frameWidth: 32,
-    frameHeight: 32,
-  },
-  cropMistTurnip: {
-    path: '/assets/crops/nabo_da_bruma.png',
-    category: 'crops',
-    frameWidth: 32,
-    frameHeight: 32,
-  },
-  cropGoldenWheat: {
-    path: '/assets/crops/trigo_dourado.png',
-    category: 'crops',
-    frameWidth: 32,
-    frameHeight: 32,
-  },
-  cropAshFennel: {
-    path: '/assets/crops/erva_doce.png',
-    category: 'crops',
-    frameWidth: 32,
-    frameHeight: 32,
-  },
-  cropWallStrawberry: {
-    path: '/assets/crops/morango.png',
-    category: 'crops',
-    frameWidth: 32,
-    frameHeight: 32,
-  },
-  logoPt: {
-    path: '/assets/ui/logo_pt.png',
-    category: 'ui',
-  },
-  logoEn: {
-    path: '/assets/ui/logo_en.png',
-    category: 'ui',
-  },
-  card02: {
-    path: '/assets/ui/card_02.png',
-    category: 'ui',
-  },
-  card03: {
-    path: '/assets/ui/card_03.png',
-    category: 'ui',
-  },
-  card04: {
-    path: '/assets/ui/card_04.png',
-    category: 'ui',
-  },
-  card05: {
-    path: '/assets/ui/card_05.png',
-    category: 'ui',
-  },
-  card08: {
-    path: '/assets/ui/card_08.png',
-    category: 'ui',
-  },
+  // ===== 16 Portraits (128x128) =====
   gideonNeutral: {
     path: '/assets/portraits/gideon_neutral.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  gideonSarcastic: {
-    path: '/assets/portraits/gideon_sarcastic.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  gideonHappy: {
-    path: '/assets/portraits/gideon_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  gideonWorried: {
-    path: '/assets/portraits/gideon_worried.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  gideonDark: {
-    path: '/assets/portraits/gideon_dark.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  bartolomeuNeutral: {
-    path: '/assets/portraits/bartolomeu_neutral.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  bartolomeuAngry: {
-    path: '/assets/portraits/bartolomeu_angry.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  bartolomeuHappy: {
-    path: '/assets/portraits/bartolomeu_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  claraHappy: {
-    path: '/assets/portraits/clara_happy.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
@@ -257,20 +38,14 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
-  helenaHappy: {
-    path: '/assets/portraits/helena_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
   silasNeutral: {
     path: '/assets/portraits/silas_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
   },
-  silasHappy: {
-    path: '/assets/portraits/silas_happy.png',
+  bartolomeuNeutral: {
+    path: '/assets/portraits/bartolomeu_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
@@ -281,32 +56,14 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
-  liviaHappy: {
-    path: '/assets/portraits/livia_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  camilaNeutral: {
-    path: '/assets/portraits/camila_neutral.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  camilaHappy: {
-    path: '/assets/portraits/camila_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
   mateusNeutral: {
     path: '/assets/portraits/mateus_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
   },
-  mateusHappy: {
-    path: '/assets/portraits/mateus_happy.png',
+  brunoNeutral: {
+    path: '/assets/portraits/bruno_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
@@ -317,20 +74,8 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
-  tenorioHappy: {
-    path: '/assets/portraits/tenorio_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
   mariaHelenaNeutral: {
     path: '/assets/portraits/maria_helena_neutral.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  mariaHelenaHappy: {
-    path: '/assets/portraits/maria_helena_happy.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
@@ -341,20 +86,8 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
-  brutoHappy: {
-    path: '/assets/portraits/bruto_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  lucasNeutral: {
-    path: '/assets/portraits/lucas_neutral.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  lucasHappy: {
-    path: '/assets/portraits/lucas_happy.png',
+  camilaNeutral: {
+    path: '/assets/portraits/camila_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
@@ -365,20 +98,14 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
-  rafaelHappy: {
-    path: '/assets/portraits/rafael_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
   beatrizNeutral: {
     path: '/assets/portraits/beatriz_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
   },
-  beatrizHappy: {
-    path: '/assets/portraits/beatriz_happy.png',
+  lucasNeutral: {
+    path: '/assets/portraits/lucas_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
@@ -389,65 +116,217 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
-  sofiaHappy: {
-    path: '/assets/portraits/sofia_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
+
+  // ===== 16 NPC Sprites + 3 Protagonist Sprites (64x64) =====
+  gideon: {
+    path: '/assets/sprites/gideon.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
   },
-  arthurNeutral: {
-    path: '/assets/portraits/arthur_neutral.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
+  clara: {
+    path: '/assets/sprites/clara.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
   },
-  arthurHappy: {
-    path: '/assets/portraits/arthur_happy.png',
-    category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
+  helena: {
+    path: '/assets/sprites/helena.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
   },
-  cropEternalPactFlower: {
-    path: '/assets/crops/flor_pacto_eterno.png',
+  silas: {
+    path: '/assets/sprites/silas.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  bartolomeu: {
+    path: '/assets/sprites/bartolomeu.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  livia: {
+    path: '/assets/sprites/livia.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  mateus: {
+    path: '/assets/sprites/mateus.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  bruno: {
+    path: '/assets/sprites/bruno.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  tenorio: {
+    path: '/assets/sprites/tenorio.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  maria_helena: {
+    path: '/assets/sprites/maria_helena.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  bruto: {
+    path: '/assets/sprites/bruto.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  camila: {
+    path: '/assets/sprites/camila.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  rafael: {
+    path: '/assets/sprites/rafael.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  beatriz: {
+    path: '/assets/sprites/beatriz.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  lucas: {
+    path: '/assets/sprites/lucas.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  sofia: {
+    path: '/assets/sprites/sofia.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  playerMale: {
+    path: '/assets/sprites/player_male.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  playerFemale: {
+    path: '/assets/sprites/player_female.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  playerOther: {
+    path: '/assets/sprites/player_other.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+
+  // ===== 4 Mine Enemies =====
+  enemySlime: {
+    path: '/assets/enemies/slime_nevoa.png',
+    category: 'enemies',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  enemyBat: {
+    path: '/assets/enemies/morcego_catacumbas.png',
+    category: 'enemies',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  enemySkeleton: {
+    path: '/assets/enemies/esqueleto_burocrata.png',
+    category: 'enemies',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  enemyGolem: {
+    path: '/assets/enemies/golem_ardosia.png',
+    category: 'enemies',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+
+  // ===== 4 Mature Crops =====
+  cropMistTurnip: {
+    path: '/assets/crops/nabo_da_bruma.png',
     category: 'crops',
-    frameWidth: 32,
-    frameHeight: 32,
+    frameWidth: 64,
+    frameHeight: 64,
   },
-  card06: {
-    path: '/assets/ui/card_06.png',
-    category: 'ui',
-    frameWidth: 128,
-    frameHeight: 168,
+  cropGoldenWheat: {
+    path: '/assets/crops/trigo_dourado.png',
+    category: 'crops',
+    frameWidth: 64,
+    frameHeight: 64,
   },
-  card07: {
-    path: '/assets/ui/card_07.png',
-    category: 'ui',
-    frameWidth: 128,
-    frameHeight: 168,
+  cropAshFennel: {
+    path: '/assets/crops/erva_doce.png',
+    category: 'crops',
+    frameWidth: 64,
+    frameHeight: 64,
   },
-  card09: {
-    path: '/assets/ui/card_09.png',
-    category: 'ui',
-    frameWidth: 128,
-    frameHeight: 168,
+  cropWallStrawberry: {
+    path: '/assets/crops/morango_muro.png',
+    category: 'crops',
+    frameWidth: 64,
+    frameHeight: 64,
   },
-  card10: {
-    path: '/assets/ui/card_10.png',
+
+  // ===== 9 UI Icons & Sealed Card =====
+  uiCardSealed: {
+    path: '/assets/ui/card_sealed.png',
     category: 'ui',
-    frameWidth: 128,
-    frameHeight: 168,
   },
-  card11: {
-    path: '/assets/ui/card_11.png',
+  uiHoe: {
+    path: '/assets/ui/enxada.png',
     category: 'ui',
-    frameWidth: 128,
-    frameHeight: 168,
   },
-  card12: {
-    path: '/assets/ui/card_12.png',
+  uiWateringCan: {
+    path: '/assets/ui/regador.png',
     category: 'ui',
-    frameWidth: 128,
-    frameHeight: 168,
+  },
+  uiPickaxe: {
+    path: '/assets/ui/picareta.png',
+    category: 'ui',
+  },
+  uiSword: {
+    path: '/assets/ui/espada.png',
+    category: 'ui',
+  },
+  uiFishingRod: {
+    path: '/assets/ui/vara_pescar.png',
+    category: 'ui',
+  },
+  uiClaraBread: {
+    path: '/assets/ui/pao_clara.png',
+    category: 'ui',
+  },
+  uiGoldOre: {
+    path: '/assets/ui/minerio_ouro.png',
+    category: 'ui',
+  },
+  uiEmeraldCrystal: {
+    path: '/assets/ui/cristal_esmeralda.png',
+    category: 'ui',
+  },
+
+  // ===== Title Screen Atmospheric Hero Art =====
+  heroArt16x9: {
+    path: '/assets/xbox_store/hero_art_16x9.jpg',
+    category: 'xbox_store',
   },
 } as const satisfies Record<string, AssetManifestEntry>;
 
@@ -460,6 +339,17 @@ export interface AssetStats {
 }
 
 type AssetListener = (stats: AssetStats, loadedKey?: AssetKey) => void;
+
+/**
+ * Shared read-only map of loaded AssetKey -> Object URL so React UI components
+ * (Hotbar, Radial Wheel, Shops, Crafting, Card Album) can access verified PNGs
+ * without prop-drilling every icon URL.
+ */
+const loadedAssetUrls = new Map<AssetKey, string>();
+
+export function getLoadedAssetUrl(key: AssetKey): string | null {
+  return loadedAssetUrls.get(key) ?? null;
+}
 
 export class AssetManager {
   private images = new Map<AssetKey, HTMLImageElement | null>();
@@ -476,9 +366,8 @@ export class AssetManager {
   }
 
   /**
-   * Attempts to load every asset declared in ASSET_MANIFEST from /assets/...
-   * Missing files (404 or SPA HTML fallback) fail silently and resolve to null,
-   * allowing the renderer to draw procedural fallbacks seamlessly.
+   * Loads every asset declared in ASSET_MANIFEST from /assets/...
+   * Missing or failed files silently resolve to null so procedural fallbacks remain seamless.
    */
   public async loadAll(): Promise<AssetStats> {
     const keys = Object.keys(ASSET_MANIFEST) as AssetKey[];
@@ -520,18 +409,17 @@ export class AssetManager {
         return null;
       }
 
-      // Clean up any previous URL for this key
       const prevUrl = this.objectUrls.get(key);
       if (prevUrl) {
         URL.revokeObjectURL(prevUrl);
       }
 
       this.objectUrls.set(key, objectUrl);
+      loadedAssetUrls.set(key, objectUrl);
       this.images.set(key, img);
       this.notify(this.getStats(), key);
       return img;
     } catch {
-      // Silent fallback on network/404/decode errors
       this.images.set(key, null);
       return null;
     }
@@ -615,7 +503,12 @@ export class AssetManager {
 
   public destroy(): void {
     this.destroyed = true;
-    this.objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    this.objectUrls.forEach((url, key) => {
+      if (loadedAssetUrls.get(key) === url) {
+        loadedAssetUrls.delete(key);
+      }
+      URL.revokeObjectURL(url);
+    });
     this.objectUrls.clear();
     this.images.clear();
     this.listeners.clear();

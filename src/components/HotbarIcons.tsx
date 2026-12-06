@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { AssetKey, getLoadedAssetUrl } from '../assetManager';
 import { ItemId } from '../game/farming';
 
 interface HotbarIconProps {
@@ -5,14 +7,48 @@ interface HotbarIconProps {
   className?: string;
 }
 
+const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
+  hoe: 'uiHoe',
+  watering_can: 'uiWateringCan',
+  iron_pickaxe: 'uiPickaxe',
+  rusty_sword: 'uiSword',
+  fishing_rod_basic: 'uiFishingRod',
+  fishing_rod_fiber: 'uiFishingRod',
+  food_clara_bread: 'uiClaraBread',
+  gold_ore: 'uiGoldOre',
+  emerald_crystal: 'uiEmeraldCrystal',
+  crop_mist_turnip: 'cropMistTurnip',
+  crop_golden_wheat: 'cropGoldenWheat',
+  crop_ash_fennel: 'cropAshFennel',
+  crop_wall_strawberry: 'cropWallStrawberry',
+};
+
 /**
- * Crisp pixel-art SVG icons aligned strictly to the official Cozy-Gothic palette.
- * Covers tools, Spring seeds, and harvested edible crops.
+ * Renders real Cozy-Gothic pixel-art PNGs from public/assets/ui/ and public/assets/crops/
+ * across Hotbar, Inventory, Radial Wheel, Shops, Crafting, and Gifts, falling back
+ * seamlessly to handcrafted palette-locked SVGs for items without PNGs or on load failure.
  */
 export function HotbarItemIcon({
   itemId,
   className = 'w-6 h-6 sm:w-7 sm:h-7 pixel-canvas',
 }: HotbarIconProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const assetKey = ITEM_PNG_ASSET_MAP[itemId];
+  const pngUrl = assetKey ? getLoadedAssetUrl(assetKey) : null;
+
+  if (pngUrl && !imgFailed) {
+    return (
+      <img
+        src={pngUrl}
+        alt=""
+        aria-hidden="true"
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`${className} object-contain select-none pointer-events-none`}
+      />
+    );
+  }
+
   switch (itemId) {
     case 'hoe':
       return (

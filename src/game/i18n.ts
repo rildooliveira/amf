@@ -438,6 +438,13 @@ export interface TranslationDictionary {
   creatorVkbDone: string;
   characterNameLabel: string;
   characterPronounLabel: string;
+  // Stage 11: Cozy-Gothic Audio Sliders
+  pauseAudioSection: string;
+  pauseVolumeMaster: string;
+  pauseVolumeMusic: string;
+  pauseVolumeSfx: string;
+  pauseSliderHintXbox: string;
+  pauseSliderHintKeyboard: string;
 }
 
 export const DICTIONARY: Record<Language, TranslationDictionary> = {
@@ -463,7 +470,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     controlsSprintXbox: 'RT: Correr',
     controlsMoveKeyboard: 'WASD / Setas: Mover',
     controlsSprintKeyboard: 'Shift: Correr',
-    debugAssetsSuffix: 'carregados',
+    debugAssetsSuffix: 'OK',
     seasons: {
       spring: 'Primavera',
       summer: 'Verão',
@@ -880,6 +887,12 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     creatorVkbDone: 'OK',
     characterNameLabel: 'Protagonista',
     characterPronounLabel: 'Pronomes',
+    pauseAudioSection: 'Áudio Cozy-Gothic',
+    pauseVolumeMaster: 'Volume Geral',
+    pauseVolumeMusic: 'Música',
+    pauseVolumeSfx: 'Efeitos (SFX)',
+    pauseSliderHintXbox: 'D-Pad / LS [←/→]: Ajustar Volume',
+    pauseSliderHintKeyboard: '[←/→] ou Arrastar: Ajustar Volume',
   },
   en: {
     gameTitle: 'Magical Farm Adventure',
@@ -903,7 +916,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     controlsSprintXbox: 'RT: Sprint',
     controlsMoveKeyboard: 'WASD / Arrows: Move',
     controlsSprintKeyboard: 'Shift: Sprint',
-    debugAssetsSuffix: 'loaded',
+    debugAssetsSuffix: 'OK',
     seasons: {
       spring: 'Spring',
       summer: 'Summer',
@@ -1320,6 +1333,12 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     creatorVkbDone: 'OK',
     characterNameLabel: 'Protagonist',
     characterPronounLabel: 'Pronouns',
+    pauseAudioSection: 'Cozy-Gothic Audio',
+    pauseVolumeMaster: 'Master Volume',
+    pauseVolumeMusic: 'Music',
+    pauseVolumeSfx: 'Sound Effects (SFX)',
+    pauseSliderHintXbox: 'D-Pad / LS [←/→]: Adjust Volume',
+    pauseSliderHintKeyboard: '[←/→] or Drag: Adjust Volume',
   },
 };
 

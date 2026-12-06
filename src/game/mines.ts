@@ -1,7 +1,7 @@
 import { Direction, WORLD } from './config';
 import type { ItemId } from './farming';
 
-export type MineEnemyKind = 'slime' | 'bat' | 'skeleton';
+export type MineEnemyKind = 'slime' | 'bat' | 'skeleton' | 'golem';
 
 export type MineRockKind = 'stone' | 'copper' | 'iron' | 'gold' | 'quartz' | 'emerald' | 'card11';
 
@@ -25,6 +25,8 @@ export interface MineEnemyEntity {
   y: number;
   vx: number;
   vy: number;
+  moveVx: number;
+  moveVy: number;
   hp: number;
   maxHp: number;
   speed: number;
@@ -34,6 +36,10 @@ export interface MineEnemyEntity {
   invulnTimer: number;
   aiTimer: number;
   hopPhase: number;
+  walkTimer: number;
+  facingLeft: boolean;
+  isMoving: boolean;
+  lastStompStep: number;
 }
 
 export interface SwordSlashEffect {
@@ -274,13 +280,16 @@ export class MinesSystem {
 
       let kind: MineEnemyKind = 'slime';
       const eRoll = rand();
-      if (clamped >= 5 && eRoll < 0.36) kind = 'skeleton';
-      else if (clamped >= 3 && eRoll < 0.68) kind = 'bat';
+      if (clamped >= 4 && eRoll < 0.24) kind = 'golem';
+      else if (clamped >= 5 && eRoll < 0.5) kind = 'skeleton';
+      else if (clamped >= 2 && eRoll < 0.74) kind = 'bat';
       else kind = 'slime';
 
       const hpScale = 1 + (clamped - 1) * 0.1;
       const spec =
-        kind === 'skeleton'
+        kind === 'golem'
+          ? { hp: Math.round(72 * hpScale), speed: 34, dmg: 16, xp: 60 }
+          : kind === 'skeleton'
           ? { hp: Math.round(52 * hpScale), speed: 56, dmg: 14, xp: 48 }
           : kind === 'bat'
           ? { hp: Math.round(36 * hpScale), speed: 78, dmg: 11, xp: 32 }
@@ -293,6 +302,8 @@ export class MinesSystem {
         y: row * T + 16,
         vx: 0,
         vy: 0,
+        moveVx: 0,
+        moveVy: 0,
         hp: spec.hp,
         maxHp: spec.hp,
         speed: spec.speed,
@@ -302,6 +313,10 @@ export class MinesSystem {
         invulnTimer: 0,
         aiTimer: rand() * 1.2,
         hopPhase: rand() * Math.PI * 2,
+        walkTimer: rand() * Math.PI * 2,
+        facingLeft: rand() > 0.5,
+        isMoving: false,
+        lastStompStep: 0,
       });
     }
 
@@ -377,12 +392,21 @@ export class MinesSystem {
         if (e.hp <= 0) {
           this.floorState.enemies.splice(i, 1);
           const dropItem: ItemId =
-            e.kind === 'skeleton'
+            e.kind === 'golem'
+              ? this.currentFloor >= 6
+                ? 'emerald_crystal'
+                : 'gold_ore'
+              : e.kind === 'skeleton'
               ? 'ancient_bone'
               : e.kind === 'bat'
               ? 'shadow_wing'
               : 'mist_essence';
-          const bonusGold = e.kind === 'skeleton' ? 25 + this.currentFloor * 4 : 8 + this.currentFloor * 2;
+          const bonusGold =
+            e.kind === 'golem'
+              ? 35 + this.currentFloor * 5
+              : e.kind === 'skeleton'
+              ? 25 + this.currentFloor * 4
+              : 8 + this.currentFloor * 2;
           defeated.push({
             kind: e.kind,
             xp: e.xpReward,
@@ -512,13 +536,19 @@ export class MinesSystem {
 
   /**
    * Advances enemy AI, knockback decay, slash animation, and player contact damage.
-   * Returns damage taken by player this frame (and whether HP reached 0).
+   * Returns damage taken by player this frame, cameraShake tremor (from Golem stomps / hits),
+   * and stomp positions for dust bursts.
    */
   public update(
     dt: number,
     playerX: number,
     playerY: number
-  ): { playerDamaged: number; playerDefeated: boolean } {
+  ): {
+    playerDamaged: number;
+    playerDefeated: boolean;
+    cameraShake: number;
+    stompPoints: Array<{ x: number; y: number }>;
+  } {
     if (this.swingCooldown > 0) this.swingCooldown = Math.max(0, this.swingCooldown - dt);
     if (this.playerInvulnTimer > 0) this.playerInvulnTimer = Math.max(0, this.playerInvulnTimer - dt);
 
@@ -527,7 +557,9 @@ export class MinesSystem {
       if (this.activeSlash.timer <= 0) this.activeSlash = null;
     }
 
-    if (!this.floorState) return { playerDamaged: 0, playerDefeated: false };
+    if (!this.floorState) {
+      return { playerDamaged: 0, playerDefeated: false, cameraShake: 0, stompPoints: [] };
+    }
 
     for (const r of this.floorState.rocks) {
       if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt);
@@ -540,11 +572,16 @@ export class MinesSystem {
     const maxY = 16 * T - 20;
 
     let playerDamaged = 0;
+    let cameraShake = 0;
+    const stompPoints: Array<{ x: number; y: number }> = [];
 
     for (const e of this.floorState.enemies) {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.invulnTimer > 0) e.invulnTimer = Math.max(0, e.invulnTimer - dt);
-      e.hopPhase += dt * (e.kind === 'bat' ? 11 : 5.2);
+
+      const hopRate =
+        e.kind === 'bat' ? 12.5 : e.kind === 'slime' ? 5.6 : e.kind === 'golem' ? 4.2 : 6.4;
+      e.hopPhase += dt * hopRate;
 
       // Decay knockback velocity
       e.vx *= Math.pow(0.002, dt);
@@ -558,43 +595,81 @@ export class MinesSystem {
       let moveY = 0;
 
       if (e.kind === 'slime') {
-        // Rhythmic hop pursuit when player is within 240px
-        if (dist < 240) {
-          const hopBoost = Math.sin(e.hopPhase) > 0.15 ? 1.45 : 0.25;
+        // Elastic rhythmic hop pursuit when player is within 245px
+        if (dist < 245) {
+          const lift = Math.sin(e.hopPhase);
+          const hopBoost = lift > 0.08 ? 1.65 : 0.18;
           moveX = (dx / dist) * e.speed * hopBoost;
           moveY = (dy / dist) * e.speed * hopBoost;
         }
       } else if (e.kind === 'bat') {
         // Fast swooping diagonal flight
-        if (dist < 280) {
+        if (dist < 285) {
           const perpX = -dy / dist;
           const perpY = dx / dist;
-          const sway = Math.sin(e.hopPhase * 0.7) * 0.45;
+          const sway = Math.sin(e.hopPhase * 0.65) * 0.52;
           moveX = (dx / dist + perpX * sway) * e.speed;
           moveY = (dy / dist + perpY * sway) * e.speed;
         }
+      } else if (e.kind === 'golem') {
+        // Heavy lumbering Slate Golem march with periodic ground-shaking stomps
+        if (dist < 280) {
+          const stride = 0.65 + 0.55 * Math.abs(Math.sin(e.walkTimer));
+          moveX = (dx / dist) * e.speed * stride;
+          moveY = (dy / dist) * e.speed * stride;
+        }
       } else {
-        // Bureaucrat Skeleton: steady determined march
+        // Bureaucrat Skeleton: brisk marching stride
         if (dist < 290) {
           moveX = (dx / dist) * e.speed;
           moveY = (dy / dist) * e.speed;
         }
       }
 
+      const speedNow = Math.hypot(moveX, moveY);
+      e.moveVx = moveX;
+      e.moveVy = moveY;
+      e.isMoving = speedNow > 3;
+
+      if (e.isMoving) {
+        const strideRate =
+          e.kind === 'golem' ? 4.3 : e.kind === 'skeleton' ? 8.8 : e.kind === 'bat' ? 11 : 5.6;
+        e.walkTimer += dt * strideRate;
+        if (Math.abs(moveX) > 2) {
+          e.facingLeft = moveX < 0;
+        }
+
+        // Golem heavy footstep tremor when close enough to feel the weight
+        if (e.kind === 'golem' && dist < 240) {
+          const stepNum = Math.floor(e.walkTimer / Math.PI);
+          if (stepNum > e.lastStompStep) {
+            e.lastStompStep = stepNum;
+            const falloff = Math.max(0.35, 1 - dist / 260);
+            cameraShake = Math.max(cameraShake, 1.9 * falloff);
+            stompPoints.push({ x: e.x, y: e.y + 6 });
+          }
+        }
+      } else {
+        e.lastStompStep = Math.floor(e.walkTimer / Math.PI);
+      }
+
       e.x = Math.max(minX, Math.min(maxX, e.x + (moveX + e.vx) * dt));
       e.y = Math.max(minY, Math.min(maxY, e.y + (moveY + e.vy) * dt));
 
       // Contact damage to player
-      if (this.playerInvulnTimer <= 0 && dist < 21) {
+      if (this.playerInvulnTimer <= 0 && dist < 22) {
         this.hp = Math.max(0, this.hp - e.damage);
         playerDamaged = e.damage;
         this.playerInvulnTimer = 0.95;
+        cameraShake = Math.max(cameraShake, e.kind === 'golem' ? 4.8 : 2.8);
       }
     }
 
     return {
       playerDamaged,
       playerDefeated: this.hp <= 0,
+      cameraShake,
+      stompPoints,
     };
   }
 }

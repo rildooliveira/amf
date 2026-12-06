@@ -2,14 +2,25 @@ import { DEFAULT_APPEARANCE, PlayerAppearance } from '../characterCreator';
 import { Direction, PLAYER_CONFIG, Rect, WORLD } from './config';
 import { InputState } from './input';
 
+export type PlayerActionTool =
+  | 'hoe'
+  | 'watering_can'
+  | 'iron_pickaxe'
+  | 'rusty_sword'
+  | 'fishing_rod';
+
+export type GroundSurfaceKind = 'grass' | 'soil' | 'stone' | 'wood' | 'sand';
+
 export interface DustParticle {
   x: number;
   y: number;
   vx: number;
   vy: number;
+  gravity: number;
   life: number;
   maxLife: number;
   size: number;
+  color: string;
 }
 
 export class Player {
@@ -26,10 +37,21 @@ export class Player {
   public isSprinting = false;
   public animTime = 0;
   public animFrame = 0;
+  /** Organic walk cycle phase (radians), advancing proportionally to actual movement speed */
+  public walkTimer = 0;
+  public currentSpeed = 0;
+
+  /** Active tool / combat swing animation state */
+  public actionTool: PlayerActionTool | null = null;
+  public actionTimer = 0;
+  public actionDuration = 0.28;
+  public actionFacing: Direction = 'south';
+
   public dustParticles: DustParticle[] = [];
   public appearance: PlayerAppearance = { ...DEFAULT_APPEARANCE };
 
-  private dustCooldown = 0;
+  private lastFootstepCount = 0;
+  private waterDropCooldown = 0;
 
   constructor() {
     this.x = PLAYER_CONFIG.START_TILE_X * WORLD.TILE_SIZE;
@@ -44,11 +66,86 @@ export class Player {
     this.isSprinting = false;
     this.animTime = 0;
     this.animFrame = 0;
+    this.walkTimer = 0;
+    this.currentSpeed = 0;
+    this.actionTool = null;
+    this.actionTimer = 0;
+    this.lastFootstepCount = 0;
+    this.waterDropCooldown = 0;
     this.dustParticles = [];
   }
 
   public setAppearance(next: PlayerAppearance): void {
     this.appearance = { ...next };
+  }
+
+  /**
+   * Triggers a 0.28s directional tool/combat swing animation with forward lunge and themed particles.
+   */
+  public triggerAction(
+    tool: PlayerActionTool,
+    impactX?: number,
+    impactY?: number
+  ): void {
+    this.actionTool = tool;
+    this.actionDuration = tool === 'watering_can' ? 0.34 : tool === 'fishing_rod' ? 0.3 : 0.28;
+    this.actionTimer = this.actionDuration;
+    this.actionFacing = this.facing;
+    this.waterDropCooldown = 0;
+
+    const dirVec = this.getDirectionVector(this.facing);
+    const fx = impactX ?? this.x + dirVec.x * 22;
+    const fy = impactY ?? this.y - 6 + dirVec.y * 18;
+
+    if (tool === 'hoe') {
+      // Earth clods (#4A3528, #604534) & cream soil dust (#EFE4CE)
+      this.spawnActionBurst(fx, fy, ['#4A3528', '#604534', '#EFE4CE'], 9, 44, 150);
+    } else if (tool === 'watering_can') {
+      // Sparkling blue water droplets falling onto the target tile
+      this.spawnActionBurst(fx, fy - 6, ['#6CCFF6', '#A8E8FF', '#3A9BD5'], 8, 28, 120);
+    } else if (tool === 'iron_pickaxe') {
+      // Stone chips & golden metallic sparks
+      this.spawnActionBurst(fx, fy - 4, ['#D9B45B', '#FFF0B8', '#7F8898'], 10, 56, 130);
+    } else if (tool === 'rusty_sword') {
+      // Crisp moonlight & emerald combat sparks along the slash direction
+      this.spawnActionBurst(fx, fy - 6, ['#FFF0B8', '#3FE0A0', '#D9B45B'], 9, 64, 70);
+    } else if (tool === 'fishing_rod') {
+      // Mist & water cast flecks
+      this.spawnActionBurst(fx, fy - 8, ['#A8E8FF', '#EFE4CE', '#3FE0A0'], 6, 36, 95);
+    }
+  }
+
+  /** Normalized progress 0..1 of the current tool/combat swing (or 0 if inactive) */
+  public getActionProgress(): number {
+    if (!this.actionTool || this.actionTimer <= 0 || this.actionDuration <= 0) return 0;
+    return Math.max(0, Math.min(1, 1 - this.actionTimer / this.actionDuration));
+  }
+
+  /** Slight forward body lunge offset during tool / combat action */
+  public getActionLunge(): { x: number; y: number } {
+    if (!this.actionTool || this.actionTimer <= 0) return { x: 0, y: 0 };
+    const p = this.getActionProgress();
+    // Quick snap forward peaking around 40% of the animation, easing smoothly back
+    const impulse = Math.sin(Math.pow(p, 0.72) * Math.PI);
+    const dist = this.actionTool === 'rusty_sword' ? 5.5 : 3.8;
+    const vec = this.getDirectionVector(this.actionFacing);
+    return {
+      x: vec.x * impulse * dist,
+      y: vec.y * impulse * dist,
+    };
+  }
+
+  public getDirectionVector(dir: Direction): { x: number; y: number } {
+    switch (dir) {
+      case 'north':
+        return { x: 0, y: -1 };
+      case 'south':
+        return { x: 0, y: 1 };
+      case 'east':
+        return { x: 1, y: 0 };
+      case 'west':
+        return { x: -1, y: 0 };
+    }
   }
 
   public getHitbox(cx = this.x, cy = this.y): Rect {
@@ -64,14 +161,102 @@ export class Player {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   }
 
+  private spawnActionBurst(
+    x: number,
+    y: number,
+    colors: string[],
+    count: number,
+    spreadSpeed: number,
+    gravity: number
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.35 + Math.random() * 0.75) * spreadSpeed;
+      const maxLife = 0.24 + Math.random() * 0.22;
+      this.dustParticles.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + (Math.random() - 0.5) * 4,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd * 0.65 - (22 + Math.random() * 24),
+        gravity,
+        life: maxLife,
+        maxLife,
+        size: Math.random() > 0.45 ? 3 : 2,
+        color: colors[i % colors.length],
+      });
+    }
+  }
+
+  private spawnFootstepParticles(
+    moveX: number,
+    moveY: number,
+    surface: GroundSurfaceKind,
+    sprinting: boolean
+  ): void {
+    const palette: Record<GroundSurfaceKind, string[]> = {
+      grass: ['#EFE4CE', '#4C7E56', '#3E6B48'],
+      soil: ['#4A3528', '#604534', '#EFE4CE'],
+      stone: ['#EFE4CE', '#8A94A6', '#5B6475'],
+      wood: ['#EFE4CE', '#755640', '#D9B45B'],
+      sand: ['#EFE4CE', '#E8C98F', '#A89472'],
+    };
+    const colors = palette[surface];
+    const count = sprinting ? 3 : 1;
+
+    for (let i = 0; i < count; i++) {
+      const maxLife = sprinting ? 0.34 + Math.random() * 0.14 : 0.28 + Math.random() * 0.1;
+      this.dustParticles.push({
+        x: this.x + (Math.random() - 0.5) * 9,
+        y: this.y - 1 + (Math.random() - 0.5) * 2,
+        vx: -moveX * (sprinting ? 18 : 10) + (Math.random() - 0.5) * 14,
+        vy: -moveY * 8 - (10 + Math.random() * (sprinting ? 14 : 8)),
+        gravity: 46,
+        life: maxLife,
+        maxLife,
+        size: sprinting && i === 0 ? 3 : 2,
+        color: colors[(i + Math.floor(Math.random() * colors.length)) % colors.length],
+      });
+    }
+  }
+
   public update(
     dt: number,
     input: InputState,
     colliders: Rect[],
-    speedMultiplier = 1
+    speedMultiplier = 1,
+    groundSurface: GroundSurfaceKind = 'grass'
   ): void {
+    // Advance active tool / combat swing timer & continuous watering droplets
+    if (this.actionTimer > 0) {
+      this.actionTimer = Math.max(0, this.actionTimer - dt);
+      if (this.actionTool === 'watering_can') {
+        this.waterDropCooldown -= dt;
+        if (this.waterDropCooldown <= 0) {
+          this.waterDropCooldown = 0.045;
+          const vec = this.getDirectionVector(this.actionFacing);
+          const wx = this.x + vec.x * 22 + (Math.random() - 0.5) * 8;
+          const wy = this.y - 14 + vec.y * 14;
+          this.dustParticles.push({
+            x: wx,
+            y: wy,
+            vx: vec.x * 16 + (Math.random() - 0.5) * 12,
+            vy: -4 + Math.random() * 12,
+            gravity: 165,
+            life: 0.26,
+            maxLife: 0.26,
+            size: 2,
+            color: Math.random() > 0.4 ? '#6CCFF6' : '#B8ECFF',
+          });
+        }
+      }
+      if (this.actionTimer <= 0) {
+        this.actionTool = null;
+      }
+    }
+
     const { moveX, moveY, isSprinting } = input;
-    const moving = Math.hypot(moveX, moveY) > 0.01;
+    const inputMag = Math.hypot(moveX, moveY);
+    const moving = inputMag > 0.01;
     this.isMoving = moving;
     this.isSprinting = moving && isSprinting;
 
@@ -88,38 +273,46 @@ export class Player {
       const dx = moveX * speed * dt;
       const dy = moveY * speed * dt;
 
+      const prevX = this.x;
+      const prevY = this.y;
+
       // Axis-separated AABB movement & smooth sliding (X first, then Y)
       this.moveAxisX(dx, colliders);
       this.moveAxisY(dy, colliders);
 
-      // Step animation timing
+      const actualDist = Math.hypot(this.x - prevX, this.y - prevY);
+      const effectiveSpeed = dt > 0.0001 ? actualDist / dt : speed;
+      this.currentSpeed = effectiveSpeed;
+
+      // Advance walkTimer proportionally to actual movement speed (faster when sprinting)
+      const walkRate = Math.max(4.5, (effectiveSpeed / PLAYER_CONFIG.WALK_SPEED) * 10.6);
+      this.walkTimer += dt * walkRate;
+
+      // Step frame timing for legacy procedural fallback
       const animRate = this.isSprinting ? 10.5 : 6.8;
       this.animTime += dt * animRate;
       this.animFrame = Math.floor(this.animTime) % 4;
 
-      // Subtle sprint footstep dust
-      this.dustCooldown -= dt;
-      if (this.isSprinting && this.dustCooldown <= 0) {
-        this.dustCooldown = 0.12;
-        this.dustParticles.push({
-          x: this.x + (Math.random() - 0.5) * 8,
-          y: this.y - 1,
-          vx: -moveX * 14 + (Math.random() - 0.5) * 8,
-          vy: -moveY * 10 - 6,
-          life: 0.36,
-          maxLife: 0.36,
-          size: Math.random() > 0.45 ? 3 : 2,
-        });
+      // Spawn footstep dust/grass flecks on each footfall (every PI radians of walkTimer)
+      const stepCount = Math.floor(this.walkTimer / Math.PI);
+      if (stepCount > this.lastFootstepCount && actualDist > 0.15) {
+        this.lastFootstepCount = stepCount;
+        this.spawnFootstepParticles(moveX, moveY, groundSurface, this.isSprinting);
       }
     } else {
+      this.currentSpeed = 0;
+      // Smoothly relax walkTimer toward nearest rest angle (multiple of PI) so stopping feels grounded
+      const nearestRest = Math.round(this.walkTimer / Math.PI) * Math.PI;
+      this.walkTimer += (nearestRest - this.walkTimer) * Math.min(1, dt * 14);
+      this.lastFootstepCount = Math.floor(this.walkTimer / Math.PI);
       this.animTime += dt * 2.2;
       this.animFrame = 0;
-      this.dustCooldown = 0;
     }
 
-    // Update dust particles
+    // Update footstep & tool impact particles
     for (let i = this.dustParticles.length - 1; i >= 0; i--) {
       const p = this.dustParticles[i];
+      p.vy += p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;

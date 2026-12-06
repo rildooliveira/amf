@@ -141,7 +141,21 @@ export interface NpcEntity {
     | 'npcArthurTitle';
   x: number;
   y: number;
+  homeX: number;
+  homeY: number;
   interactRadius: number;
+  /** Asynchronous breathing phase offset so NPCs never move in robotic unison */
+  phaseOffset: number;
+  walkTimer: number;
+  isMoving: boolean;
+  facingLeft: boolean;
+  isExercising?: boolean;
+  patrolWaypoints?: Array<{ x: number; y: number }>;
+  patrolIndex: number;
+  patrolWaitTimer: number;
+  patrolSpeed: number;
+  propRef?: WorldProp;
+  colliderRef?: Rect;
 }
 
 export interface LightSource {
@@ -577,7 +591,7 @@ export class GameMap {
     // 8. NPC "Gideão" near the East Gate
     const gideonX = 24 * T + 16;
     const gideonY = 9 * T + 8;
-    this.props.push({
+    const gideonProp: WorldProp = {
       id: 'npc-gideon',
       kind: 'gideon',
       x: gideonX - 18,
@@ -585,13 +599,15 @@ export class GameMap {
       w: 36,
       h: 52,
       sortY: gideonY,
-    });
-    this.colliders.push({
+    };
+    const gideonCol: Rect = {
       x: gideonX - 10,
       y: gideonY - 10,
       w: 20,
       h: 14,
-    });
+    };
+    this.props.push(gideonProp);
+    this.colliders.push(gideonCol);
     this.npcs.push({
       id: 'npc-gideon',
       npcId: 'gideon',
@@ -599,7 +615,18 @@ export class GameMap {
       titleKey: 'npcGideonTitle',
       x: gideonX,
       y: gideonY,
+      homeX: gideonX,
+      homeY: gideonY,
       interactRadius: 58,
+      phaseOffset: 0.42,
+      walkTimer: 0,
+      isMoving: false,
+      facingLeft: true,
+      patrolIndex: 0,
+      patrolWaitTimer: 0,
+      patrolSpeed: 0,
+      propRef: gideonProp,
+      colliderRef: gideonCol,
     });
     this.lights.push({
       x: gideonX,
@@ -994,57 +1021,43 @@ export class GameMap {
     // 8. NPCs in Cinzaverde Square: Mayor Bartolomeu & Dona Clara
     const bartX = 7 * T + 16;
     const bartY = 9 * T + 10;
-    this.props.push({
-      id: 'npc-bartolomeu',
-      kind: 'bartolomeu',
-      x: bartX - 18,
-      y: bartY - 46,
-      w: 36,
-      h: 52,
-      sortY: bartY,
-    });
-    this.colliders.push({
-      x: bartX - 10,
-      y: bartY - 10,
-      w: 20,
-      h: 14,
-    });
-    this.npcs.push({
-      id: 'npc-bartolomeu',
-      npcId: 'bartolomeu',
-      nameKey: 'npcBartolomeuName',
-      titleKey: 'npcBartolomeuTitle',
-      x: bartX,
-      y: bartY,
-      interactRadius: 58,
-    });
+    this.addNpcEntity(
+      'npc-bartolomeu',
+      'bartolomeu',
+      'bartolomeu',
+      'npcBartolomeuName',
+      'npcBartolomeuTitle',
+      bartX,
+      bartY,
+      {
+        patrolSpeed: 24,
+        patrolWaypoints: [
+          { x: bartX, y: bartY },
+          { x: 5 * T + 22, y: 9 * T + 14 },
+          { x: 9 * T + 6, y: 9 * T + 12 },
+        ],
+      }
+    );
 
     const claraX = 19 * T + 10;
     const claraY = 9 * T + 18;
-    this.props.push({
-      id: 'npc-clara',
-      kind: 'clara',
-      x: claraX - 18,
-      y: claraY - 46,
-      w: 36,
-      h: 52,
-      sortY: claraY,
-    });
-    this.colliders.push({
-      x: claraX - 10,
-      y: claraY - 10,
-      w: 20,
-      h: 14,
-    });
-    this.npcs.push({
-      id: 'npc-clara',
-      npcId: 'clara',
-      nameKey: 'npcClaraName',
-      titleKey: 'npcClaraTitle',
-      x: claraX,
-      y: claraY,
-      interactRadius: 58,
-    });
+    this.addNpcEntity(
+      'npc-clara',
+      'clara',
+      'clara',
+      'npcClaraName',
+      'npcClaraTitle',
+      claraX,
+      claraY,
+      {
+        patrolSpeed: 28,
+        patrolWaypoints: [
+          { x: claraX, y: claraY },
+          { x: 22 * T + 4, y: 9 * T + 20 },
+          { x: 20 * T + 22, y: 10 * T + 8 },
+        ],
+      }
+    );
 
     // 8b. Stage 08B — 3 Urban Shop Pavilions around Cinzaverde Square
     // 1) Tailor Shop ("Alfaiataria Agulha-Dourada") — SW-West (cols 3..5, rows 13..14)
@@ -1159,7 +1172,28 @@ export class GameMap {
     ];
 
     for (const p of romancePlacements) {
-      this.addNpcEntity(p.id, p.npcId, p.kind, p.nameKey, p.titleKey, p.x, p.y);
+      let patrolWaypoints: Array<{ x: number; y: number }> | undefined;
+      if (p.npcId === 'livia') {
+        patrolWaypoints = [
+          { x: p.x, y: p.y },
+          { x: p.x - 24, y: p.y + 18 },
+          { x: p.x + 14, y: p.y + 24 },
+        ];
+      } else if (p.npcId === 'silas') {
+        patrolWaypoints = [
+          { x: p.x, y: p.y },
+          { x: p.x + 34, y: p.y + 6 },
+        ];
+      } else if (p.npcId === 'lucas') {
+        patrolWaypoints = [
+          { x: p.x, y: p.y },
+          { x: p.x + 34, y: p.y - 4 },
+        ];
+      }
+      this.addNpcEntity(p.id, p.npcId, p.kind, p.nameKey, p.titleKey, p.x, p.y, {
+        patrolWaypoints,
+        patrolSpeed: 23,
+      });
     }
 
     // 9. 5 Wrought-Iron Street Lamps that automatically ignite at twilight/night (#E8A849)
@@ -1203,9 +1237,14 @@ export class GameMap {
     nameKey: NpcEntity['nameKey'],
     titleKey: NpcEntity['titleKey'],
     x: number,
-    y: number
+    y: number,
+    opts?: {
+      patrolWaypoints?: Array<{ x: number; y: number }>;
+      patrolSpeed?: number;
+      isExercising?: boolean;
+    }
   ): void {
-    this.props.push({
+    const prop: WorldProp = {
       id,
       kind,
       x: x - 18,
@@ -1213,13 +1252,23 @@ export class GameMap {
       w: 36,
       h: 52,
       sortY: y,
-    });
-    this.colliders.push({
+    };
+    const col: Rect = {
       x: x - 10,
       y: y - 10,
       w: 20,
       h: 14,
-    });
+    };
+    this.props.push(prop);
+    this.colliders.push(col);
+
+    // Deterministic unique phase per NPC so breathing is always organic & asynchronous
+    let hash = 0;
+    for (let i = 0; i < id.length; i++) {
+      hash = (hash * 31 + id.charCodeAt(i)) % 360;
+    }
+    const phaseOffset = (hash / 360) * Math.PI * 2;
+
     this.npcs.push({
       id,
       npcId,
@@ -1227,7 +1276,20 @@ export class GameMap {
       titleKey,
       x,
       y,
+      homeX: x,
+      homeY: y,
       interactRadius: 58,
+      phaseOffset,
+      walkTimer: 0,
+      isMoving: false,
+      facingLeft: hash % 2 === 0,
+      isExercising: opts?.isExercising,
+      patrolWaypoints: opts?.patrolWaypoints,
+      patrolIndex: 0,
+      patrolWaitTimer: 0.8 + (hash % 24) * 0.1,
+      patrolSpeed: opts?.patrolSpeed ?? 24,
+      propRef: prop,
+      colliderRef: col,
     });
   }
 
@@ -1560,7 +1622,7 @@ export class GameMap {
     this.addIronLamp(12, 16, 2);
     this.addIronLamp(17, 16, 3);
 
-    // NPCs: Padre Tenório, Beata Maria Helena, and Arthur Sombrio (romanceable)
+    // NPCs: Padre Tenório, Beata Maria Helena, and Arthur Sombrio (with calm churchyard patrols)
     this.addNpcEntity(
       'npc-tenorio',
       'tenorio',
@@ -1568,7 +1630,15 @@ export class GameMap {
       'npcTenorioName',
       'npcTenorioTitle',
       14 * T + 16,
-      9 * T + 10
+      9 * T + 10,
+      {
+        patrolSpeed: 22,
+        patrolWaypoints: [
+          { x: 14 * T + 16, y: 9 * T + 10 },
+          { x: 12 * T + 22, y: 9 * T + 14 },
+          { x: 16 * T + 6, y: 9 * T + 14 },
+        ],
+      }
     );
     this.addNpcEntity(
       'npc-maria-helena',
@@ -1577,7 +1647,15 @@ export class GameMap {
       'npcMariaHelenaName',
       'npcMariaHelenaTitle',
       17 * T + 18,
-      11 * T + 14
+      11 * T + 14,
+      {
+        patrolSpeed: 20,
+        patrolWaypoints: [
+          { x: 17 * T + 18, y: 11 * T + 14 },
+          { x: 18 * T + 18, y: 12 * T + 16 },
+          { x: 16 * T + 10, y: 12 * T + 14 },
+        ],
+      }
     );
     this.addNpcEntity(
       'npc-arthur',
@@ -1586,7 +1664,14 @@ export class GameMap {
       'npcArthurName',
       'npcArthurTitle',
       8 * T + 28,
-      12 * T + 16
+      12 * T + 16,
+      {
+        patrolSpeed: 23,
+        patrolWaypoints: [
+          { x: 8 * T + 28, y: 12 * T + 16 },
+          { x: 9 * T + 16, y: 14 * T + 4 },
+        ],
+      }
     );
 
     // Framing Pines around Churchyard
@@ -1679,7 +1764,7 @@ export class GameMap {
     this.colliders.push({ x: ropeX + 6, y: ropeY + 20, w: 76, h: 26 });
     this.gymZones.push({ activityId: 'ropes', x: ropeX + 44, y: ropeY + 50, radius: 56 });
 
-    // 2 Gym NPCs: Mestre Bruto Valente & Camila Ritmo (Romanceable)
+    // 2 Gym NPCs: Mestre Bruto Valente & Camila Ritmo actively training & patrolling the gym floor
     this.addNpcEntity(
       'npc-bruto',
       'bruto',
@@ -1687,7 +1772,16 @@ export class GameMap {
       'npcBrutoName',
       'npcBrutoTitle',
       9 * T + 10,
-      12 * T + 12
+      12 * T + 12,
+      {
+        patrolSpeed: 28,
+        isExercising: true,
+        patrolWaypoints: [
+          { x: 9 * T + 10, y: 12 * T + 12 },
+          { x: 12 * T + 12, y: 12 * T + 12 },
+          { x: 10 * T + 16, y: 13 * T + 14 },
+        ],
+      }
     );
     this.addNpcEntity(
       'npc-camila',
@@ -1696,7 +1790,16 @@ export class GameMap {
       'npcCamilaName',
       'npcCamilaTitle',
       17 * T + 12,
-      12 * T + 12
+      12 * T + 12,
+      {
+        patrolSpeed: 40,
+        isExercising: true,
+        patrolWaypoints: [
+          { x: 17 * T + 12, y: 12 * T + 12 },
+          { x: 21 * T + 16, y: 12 * T + 12 },
+          { x: 19 * T + 8, y: 13 * T + 16 },
+        ],
+      }
     );
   }
 
@@ -1826,7 +1929,14 @@ export class GameMap {
       'npcMateusName',
       'npcMateusTitle',
       13 * T + 16,
-      14 * T + 12
+      14 * T + 12,
+      {
+        patrolSpeed: 25,
+        patrolWaypoints: [
+          { x: 13 * T + 16, y: 14 * T + 12 },
+          { x: 16 * T + 8, y: 14 * T + 12 },
+        ],
+      }
     );
 
     // Coastal Pines along upper edges
@@ -2321,6 +2431,97 @@ export class GameMap {
       }
     }
     return best;
+  }
+
+  /**
+   * Advances local NPC patrols, breathing/walk timers, and attentive look-at-player behavior.
+   * Patrolling NPCs pause smoothly and turn toward the protagonist when approached.
+   */
+  public updateNpcs(dt: number, playerX: number, playerY: number, frozen = false): void {
+    for (const npc of this.npcs) {
+      const distToPlayer = Math.hypot(playerX - npc.x, playerY - npc.y);
+      const nearPlayer = distToPlayer <= 74;
+
+      if (nearPlayer) {
+        // Pause politely and face the protagonist when they approach
+        npc.isMoving = false;
+        if (Math.abs(playerX - npc.x) > 4) {
+          npc.facingLeft = playerX < npc.x;
+        }
+        const restAngle = Math.round(npc.walkTimer / Math.PI) * Math.PI;
+        npc.walkTimer += (restAngle - npc.walkTimer) * Math.min(1, dt * 12);
+        continue;
+      }
+
+      if (frozen || !npc.patrolWaypoints || npc.patrolWaypoints.length < 2) {
+        npc.isMoving = false;
+        const restAngle = Math.round(npc.walkTimer / Math.PI) * Math.PI;
+        npc.walkTimer += (restAngle - npc.walkTimer) * Math.min(1, dt * 10);
+        continue;
+      }
+
+      if (npc.patrolWaitTimer > 0) {
+        npc.patrolWaitTimer -= dt;
+        npc.isMoving = false;
+        const restAngle = Math.round(npc.walkTimer / Math.PI) * Math.PI;
+        npc.walkTimer += (restAngle - npc.walkTimer) * Math.min(1, dt * 10);
+        continue;
+      }
+
+      const target = npc.patrolWaypoints[npc.patrolIndex % npc.patrolWaypoints.length];
+      const dx = target.x - npc.x;
+      const dy = target.y - npc.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= 3) {
+        npc.patrolIndex = (npc.patrolIndex + 1) % npc.patrolWaypoints.length;
+        npc.patrolWaitTimer = npc.isExercising
+          ? 0.9 + ((npc.patrolIndex * 0.45) % 0.9)
+          : 2.0 + ((npc.patrolIndex * 0.9 + npc.phaseOffset) % 2.4);
+        npc.isMoving = false;
+        continue;
+      }
+
+      const step = Math.min(dist, npc.patrolSpeed * dt);
+      const nx = npc.x + (dx / dist) * step;
+      const ny = npc.y + (dy / dist) * step;
+
+      // Never walk directly onto the player's feet
+      if (Math.hypot(playerX - nx, playerY - ny) < 28) {
+        npc.isMoving = false;
+        continue;
+      }
+
+      npc.x = nx;
+      npc.y = ny;
+      npc.isMoving = true;
+      if (Math.abs(dx) > 1.5) {
+        npc.facingLeft = dx < 0;
+      }
+      npc.walkTimer += dt * (npc.patrolSpeed / 26) * 7.6;
+
+      if (npc.propRef) {
+        npc.propRef.x = npc.x - 18;
+        npc.propRef.y = npc.y - 46;
+        npc.propRef.sortY = npc.y;
+      }
+      if (npc.colliderRef) {
+        npc.colliderRef.x = npc.x - 10;
+        npc.colliderRef.y = npc.y - 10;
+      }
+    }
+  }
+
+  public getSurfaceAt(px: number, py: number): 'grass' | 'soil' | 'stone' | 'wood' | 'sand' {
+    const col = Math.max(0, Math.min(this.cols - 1, Math.floor(px / this.tileSize)));
+    const row = Math.max(0, Math.min(this.rows - 1, Math.floor(py / this.tileSize)));
+    const tile = this.tiles[row]?.[col] ?? TileType.Grass;
+    if (tile === TileType.Soil) return 'soil';
+    if (tile === TileType.Cobblestone) return 'stone';
+    if (tile === TileType.WoodFloor) return 'wood';
+    if (this.id === 'beach') return 'sand';
+    if (this.id === 'mines') return 'stone';
+    return 'grass';
   }
 
   public getNearestNpc(px: number, py: number): NpcEntity | null {

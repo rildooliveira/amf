@@ -16,6 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { ASSET_MANIFEST } from './assetManager';
+import { DEFAULT_AUDIO_SETTINGS } from './audio';
 import { DEFAULT_APPEARANCE } from './characterCreator';
 import { CardArtwork } from './components/CardArtFallback';
 import { CharacterCreatorModal } from './components/CharacterCreatorModal';
@@ -67,19 +68,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   nearNpcId: null,
   assetsLoaded: 0,
   assetsTotal: Object.keys(ASSET_MANIFEST).length,
-  logoPtUrl: null,
-  logoEnUrl: null,
-  card02Url: null,
-  card03Url: null,
-  card04Url: null,
-  card05Url: null,
-  card06Url: null,
-  card07Url: null,
-  card08Url: null,
-  card09Url: null,
-  card10Url: null,
-  card11Url: null,
-  card12Url: null,
+  cardSealedUrl: null,
   npcPortraitUrls: {
     gideon: null,
     bartolomeu: null,
@@ -98,6 +87,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     sofia: null,
     arthur: null,
   },
+  audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
   civicSeals: 0,
   shopDiscountRate: 0,
@@ -393,20 +383,9 @@ export default function App() {
                 aria-label={t.gameTitle}
                 className="relative z-10 w-full max-w-[min(86%,540px)] flex flex-col items-center text-center"
               >
-                {(snapshot.language === 'pt-BR' ? snapshot.logoPtUrl : snapshot.logoEnUrl) ? (
-                  <img
-                    src={
-                      (snapshot.language === 'pt-BR' ? snapshot.logoPtUrl : snapshot.logoEnUrl) ?? ''
-                    }
-                    alt={t.gameTitle}
-                    referrerPolicy="no-referrer"
-                    className="pixel-canvas max-h-[clamp(3.2rem,11vh,6.5rem)] w-auto object-contain drop-shadow-[0_3px_10px_rgba(27,42,56,0.95)]"
-                  />
-                ) : (
-                  <h1 className="font-gothic font-bold text-[#EFE4CE] tracking-wide leading-tight text-balance text-[clamp(1.35rem,3.3vw,2.7rem)] drop-shadow-[0_3px_10px_rgba(27,42,56,0.95)]">
-                    {t.gameTitle}
-                  </h1>
-                )}
+                <h1 className="font-gothic font-bold text-[#EFE4CE] tracking-wide leading-tight text-balance text-[clamp(1.35rem,3.3vw,2.7rem)] drop-shadow-[0_3px_10px_rgba(27,42,56,0.95)]">
+                  {t.gameTitle}
+                </h1>
 
                 <div
                   className="mt-2 mb-3 h-[2px] w-32 bg-gradient-to-r from-transparent via-[#D9B45B] to-transparent"
@@ -1150,31 +1129,7 @@ export default function App() {
                       <div className="shrink-0">
                         <CardArtwork
                           cardId={loreModalCard.id}
-                          imageUrl={
-                            loreModalCard.id === 2
-                              ? snapshot.card02Url
-                              : loreModalCard.id === 3
-                              ? snapshot.card03Url
-                              : loreModalCard.id === 4
-                              ? snapshot.card04Url
-                              : loreModalCard.id === 5
-                              ? snapshot.card05Url
-                              : loreModalCard.id === 6
-                              ? snapshot.card06Url
-                              : loreModalCard.id === 7
-                              ? snapshot.card07Url
-                              : loreModalCard.id === 8
-                              ? snapshot.card08Url
-                              : loreModalCard.id === 9
-                              ? snapshot.card09Url
-                              : loreModalCard.id === 10
-                              ? snapshot.card10Url
-                              : loreModalCard.id === 11
-                              ? snapshot.card11Url
-                              : loreModalCard.id === 12
-                              ? snapshot.card12Url
-                              : null
-                          }
+                          imageUrl={snapshot.cardSealedUrl}
                           alt={loreModalCard.names[snapshot.language]}
                         />
                       </div>
@@ -1320,16 +1275,20 @@ export default function App() {
                 />
               )}
 
-              {/* ================= PAUSE & SAVE/LOAD JSON MENU MODAL (STAGE 08C) ================= */}
+              {/* ================= PAUSE, AUDIO SLIDERS & SAVE/LOAD JSON MENU MODAL ================= */}
               {snapshot.pauseOpen && (
                 <PauseMenuModal
                   selectedIndex={snapshot.pauseSelectedIndex}
                   lastSavedAt={snapshot.lastSavedAt}
                   language={snapshot.language}
+                  audioSettings={snapshot.audioSettings}
                   isXbox={isXbox}
                   t={t}
                   onSelectIndex={(idx) => engineRef.current?.selectPauseIndex(idx)}
                   onExecute={(opt) => engineRef.current?.executePauseOption(opt)}
+                  onChangeAudioSetting={(channel, value) =>
+                    engineRef.current?.setAudioVolume(channel, value)
+                  }
                   onImportJson={(rawText) => engineRef.current?.importSaveFromText(rawText)}
                   onClose={() => engineRef.current?.togglePause(false)}
                 />

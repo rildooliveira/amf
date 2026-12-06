@@ -65,90 +65,44 @@ export interface DialogueCallbacks {
 
 export function getPortraitAssetKey(
   speakerId: NpcId,
-  expression: PortraitExpression
+  _expression: PortraitExpression
 ): AssetKey | null {
-  if (speakerId === 'gideon') {
-    switch (expression) {
-      case 'neutral':
-        return 'gideonNeutral';
-      case 'sarcastic':
-        return 'gideonSarcastic';
-      case 'happy':
-        return 'gideonHappy';
-      case 'worried':
-        return 'gideonWorried';
-      case 'dark':
-        return 'gideonDark';
-      case 'angry':
-        return null;
-    }
+  switch (speakerId) {
+    case 'gideon':
+      return 'gideonNeutral';
+    case 'bartolomeu':
+      return 'bartolomeuNeutral';
+    case 'clara':
+      return 'claraNeutral';
+    case 'helena':
+      return 'helenaNeutral';
+    case 'silas':
+      return 'silasNeutral';
+    case 'livia':
+      return 'liviaNeutral';
+    case 'camila':
+      return 'camilaNeutral';
+    case 'mateus':
+      return 'mateusNeutral';
+    case 'tenorio':
+      return 'tenorioNeutral';
+    case 'maria_helena':
+      return 'mariaHelenaNeutral';
+    case 'bruto':
+      return 'brutoNeutral';
+    case 'lucas':
+      return 'lucasNeutral';
+    case 'rafael':
+      return 'rafaelNeutral';
+    case 'beatriz':
+      return 'beatrizNeutral';
+    case 'sofia':
+      return 'sofiaNeutral';
+    case 'arthur':
+      return 'brunoNeutral';
+    default:
+      return null;
   }
-
-  if (speakerId === 'bartolomeu') {
-    switch (expression) {
-      case 'neutral':
-        return 'bartolomeuNeutral';
-      case 'angry':
-        return 'bartolomeuAngry';
-      case 'happy':
-        return 'bartolomeuHappy';
-      default:
-        return null;
-    }
-  }
-
-  if (speakerId === 'clara') {
-    switch (expression) {
-      case 'happy':
-        return 'claraHappy';
-      case 'neutral':
-        return 'claraNeutral';
-      default:
-        return null;
-    }
-  }
-
-  if (speakerId === 'helena') {
-    return expression === 'happy' ? 'helenaHappy' : 'helenaNeutral';
-  }
-  if (speakerId === 'silas') {
-    return expression === 'happy' ? 'silasHappy' : 'silasNeutral';
-  }
-  if (speakerId === 'livia') {
-    return expression === 'happy' ? 'liviaHappy' : 'liviaNeutral';
-  }
-  if (speakerId === 'camila') {
-    return expression === 'happy' ? 'camilaHappy' : 'camilaNeutral';
-  }
-  if (speakerId === 'mateus') {
-    return expression === 'happy' ? 'mateusHappy' : 'mateusNeutral';
-  }
-  if (speakerId === 'tenorio') {
-    return expression === 'happy' ? 'tenorioHappy' : 'tenorioNeutral';
-  }
-  if (speakerId === 'maria_helena') {
-    return expression === 'happy' ? 'mariaHelenaHappy' : 'mariaHelenaNeutral';
-  }
-  if (speakerId === 'bruto') {
-    return expression === 'happy' ? 'brutoHappy' : 'brutoNeutral';
-  }
-  if (speakerId === 'lucas') {
-    return expression === 'happy' ? 'lucasHappy' : 'lucasNeutral';
-  }
-  if (speakerId === 'rafael') {
-    return expression === 'happy' ? 'rafaelHappy' : 'rafaelNeutral';
-  }
-  if (speakerId === 'beatriz') {
-    return expression === 'happy' ? 'beatrizHappy' : 'beatrizNeutral';
-  }
-  if (speakerId === 'sofia') {
-    return expression === 'happy' ? 'sofiaHappy' : 'sofiaNeutral';
-  }
-  if (speakerId === 'arthur') {
-    return expression === 'happy' ? 'arthurHappy' : 'arthurNeutral';
-  }
-
-  return null;
 }
 
 /**

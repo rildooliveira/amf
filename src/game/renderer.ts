@@ -1,5 +1,6 @@
-import { AssetManager } from '../assetManager';
-import { drawLayeredPlayerSprite } from '../characterCreator';
+import { AssetKey, AssetManager } from '../assetManager';
+import { drawLayeredPlayerSprite, HAIR_COLOR_PALETTES } from '../characterCreator';
+import { OUTFIT_CATALOG } from '../data/shops';
 import { TimeSnapshot } from '../time';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
@@ -11,7 +12,7 @@ import {
   WORLD,
 } from './config';
 import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem } from './farming';
-import { ForageNode, GameMap, TileType, WorldProp } from './map';
+import { ForageNode, GameMap, NpcEntity, TileType, WorldProp } from './map';
 import {
   MineEnemyEntity,
   MineFloorState,
@@ -51,6 +52,10 @@ export class Renderer {
 
   public camX = 0;
   public camY = 0;
+
+  private shakeTimer = 0;
+  private shakeDuration = 0.2;
+  private shakeIntensity = 0;
 
   private fogBands: FogBand[] = [];
   private fireflies: Firefly[] = [];
@@ -143,28 +148,12 @@ export class Renderer {
     const T = map.tileSize;
     g.imageSmoothingEnabled = false;
 
-    const tileset = this.assets.getImage(
-      map.id === 'square' || map.id === 'church' ? 'townTileset' : 'farmTileset'
-    );
-    const tilesetCols = tileset ? Math.floor(tileset.naturalWidth / T) : 0;
-
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
         const tile = map.tiles[r][c];
         const seed = map.tileSeeds[r][c];
         const x = c * T;
         const y = r * T;
-
-        if (
-          tileset &&
-          tilesetCols > tile &&
-          tileset.naturalHeight >= T &&
-          tile !== TileType.WoodFloor &&
-          tile !== TileType.Water
-        ) {
-          AssetManager.drawCrisp(g, tileset, tile * T, 0, T, T, x, y, T, T);
-          continue;
-        }
 
         if (tile === TileType.DarkForestFloor) {
           this.drawForestFloorTile(g, x, y, seed);
@@ -421,11 +410,21 @@ export class Renderer {
     }
   }
 
+  public triggerCameraShake(intensity: number, duration = 0.18): void {
+    if (intensity <= 0) return;
+    if (intensity >= this.shakeIntensity || this.shakeTimer <= 0) {
+      this.shakeIntensity = intensity;
+      this.shakeDuration = Math.max(0.08, duration);
+      this.shakeTimer = this.shakeDuration;
+    }
+  }
+
   public updateCamera(
     gameState: GameState,
     player: Player,
     map: GameMap,
-    time: number
+    time: number,
+    dt = 0.016
   ): void {
     let targetX: number;
     let targetY: number;
@@ -452,8 +451,18 @@ export class Renderer {
         ? -(SCREEN.HEIGHT - map.height) * 0.5
         : Math.max(0, Math.min(map.height - SCREEN.HEIGHT, targetY));
 
-    this.camX = Math.round(clampedX);
-    this.camY = Math.round(clampedY);
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      const decay = this.shakeDuration > 0 ? this.shakeTimer / this.shakeDuration : 0;
+      const amp = this.shakeIntensity * decay;
+      shakeX = Math.round(Math.sin(time * 62) * amp);
+      shakeY = Math.round(Math.cos(time * 54) * amp);
+    }
+
+    this.camX = Math.round(clampedX) + shakeX;
+    this.camY = Math.round(clampedY) + shakeY;
   }
 
   public render(
@@ -486,6 +495,23 @@ export class Renderer {
     const isTwilightOrNight = isEveningWindow;
 
     const isIndoor = map.id === 'house' || map.id === 'gym';
+
+    // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
+    if (gameState === 'TITLE_MENU') {
+      const heroImg = this.assets.getImage('heroArt16x9');
+      if (heroImg) {
+        this.drawTitleHeroBackdrop(ctx, heroImg, time);
+        this.drawVignette(ctx);
+        if (fadeAlpha > 0.005) {
+          ctx.fillStyle = `rgba(27, 42, 56, ${Math.min(1, fadeAlpha).toFixed(3)})`;
+          ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+        }
+        if (showSafeArea) {
+          this.drawSafeAreaGuide(ctx, debugAssetsText);
+        }
+        return;
+      }
+    }
 
     // 1. Clear with official Night Shadow (#1B2A38)
     ctx.fillStyle = PALETTE.night;
@@ -529,12 +555,15 @@ export class Renderer {
       ctx.strokeRect(33, 65, map.width - 66, map.height - 98);
     }
 
-    // 6. Player sprint dust particles
+    // 6. Player footstep dust, grass splashes & tool impact particles
+    ctx.save();
     for (const p of player.dustParticles) {
-      const alpha = Math.max(0, p.life / p.maxLife) * 0.65;
-      ctx.fillStyle = `rgba(239, 228, 206, ${alpha.toFixed(2)})`;
+      const alpha = Math.max(0, Math.min(1, p.life / p.maxLife)) * 0.85;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
       ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
     }
+    ctx.restore();
 
     // 7. Y-Sorted render queue (Props + Planted Crops + Visible World Cards + Player)
     const renderItems: Array<{ sortY: number; draw: () => void }> = [];
@@ -542,6 +571,11 @@ export class Renderer {
     const stationMap = new Map<string, CraftingStationSnapshot>();
     for (const st of craftingStations) {
       stationMap.set(st.stationId, st);
+    }
+
+    const npcByPropId = new Map<string, NpcEntity>();
+    for (const npc of map.npcs) {
+      npcByPropId.set(npc.id, npc);
     }
 
     for (const prop of map.props) {
@@ -553,6 +587,7 @@ export class Renderer {
       ) {
         continue;
       }
+      const npcEntity = npcByPropId.get(prop.id);
       renderItems.push({
         sortY: prop.sortY,
         draw: () =>
@@ -563,7 +598,8 @@ export class Renderer {
             timeSnap.minutes,
             isTwilightOrNight,
             stationMap,
-            bakeryRestored
+            bakeryRestored,
+            npcEntity
           ),
       });
     }
@@ -876,16 +912,36 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Use external 5-stage spritesheet (160x32) when present in public/assets/crops/
-    const img = this.assets.getImage(def.assetKey);
+    // Use real mature crop PNG (public/assets/crops/*.png) at Stage 4 (or 5-stage sheet if >=160px wide)
+    const img = def.assetKey ? this.assets.getImage(def.assetKey) : null;
     if (img) {
-      const stageW = img.naturalWidth >= 160 ? 32 : img.naturalWidth;
-      const sx = img.naturalWidth >= 160 ? crop.stage * 32 : 0;
-      AssetManager.drawCrisp(ctx, img, sx, 0, stageW, img.naturalHeight, x, y - 2, 32, 32);
-      return;
+      if (img.naturalWidth >= 160) {
+        AssetManager.drawCrisp(ctx, img, crop.stage * 32, 0, 32, img.naturalHeight, x, y - 2, 32, 32);
+        return;
+      }
+      if (crop.stage === 4) {
+        const sway = Math.round(Math.sin(time * 2.2 + tile.col * 0.9) * 1);
+        ctx.fillStyle = 'rgba(27, 42, 56, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(x + 16, y + 26, 9, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        AssetManager.drawCrisp(
+          ctx,
+          img,
+          0,
+          0,
+          img.naturalWidth,
+          img.naturalHeight,
+          x + 2 + sway,
+          y - 2,
+          28,
+          28
+        );
+        return;
+      }
     }
 
-    // Handcrafted procedural 5-stage Cozy-Gothic pixel-art fallback
+    // Handcrafted procedural 5-stage Cozy-Gothic pixel-art fallback (also used for Stages 0-3 sprouts)
     this.drawProceduralCrop(ctx, crop.cropId, crop.stage, x, y, time + tile.col * 0.7);
   }
 
@@ -1220,7 +1276,8 @@ export class Renderer {
     minutes: number,
     isTwilightOrNight: boolean,
     stationMap: Map<string, CraftingStationSnapshot>,
-    bakeryRestored: boolean
+    bakeryRestored: boolean,
+    npcEntity?: NpcEntity
   ): void {
     switch (prop.kind) {
       case 'house':
@@ -1233,28 +1290,28 @@ export class Renderer {
         this.drawWell(ctx, prop.x, prop.y, time);
         break;
       case 'gideon':
-        this.drawGideon(ctx, prop.x, prop.y, time);
+        this.drawGideon(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'bartolomeu':
-        this.drawBartolomeu(ctx, prop.x, prop.y, time);
+        this.drawBartolomeu(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'clara':
-        this.drawClara(ctx, prop.x, prop.y, time);
+        this.drawClara(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'helena':
-        this.drawHelena(ctx, prop.x, prop.y, time);
+        this.drawHelena(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'silas':
-        this.drawSilas(ctx, prop.x, prop.y, time);
+        this.drawSilas(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'livia':
-        this.drawLivia(ctx, prop.x, prop.y, time);
+        this.drawLivia(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'camila':
-        this.drawCamila(ctx, prop.x, prop.y, time);
+        this.drawCamila(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'mateus':
-        this.drawMateus(ctx, prop.x, prop.y, time);
+        this.drawMateus(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'tree':
         this.drawTree(ctx, prop.x, prop.y, prop.variant ?? 0);
@@ -1383,28 +1440,28 @@ export class Renderer {
         this.drawPierBollard(ctx, prop.x, prop.y);
         break;
       case 'tenorio':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'tenorio');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'tenorio', npcEntity);
         break;
       case 'maria_helena':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'maria_helena');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'maria_helena', npcEntity);
         break;
       case 'bruto':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'bruto');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'bruto', npcEntity);
         break;
       case 'lucas':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'lucas');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'lucas', npcEntity);
         break;
       case 'rafael':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'rafael');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'rafael', npcEntity);
         break;
       case 'beatriz':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'beatriz');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'beatriz', npcEntity);
         break;
       case 'sofia':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'sofia');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'sofia', npcEntity);
         break;
       case 'arthur':
-        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'arthur');
+        this.drawStage08BNpc(ctx, prop.x, prop.y, time, 'arthur', npcEntity);
         break;
       case 'gnarled-tree':
         this.drawGnarledTree(ctx, prop.x, prop.y, time);
@@ -1470,23 +1527,6 @@ export class Renderer {
     w: number,
     time: number
   ): void {
-    const houseImg = this.assets.getImage('house');
-    if (houseImg) {
-      AssetManager.drawCrisp(
-        ctx,
-        houseImg,
-        0,
-        0,
-        houseImg.naturalWidth,
-        houseImg.naturalHeight,
-        x,
-        y,
-        w,
-        150
-      );
-      return;
-    }
-
     const bodyH = 4 * WORLD.TILE_SIZE; // 128
 
     // Ground drop shadow
@@ -1688,23 +1728,6 @@ export class Renderer {
     time: number
   ): void {
     const h = 4 * WORLD.TILE_SIZE; // 128
-    const barnImg = this.assets.getImage('barn');
-    if (barnImg) {
-      AssetManager.drawCrisp(
-        ctx,
-        barnImg,
-        0,
-        0,
-        barnImg.naturalWidth,
-        barnImg.naturalHeight,
-        x,
-        y,
-        w,
-        h
-      );
-      return;
-    }
-
     const cx = x + w * 0.5;
     const pulse = 0.65 + 0.35 * Math.sin(time * 2.2);
 
@@ -1875,25 +1898,77 @@ export class Renderer {
     ctx.fillRect(x + 6, y + 11, 52, 2);
   }
 
-  private drawGideon(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  private drawNpcPngSprite(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    x: number,
+    y: number,
+    time: number,
+    fallbackPhase = 0,
+    npc?: NpcEntity
+  ): void {
+    const phase = npc ? npc.phaseOffset : fallbackPhase;
+    const isMoving = npc?.isMoving ?? false;
+    const walkTimer = npc?.walkTimer ?? 0;
+    const facingLeft = npc?.facingLeft ?? false;
+    const isExercising = npc?.isExercising ?? false;
+
+    const footX = Math.round(x + 18);
+    const footY = Math.round(y + 47);
+
+    let tilt = 0;
+    let hop = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+
+    if (isMoving) {
+      // Organic walk-cycle step tilt, hop, and squash & stretch anchored at feet
+      tilt = Math.sin(walkTimer) * 0.075;
+      hop = Math.abs(Math.sin(walkTimer)) * 3.1;
+      const squashWave = Math.sin(walkTimer * 2);
+      scaleX = 1 + squashWave * 0.036;
+      scaleY = 1 - squashWave * 0.036;
+    } else if (isExercising) {
+      // Lively gym warm-up pulse for Camila & Mestre Bruto between patrol legs
+      const rep = Math.sin(time * 4.8 + phase);
+      hop = Math.max(0, rep) * 2.2;
+      scaleX = 1 - rep * 0.035;
+      scaleY = 1 + rep * 0.04;
+      tilt = Math.sin(time * 2.4 + phase) * 0.03;
+    } else {
+      // Asynchronous idle breathing (0.985..1.015 on Y, anchored cleanly at feet)
+      const breathe = Math.sin(time * 2.15 + phase);
+      scaleY = 1 + breathe * 0.015;
+      scaleX = 1 - breathe * 0.008;
+    }
+
+    // Dynamic elliptical shadow shrinking slightly at hop peak and expanding on foot contact
+    const shadowScale = Math.max(0.76, 1 - (hop / 3.5) * 0.22 - (scaleY - 1) * 1.4);
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(footX, footY, 11 * shadowScale, 3.8 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Foot-anchored transform for crisp pixel-art 64x64 transparent PNG
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(footX, footY - hop);
+    ctx.rotate(tilt);
+    ctx.scale((facingLeft ? -1 : 1) * scaleX, scaleY);
+    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, -22, -43, 44, 44);
+    ctx.restore();
+  }
+
+  private drawGideon(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npc?: NpcEntity
+  ): void {
     const gideonImg = this.assets.getImage('gideon');
     if (gideonImg) {
-      // Ground shadow
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      // Pixel-perfect 32x48 sprite anchored at feet center
-      AssetManager.drawCrisp(
-        ctx,
-        gideonImg,
-        0,
-        0,
-        gideonImg.naturalWidth,
-        gideonImg.naturalHeight,
-        x + 2,
-        y + 4,
-        32,
-        48
-      );
+      this.drawNpcPngSprite(ctx, gideonImg, x, y, time, 0.2, npc);
       return;
     }
 
@@ -3084,24 +3159,12 @@ export class Renderer {
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
-    time: number
+    time: number,
+    npc?: NpcEntity
   ): void {
     const img = this.assets.getImage('bartolomeu');
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(
-        ctx,
-        img,
-        0,
-        0,
-        img.naturalWidth,
-        img.naturalHeight,
-        x + 2,
-        y + 4,
-        32,
-        48
-      );
+      this.drawNpcPngSprite(ctx, img, x, y, time, 0.8, npc);
       return;
     }
 
@@ -3169,24 +3232,12 @@ export class Renderer {
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
-    time: number
+    time: number,
+    npc?: NpcEntity
   ): void {
     const img = this.assets.getImage('clara');
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(
-        ctx,
-        img,
-        0,
-        0,
-        img.naturalWidth,
-        img.naturalHeight,
-        x + 2,
-        y + 4,
-        32,
-        48
-      );
+      this.drawNpcPngSprite(ctx, img, x, y, time, 1.4, npc);
       return;
     }
 
@@ -3241,12 +3292,16 @@ export class Renderer {
     ctx.fillRect(cx - 5, y + 9 + bob, 10, 1);
   }
 
-  private drawHelena(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  private drawHelena(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npc?: NpcEntity
+  ): void {
     const img = this.assets.getImage('helena');
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      this.drawNpcPngSprite(ctx, img, x, y, time, 2.0, npc);
       return;
     }
 
@@ -3293,12 +3348,16 @@ export class Renderer {
     ctx.fillRect(cx - 6, y + 10 + bob, 12, 2);
   }
 
-  private drawSilas(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  private drawSilas(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npc?: NpcEntity
+  ): void {
     const img = this.assets.getImage('silas');
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      this.drawNpcPngSprite(ctx, img, x, y, time, 2.6, npc);
       return;
     }
 
@@ -3345,12 +3404,16 @@ export class Renderer {
     ctx.fillRect(cx - 6, y + 11 + bob, 2, 3);
   }
 
-  private drawLivia(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  private drawLivia(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npc?: NpcEntity
+  ): void {
     const img = this.assets.getImage('livia');
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      this.drawNpcPngSprite(ctx, img, x, y, time, 3.2, npc);
       return;
     }
 
@@ -3386,12 +3449,16 @@ export class Renderer {
     ctx.fillRect(cx + 4, y + 10 + bob, 3, 3);
   }
 
-  private drawCamila(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  private drawCamila(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npc?: NpcEntity
+  ): void {
     const img = this.assets.getImage('camila');
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      this.drawNpcPngSprite(ctx, img, x, y, time, 3.8, npc);
       return;
     }
 
@@ -3434,12 +3501,16 @@ export class Renderer {
     ctx.fillRect(cx + 5, y + 11 + bob, 2, 2);
   }
 
-  private drawMateus(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  private drawMateus(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npc?: NpcEntity
+  ): void {
     const img = this.assets.getImage('mateus');
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      this.drawNpcPngSprite(ctx, img, x, y, time, 4.4, npc);
       return;
     }
 
@@ -3920,9 +3991,13 @@ export class Renderer {
     x: number,
     y: number,
     time: number,
-    npcId: 'tenorio' | 'maria_helena' | 'bruto' | 'lucas' | 'rafael' | 'beatriz' | 'sofia' | 'arthur'
+    npcId: 'tenorio' | 'maria_helena' | 'bruto' | 'lucas' | 'rafael' | 'beatriz' | 'sofia' | 'arthur',
+    npc?: NpcEntity
   ): void {
-    const assetMap = {
+    const assetMap: Record<
+      'tenorio' | 'maria_helena' | 'bruto' | 'lucas' | 'rafael' | 'beatriz' | 'sofia' | 'arthur',
+      AssetKey
+    > = {
       tenorio: 'tenorio',
       maria_helena: 'maria_helena',
       bruto: 'bruto',
@@ -3930,13 +4005,11 @@ export class Renderer {
       rafael: 'rafael',
       beatriz: 'beatriz',
       sofia: 'sofia',
-      arthur: 'arthur',
-    } as const;
+      arthur: 'bruno',
+    };
     const img = this.assets.getImage(assetMap[npcId]);
     if (img) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.48)';
-      ctx.fillRect(Math.round(x + 7), Math.round(y + 44), 22, 7);
-      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x + 2, y + 4, 32, 48);
+      this.drawNpcPngSprite(ctx, img, x, y, time, x * 0.04 + y * 0.02, npc);
       return;
     }
 
@@ -3998,8 +4071,8 @@ export class Renderer {
   }
 
   /**
-   * Renders external 32x48 player sprite (single frame or 4x4 directional sheet) when present
-   * in public/assets/sprites/player.png, or falls back seamlessly to layered customizable pixel art.
+   * Renders the protagonist with organic foot-anchored walk cycle (step tilt, hop, squash & stretch,
+   * reactive ground shadow), gentle idle breathing, and directional PNG tool/combat swing arcs.
    */
   private drawPlayer(
     ctx: CanvasRenderingContext2D,
@@ -4007,92 +4080,255 @@ export class Renderer {
     time: number,
     lanternActive: boolean
   ): void {
-    const px = Math.round(player.x - player.spriteWidth * 0.5);
-    const py = Math.round(player.y - player.spriteHeight);
+    const lunge = player.getActionLunge();
+    const footX = Math.round(player.x + lunge.x);
+    const footY = Math.round(player.y - 1 + lunge.y);
+    const px = Math.round(footX - player.spriteWidth * 0.5);
+    const py = Math.round(footY - player.spriteHeight);
 
-    const stepPhase = player.isMoving ? player.animFrame : 0;
-    const bob = player.isMoving
-      ? stepPhase === 1 || stepPhase === 3
-        ? player.isSprinting
-          ? -2
-          : -1
-        : 0
-      : Math.round(Math.sin(time * 2.4) * 0.5);
+    let tilt = 0;
+    let hop = 0;
+    let scaleX = 1;
+    let scaleY = 1;
 
-    const playerImg = this.assets.getImage('player');
-    if (playerImg) {
-      ctx.fillStyle = 'rgba(27, 42, 56, 0.52)';
-      ctx.fillRect(px + 8, py + 43, 16, 5);
-      ctx.fillRect(px + 10, py + 42, 12, 7);
-
-      const isSheet = playerImg.naturalWidth >= 128 && playerImg.naturalHeight >= 192;
-      if (isSheet) {
-        const dirRowMap: Record<Direction, number> = {
-          south: 0,
-          north: 1,
-          west: 2,
-          east: 3,
-        };
-        const row = dirRowMap[player.facing];
-        const col = player.isMoving ? player.animFrame % 4 : 0;
-        AssetManager.drawCrisp(
-          ctx,
-          playerImg,
-          col * 32,
-          row * 48,
-          32,
-          48,
-          px,
-          py,
-          32,
-          48
-        );
-      } else {
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        if (player.facing === 'west') {
-          ctx.translate(px + 32, py + bob);
-          ctx.scale(-1, 1);
-          ctx.drawImage(playerImg, 0, 0, playerImg.naturalWidth, playerImg.naturalHeight, 0, 0, 32, 48);
-        } else {
-          AssetManager.drawCrisp(
-            ctx,
-            playerImg,
-            0,
-            0,
-            playerImg.naturalWidth,
-            playerImg.naturalHeight,
-            px,
-            py + bob,
-            32,
-            48
-          );
-        }
-        ctx.restore();
-      }
-      if (lanternActive) {
-        this.drawPlayerHeldLantern(ctx, player, px, py + bob, time);
-      }
-      return;
+    if (player.isMoving) {
+      // Organic step tilt (~4.5°), step bounce (3.5px), and subtle squash & stretch
+      tilt = Math.sin(player.walkTimer) * 0.08;
+      hop = Math.abs(Math.sin(player.walkTimer)) * 3.5;
+      const squashWave = Math.sin(player.walkTimer * 2);
+      scaleX = 1 + squashWave * 0.04;
+      scaleY = 1 - squashWave * 0.04;
+    } else {
+      // Smooth continuous idle breathing (scaleY 0.985..1.015 anchored at feet)
+      const breathe = Math.sin(time * 2.5);
+      scaleY = 1 + breathe * 0.015;
+      scaleX = 1 - breathe * 0.008;
     }
 
-    // Layered customizable protagonist sprite (bodyType + skinTone + outfitId + hairStyle/hairColor)
-    drawLayeredPlayerSprite(
-      ctx,
-      Math.round(player.x),
-      Math.round(player.y),
-      player.facing,
-      player.isMoving,
-      player.animFrame,
-      time,
-      player.appearance,
-      1
+    // Extra leaning torque during an active tool/combat swing
+    if (player.actionTool && player.actionTimer > 0) {
+      const p = player.getActionProgress();
+      const swingBias = Math.sin(p * Math.PI);
+      const leanSign = player.actionFacing === 'west' ? -1 : 1;
+      tilt += leanSign * swingBias * 0.09;
+      scaleX += swingBias * 0.03;
+      scaleY -= swingBias * 0.02;
+    }
+
+    // Dynamic elliptical shadow shrinking at hop peak and expanding on foot contact
+    const shadowScale = Math.max(0.75, 1 - (hop / 3.5) * 0.24 - (scaleY - 1) * 1.4);
+
+    const playerAssetKey: AssetKey =
+      player.appearance.gender === 'female'
+        ? 'playerFemale'
+        : player.appearance.gender === 'other'
+        ? 'playerOther'
+        : 'playerMale';
+    const playerImg = this.assets.getImage(playerAssetKey);
+
+    const facingNorthAction =
+      player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
+
+    // When swinging north, draw tool slightly behind the protagonist for natural depth
+    if (facingNorthAction) {
+      this.drawPlayerActionTool(ctx, player, footX, footY - hop);
+    }
+
+    if (playerImg) {
+      // Soft dynamic ground shadow under protagonist's feet
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(footX, footY, 10.8 * shadowScale, 3.9 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const drawW = 44;
+      const drawH = 44;
+      const facingLeft = player.facing === 'west';
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(footX, footY - hop);
+      ctx.rotate(tilt);
+      ctx.scale((facingLeft ? -1 : 1) * scaleX, scaleY);
+      ctx.drawImage(
+        playerImg,
+        0,
+        0,
+        playerImg.naturalWidth,
+        playerImg.naturalHeight,
+        -drawW * 0.5,
+        -drawH + 2,
+        drawW,
+        drawH
+      );
+
+      // Subtle visual reflection of chosen Hair Color & Tailor Shop Outfit locked to sprite transform
+      const hairPalette = HAIR_COLOR_PALETTES.find((p) => p.id === player.appearance.hairColor);
+      const outfitDef =
+        player.appearance.outfitId in OUTFIT_CATALOG
+          ? OUTFIT_CATALOG[player.appearance.outfitId as keyof typeof OUTFIT_CATALOG]
+          : undefined;
+      if (hairPalette) {
+        ctx.fillStyle = hairPalette.base;
+        ctx.fillRect(-6, -drawH + 8, 12, 2);
+        ctx.fillStyle = hairPalette.highlight;
+        ctx.fillRect(-4, -drawH + 7, 5, 1);
+      }
+      if (outfitDef && player.appearance.outfitId !== 'farm_default') {
+        ctx.fillStyle = outfitDef.swatchCoat;
+        ctx.fillRect(-8, -drawH + 25, 16, 4);
+        ctx.fillStyle = outfitDef.swatchScarf;
+        ctx.fillRect(-7, -drawH + 28, 14, 2);
+        ctx.fillStyle = outfitDef.swatchTrim;
+        ctx.fillRect(-2, -drawH + 25, 4, 5);
+      }
+      ctx.restore();
+    } else {
+      // Layered customizable procedural fallback with identical organic foot-pivot motion
+      ctx.save();
+      ctx.translate(footX, footY - hop);
+      ctx.rotate(tilt);
+      ctx.scale(scaleX, scaleY);
+      drawLayeredPlayerSprite(
+        ctx,
+        0,
+        1,
+        player.facing,
+        player.isMoving,
+        player.animFrame,
+        time,
+        player.appearance,
+        1
+      );
+      ctx.restore();
+    }
+
+    // Draw held PNG tool in front for south / east / west actions
+    if (!facingNorthAction && player.actionTool && player.actionTimer > 0) {
+      this.drawPlayerActionTool(ctx, player, footX, footY - hop);
+    }
+
+    // Automatically lit personal lantern starting at 18:30 (with soft nocturnal halo pulse)
+    if (lanternActive) {
+      this.drawPlayerHeldLantern(ctx, player, px, py - Math.round(hop), time);
+    }
+  }
+
+  /**
+   * Renders the real PNG icon of the equipped tool/weapon attached to the protagonist's hand,
+   * swinging through a fluid directional rotation arc with themed visual trails.
+   */
+  private drawPlayerActionTool(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    footX: number,
+    footY: number
+  ): void {
+    const tool = player.actionTool;
+    if (!tool || player.actionTimer <= 0) return;
+
+    const toolAssetMap: Record<NonNullable<Player['actionTool']>, AssetKey> = {
+      hoe: 'uiHoe',
+      watering_can: 'uiWateringCan',
+      iron_pickaxe: 'uiPickaxe',
+      rusty_sword: 'uiSword',
+      fishing_rod: 'uiFishingRod',
+    };
+    const img = this.assets.getImage(toolAssetMap[tool]);
+    if (!img) return;
+
+    const p = player.getActionProgress();
+    const dir = player.actionFacing;
+    const isLeft = dir === 'west';
+
+    // Anchor near the protagonist's hand/side
+    let handX = footX + (isLeft ? -9 : dir === 'east' ? 9 : 8);
+    let handY = footY - 17;
+    if (dir === 'north') {
+      handX = footX + 7;
+      handY = footY - 24;
+    } else if (dir === 'south') {
+      handX = footX + 8;
+      handY = footY - 14;
+    }
+
+    // Compute smooth directional swing angle (radians) per tool personality
+    let angle = 0;
+    const toolSize = tool === 'rusty_sword' || tool === 'fishing_rod' ? 24 : 20;
+
+    if (tool === 'rusty_sword') {
+      // Sweeping slash arc from -60° to +75°
+      const eased = 1 - Math.pow(1 - p, 2.4);
+      angle = (-60 + 135 * eased) * (Math.PI / 180);
+    } else if (tool === 'hoe' || tool === 'iron_pickaxe') {
+      // Crisp overhead windup (-55°) then snappy downward impact (+68°)
+      if (p < 0.28) {
+        const up = p / 0.28;
+        angle = (-25 - 35 * up) * (Math.PI / 180);
+      } else {
+        const down = (p - 0.28) / 0.72;
+        const eased = 1 - Math.pow(1 - down, 3);
+        angle = (-60 + 128 * eased) * (Math.PI / 180);
+      }
+    } else if (tool === 'watering_can') {
+      // Gentle forward tilt up to +35° and steady pour
+      const tiltCurve = Math.sin(Math.min(1, p * 1.15) * Math.PI * 0.85);
+      angle = 35 * tiltCurve * (Math.PI / 180);
+    } else if (tool === 'fishing_rod') {
+      // Whip back -45° then cast forward +50°
+      const cast = p < 0.3 ? -45 * (p / 0.3) : -45 + 95 * ((p - 0.3) / 0.7);
+      angle = cast * (Math.PI / 180);
+    }
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(handX, handY);
+    if (isLeft) {
+      ctx.scale(-1, 1);
+    }
+    if (dir === 'south' && tool === 'rusty_sword') {
+      ctx.rotate(Math.PI * 0.35 + angle);
+    } else if (dir === 'north' && tool === 'rusty_sword') {
+      ctx.rotate(-Math.PI * 0.55 + angle);
+    } else {
+      ctx.rotate(angle);
+    }
+
+    // Subtle sword motion smear arc while slashing
+    if (tool === 'rusty_sword' && p > 0.12 && p < 0.82) {
+      const trailAlpha = Math.sin(p * Math.PI) * 0.55;
+      ctx.strokeStyle = `rgba(255, 240, 184, ${trailAlpha.toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, toolSize * 0.82, -1.05, -0.15);
+      ctx.stroke();
+    }
+
+    // Draw real tool PNG anchored at handle grip (bottom-left of icon)
+    ctx.drawImage(
+      img,
+      0,
+      0,
+      img.naturalWidth,
+      img.naturalHeight,
+      -3,
+      -toolSize + 4,
+      toolSize,
+      toolSize
     );
 
-    // Automatically lit personal lantern starting at 18:30
-    if (lanternActive) {
-      this.drawPlayerHeldLantern(ctx, player, px, py + bob, time);
+    // Animated water stream droplets pouring directly from watering can spout
+    if (tool === 'watering_can' && p > 0.15 && p < 0.88) {
+      ctx.fillStyle = '#6CCFF6';
+      for (let i = 0; i < 3; i++) {
+        const dropPhase = (p * 4.5 + i * 0.33) % 1;
+        const dx = toolSize - 2 + dropPhase * 7;
+        const dy = -toolSize * 0.35 + dropPhase * 12;
+        ctx.fillRect(Math.round(dx), Math.round(dy), 2, 2);
+      }
     }
+
+    ctx.restore();
   }
 
   private drawPlayerHeldLantern(
@@ -4104,8 +4340,18 @@ export class Renderer {
   ): void {
     const dir = player.facing;
     const lx = dir === 'west' ? px + 3 : dir === 'east' ? px + 23 : px + 22;
-    const ly = py + 29;
+    const ly = py + 29 + Math.round(Math.sin(time * 2.5) * 0.6);
+    const glowPulse = 0.78 + 0.22 * Math.sin(time * 4.2);
     const flicker = Math.sin(time * 7.2) > -0.2;
+
+    // Warm oscillating amber halo around the lantern
+    ctx.save();
+    const grad = ctx.createRadialGradient(lx + 3, ly + 4, 1, lx + 3, ly + 4, 13 * glowPulse);
+    grad.addColorStop(0, `rgba(255, 240, 184, ${(0.34 * glowPulse).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(lx - 11, ly - 10, 28, 28);
+    ctx.restore();
 
     ctx.fillStyle = PALETTE.stoneDark;
     ctx.fillRect(lx, ly, 6, 8);
@@ -4283,11 +4529,11 @@ export class Renderer {
 
     // Protagonist's personal lantern (automatically lit from 18:30 onwards or inside the Mines)
     if (gameState === 'PLAYING' && (timeSnap.lanternActive || isMines)) {
-      const pulse = 0.92 + 0.08 * Math.sin(time * 5.8);
+      const pulse = 0.91 + 0.06 * Math.sin(time * 3.4) + 0.03 * Math.sin(time * 8.6);
       activeLights.push({
         sx: player.x - this.camX,
         sy: player.y - 18 - this.camY,
-        radius: (isMines ? 112 : 96) * pulse,
+        radius: (isMines ? 114 : 98) * pulse,
         color: 'lamp',
         intensity: 0.95 * pulse,
       });
@@ -4913,28 +5159,232 @@ export class Renderer {
     }
   }
 
+  private drawTitleHeroBackdrop(
+    ctx: CanvasRenderingContext2D,
+    heroImg: HTMLImageElement,
+    time: number
+  ): void {
+    // Aspect-cover draw of public/assets/xbox_store/hero_art_16x9.jpg with subtle atmospheric drift
+    const scale = Math.max(
+      SCREEN.WIDTH / heroImg.naturalWidth,
+      SCREEN.HEIGHT / heroImg.naturalHeight
+    ) * 1.03;
+    const dw = heroImg.naturalWidth * scale;
+    const dh = heroImg.naturalHeight * scale;
+    const driftX = Math.sin(time * 0.22) * 5;
+    const driftY = Math.cos(time * 0.17) * 3;
+    const dx = Math.round((SCREEN.WIDTH - dw) * 0.5 + driftX);
+    const dy = Math.round((SCREEN.HEIGHT - dh) * 0.5 + driftY);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(heroImg, dx, dy, Math.round(dw), Math.round(dh));
+    ctx.imageSmoothingEnabled = false;
+
+    // Cozy-Gothic darkened veil so title typography & parchment frame stand out sharply
+    const grad = ctx.createLinearGradient(0, 0, 0, SCREEN.HEIGHT);
+    grad.addColorStop(0, 'rgba(27, 42, 56, 0.56)');
+    grad.addColorStop(0.5, 'rgba(27, 42, 56, 0.44)');
+    grad.addColorStop(1, 'rgba(27, 42, 56, 0.78)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+    // Animated drifting fog ribbons (#5B587A) sweeping across the hero artwork
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const bandW = 240 + (i % 3) * 70;
+      const bandH = 34 + (i % 2) * 14;
+      const speed = 10 + i * 2.8;
+      const rawX = ((time * speed + i * 135) % (SCREEN.WIDTH + bandW)) - bandW;
+      const rawY = 232 + (i % 3) * 38 + Math.sin(time * 0.7 + i * 1.4) * 6;
+      const alpha = 0.16 + 0.05 * Math.sin(time * 0.6 + i);
+
+      const fGrad = ctx.createRadialGradient(
+        rawX + bandW * 0.5,
+        rawY + bandH * 0.5,
+        6,
+        rawX + bandW * 0.5,
+        rawY + bandH * 0.5,
+        bandW * 0.52
+      );
+      fGrad.addColorStop(0, `rgba(91, 88, 122, ${alpha.toFixed(3)})`);
+      fGrad.addColorStop(0.6, `rgba(91, 88, 122, ${(alpha * 0.45).toFixed(3)})`);
+      fGrad.addColorStop(1, 'rgba(91, 88, 122, 0)');
+      ctx.fillStyle = fGrad;
+      ctx.fillRect(Math.round(rawX), Math.round(rawY), bandW, bandH);
+    }
+
+    // Gentle floating amber & emerald fireflies over the mist
+    for (let i = 0; i < 10; i++) {
+      const fx =
+        ((i * 71 + 40 + Math.sin(time * (0.45 + (i % 3) * 0.15) + i * 1.7) * 34) % SCREEN.WIDTH +
+          SCREEN.WIDTH) %
+        SCREEN.WIDTH;
+      const fy = 60 + (i * 29) % 240 + Math.cos(time * (0.6 + (i % 2) * 0.2) + i) * 14;
+      const pulse = 0.4 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.4 + i * 2.1));
+      const isRune = i % 3 === 0;
+      ctx.fillStyle = isRune
+        ? `rgba(63, 224, 160, ${(pulse * 0.28).toFixed(2)})`
+        : `rgba(232, 168, 73, ${(pulse * 0.28).toFixed(2)})`;
+      ctx.fillRect(Math.round(fx - 2), Math.round(fy - 2), 6, 6);
+      ctx.fillStyle = isRune
+        ? `rgba(166, 255, 224, ${pulse.toFixed(2)})`
+        : `rgba(255, 240, 184, ${pulse.toFixed(2)})`;
+      ctx.fillRect(Math.round(fx), Math.round(fy), 2, 2);
+    }
+    ctx.restore();
+  }
+
   private drawMineEnemy(
     ctx: CanvasRenderingContext2D,
     enemy: MineEnemyEntity,
     time: number
   ): void {
     const cx = Math.round(enemy.x);
+    const footY = Math.round(enemy.y + 7);
     const cy = Math.round(enemy.y);
     const flash = enemy.hitFlash > 0;
-    const bob = Math.round(Math.sin(enemy.hopPhase) * 2);
+    const isGolem = enemy.kind === 'golem';
 
-    // Shadow
-    ctx.fillStyle = 'rgba(15, 22, 32, 0.5)';
-    ctx.fillRect(cx - 9, cy + 5, 18, 4);
+    // Distinct physical animation personality per enemy species
+    let hop = 0;
+    let tilt = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+    let shadowScale = 1;
 
     if (enemy.kind === 'slime') {
+      // Elastic slime jump with strong squash on landing & stretch mid-air
+      const s = Math.sin(enemy.hopPhase);
+      if (s > 0) {
+        const lift = Math.pow(s, 0.85);
+        hop = lift * 10.5;
+        scaleX = 1 - lift * 0.16;
+        scaleY = 1 + lift * 0.22;
+        shadowScale = 1 - lift * 0.34;
+      } else {
+        const compress = Math.abs(s);
+        hop = 0;
+        scaleX = 1 + compress * 0.24;
+        scaleY = 1 - compress * 0.2;
+        shadowScale = 1 + compress * 0.16;
+      }
+      tilt = (enemy.moveVx / 45) * 0.08;
+    } else if (enemy.kind === 'bat') {
+      // Rapid vertical hover flutter & aerodynamic banking tilt in flight direction
+      const flutter = Math.sin(time * 13.5 + enemy.hopPhase);
+      hop = 10 + flutter * 4.5;
+      tilt = Math.max(-0.24, Math.min(0.24, (enemy.moveVx / 78) * 0.22));
+      scaleX = 1 + flutter * 0.08;
+      scaleY = 1 - flutter * 0.06;
+      shadowScale = 0.68 - flutter * 0.14;
+    } else if (enemy.kind === 'golem') {
+      // Heavy ponderous Slate Golem march with pronounced stomp compression
+      if (enemy.isMoving) {
+        const stride = Math.abs(Math.sin(enemy.walkTimer));
+        hop = stride * 2.6;
+        tilt = Math.sin(enemy.walkTimer) * 0.065;
+        const stompImpact = stride < 0.28 ? (0.28 - stride) / 0.28 : 0;
+        scaleX = 1 + stompImpact * 0.1 - stride * 0.02;
+        scaleY = 1 - stompImpact * 0.09 + stride * 0.03;
+        shadowScale = 1 + stompImpact * 0.14 - stride * 0.1;
+      } else {
+        const breathe = Math.sin(time * 1.8 + enemy.hopPhase);
+        scaleY = 1 + breathe * 0.02;
+        scaleX = 1 - breathe * 0.015;
+      }
+    } else {
+      // Bureaucrat Skeleton: brisk marching step tilt & hop
+      if (enemy.isMoving) {
+        hop = Math.abs(Math.sin(enemy.walkTimer)) * 3.4;
+        tilt = Math.sin(enemy.walkTimer) * 0.1;
+        const sq = Math.sin(enemy.walkTimer * 2);
+        scaleX = 1 + sq * 0.04;
+        scaleY = 1 - sq * 0.04;
+        shadowScale = 1 - (hop / 3.4) * 0.2;
+      } else {
+        const breathe = Math.sin(time * 2.4 + enemy.hopPhase);
+        scaleY = 1 + breathe * 0.016;
+        scaleX = 1 - breathe * 0.008;
+      }
+    }
+
+    // Reactive elliptical ground shadow anchored at enemy feet
+    ctx.fillStyle = 'rgba(15, 22, 32, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(
+      cx,
+      footY,
+      (isGolem ? 14 : 10) * Math.max(0.45, shadowScale),
+      (isGolem ? 4.6 : 3.5) * Math.max(0.45, shadowScale),
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    const enemyAssetKey: AssetKey =
+      enemy.kind === 'golem'
+        ? 'enemyGolem'
+        : enemy.kind === 'skeleton'
+        ? 'enemySkeleton'
+        : enemy.kind === 'bat'
+        ? 'enemyBat'
+        : 'enemySlime';
+    const enemyImg = this.assets.getImage(enemyAssetKey);
+
+    if (enemyImg) {
+      const size = isGolem ? 44 : 36;
+      const flipLeft = enemy.facingLeft;
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (flash) {
+        ctx.filter = 'brightness(2.2) contrast(1.1)';
+      }
+      ctx.translate(cx, footY - hop);
+      ctx.rotate(tilt);
+      ctx.scale((flipLeft ? -1 : 1) * scaleX, scaleY);
+      ctx.drawImage(
+        enemyImg,
+        0,
+        0,
+        enemyImg.naturalWidth,
+        enemyImg.naturalHeight,
+        -size * 0.5,
+        -size + 3,
+        size,
+        size
+      );
+      ctx.restore();
+
+      // Crisp enemy HP bar floating smoothly above head
+      const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
+      const barY = Math.round(footY - hop - size - 2);
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(cx - 12, barY, 24, 4);
+      ctx.fillStyle = '#9E2A2B';
+      ctx.fillRect(cx - 11, barY + 1, Math.round(22 * hpRatio), 2);
+      return;
+    }
+
+    const bob = -Math.round(hop);
+
+    if (enemy.kind === 'golem') {
+      ctx.fillStyle = flash ? '#FFFFFF' : '#363D4A';
+      ctx.fillRect(cx - 12, cy - 18 + bob, 24, 24);
+      ctx.fillStyle = flash ? PALETTE.lampCore : '#4E5869';
+      ctx.fillRect(cx - 10, cy - 16 + bob, 20, 14);
+      ctx.fillStyle = '#3FE0A0';
+      ctx.fillRect(cx - 5, cy - 12 + bob, 3, 3);
+      ctx.fillRect(cx + 2, cy - 12 + bob, 3, 3);
+      ctx.fillRect(cx - 2, cy - 6 + bob, 4, 4);
+    } else if (enemy.kind === 'slime') {
       ctx.fillStyle = flash ? '#FFFFFF' : '#2E6F5E';
       ctx.fillRect(cx - 10, cy - 7 + bob, 20, 13 - bob);
       ctx.fillStyle = flash ? PALETTE.lampCore : PALETTE.rune;
       ctx.fillRect(cx - 8, cy - 9 + bob, 16, 12 - bob);
       ctx.fillStyle = flash ? '#FFFFFF' : PALETTE.runeCore;
       ctx.fillRect(cx - 5, cy - 7 + bob, 5, 3);
-      // Eyes
       ctx.fillStyle = PALETTE.night;
       ctx.fillRect(cx - 4, cy - 2 + bob, 2, 2);
       ctx.fillRect(cx + 2, cy - 2 + bob, 2, 2);
@@ -4951,26 +5401,21 @@ export class Renderer {
         ctx.fillRect(cx - 14, by + 3, 9, 6);
         ctx.fillRect(cx + 5, by + 3, 9, 6);
       }
-      // Glowing amber eyes
       ctx.fillStyle = '#E8A849';
       ctx.fillRect(cx - 3, by + 3, 2, 2);
       ctx.fillRect(cx + 1, by + 3, 2, 2);
     } else {
-      // Esqueleto Burocrata (Bureaucrat Skeleton wearing coat & spectacles!)
       ctx.fillStyle = flash ? '#FFFFFF' : '#2D3846';
       ctx.fillRect(cx - 7, cy - 8, 14, 14);
       ctx.fillStyle = flash ? PALETTE.lampCore : '#9E2A2B';
       ctx.fillRect(cx - 1, cy - 7, 2, 7);
-      // Skull
       ctx.fillStyle = flash ? '#FFFFFF' : PALETTE.uiText;
       ctx.fillRect(cx - 6, cy - 19 + Math.min(0, bob), 12, 11);
       ctx.fillStyle = PALETTE.night;
       ctx.fillRect(cx - 4, cy - 15 + Math.min(0, bob), 3, 3);
       ctx.fillRect(cx + 1, cy - 15 + Math.min(0, bob), 3, 3);
-      // Brass bureaucrat monocle / specs
       ctx.fillStyle = PALETTE.uiGold;
       ctx.fillRect(cx - 5, cy - 16 + Math.min(0, bob), 10, 1);
-      // Little parchment ledger in hand
       ctx.fillStyle = PALETTE.uiGold;
       ctx.fillRect(cx + 6, cy - 5, 5, 7);
     }

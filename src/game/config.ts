@@ -1,3 +1,4 @@
+import type { AudioSettings } from '../audio';
 import type { CreatorRowId, PlayerAppearance } from '../characterCreator';
 import type { CivicWorkId, CraftingStationId, DecreeId } from '../data/economy';
 import type { FurnitureId, OutfitId, ShopId } from '../data/shops';
@@ -16,7 +17,15 @@ export type Language = 'pt-BR' | 'en';
 export type Direction = 'north' | 'south' | 'east' | 'west';
 export type InputMode = 'gamepad' | 'keyboard';
 export type TitleFocus = 'lang-pt' | 'lang-en' | 'continue' | 'play';
-export type PauseOptionId = 'resume' | 'save' | 'export' | 'import' | 'language';
+export type PauseOptionId =
+  | 'resume'
+  | 'volume_master'
+  | 'volume_music'
+  | 'volume_sfx'
+  | 'save'
+  | 'export'
+  | 'import'
+  | 'language';
 export type LedgerTab = 'inventory' | 'cards' | 'relationships' | 'character' | 'achievements';
 export type ShopTab = 'buy' | 'sell';
 export type CivicBoardTab = 'decrees' | 'works';
@@ -99,20 +108,9 @@ export interface GameSnapshot {
   nearNpcId: string | null;
   assetsLoaded: number;
   assetsTotal: number;
-  logoPtUrl: string | null;
-  logoEnUrl: string | null;
-  card02Url: string | null;
-  card03Url: string | null;
-  card04Url: string | null;
-  card05Url: string | null;
-  card06Url: string | null;
-  card07Url: string | null;
-  card08Url: string | null;
-  card09Url: string | null;
-  card10Url: string | null;
-  card11Url: string | null;
-  card12Url: string | null;
+  cardSealedUrl: string | null;
   npcPortraitUrls: Record<NpcId, string | null>;
+  audioSettings: AudioSettings;
   // Stage 02/04/07: Spring Farming, Inventory, Currencies & 12 Cards
   gold: number;
   civicSeals: number;

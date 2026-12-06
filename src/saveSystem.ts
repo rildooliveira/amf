@@ -1,3 +1,4 @@
+import type { AudioSettings } from './audio';
 import type { PlayerAppearance } from './characterCreator';
 import type { CivicWorkId, CraftingStationId, DecreeId } from './data/economy';
 import type { FurnitureId, OutfitId } from './data/shops';
@@ -112,6 +113,9 @@ export interface SaveGameData {
     unlockedAchievementIds: AchievementId[];
     unlockedElevatorFloors: number[];
     eternalPactUnlocked: boolean;
+  };
+  settings?: {
+    audio: AudioSettings;
   };
 }
 

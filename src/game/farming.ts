@@ -110,7 +110,7 @@ export interface CropDefinition {
   id: CropId;
   seedItemId: ItemId;
   cropItemId: ItemId;
-  assetKey: AssetKey;
+  assetKey?: AssetKey;
   seedCost: number;
   sellPrice: number;
   energyRestore: number;
@@ -233,7 +233,6 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     id: 'eternal_pact_flower',
     seedItemId: 'seed_eternal_pact_flower',
     cropItemId: 'crop_eternal_pact_flower',
-    assetKey: 'cropEternalPactFlower',
     seedCost: 350,
     sellPrice: 1200,
     energyRestore: 80,

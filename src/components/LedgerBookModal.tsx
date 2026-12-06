@@ -664,31 +664,7 @@ export function LedgerBookModal({
                     <div className="shrink-0">
                       <CardArtwork
                         cardId={selectedCard.id}
-                        imageUrl={
-                          selectedCard.id === 2
-                            ? snapshot.card02Url
-                            : selectedCard.id === 3
-                            ? snapshot.card03Url
-                            : selectedCard.id === 4
-                            ? snapshot.card04Url
-                            : selectedCard.id === 5
-                            ? snapshot.card05Url
-                            : selectedCard.id === 6
-                            ? snapshot.card06Url
-                            : selectedCard.id === 7
-                            ? snapshot.card07Url
-                            : selectedCard.id === 8
-                            ? snapshot.card08Url
-                            : selectedCard.id === 9
-                            ? snapshot.card09Url
-                            : selectedCard.id === 10
-                            ? snapshot.card10Url
-                            : selectedCard.id === 11
-                            ? snapshot.card11Url
-                            : selectedCard.id === 12
-                            ? snapshot.card12Url
-                            : null
-                        }
+                        imageUrl={snapshot.cardSealedUrl}
                         alt={selectedCard.names[lang]}
                       />
                     </div>

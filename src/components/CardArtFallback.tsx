@@ -1,22 +1,51 @@
+import { useState } from 'react';
+import { getLoadedAssetUrl } from '../assetManager';
+
 interface CardArtworkProps {
   cardId: number;
   imageUrl: string | null;
   alt: string;
 }
 
+const CARD_ROMAN: readonly string[] = [
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+];
+
 /**
- * Displays the external pixel-art PNG (e.g. public/assets/ui/card_02.png) when available,
- * or falls back seamlessly to a handcrafted Cozy-Gothic tarot SVG illustration.
+ * Displays the real Cozy-Gothic sealed card PNG (public/assets/ui/card_sealed.png)
+ * in both Card Found popups and the 12-Card Album, or falls back seamlessly to
+ * handcrafted tarot SVG illustrations if the PNG fails to load.
  */
 export function CardArtwork({ cardId, imageUrl, alt }: CardArtworkProps) {
-  if (imageUrl) {
+  const [failed, setFailed] = useState(false);
+  const resolvedUrl = imageUrl ?? getLoadedAssetUrl('uiCardSealed');
+  const roman = CARD_ROMAN[Math.max(0, Math.min(11, cardId - 1))] ?? String(cardId);
+
+  if (resolvedUrl && !failed) {
     return (
-      <img
-        src={imageUrl}
-        alt={alt}
-        referrerPolicy="no-referrer"
-        className="pixel-canvas w-24 h-32 sm:w-28 sm:h-36 object-contain border-2 border-[#D9B45B] bg-[#1B2A38]"
-      />
+      <div className="relative w-24 h-32 sm:w-28 sm:h-36 border-2 border-[#D9B45B] bg-[#1B2A38] p-1 flex items-center justify-center shadow-[inset_0_0_14px_rgba(63,224,160,0.2)] overflow-hidden">
+        <img
+          src={resolvedUrl}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="pixel-canvas w-full h-full object-contain"
+        />
+        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 bg-[#241E1C]/90 border border-[#D9B45B]/80 font-gothic font-bold text-[10px] leading-none text-[#D9B45B] tabular-nums">
+          {roman}
+        </span>
+      </div>
     );
   }
 
