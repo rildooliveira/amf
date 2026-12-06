@@ -1,0 +1,71 @@
+{
+  "portraits": {
+    "gideon_neutral": "/assets/portraits/gideon_neutral.png",
+    "clara_neutral": "/assets/portraits/clara_neutral.png",
+    "helena_neutral": "/assets/portraits/helena_neutral.png",
+    "silas_neutral": "/assets/portraits/silas_neutral.png",
+    "bartolomeu_neutral": "/assets/portraits/bartolomeu_neutral.png",
+    "livia_neutral": "/assets/portraits/livia_neutral.png",
+    "mateus_neutral": "/assets/portraits/mateus_neutral.png",
+    "bruno_neutral": "/assets/portraits/bruno_neutral.png",
+    "tenorio_neutral": "/assets/portraits/tenorio_neutral.png",
+    "maria_helena_neutral": "/assets/portraits/maria_helena_neutral.png",
+    "bruto_neutral": "/assets/portraits/bruto_neutral.png",
+    "camila_neutral": "/assets/portraits/camila_neutral.png",
+    "rafael_neutral": "/assets/portraits/rafael_neutral.png",
+    "beatriz_neutral": "/assets/portraits/beatriz_neutral.png",
+    "lucas_neutral": "/assets/portraits/lucas_neutral.png",
+    "sofia_neutral": "/assets/portraits/sofia_neutral.png"
+  },
+  "sprites": {
+    "gideon": "/assets/sprites/gideon.png",
+    "clara": "/assets/sprites/clara.png",
+    "helena": "/assets/sprites/helena.png",
+    "silas": "/assets/sprites/silas.png",
+    "bartolomeu": "/assets/sprites/bartolomeu.png",
+    "livia": "/assets/sprites/livia.png",
+    "mateus": "/assets/sprites/mateus.png",
+    "bruno": "/assets/sprites/bruno.png",
+    "tenorio": "/assets/sprites/tenorio.png",
+    "maria_helena": "/assets/sprites/maria_helena.png",
+    "bruto": "/assets/sprites/bruto.png",
+    "camila": "/assets/sprites/camila.png",
+    "rafael": "/assets/sprites/rafael.png",
+    "beatriz": "/assets/sprites/beatriz.png",
+    "lucas": "/assets/sprites/lucas.png",
+    "sofia": "/assets/sprites/sofia.png",
+    "player_male": "/assets/sprites/player_male.png",
+    "player_female": "/assets/sprites/player_female.png",
+    "player_other": "/assets/sprites/player_other.png"
+  },
+  "enemies": {
+    "slime_nevoa": "/assets/enemies/slime_nevoa.png",
+    "morcego_catacumbas": "/assets/enemies/morcego_catacumbas.png",
+    "esqueleto_burocrata": "/assets/enemies/esqueleto_burocrata.png",
+    "golem_ardosia": "/assets/enemies/golem_ardosia.png"
+  },
+  "crops": {
+    "nabo_da_bruma": "/assets/crops/nabo_da_bruma.png",
+    "trigo_dourado": "/assets/crops/trigo_dourado.png",
+    "erva_doce": "/assets/crops/erva_doce.png",
+    "morango_muro": "/assets/crops/morango_muro.png"
+  },
+  "ui": {
+    "card_sealed": "/assets/ui/card_sealed.png",
+    "enxada": "/assets/ui/enxada.png",
+    "regador": "/assets/ui/regador.png",
+    "picareta": "/assets/ui/picareta.png",
+    "espada": "/assets/ui/espada.png",
+    "vara_pescar": "/assets/ui/vara_pescar.png",
+    "pao_clara": "/assets/ui/pao_clara.png",
+    "minerio_ouro": "/assets/ui/minerio_ouro.png",
+    "cristal_esmeralda": "/assets/ui/cristal_esmeralda.png"
+  },
+  "xbox_store": {
+    "box_art_2x3": "/assets/xbox_store/box_art_2x3.jpg",
+    "hero_art_16x9": "/assets/xbox_store/hero_art_16x9.jpg",
+    "tile_1x1": "/assets/xbox_store/tile_1x1.jpg",
+    "concept_fazenda_16x9": "/assets/xbox_store/concept_fazenda_16x9.jpg",
+    "concept_praca_16x9": "/assets/xbox_store/concept_praca_16x9.jpg"
+  }
+}
