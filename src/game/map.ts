@@ -102,6 +102,8 @@ export interface WorldProp {
   variant?: number;
 }
 
+export type NpcDirection = 'down' | 'left' | 'right' | 'up';
+
 export interface NpcEntity {
   id: string;
   npcId: NpcId;
@@ -144,10 +146,14 @@ export interface NpcEntity {
   homeX: number;
   homeY: number;
   interactRadius: number;
-  /** Asynchronous breathing phase offset so NPCs never move in robotic unison */
+  /** Asynchronous phase offset so NPCs look around and patrol naturally */
   phaseOffset: number;
-  walkTimer: number;
+  dir: NpcDirection;
   isMoving: boolean;
+  animFrame: number;
+  animTimer: number;
+  lookAroundTimer: number;
+  walkTimer: number;
   facingLeft: boolean;
   isExercising?: boolean;
   patrolWaypoints?: Array<{ x: number; y: number }>;
@@ -619,9 +625,13 @@ export class GameMap {
       homeY: gideonY,
       interactRadius: 58,
       phaseOffset: 0.42,
-      walkTimer: 0,
+      dir: 'down',
       isMoving: false,
-      facingLeft: true,
+      animFrame: 0,
+      animTimer: 0,
+      lookAroundTimer: 0,
+      walkTimer: 0,
+      facingLeft: false,
       patrolIndex: 0,
       patrolWaitTimer: 0,
       patrolSpeed: 0,
@@ -1189,6 +1199,24 @@ export class GameMap {
           { x: p.x, y: p.y },
           { x: p.x + 34, y: p.y - 4 },
         ];
+      } else if (p.npcId === 'helena') {
+        patrolWaypoints = [
+          { x: p.x, y: p.y },
+          { x: p.x - 28, y: p.y + 12 },
+          { x: p.x + 12, y: p.y + 18 },
+        ];
+      } else if (p.npcId === 'beatriz') {
+        patrolWaypoints = [
+          { x: p.x, y: p.y },
+          { x: p.x + 28, y: p.y + 4 },
+          { x: p.x + 12, y: p.y - 10 },
+        ];
+      } else if (p.npcId === 'rafael') {
+        patrolWaypoints = [
+          { x: p.x, y: p.y },
+          { x: p.x + 32, y: p.y },
+          { x: p.x + 16, y: p.y + 12 },
+        ];
       }
       this.addNpcEntity(p.id, p.npcId, p.kind, p.nameKey, p.titleKey, p.x, p.y, {
         patrolWaypoints,
@@ -1280,9 +1308,13 @@ export class GameMap {
       homeY: y,
       interactRadius: 58,
       phaseOffset,
-      walkTimer: 0,
+      dir: 'down',
       isMoving: false,
-      facingLeft: hash % 2 === 0,
+      animFrame: 0,
+      animTimer: 0,
+      lookAroundTimer: 1.4 + (hash % 18) * 0.1,
+      walkTimer: 0,
+      facingLeft: false,
       isExercising: opts?.isExercising,
       patrolWaypoints: opts?.patrolWaypoints,
       patrolIndex: 0,
@@ -1920,7 +1952,15 @@ export class GameMap {
       'npcSofiaName',
       'npcSofiaTitle',
       10 * T + 18,
-      8 * T + 10
+      8 * T + 10,
+      {
+        patrolSpeed: 23,
+        patrolWaypoints: [
+          { x: 10 * T + 18, y: 8 * T + 10 },
+          { x: 11 * T + 22, y: 8 * T + 14 },
+          { x: 10 * T + 6, y: 9 * T + 4 },
+        ],
+      }
     );
     this.addNpcEntity(
       'npc-mateus',
@@ -2434,37 +2474,75 @@ export class GameMap {
   }
 
   /**
-   * Advances local NPC patrols, breathing/walk timers, and attentive look-at-player behavior.
-   * Patrolling NPCs pause smoothly and turn toward the protagonist when approached.
+   * Halts an NPC immediately and faces them toward the given world position in 4 directions
+   * ('down' | 'left' | 'right' | 'up'), snapping to idle frame 0.
+   */
+  public faceNpcToward(npc: NpcEntity, targetX: number, targetY: number): void {
+    npc.isMoving = false;
+    npc.animFrame = 0;
+    npc.animTimer = 0;
+
+    const dx = targetX - npc.x;
+    const dy = targetY - npc.y;
+    if (Math.hypot(dx, dy) > 2) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        npc.dir = dx < 0 ? 'left' : 'right';
+      } else {
+        npc.dir = dy < 0 ? 'up' : 'down';
+      }
+      npc.facingLeft = npc.dir === 'left';
+    }
+  }
+
+  /**
+   * Advances local NPC patrols, 4-directional facing, ~6.5 FPS frame-by-frame walk cycles,
+   * and attentive look-at-player behavior. Gideon stays at his farm post and turns toward
+   * the protagonist when approached.
    */
   public updateNpcs(dt: number, playerX: number, playerY: number, frozen = false): void {
+    const lookDirs: readonly NpcDirection[] = ['down', 'left', 'down', 'right'];
+
     for (const npc of this.npcs) {
       const distToPlayer = Math.hypot(playerX - npc.x, playerY - npc.y);
       const nearPlayer = distToPlayer <= 74;
 
       if (nearPlayer) {
-        // Pause politely and face the protagonist when they approach
-        npc.isMoving = false;
-        if (Math.abs(playerX - npc.x) > 4) {
-          npc.facingLeft = playerX < npc.x;
-        }
-        const restAngle = Math.round(npc.walkTimer / Math.PI) * Math.PI;
-        npc.walkTimer += (restAngle - npc.walkTimer) * Math.min(1, dt * 12);
+        // Pause politely, snap to column 0, and face the protagonist accurately in 4 directions
+        this.faceNpcToward(npc, playerX, playerY);
         continue;
       }
 
-      if (frozen || !npc.patrolWaypoints || npc.patrolWaypoints.length < 2) {
+      if (frozen) {
         npc.isMoving = false;
-        const restAngle = Math.round(npc.walkTimer / Math.PI) * Math.PI;
-        npc.walkTimer += (restAngle - npc.walkTimer) * Math.min(1, dt * 10);
+        npc.animFrame = 0;
+        npc.animTimer = 0;
+        continue;
+      }
+
+      if (!npc.patrolWaypoints || npc.patrolWaypoints.length < 2) {
+        // Stationary NPC (e.g. Gideon at his farm post): stand upright facing down when alone
+        npc.isMoving = false;
+        npc.animFrame = 0;
+        npc.animTimer = 0;
+        npc.dir = 'down';
+        npc.facingLeft = false;
         continue;
       }
 
       if (npc.patrolWaitTimer > 0) {
         npc.patrolWaitTimer -= dt;
         npc.isMoving = false;
-        const restAngle = Math.round(npc.walkTimer / Math.PI) * Math.PI;
-        npc.walkTimer += (restAngle - npc.walkTimer) * Math.min(1, dt * 10);
+        npc.animFrame = 0;
+        npc.animTimer = 0;
+
+        // Calmly glance around while paused between patrol legs
+        npc.lookAroundTimer -= dt;
+        if (npc.lookAroundTimer <= 0) {
+          npc.lookAroundTimer = 1.35 + ((npc.phaseOffset * 0.37) % 0.9);
+          const idx = Math.floor((npc.patrolIndex + npc.patrolWaitTimer + npc.phaseOffset) * 2) % lookDirs.length;
+          npc.dir = lookDirs[Math.abs(idx)];
+          npc.facingLeft = npc.dir === 'left';
+        }
         continue;
       }
 
@@ -2476,9 +2554,12 @@ export class GameMap {
       if (dist <= 3) {
         npc.patrolIndex = (npc.patrolIndex + 1) % npc.patrolWaypoints.length;
         npc.patrolWaitTimer = npc.isExercising
-          ? 0.9 + ((npc.patrolIndex * 0.45) % 0.9)
-          : 2.0 + ((npc.patrolIndex * 0.9 + npc.phaseOffset) % 2.4);
+          ? 1.1 + ((npc.patrolIndex * 0.5) % 1.0)
+          : 2.2 + ((npc.patrolIndex * 0.9 + npc.phaseOffset) % 2.4);
+        npc.lookAroundTimer = 1.1;
         npc.isMoving = false;
+        npc.animFrame = 0;
+        npc.animTimer = 0;
         continue;
       }
 
@@ -2488,17 +2569,26 @@ export class GameMap {
 
       // Never walk directly onto the player's feet
       if (Math.hypot(playerX - nx, playerY - ny) < 28) {
-        npc.isMoving = false;
+        this.faceNpcToward(npc, playerX, playerY);
         continue;
       }
 
       npc.x = nx;
       npc.y = ny;
       npc.isMoving = true;
-      if (Math.abs(dx) > 1.5) {
-        npc.facingLeft = dx < 0;
+
+      // Set 4-way facing direction from dominant displacement vector
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        npc.dir = dx < 0 ? 'left' : 'right';
+      } else {
+        npc.dir = dy < 0 ? 'up' : 'down';
       }
-      npc.walkTimer += dt * (npc.patrolSpeed / 26) * 7.6;
+      npc.facingLeft = npc.dir === 'left';
+
+      // Advance 4x4 spritesheet walk cycle smoothly at ~6.5 FPS (frames 0 -> 1 -> 2 -> 3)
+      npc.animTimer += dt * 6.5;
+      npc.animFrame = Math.floor(npc.animTimer) % 4;
+      npc.walkTimer = npc.animTimer;
 
       if (npc.propRef) {
         npc.propRef.x = npc.x - 18;

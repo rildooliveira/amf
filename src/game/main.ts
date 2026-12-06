@@ -1209,6 +1209,9 @@ export class GameEngine {
   }
 
   private interactWithNpc(npc: NpcEntity): void {
+    // Halt the NPC immediately, snap to idle frame 0, and face the protagonist in 4 directions
+    this.map.faceNpcToward(npc, this.player.x, this.player.y);
+
     const giftItemId = this.getEquippedGiftableItem();
     const introDone =
       npc.npcId === 'gideon'

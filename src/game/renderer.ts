@@ -1897,6 +1897,55 @@ export class Renderer {
     ctx.fillRect(x + 6, y + 11, 52, 2);
   }
 
+  /**
+   * Renders an NPC strictly upright using their real 4x4 256x256 spritesheet
+   * (64x64 per frame: row 0=down, 1=left, 2=right, 3=up) drawn at 48x48 with crisp pixels
+   * and a fixed elliptical ground shadow. Falls back cleanly to single-frame PNG if needed.
+   */
+  private drawNpcSheetSprite(
+    ctx: CanvasRenderingContext2D,
+    sheetKey: AssetKey,
+    fallbackKey: AssetKey,
+    x: number,
+    y: number,
+    time: number,
+    fallbackPhase = 0,
+    npc?: NpcEntity
+  ): boolean {
+    const sheetImg = this.assets.getImage(sheetKey);
+    if (sheetImg) {
+      const footX = Math.round(x + 18);
+      const footY = Math.round(y + 47);
+
+      // Clean fixed elliptical shadow under the NPC's feet
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const dir = npc?.dir ?? 'down';
+      const row = dir === 'left' ? 1 : dir === 'right' ? 2 : dir === 'up' ? 3 : 0;
+      const frame = npc?.isMoving ? npc.animFrame % 4 : 0;
+
+      const drawX = Math.round(footX - 24);
+      const drawY = Math.round(footY - 46);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sheetImg, frame * 64, row * 64, 64, 64, drawX, drawY, 48, 48);
+      ctx.restore();
+      return true;
+    }
+
+    const fallbackImg = this.assets.getImage(fallbackKey);
+    if (fallbackImg) {
+      this.drawNpcPngSprite(ctx, fallbackImg, x, y, time, fallbackPhase, npc);
+      return true;
+    }
+
+    return false;
+  }
+
   private drawNpcPngSprite(
     ctx: CanvasRenderingContext2D,
     img: HTMLImageElement,
@@ -1916,14 +1965,14 @@ export class Renderer {
     ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Strictly upright crisp 64x64 pixel-art PNG (zero tilt, zero squash & stretch)
+    // Strictly upright crisp 64x64 pixel-art PNG fallback (zero tilt, zero squash & stretch)
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(footX, footY);
     if (facingLeft) {
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, -22, -43, 44, 44);
+    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, -24, -46, 48, 48);
     ctx.restore();
   }
 
@@ -1934,9 +1983,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const gideonImg = this.assets.getImage('gideon');
-    if (gideonImg) {
-      this.drawNpcPngSprite(ctx, gideonImg, x, y, time, 0.2, npc);
+    if (this.drawNpcSheetSprite(ctx, 'gideonSheet', 'gideon', x, y, time, 0.2, npc)) {
       return;
     }
 
@@ -3130,9 +3177,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const img = this.assets.getImage('bartolomeu');
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, 0.8, npc);
+    if (this.drawNpcSheetSprite(ctx, 'bartolomeuSheet', 'bartolomeu', x, y, time, 0.8, npc)) {
       return;
     }
 
@@ -3203,9 +3248,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const img = this.assets.getImage('clara');
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, 1.4, npc);
+    if (this.drawNpcSheetSprite(ctx, 'claraSheet', 'clara', x, y, time, 1.4, npc)) {
       return;
     }
 
@@ -3267,9 +3310,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const img = this.assets.getImage('helena');
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, 2.0, npc);
+    if (this.drawNpcSheetSprite(ctx, 'helenaSheet', 'helena', x, y, time, 2.0, npc)) {
       return;
     }
 
@@ -3323,9 +3364,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const img = this.assets.getImage('silas');
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, 2.6, npc);
+    if (this.drawNpcSheetSprite(ctx, 'silasSheet', 'silas', x, y, time, 2.6, npc)) {
       return;
     }
 
@@ -3379,9 +3418,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const img = this.assets.getImage('livia');
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, 3.2, npc);
+    if (this.drawNpcSheetSprite(ctx, 'liviaSheet', 'livia', x, y, time, 3.2, npc)) {
       return;
     }
 
@@ -3424,9 +3461,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const img = this.assets.getImage('camila');
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, 3.8, npc);
+    if (this.drawNpcSheetSprite(ctx, 'camilaSheet', 'camila', x, y, time, 3.8, npc)) {
       return;
     }
 
@@ -3476,9 +3511,7 @@ export class Renderer {
     time: number,
     npc?: NpcEntity
   ): void {
-    const img = this.assets.getImage('mateus');
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, 4.4, npc);
+    if (this.drawNpcSheetSprite(ctx, 'mateusSheet', 'mateus', x, y, time, 4.4, npc)) {
       return;
     }
 
@@ -3964,20 +3997,30 @@ export class Renderer {
   ): void {
     const assetMap: Record<
       'tenorio' | 'maria_helena' | 'bruto' | 'lucas' | 'rafael' | 'beatriz' | 'sofia' | 'arthur',
-      AssetKey
+      { sheet: AssetKey; fallback: AssetKey }
     > = {
-      tenorio: 'tenorio',
-      maria_helena: 'maria_helena',
-      bruto: 'bruto',
-      lucas: 'lucas',
-      rafael: 'rafael',
-      beatriz: 'beatriz',
-      sofia: 'sofia',
-      arthur: 'bruno',
+      tenorio: { sheet: 'tenorioSheet', fallback: 'tenorio' },
+      maria_helena: { sheet: 'mariaHelenaSheet', fallback: 'maria_helena' },
+      bruto: { sheet: 'brutoSheet', fallback: 'bruto' },
+      lucas: { sheet: 'lucasSheet', fallback: 'lucas' },
+      rafael: { sheet: 'rafaelSheet', fallback: 'rafael' },
+      beatriz: { sheet: 'beatrizSheet', fallback: 'beatriz' },
+      sofia: { sheet: 'sofiaSheet', fallback: 'sofia' },
+      arthur: { sheet: 'brunoSheet', fallback: 'bruno' },
     };
-    const img = this.assets.getImage(assetMap[npcId]);
-    if (img) {
-      this.drawNpcPngSprite(ctx, img, x, y, time, x * 0.04 + y * 0.02, npc);
+    const mapped = assetMap[npcId];
+    if (
+      this.drawNpcSheetSprite(
+        ctx,
+        mapped.sheet,
+        mapped.fallback,
+        x,
+        y,
+        time,
+        x * 0.04 + y * 0.02,
+        npc
+      )
+    ) {
       return;
     }
 

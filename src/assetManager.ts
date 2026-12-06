@@ -251,6 +251,104 @@ export const ASSET_MANIFEST = {
     frameHeight: 64,
   },
 
+  // ===== 16 NPC 4x4 Spritesheets (256x256, 64x64 per frame) =====
+  gideonSheet: {
+    path: '/assets/sprites/gideon_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  claraSheet: {
+    path: '/assets/sprites/clara_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  helenaSheet: {
+    path: '/assets/sprites/helena_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  silasSheet: {
+    path: '/assets/sprites/silas_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  bartolomeuSheet: {
+    path: '/assets/sprites/bartolomeu_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  liviaSheet: {
+    path: '/assets/sprites/livia_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  mateusSheet: {
+    path: '/assets/sprites/mateus_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  brunoSheet: {
+    path: '/assets/sprites/bruno_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  tenorioSheet: {
+    path: '/assets/sprites/tenorio_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  mariaHelenaSheet: {
+    path: '/assets/sprites/maria_helena_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  brutoSheet: {
+    path: '/assets/sprites/bruto_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  camilaSheet: {
+    path: '/assets/sprites/camila_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  rafaelSheet: {
+    path: '/assets/sprites/rafael_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  beatrizSheet: {
+    path: '/assets/sprites/beatriz_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  lucasSheet: {
+    path: '/assets/sprites/lucas_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  sofiaSheet: {
+    path: '/assets/sprites/sofia_sheet.png',
+    category: 'sprites',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+
   // ===== 4 Mine Enemies =====
   enemySlime: {
     path: '/assets/enemies/slime_nevoa.png',
