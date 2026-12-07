@@ -12,7 +12,20 @@ import type { FishingMinigameSnapshot } from './fishing';
 import type { SavedGameSummary } from '../saveSystem';
 
 export type GameState = 'TITLE_MENU' | 'CHARACTER_CREATOR' | 'PLAYING';
-export type MapId = 'farm' | 'house' | 'square' | 'church' | 'gym' | 'beach' | 'woods' | 'mines';
+export type InteriorMapId =
+  | 'house'
+  | 'interior_gym'
+  | 'interior_church'
+  | 'interior_bakery'
+  | 'interior_townhall'
+  | 'interior_general'
+  | 'interior_furniture'
+  | 'interior_tailor'
+  | 'interior_beach'
+  | 'interior_helena'
+  | 'interior_silas';
+export type OutdoorMapId = 'farm' | 'square' | 'church' | 'gym' | 'beach' | 'woods' | 'mines';
+export type MapId = OutdoorMapId | InteriorMapId;
 export type Language = 'pt-BR' | 'en';
 export type Direction = 'north' | 'south' | 'east' | 'west';
 export type InputMode = 'gamepad' | 'keyboard';

@@ -636,6 +636,62 @@ export class CozyGothicAudioEngine {
     });
   }
 
+  /** Soft wooden door latch & creak when entering a building interior */
+  public playDoorOpen(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    // Wooden latch click
+    const latch = this.ctx.createOscillator();
+    const latchGain = this.ctx.createGain();
+    latch.type = 'triangle';
+    latch.frequency.setValueAtTime(240, now);
+    latch.frequency.exponentialRampToValueAtTime(140, now + 0.055);
+    latchGain.gain.setValueAtTime(0.16, now);
+    latchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    latch.connect(latchGain);
+    latchGain.connect(this.sfxGain);
+    latch.start(now);
+    latch.stop(now + 0.065);
+
+    // Gentle warm wood creak swing
+    const creak = this.ctx.createOscillator();
+    const creakFilter = this.ctx.createBiquadFilter();
+    const creakGain = this.ctx.createGain();
+    creak.type = 'sawtooth';
+    creak.frequency.setValueAtTime(165, now + 0.04);
+    creak.frequency.exponentialRampToValueAtTime(285, now + 0.19);
+    creakFilter.type = 'lowpass';
+    creakFilter.frequency.setValueAtTime(520, now + 0.04);
+    creakGain.gain.setValueAtTime(0.001, now + 0.04);
+    creakGain.gain.linearRampToValueAtTime(0.075, now + 0.09);
+    creakGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    creak.connect(creakFilter);
+    creakFilter.connect(creakGain);
+    creakGain.connect(this.sfxGain);
+    creak.start(now + 0.04);
+    creak.stop(now + 0.23);
+
+    this.playFilteredNoise(0.12, 540, 'bandpass', 0.06, 1.2);
+  }
+
+  /** Soft wooden door thud when stepping out onto the exterior street */
+  public playDoorClose(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const thud = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(175, now);
+    thud.frequency.exponentialRampToValueAtTime(72, now + 0.11);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    thud.connect(gain);
+    gain.connect(this.sfxGain);
+    thud.start(now);
+    thud.stop(now + 0.13);
+    this.playFilteredNoise(0.08, 420, 'lowpass', 0.07);
+  }
+
   private playFilteredNoise(
     duration: number,
     cutoffHz: number,

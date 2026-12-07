@@ -519,6 +519,9 @@ export class MinesSystem {
     } else if (Math.random() < 0.4) {
       dropItem = this.currentFloor >= 4 ? 'iron_ore' : 'copper_ore';
       dropQty = 1;
+    } else {
+      dropItem = 'stone';
+      dropQty = hasMinerProf ? 2 : 1;
     }
 
     return {

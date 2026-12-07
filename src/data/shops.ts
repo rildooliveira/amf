@@ -212,6 +212,7 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
           en: 'Permanently expands your Ledger Inventory from 12 to 18 slots.',
         },
       },
+      { offerId: 'gen_axe', kind: 'item', itemId: 'axe', price: 85 },
       { offerId: 'gen_bio_fert', kind: 'item', itemId: 'fert_organic_bio', price: 120 },
       { offerId: 'gen_mist_turnip', kind: 'item', itemId: 'seed_mist_turnip', price: 20 },
       { offerId: 'gen_golden_wheat', kind: 'item', itemId: 'seed_golden_wheat', price: 30 },

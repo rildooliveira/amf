@@ -4,12 +4,20 @@ import {
   BODY_TYPE_OPTIONS,
   CREATOR_ROWS_ORDER,
   CreatorRowId,
+  DEFAULT_APPEARANCE,
   GENDER_OPTIONS,
   HAIR_COLOR_PALETTES,
   HAIR_STYLE_OPTIONS,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
 } from '../characterCreator';
+import {
+  ALL_INTERIOR_MAP_IDS,
+  BuildingDoorZone,
+  getInteriorDefinition,
+  isInteriorMap,
+  isValidMapId,
+} from '../interiors';
 import {
   CivicWorkId,
   CraftingStationId,
@@ -97,6 +105,7 @@ import {
   Direction,
   GameSnapshot,
   GameState,
+  InteriorMapId,
   Language,
   LedgerTab,
   MapId,
@@ -172,6 +181,7 @@ export class GameEngine {
   public readonly input: InputManager;
   public readonly farmMap: GameMap;
   public readonly houseMap: GameMap;
+  private readonly interiorMaps: Map<InteriorMapId, GameMap>;
   public readonly squareMap: GameMap;
   public readonly churchMap: GameMap;
   public readonly gymMap: GameMap;
@@ -201,6 +211,7 @@ export class GameEngine {
   private virtualKeyboardOpen = false;
   private virtualKeyboardRow = 0;
   private virtualKeyboardCol = 0;
+
   private nearNpcId: string | null = null;
 
   // Stage 02/03/04 modal & UI states
@@ -251,6 +262,7 @@ export class GameEngine {
   // Stage 06/08B: Multi-area transitions, Scene 02, 5 Shops & NPC Action Menu
   private scene02Completed = false;
   private mapFadePhase: MapFadePhase = 'none';
+  private mapFadeSpeed = 4.5;
   private pendingMapTarget: {
     mapId: MapId;
     spawnX: number;
@@ -307,7 +319,11 @@ export class GameEngine {
     this.i18n = new I18nManager(initialLanguage);
     this.input = new InputManager();
     this.farmMap = new GameMap('farm');
-    this.houseMap = new GameMap('house');
+    this.interiorMaps = new Map<InteriorMapId, GameMap>();
+    for (const interiorId of ALL_INTERIOR_MAP_IDS) {
+      this.interiorMaps.set(interiorId, new GameMap(interiorId));
+    }
+    this.houseMap = this.interiorMaps.get('house')!;
     this.squareMap = new GameMap('square');
     this.churchMap = new GameMap('church');
     this.gymMap = new GameMap('gym');
@@ -733,10 +749,12 @@ export class GameEngine {
     return Math.hypot(this.player.x - hatch.x, this.player.y - hatch.y) <= hatch.radius;
   }
 
-  private isNearHouseDoor(): boolean {
-    const door = this.map.houseDoorZone;
-    if (!door) return false;
-    return Math.hypot(this.player.x - door.x, this.player.y - door.y) <= door.radius;
+  private isNearInteriorExitMat(): boolean {
+    if (!isInteriorMap(this.currentMap) || !this.map.exitMatZone) return false;
+    const mz = this.map.exitMatZone;
+    const cx = mz.x + mz.w * 0.5;
+    const cy = mz.y + mz.h * 0.5;
+    return Math.hypot(this.player.x - cx, this.player.y - cy) <= 34;
   }
 
   private isNearShippingBox(): boolean {
@@ -809,11 +827,12 @@ export class GameEngine {
   }
 
   private mapById(mapId: MapId): GameMap {
+    if (isInteriorMap(mapId)) {
+      return this.interiorMaps.get(mapId) ?? this.houseMap;
+    }
     switch (mapId) {
       case 'farm':
         return this.farmMap;
-      case 'house':
-        return this.houseMap;
       case 'square':
         return this.squareMap;
       case 'church':
@@ -829,18 +848,37 @@ export class GameEngine {
     }
   }
 
+  private enterBuildingDoor(door: BuildingDoorZone): void {
+    const def = getInteriorDefinition(door.targetMap);
+    if (!def) return;
+    this.audio.playDoorOpen();
+    this.beginMapTransition(def.id, def.spawnX, def.spawnY, 'north', 8.0, false);
+  }
+
+  private exitCurrentInterior(): void {
+    const def = getInteriorDefinition(this.currentMap);
+    if (!def) return;
+    this.audio.playDoorClose();
+    this.beginMapTransition(def.returnMap, def.returnX, def.returnY, 'south', 8.0, false);
+  }
+
   private beginMapTransition(
     targetMapId: MapId,
     spawnX: number,
     spawnY: number,
-    facing: Direction
+    facing: Direction,
+    fadeSpeed = 4.5,
+    playDefaultChime = true
   ): void {
     if (this.mapFadePhase !== 'none' || this.sleepFadePhase !== 'none') return;
     this.radialOpen = false;
     this.npcActionMenu = null;
     this.pendingMapTarget = { mapId: targetMapId, spawnX, spawnY, facing };
+    this.mapFadeSpeed = fadeSpeed;
     this.mapFadePhase = 'fading_out';
-    this.playTone(392, 0.08, 0.04);
+    if (playDefaultChime) {
+      this.playTone(392, 0.08, 0.04);
+    }
     this.emitSnapshot();
   }
 
@@ -855,10 +893,10 @@ export class GameEngine {
   }
 
   private updateMapTransition(dt: number): void {
-    const MAP_FADE_SPEED = 4.5;
+    const speed = this.mapFadeSpeed;
 
     if (this.mapFadePhase === 'fading_out') {
-      this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * MAP_FADE_SPEED);
+      this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * speed);
       if (this.fadeAlpha >= 1 && this.pendingMapTarget) {
         const target = this.pendingMapTarget;
         this.switchActiveMap(target.mapId);
@@ -868,11 +906,13 @@ export class GameEngine {
         this.player.dustParticles = [];
         this.pendingMapTarget = null;
         this.mapFadePhase = 'fading_in';
-        this.playTone(523.25, 0.08, 0.04);
+        if (speed < 6) {
+          this.playTone(523.25, 0.08, 0.04);
+        }
         this.emitSnapshot(true);
       }
     } else if (this.mapFadePhase === 'fading_in') {
-      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * MAP_FADE_SPEED);
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * speed);
       if (this.fadeAlpha <= 0) {
         this.fadeAlpha = 0;
         this.mapFadePhase = 'none';
@@ -2496,6 +2536,7 @@ export class GameEngine {
       season: data.time?.season ?? 'spring',
     };
     this.player.setAppearance({
+      ...DEFAULT_APPEARANCE,
       ...this.player.appearance,
       ...(data.appearance ?? {}),
     });
@@ -2548,10 +2589,22 @@ export class GameEngine {
     this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
     this.woodsMap.respawnWoodsForage();
 
-    const safeMap: MapId = data.currentMap && data.currentMap !== 'mines' ? data.currentMap : 'farm';
+    const safeMap: MapId =
+      isValidMapId(data.currentMap) && data.currentMap !== 'mines' ? data.currentMap : 'farm';
     this.switchActiveMap(safeMap);
-    this.player.x = data.playerX ?? 10.5 * WORLD.TILE_SIZE;
-    this.player.y = data.playerY ?? 8.6 * WORLD.TILE_SIZE;
+    const interiorDef = getInteriorDefinition(safeMap);
+    this.player.x =
+      typeof data.playerX === 'number'
+        ? data.playerX
+        : interiorDef
+        ? interiorDef.spawnX
+        : 10.5 * WORLD.TILE_SIZE;
+    this.player.y =
+      typeof data.playerY === 'number'
+        ? data.playerY
+        : interiorDef
+        ? interiorDef.spawnY
+        : 8.6 * WORLD.TILE_SIZE;
     this.player.facing = 'south';
 
     this.gameState = 'PLAYING';
@@ -2943,7 +2996,7 @@ export class GameEngine {
       return;
     }
 
-    // 3c. Clicking Gym Training Equipment (Weights, Mirror, Ropes)
+    // 3c. Clicking Gym Training Equipment (inside Academia Ferro & Vigor)
     const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
     if (nearGym && Math.hypot(worldX - nearGym.x, worldY - (nearGym.y - 18)) <= 56) {
       this.trainAtGym(nearGym.activityId);
@@ -2997,15 +3050,22 @@ export class GameEngine {
       return;
     }
 
-    // 6. Clicking the house front door when standing on the porch -> Enter Farmhouse Interior!
-    const door = this.map.houseDoorZone;
-    if (
-      door &&
-      this.isNearHouseDoor() &&
-      Math.hypot(worldX - door.x, worldY - (door.y - 24)) <= 36
-    ) {
-      this.beginMapTransition('house', 15 * WORLD.TILE_SIZE, 14.3 * WORLD.TILE_SIZE, 'north');
+    // 6. Clicking any exterior Building Door -> Enter Dedicated Interior!
+    const nearDoor = this.map.getNearestDoor(this.player.x, this.player.y);
+    if (nearDoor && Math.hypot(worldX - nearDoor.x, worldY - (nearDoor.y - 24)) <= 56) {
+      this.enterBuildingDoor(nearDoor);
       return;
+    }
+
+    // 6a. Clicking South Exit Doormat inside any of the 11 dedicated interiors -> Return outdoors!
+    if (isInteriorMap(this.currentMap) && this.map.exitMatZone && this.isNearInteriorExitMat()) {
+      const mz = this.map.exitMatZone;
+      const matCx = mz.x + mz.w * 0.5;
+      const matCy = mz.y + mz.h * 0.5;
+      if (Math.hypot(worldX - matCx, worldY - matCy) <= 46) {
+        this.exitCurrentInterior();
+        return;
+      }
     }
 
     // 6b. Clicking Ancient Barn Hatch (Farm) -> Scene 03 or Catacombs/Mines
@@ -3091,10 +3151,25 @@ export class GameEngine {
         this.eatSelectedInventoryItem(this.farming.selectedSlot);
         return;
       }
+      // Attempting to break a mine rock without Iron Pickaxe equipped
+      const mineRockNearby = fl.rocks.some(
+        (r) => Math.hypot(worldX - r.x, worldY - r.y) <= 34 || Math.hypot(this.player.x - r.x, this.player.y - r.y) <= 44
+      );
+      if (mineRockNearby) {
+        this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
+        this.playTone(210, 0.08, 0.045);
+      }
       return;
     }
 
-    // 7. On Farm, click to use equipped tool/seed/fertilizer/food; elsewhere allow eating equipped food
+    // 7. Outdoor choppable trees (Farm / Woods) & breakable rocks (Farm)
+    if (this.currentMap === 'farm' || this.currentMap === 'woods') {
+      if (this.tryChopOrMineOutdoor(worldX, worldY)) {
+        return;
+      }
+    }
+
+    // 8. On Farm, click to use equipped tool/seed/fertilizer/food; elsewhere allow eating equipped food
     if (this.currentMap !== 'farm') {
       const slot = this.farming.inventory[this.farming.selectedSlot];
       if (slot?.id && isEdibleItem(slot.kind)) {
@@ -3126,6 +3201,134 @@ export class GameEngine {
       );
       this.performUseItemOn(ahead.col, ahead.row);
     }
+  }
+
+
+  /**
+   * Handles chopping trees (Axe only -> 4 hits, reduced to 3/2 by Strength -> Stump + 3x Wood + Botany XP)
+   * and breaking outdoor rocks (Pickaxe only -> Stone + occasional Copper Ore + Mining XP).
+   */
+  private tryChopOrMineOutdoor(explicitX?: number, explicitY?: number): boolean {
+    const equipped = this.farming.getEquippedSlot();
+
+    // 1. Check choppable tree ahead / clicked
+    const tree = this.map.findTargetChoppableTree(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      explicitX,
+      explicitY
+    );
+    if (tree) {
+      if (equipped.id !== 'axe') {
+        this.pushToast(this.i18n.t('needAxeToast'), 'warning');
+        this.playTone(210, 0.08, 0.045);
+        return true;
+      }
+
+      const energyCost = Math.max(
+        1,
+        Math.round(4 * this.characterStats.getToolEnergyMultiplier())
+      );
+      if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
+        this.triggerEnergyWarning();
+        return true;
+      }
+
+      const str = this.characterStats.attributes.strength;
+      const hitsRequired = str >= 6 ? 2 : str >= 3 ? 3 : 4;
+      const currentHp = Math.min(tree.hp ?? hitsRequired, hitsRequired);
+      const nextHp = currentHp - 1;
+      tree.hp = nextHp;
+      tree.shakeTimer = 0.28;
+
+      const trunkX = tree.x + 22;
+      const trunkY = tree.sortY - 12;
+
+      this.farming.energy = Math.max(0, this.farming.energy - energyCost);
+      this.player.triggerAction('axe', trunkX, trunkY);
+      this.renderer.triggerCameraShake(nextHp <= 0 ? 2.4 : 1.1, 0.12);
+      this.farming.spawnBurst(trunkX, trunkY, '#755640', '#3E6B48', nextHp <= 0 ? 14 : 7);
+      this.audio.playHoe();
+
+      if (nextHp <= 0) {
+        this.map.fellTreeProp(tree);
+        const added = this.farming.addItemToInventory('wood', 3);
+        const lang = this.i18n.getLanguage();
+        const woodName = ITEM_CATALOG.wood.names[lang];
+        if (added) {
+          this.farming.spawnFloatingText(trunkX, trunkY - 18, `+3 ${woodName}`, '#D9B45B');
+        } else {
+          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        }
+        this.grantSkillXp('botany', 15);
+      }
+
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    // 2. Check breakable rock ahead / clicked
+    const rock = this.map.findTargetBreakableRock(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      explicitX,
+      explicitY
+    );
+    if (rock) {
+      if (equipped.id !== 'iron_pickaxe') {
+        this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
+        this.playTone(210, 0.08, 0.045);
+        return true;
+      }
+
+      const energyCost = Math.max(
+        1,
+        Math.round(3 * this.characterStats.getToolEnergyMultiplier())
+      );
+      if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
+        this.triggerEnergyWarning();
+        return true;
+      }
+
+      const str = this.characterStats.attributes.strength;
+      const hitsRequired = str >= 4 ? 1 : 2;
+      const currentHp = Math.min(rock.hp ?? hitsRequired, hitsRequired);
+      const nextHp = currentHp - 1;
+      rock.hp = nextHp;
+      rock.shakeTimer = 0.24;
+
+      const rx = rock.x + 12;
+      const ry = rock.y + 8;
+
+      this.farming.energy = Math.max(0, this.farming.energy - energyCost);
+      this.player.triggerAction('iron_pickaxe', rx, ry);
+      this.renderer.triggerCameraShake(nextHp <= 0 ? 2.2 : 1.0, 0.12);
+      this.farming.spawnBurst(rx, ry, '#7F8898', '#D9B45B', nextHp <= 0 ? 12 : 6);
+      this.audio.playPickaxe(nextHp <= 0);
+
+      if (nextHp <= 0) {
+        this.map.breakRockProp(rock);
+        const dropCopper = Math.random() < 0.35;
+        const addedStone = this.farming.addItemToInventory('stone', 2);
+        const lang = this.i18n.getLanguage();
+        if (addedStone) {
+          this.farming.spawnFloatingText(rx, ry - 14, `+2 ${ITEM_CATALOG.stone.names[lang]}`, '#EFE4CE');
+        } else {
+          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        }
+        if (dropCopper && this.farming.addItemToInventory('copper_ore', 1)) {
+          this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.copper_ore.names[lang]}`, '#E8A849');
+        }
+        this.grantSkillXp('mining', 10);
+      }
+
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    return false;
   }
 
   private openSleepPrompt(): void {
@@ -3205,6 +3408,9 @@ export class GameEngine {
       } else if (equipped.id === 'rusty_sword') {
         this.player.triggerAction('rusty_sword');
         this.audio.playSword(false, false);
+      } else if (equipped.id === 'axe') {
+        this.player.triggerAction('axe', tileCenterX, tileCenterY);
+        this.audio.playHoe();
       } else if (equipped.id === 'iron_pickaxe') {
         this.player.triggerAction('iron_pickaxe', tileCenterX, tileCenterY);
         this.audio.playPickaxe(false);
@@ -3286,7 +3492,7 @@ export class GameEngine {
       return;
     }
 
-    // 3c. Gym Equipment (Weights, Mirror, Ropes)
+    // 3c. Gym Training Equipment (inside Academia Ferro & Vigor)
     const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
     if (nearGym) {
       this.trainAtGym(nearGym.activityId);
@@ -3329,9 +3535,16 @@ export class GameEngine {
       return;
     }
 
-    // 6. House front door (Farm) -> Enter Visitable Farmhouse Interior!
-    if (this.isNearHouseDoor()) {
-      this.beginMapTransition('house', 15 * WORLD.TILE_SIZE, 14.3 * WORLD.TILE_SIZE, 'north');
+    // 6. Any exterior Building Door -> Enter Dedicated Interior!
+    const nearDoor = this.map.getNearestDoor(this.player.x, this.player.y);
+    if (nearDoor) {
+      this.enterBuildingDoor(nearDoor);
+      return;
+    }
+
+    // 6a. South Exit Doormat inside any dedicated interior -> Return outdoors!
+    if (this.isNearInteriorExitMat()) {
+      this.exitCurrentInterior();
       return;
     }
 
@@ -3441,6 +3654,9 @@ export class GameEngine {
 
   private resolveAdaptiveMusicTheme(phase: string): MusicThemeId {
     if (this.gameState !== 'PLAYING') return 'title';
+    if (isInteriorMap(this.currentMap)) {
+      return this.currentMap === 'house' ? 'farm_day' : 'town_church';
+    }
     if (
       this.currentMap === 'mines' ||
       this.currentMap === 'woods' ||
@@ -3452,7 +3668,6 @@ export class GameEngine {
     if (
       this.currentMap === 'square' ||
       this.currentMap === 'church' ||
-      this.currentMap === 'house' ||
       this.currentMap === 'gym' ||
       this.currentMap === 'beach'
     ) {
@@ -3543,6 +3758,7 @@ export class GameEngine {
     }
 
     this.farming.updateEffects(dt);
+    this.map.updatePropShakes(dt);
     this.map.updateNpcs(
       dt,
       this.player.x,
@@ -3608,6 +3824,7 @@ export class GameEngine {
       const nearStation = this.map.getNearestCraftingStation(this.player.x, this.player.y);
       const nearShop = this.map.getNearestShopZone(this.player.x, this.player.y);
       const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
+      const nearDoor = this.map.getNearestDoor(this.player.x, this.player.y);
       if (this.map.bakeryCounterZone && this.isNearBakeryCounter()) {
         worldPrompt = {
           x: this.map.bakeryCounterZone.x,
@@ -3717,13 +3934,22 @@ export class GameEngine {
             ? this.i18n.t('shippingBoxPromptXbox')
             : this.i18n.t('shippingBoxPromptKeyboard'),
         };
-      } else if (this.map.houseDoorZone && this.isNearHouseDoor()) {
+      } else if (nearDoor) {
+        const prefix = isXbox
+          ? this.i18n.t('enterDoorPrefixXbox')
+          : this.i18n.t('enterDoorPrefixKeyboard');
         worldPrompt = {
-          x: this.map.houseDoorZone.x,
-          y: this.map.houseDoorZone.y - 44,
+          x: nearDoor.x,
+          y: nearDoor.y - 44,
+          text: `${prefix} ${nearDoor.names[this.i18n.getLanguage()]}`,
+        };
+      } else if (this.isNearInteriorExitMat() && this.map.exitMatZone) {
+        worldPrompt = {
+          x: this.map.exitMatZone.x + this.map.exitMatZone.w * 0.5,
+          y: this.map.exitMatZone.y - 26,
           text: isXbox
-            ? this.i18n.t('enterHousePromptXbox')
-            : this.i18n.t('enterHousePromptKeyboard'),
+            ? this.i18n.t('exitInteriorPromptXbox')
+            : this.i18n.t('exitInteriorPromptKeyboard'),
         };
       } else if (this.map.barnHatchZone && this.isNearBarnHatch()) {
         worldPrompt = {
@@ -3839,12 +4065,15 @@ export class GameEngine {
           y: 18.2 * T,
           text: this.i18n.t('exitFromWoodsToFarmPrompt'),
         };
-      } else if (this.currentMap === 'house' && this.player.y >= 13.5 * T) {
-        exitSignPrompt = {
-          x: 15 * T,
-          y: 15 * T - 6,
-          text: this.i18n.t('exitHousePrompt'),
-        };
+      } else if (isInteriorMap(this.currentMap) && this.map.exitMatZone && !worldPrompt) {
+        const mz = this.map.exitMatZone;
+        if (this.player.y >= mz.y - 40) {
+          exitSignPrompt = {
+            x: mz.x + mz.w * 0.5,
+            y: mz.y - 8,
+            text: this.i18n.t('exitInteriorPrompt'),
+          };
+        }
       } else if (this.currentMap === 'square') {
         if (this.player.x <= 5 * T && this.player.y >= 8.5 * T && this.player.y <= 13.5 * T) {
           exitSignPrompt = {
@@ -4585,10 +4814,10 @@ export class GameEngine {
         this.beginMapTransition('farm', 20.5 * T, 3.6 * T, 'south');
         return;
       }
-    } else if (this.currentMap === 'house' && this.map.southExitZone) {
-      const sz = this.map.southExitZone;
-      if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-        this.beginMapTransition('farm', 10.5 * T, 8.6 * T, 'south');
+    } else if (isInteriorMap(this.currentMap) && this.map.exitMatZone) {
+      const mz = this.map.exitMatZone;
+      if (this.player.y >= mz.y && this.player.x >= mz.x && this.player.x <= mz.x + mz.w) {
+        this.exitCurrentInterior();
         return;
       }
     } else if (this.currentMap === 'square') {
@@ -4709,13 +4938,35 @@ export class GameEngine {
           this.eatSelectedInventoryItem(this.farming.selectedSlot);
           return;
         }
+        const fl = this.mines.floorState;
+        if (
+          fl &&
+          fl.rocks.some((r) => Math.hypot(this.player.x - r.x, this.player.y - r.y) <= 48)
+        ) {
+          this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
+          this.playTone(210, 0.08, 0.045);
+        }
       } else if (this.currentMap === 'farm') {
+        if (this.tryChopOrMineOutdoor()) {
+          return;
+        }
         const ahead = this.farming.getTargetTileAhead(
           this.player.x,
           this.player.y,
           this.player.facing
         );
         this.performUseItemOn(ahead.col, ahead.row);
+      } else if (this.currentMap === 'woods') {
+        if (this.tryChopOrMineOutdoor()) {
+          return;
+        }
+        const slot = this.farming.inventory[this.farming.selectedSlot];
+        if (slot?.id === 'axe') {
+          this.player.triggerAction('axe');
+          this.audio.playHoe();
+        } else if (slot?.id && isEdibleItem(slot.kind)) {
+          this.eatSelectedInventoryItem(this.farming.selectedSlot);
+        }
       } else {
         const slot = this.farming.inventory[this.farming.selectedSlot];
         if (slot?.id && isEdibleItem(slot.kind)) {

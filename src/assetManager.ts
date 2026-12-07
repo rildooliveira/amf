@@ -3,6 +3,8 @@ export type AssetCategory =
   | 'portraits'
   | 'enemies'
   | 'crops'
+  | 'buildings'
+  | 'nature'
   | 'ui'
   | 'xbox_store';
 
@@ -437,6 +439,106 @@ export const ASSET_MANIFEST = {
   uiEmeraldCrystal: {
     path: '/assets/ui/cristal_esmeralda.png',
     category: 'ui',
+  },
+  uiAxe: {
+    path: '/assets/ui/machado.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiWood: {
+    path: '/assets/ui/madeira.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiStone: {
+    path: '/assets/ui/pedra.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiCopperOre: {
+    path: '/assets/ui/minerio_cobre.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiIronOre: {
+    path: '/assets/ui/minerio_ferro.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiFish: {
+    path: '/assets/ui/peixe.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiElixirMist: {
+    path: '/assets/ui/elixir_bruma.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiSeeds: {
+    path: '/assets/ui/sementes.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+
+  // ===== 6 Closed Exterior Buildings (192x192) =====
+  buildingFarmhouse: {
+    path: '/assets/buildings/farmhouse.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingBarn: {
+    path: '/assets/buildings/barn.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingGym: {
+    path: '/assets/buildings/gym.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingChurch: {
+    path: '/assets/buildings/church.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingBakery: {
+    path: '/assets/buildings/bakery.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingBeachShack: {
+    path: '/assets/buildings/beach_shack.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+
+  // ===== 2 Detailed Nature Trees (128x160) =====
+  natureTreeOak: {
+    path: '/assets/nature/tree_oak.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 160,
+  },
+  natureTreePine: {
+    path: '/assets/nature/tree_pine.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 160,
   },
 
   // ===== Title Screen Atmospheric Hero Art =====

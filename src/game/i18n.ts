@@ -286,6 +286,11 @@ export interface TranslationDictionary {
   enterHousePromptXbox: string;
   enterHousePromptKeyboard: string;
   exitHousePrompt: string;
+  enterDoorPrefixXbox: string;
+  enterDoorPrefixKeyboard: string;
+  exitInteriorPromptXbox: string;
+  exitInteriorPromptKeyboard: string;
+  exitInteriorPrompt: string;
   sleepBedPromptXbox: string;
   sleepBedPromptKeyboard: string;
   npcTenorioName: string;
@@ -445,6 +450,12 @@ export interface TranslationDictionary {
   pauseVolumeSfx: string;
   pauseSliderHintXbox: string;
   pauseSliderHintKeyboard: string;
+  // Stage 11A: Axe, Pickaxe & Closed Gym Exterior
+  needAxeToast: string;
+  needPickaxeToast: string;
+  gymDoorPromptXbox: string;
+  gymDoorPromptKeyboard: string;
+  gymDoorInteriorSoonToast: string;
 }
 
 export const DICTIONARY: Record<Language, TranslationDictionary> = {
@@ -737,6 +748,11 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     enterHousePromptXbox: '[A] Entrar na Casa',
     enterHousePromptKeyboard: '[E] Entrar na Casa',
     exitHousePrompt: '↓ Sair para a Fazenda',
+    enterDoorPrefixXbox: '[A] Entrar:',
+    enterDoorPrefixKeyboard: '[E] Entrar:',
+    exitInteriorPromptXbox: '[A] Sair',
+    exitInteriorPromptKeyboard: '[E] Sair',
+    exitInteriorPrompt: '↓ Sair',
     sleepBedPromptXbox: '[A] Dormir na Cama',
     sleepBedPromptKeyboard: '[E] Dormir na Cama',
     npcTenorioName: 'Padre Tenório',
@@ -893,6 +909,11 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     pauseVolumeSfx: 'Efeitos (SFX)',
     pauseSliderHintXbox: 'D-Pad / LS [←/→]: Ajustar Volume',
     pauseSliderHintKeyboard: '[←/→] ou Arrastar: Ajustar Volume',
+    needAxeToast: 'Precisa do Machado para cortar árvores!',
+    needPickaxeToast: 'Precisa da Picareta para quebrar pedras!',
+    gymDoorPromptXbox: '[A] Academia Ferro & Vigor (Treinar)',
+    gymDoorPromptKeyboard: '[E] Academia Ferro & Vigor (Treinar)',
+    gymDoorInteriorSoonToast: 'Treino concluído na Academia! (Interior dedicado chega na Etapa 11B)',
   },
   en: {
     gameTitle: 'Magical Farm Adventure',
@@ -1183,6 +1204,11 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     enterHousePromptXbox: '[A] Enter Farmhouse',
     enterHousePromptKeyboard: '[E] Enter Farmhouse',
     exitHousePrompt: '↓ Exit to Farm',
+    enterDoorPrefixXbox: '[A] Enter:',
+    enterDoorPrefixKeyboard: '[E] Enter:',
+    exitInteriorPromptXbox: '[A] Exit',
+    exitInteriorPromptKeyboard: '[E] Exit',
+    exitInteriorPrompt: '↓ Exit',
     sleepBedPromptXbox: '[A] Sleep in Bed',
     sleepBedPromptKeyboard: '[E] Sleep in Bed',
     npcTenorioName: 'Father Tenório',
@@ -1339,6 +1365,11 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     pauseVolumeSfx: 'Sound Effects (SFX)',
     pauseSliderHintXbox: 'D-Pad / LS [←/→]: Adjust Volume',
     pauseSliderHintKeyboard: '[←/→] or Drag: Adjust Volume',
+    needAxeToast: 'You need an Axe to chop trees!',
+    needPickaxeToast: 'You need a Pickaxe to break rocks!',
+    gymDoorPromptXbox: '[A] Iron & Vigor Gym (Train)',
+    gymDoorPromptKeyboard: '[E] Iron & Vigor Gym (Train)',
+    gymDoorInteriorSoonToast: 'Gym session complete! (Dedicated interior arrives in Stage 11B)',
   },
 };
 

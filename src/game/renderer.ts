@@ -1,5 +1,7 @@
 import { AssetKey, AssetManager } from '../assetManager';
 import { drawLayeredPlayerSprite } from '../characterCreator';
+import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
+import { getBodyScaleX, getCustomizedPlayerSheet } from '../playerCustomizer';
 import { TimeSnapshot } from '../time';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
@@ -147,6 +149,12 @@ export class Renderer {
     const T = map.tileSize;
     g.imageSmoothingEnabled = false;
 
+    const interiorDef = getInteriorDefinition(map.id);
+    if (interiorDef) {
+      this.bakeInteriorGround(g, map, interiorDef);
+      return;
+    }
+
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
         const tile = map.tiles[r][c];
@@ -165,9 +173,313 @@ export class Renderer {
         } else if (tile === TileType.WoodFloor) {
           this.drawWoodFloorTile(g, x, y, seed, map.id === 'beach');
         } else if (tile === TileType.Water) {
-          this.drawWaterTile(g, x, y, seed);
+          this.drawWaterTile(g, x, y, seed, r);
+        } else if (tile === TileType.Sand) {
+          this.drawSandTile(g, x, y, seed, map, c, r);
         }
       }
+    }
+  }
+
+  /**
+   * Bakes a Stardew-style Cozy-Gothic interior room surrounded by elegant #1B2A38 borders,
+   * themed room flooring, wainscoted north interior walls, and crisp gilded doorway framing.
+   */
+  private bakeInteriorGround(
+    g: CanvasRenderingContext2D,
+    map: GameMap,
+    def: InteriorDefinition
+  ): void {
+    const T = map.tileSize;
+    // 1. Elegant #1B2A38 surrounding darkness outside the room walls
+    g.fillStyle = PALETTE.night;
+    g.fillRect(0, 0, map.width, map.height);
+
+    const rx = def.col0 * T;
+    const ry = def.row0 * T;
+    const rw = def.cols * T;
+    const rh = def.rows * T;
+    const wallH = 38;
+
+    // 2. Room outer dark frame drop border
+    g.fillStyle = '#121D27';
+    g.fillRect(rx - 8, ry - wallH - 8, rw + 16, rh + wallH + 16);
+
+    // 3. North interior wall with wainscot paneling & baseboard
+    g.fillStyle = def.wallMain;
+    g.fillRect(rx, ry - wallH, rw, wallH + 16);
+    g.fillStyle = 'rgba(255, 240, 208, 0.06)';
+    for (let wx = rx + 4; wx < rx + rw - 4; wx += 32) {
+      g.fillRect(wx, ry - wallH + 6, 26, wallH - 12);
+    }
+    // Wall crown molding & baseboard trim
+    g.fillStyle = def.wallTrim;
+    g.fillRect(rx, ry - wallH, rw, 3);
+    g.fillRect(rx, ry + 12, rw, 4);
+    g.fillStyle = '#1D1816';
+    g.fillRect(rx, ry + 16, rw, 2);
+
+    // 4. Themed floor tiles inside the room
+    for (let r = def.row0; r < def.row0 + def.rows; r++) {
+      for (let c = def.col0; c < def.col0 + def.cols; c++) {
+        const x = c * T;
+        const y = r * T;
+        const seed = map.tileSeeds[r]?.[c] ?? 0.5;
+        this.drawThemedInteriorTile(g, def, c, r, x, y, seed);
+      }
+    }
+
+    // 5. Doorway threshold floor extension (2 tiles wide at bottom center)
+    const doorX = def.doorCol * T;
+    const doorY = (def.row0 + def.rows) * T;
+    for (let dc = 0; dc < 2; dc++) {
+      this.drawThemedInteriorTile(
+        g,
+        def,
+        def.doorCol + dc,
+        def.row0 + def.rows,
+        doorX + dc * T,
+        doorY,
+        0.45
+      );
+    }
+
+    // 6. Special room floor inlays (Tatami, Crimson Church Aisle, Plum Tailor Carpet, Town Hall Trim)
+    if (def.floorTheme === 'gym_wood_tatami') {
+      // Tatami training zone on East wing
+      const tx = (def.col0 + 8) * T + 6;
+      const ty = (def.row0 + 1) * T + 18;
+      const tw = 5 * T + 12;
+      const th = 7 * T + 4;
+      g.fillStyle = PALETTE.crimson;
+      g.fillRect(tx - 4, ty - 4, tw + 8, th + 8);
+      g.fillStyle = '#4B5768';
+      g.fillRect(tx, ty, tw, th);
+      g.fillStyle = '#3B4656';
+      for (let my = ty; my < ty + th; my += 32) {
+        g.fillRect(tx, my, tw, 2);
+      }
+      for (let mx = tx; mx < tx + tw; mx += 32) {
+        g.fillRect(mx, ty, 2, th);
+      }
+    } else if (def.floorTheme === 'church_stone') {
+      // Rich crimson (#9E2A2B) center aisle runner with civic gold trim
+      const cx = def.doorCol * T + 4;
+      const cy = (def.row0 + 2) * T + 12;
+      const cw = 2 * T - 8;
+      const ch = (def.rows - 2) * T - 14;
+      g.fillStyle = '#6B1C1D';
+      g.fillRect(cx - 2, cy, cw + 4, ch);
+      g.fillStyle = PALETTE.crimson;
+      g.fillRect(cx, cy, cw, ch);
+      g.fillStyle = PALETTE.uiGold;
+      g.fillRect(cx + 3, cy, 2, ch);
+      g.fillRect(cx + cw - 5, cy, 2, ch);
+    } else if (def.floorTheme === 'tailor_plum') {
+      // Plush plum velvet carpet
+      const px = (def.col0 + 1) * T + 8;
+      const py = (def.row0 + 2) * T + 8;
+      const pw = (def.cols - 2) * T - 16;
+      const ph = (def.rows - 3) * T - 6;
+      g.fillStyle = '#3D1A30';
+      g.fillRect(px - 3, py - 3, pw + 6, ph + 6);
+      g.fillStyle = '#5D2A4A';
+      g.fillRect(px, py, pw, ph);
+      g.strokeStyle = PALETTE.uiGold;
+      g.lineWidth = 1;
+      g.strokeRect(px + 4.5, py + 4.5, pw - 9, ph - 9);
+    } else if (def.floorTheme === 'townhall_noble') {
+      // Gold civic border inlay on dark noble parquet
+      g.strokeStyle = 'rgba(217, 180, 91, 0.45)';
+      g.lineWidth = 2;
+      g.strokeRect(rx + 14, ry + 26, rw - 28, rh - 40);
+    }
+
+    // 7. Side & bottom trim borders (leaving south exit threshold clean)
+    g.fillStyle = def.wallTrim;
+    g.fillRect(rx - 4, ry - wallH, 4, rh + wallH + 4);
+    g.fillRect(rx + rw, ry - wallH, 4, rh + wallH + 4);
+    g.fillRect(rx - 4, ry + rh, doorX - (rx - 4), 4);
+    g.fillRect(doorX + 2 * T, ry + rh, rx + rw + 4 - (doorX + 2 * T), 4);
+  }
+
+  private drawThemedInteriorTile(
+    g: CanvasRenderingContext2D,
+    def: InteriorDefinition,
+    c: number,
+    r: number,
+    x: number,
+    y: number,
+    seed: number
+  ): void {
+    switch (def.floorTheme) {
+      case 'bakery_checker': {
+        const isLight = (c + r) % 2 === 0;
+        g.fillStyle = isLight ? '#D4BA94' : '#8A6345';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = isLight ? '#C6A97F' : '#7A563B';
+        g.fillRect(x + 1, y + 30, 30, 2);
+        g.fillRect(x + 30, y + 1, 2, 30);
+        break;
+      }
+      case 'church_stone': {
+        g.fillStyle = (c + r) % 2 === 0 ? '#4B5364' : '#434B5B';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#333A48';
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillRect(x + 31, y, 1, 32);
+        g.fillStyle = 'rgba(239, 228, 206, 0.06)';
+        g.fillRect(x + 3, y + 3, 12, 3);
+        break;
+      }
+      case 'forge_stone': {
+        g.fillStyle = seed > 0.5 ? '#2C313B' : '#262A33';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#1D2028';
+        g.fillRect(x, y + 15, 32, 1);
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillRect(x + 15, y, 1, 16);
+        g.fillRect(x + 28, y + 16, 1, 16);
+        break;
+      }
+      case 'lab_stone': {
+        g.fillStyle = (c + r) % 2 === 0 ? '#313E44' : '#2B373D';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#202B30';
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillRect(x + 31, y, 1, 32);
+        if (seed > 0.78) {
+          g.fillStyle = 'rgba(63, 224, 160, 0.12)';
+          g.fillRect(x + 8, y + 10, 6, 4);
+        }
+        break;
+      }
+      case 'gym_wood_tatami': {
+        g.fillStyle = '#9E7952';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#876542';
+        g.fillRect(x, y + 7, 32, 1);
+        g.fillRect(x, y + 15, 32, 1);
+        g.fillRect(x, y + 23, 32, 1);
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillStyle = '#B08A61';
+        g.fillRect(x + 2, y + 2, 14, 2);
+        break;
+      }
+      case 'townhall_noble': {
+        g.fillStyle = '#473026';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#36231B';
+        g.fillRect(x, y + 10, 32, 1);
+        g.fillRect(x, y + 21, 32, 1);
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillStyle = '#573C2F';
+        g.fillRect(x + 3, y + 3, 18, 2);
+        break;
+      }
+      case 'furniture_sawdust': {
+        g.fillStyle = '#876342';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#6B4C30';
+        g.fillRect(x, y + 10, 32, 1);
+        g.fillRect(x, y + 21, 32, 1);
+        g.fillRect(x, y + 31, 32, 1);
+        if (seed > 0.35) {
+          g.fillStyle = '#D9B45B';
+          g.fillRect(x + Math.floor(seed * 24) + 3, y + Math.floor((seed * 73) % 24) + 3, 2, 2);
+          g.fillStyle = '#E8CC8C';
+          g.fillRect(x + Math.floor((seed * 41) % 22) + 4, y + Math.floor((seed * 97) % 22) + 4, 2, 1);
+        }
+        break;
+      }
+      case 'beach_weathered': {
+        g.fillStyle = '#7A6C5E';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#5F5347';
+        g.fillRect(x, y + 10, 32, 1);
+        g.fillRect(x, y + 21, 32, 1);
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillStyle = '#928373';
+        g.fillRect(x + 4, y + 3, 14, 2);
+        break;
+      }
+      case 'tailor_plum':
+      case 'general_wood':
+      case 'house_wood':
+      default: {
+        this.drawWoodFloorTile(g, x, y, seed, false);
+        break;
+      }
+    }
+  }
+
+  private drawSandTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    map: GameMap,
+    c: number,
+    r: number
+  ): void {
+    // Warm golden coastal sand with organic sunlit & damp grain variation
+    const isNearShore = r >= 12;
+    g.fillStyle = isNearShore ? '#B8955E' : '#D4B278';
+    g.fillRect(x, y, 32, 32);
+
+    // Subtle wind-rippled sand streaks
+    const p1 = Math.floor((seed * 83) % 18);
+    const p2 = Math.floor((seed * 47) % 18);
+    g.fillStyle = isNearShore ? '#A78450' : '#C6A266';
+    g.fillRect(x + p1, y + p2, 10, 3);
+    g.fillRect(x + ((p1 + 14) % 22), y + ((p2 + 12) % 24), 8, 2);
+    g.fillStyle = isNearShore ? '#C9A76E' : '#E2C58E';
+    g.fillRect(x + ((p1 + 5) % 22), y + ((p2 + 6) % 24), 7, 2);
+
+    // Occasional tiny coastal seashells & smooth dark pebbles
+    if (seed > 0.72) {
+      const sx = x + Math.floor((seed * 97) % 22) + 4;
+      const sy = y + Math.floor((seed * 61) % 22) + 4;
+      g.fillStyle = seed > 0.86 ? '#EFE4CE' : '#D9A796';
+      g.fillRect(sx, sy, 3, 2);
+      g.fillStyle = '#A67D6B';
+      g.fillRect(sx + 1, sy + 1, 1, 1);
+    } else if (seed < 0.24) {
+      const px = x + Math.floor((seed * 131) % 22) + 4;
+      const py = y + Math.floor((seed * 79) % 22) + 4;
+      g.fillStyle = '#6B5D4F';
+      g.fillRect(px, py, 3, 2);
+      g.fillStyle = '#9E8C76';
+      g.fillRect(px, py, 2, 1);
+    }
+
+    // Soft feathered grass-to-sand transition along borders touching grass
+    const isGrass = (nc: number, nr: number) => {
+      if (nc < 0 || nc >= map.cols || nr < 0 || nr >= map.rows) return false;
+      const t = map.tiles[nr][nc];
+      return t === TileType.Grass || t === TileType.GrassWild;
+    };
+    if (isGrass(c, r - 1)) {
+      g.fillStyle = PALETTE.grass;
+      g.fillRect(x, y, 32, 3);
+      g.fillStyle = PALETTE.grassLight;
+      g.fillRect(x + 3, y + 2, 6, 3);
+      g.fillRect(x + 16, y + 2, 7, 2);
+      g.fillRect(x + 25, y + 2, 5, 3);
+    }
+    if (isGrass(c - 1, r)) {
+      g.fillStyle = PALETTE.grass;
+      g.fillRect(x, y, 3, 32);
+      g.fillStyle = PALETTE.grassLight;
+      g.fillRect(x + 2, y + 6, 2, 6);
+      g.fillRect(x + 2, y + 19, 2, 5);
+    }
+    if (isGrass(c + 1, r)) {
+      g.fillStyle = PALETTE.grass;
+      g.fillRect(x + 29, y, 3, 32);
+      g.fillStyle = PALETTE.grassLight;
+      g.fillRect(x + 28, y + 8, 2, 6);
+      g.fillRect(x + 28, y + 21, 2, 5);
     }
   }
 
@@ -178,12 +490,37 @@ export class Renderer {
     seed: number,
     isPier: boolean
   ): void {
-    g.fillStyle = isPier ? '#3E332B' : '#4A3528';
+    if (isPier) {
+      // Detailed coastal timber pier planks with weathered grain, seams, & iron bolts
+      g.fillStyle = '#332820';
+      g.fillRect(x, y, 32, 32);
+      const pierPlanks = ['#66503E', '#5A4636', '#6E5744', '#523F30'];
+      for (let i = 0; i < 4; i++) {
+        const px = x + i * 8;
+        g.fillStyle = pierPlanks[(Math.floor(seed * 23) + i) % pierPlanks.length];
+        g.fillRect(px + 1, y, 7, 32);
+        // Subtle weathered wood grain highlight
+        g.fillStyle = '#7A624E';
+        g.fillRect(px + 2, y + ((i * 7 + Math.floor(seed * 17)) % 20) + 2, 2, 8);
+        // Plank vertical gap
+        g.fillStyle = '#241B16';
+        g.fillRect(px, y, 1, 32);
+        // Iron bolt nails near top & bottom crossbeams
+        g.fillStyle = '#2A313D';
+        g.fillRect(px + 3, y + 3, 2, 2);
+        g.fillRect(px + 3, y + 27, 2, 2);
+      }
+      // Transverse horizontal dock support rail shadow
+      g.fillStyle = 'rgba(27, 42, 56, 0.22)';
+      g.fillRect(x, y + 6, 32, 2);
+      g.fillRect(x, y + 24, 32, 2);
+      return;
+    }
+
+    g.fillStyle = '#4A3528';
     g.fillRect(x, y, 32, 32);
-    // Horizontal timber planks with seam lines & subtle nail dots
-    const plankColors = isPier
-      ? ['#574638', '#4E3F33', '#5F4C3D']
-      : ['#634734', '#583E2D', '#6D4F3A'];
+    // Horizontal indoor timber planks with seam lines & subtle nail dots
+    const plankColors = ['#634734', '#583E2D', '#6D4F3A'];
     for (let i = 0; i < 4; i++) {
       const py = y + i * 8;
       g.fillStyle = plankColors[(Math.floor(seed * 19) + i) % plankColors.length];
@@ -198,19 +535,33 @@ export class Renderer {
     }
   }
 
-  private drawWaterTile(g: CanvasRenderingContext2D, x: number, y: number, seed: number): void {
-    g.fillStyle = '#1B3447';
+  private drawWaterTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    row = 14
+  ): void {
+    // 3-depth-band petrol-teal ocean water: shallow turquoise -> mid teal -> deep petrol blue
+    const isShallow = row <= 14;
+    const isMid = row >= 15 && row <= 16;
+    const base = isShallow ? '#2B6C7D' : isMid ? '#1E4F66' : '#143347';
+    const bandLight = isShallow ? '#388192' : isMid ? '#265E76' : '#1A4057';
+    const bandDeep = isShallow ? '#22596B' : isMid ? '#184257' : '#10293B';
+
+    g.fillStyle = base;
     g.fillRect(x, y, 32, 32);
-    g.fillStyle = '#224259';
-    g.fillRect(x, y + 6, 32, 10);
-    g.fillStyle = '#172C3D';
-    g.fillRect(x, y + 20, 32, 8);
-    // Crisp Cozy-Gothic seafoam / moonlight crest highlights
+    g.fillStyle = bandLight;
+    g.fillRect(x, y + 4, 32, 8);
+    g.fillStyle = bandDeep;
+    g.fillRect(x, y + 20, 32, 9);
+
+    // Subtle sunlit/moonlit water ripple highlights
     const wx = x + Math.floor(seed * 18) + 2;
     const wy = y + Math.floor((seed * 73) % 22) + 4;
-    g.fillStyle = '#3C6A82';
+    g.fillStyle = isShallow ? '#5EA5B3' : '#3C6F87';
     g.fillRect(wx, wy, 10, 2);
-    g.fillStyle = '#7FB2C4';
+    g.fillStyle = isShallow ? '#A4D8DF' : '#7FB2C4';
     g.fillRect(wx + 2, wy, 4, 1);
   }
 
@@ -236,35 +587,61 @@ export class Renderer {
     g.fillStyle = PALETTE.grass;
     g.fillRect(x, y, 32, 32);
 
-    // Subtle organic tonal patches
-    const p1 = Math.floor((seed * 97) % 20);
-    const p2 = Math.floor((seed * 53) % 20);
+    // Richer multi-tone organic meadow patches so the ground never looks flat
+    const p1 = Math.floor((seed * 97) % 18);
+    const p2 = Math.floor((seed * 53) % 18);
     g.fillStyle = PALETTE.grassDark;
-    g.fillRect(x + p1, y + p2, 6, 3);
-    g.fillRect(x + ((p1 + 14) % 24), y + ((p2 + 12) % 24), 5, 2);
+    g.fillRect(x + p1, y + p2, 8, 4);
+    g.fillRect(x + ((p1 + 14) % 22), y + ((p2 + 12) % 22), 7, 3);
+    g.fillStyle = '#477850';
+    g.fillRect(x + ((p1 + 6) % 22), y + ((p2 + 18) % 22), 6, 3);
 
-    // Crisp grass blade tufts
+    // Varied multi-blade grass tufts
     g.fillStyle = PALETTE.grassLight;
-    const bx = x + Math.floor((seed * 23) % 24) + 3;
-    const by = y + Math.floor((seed * 41) % 22) + 4;
-    g.fillRect(bx, by, 1, 3);
-    g.fillRect(bx + 2, by + 1, 1, 2);
-    if (seed > 0.35) {
-      g.fillRect(x + ((bx + 11) % 26) + 2, y + ((by + 13) % 24) + 2, 1, 3);
-      g.fillRect(x + ((bx + 13) % 26) + 2, y + ((by + 14) % 24) + 2, 1, 2);
+    const bx = x + Math.floor((seed * 23) % 22) + 3;
+    const by = y + Math.floor((seed * 41) % 20) + 4;
+    g.fillRect(bx, by, 1, 4);
+    g.fillRect(bx + 2, by + 1, 1, 3);
+    g.fillRect(bx + 4, by + 2, 1, 2);
+    if (seed > 0.25) {
+      const bx2 = x + ((bx + 13) % 24) + 3;
+      const by2 = y + ((by + 11) % 22) + 3;
+      g.fillStyle = PALETTE.grassDark;
+      g.fillRect(bx2 - 1, by2 + 2, 5, 2);
+      g.fillStyle = PALETTE.grassLight;
+      g.fillRect(bx2, by2, 1, 3);
+      g.fillRect(bx2 + 2, by2 + 1, 1, 2);
     }
 
-    // Subtle cozy-gothic wildflower / dusk clover dots
-    if (isWild) {
+    // Varied Cozy-Gothic wildflowers & clover clusters across meadows
+    if (isWild || seed > 0.62) {
       const fx = x + Math.floor((seed * 71) % 20) + 5;
       const fy = y + Math.floor((seed * 89) % 20) + 5;
       g.fillStyle = PALETTE.grassDark;
-      g.fillRect(fx - 1, fy + 1, 4, 2);
-      g.fillStyle = seed > 0.89 ? PALETTE.uiText : PALETTE.fog;
-      g.fillRect(fx, fy, 2, 2);
-      if (seed > 0.85) {
+      g.fillRect(fx - 1, fy + 1, 5, 2);
+      if (seed > 0.88) {
+        // Cream meadow daisy with golden center
+        g.fillStyle = PALETTE.uiText;
+        g.fillRect(fx, fy - 1, 3, 3);
         g.fillStyle = PALETTE.uiGold;
-        g.fillRect(fx + 6, fy + 5, 2, 1);
+        g.fillRect(fx + 1, fy, 1, 1);
+      } else if (seed > 0.76) {
+        // Golden buttercup duo
+        g.fillStyle = PALETTE.uiGold;
+        g.fillRect(fx, fy, 2, 2);
+        g.fillRect(fx + 5, fy + 3, 2, 2);
+      } else if (seed > 0.64) {
+        // Dusk lavender / mist blossom
+        g.fillStyle = '#9C8CC4';
+        g.fillRect(fx, fy, 2, 2);
+        g.fillStyle = PALETTE.uiText;
+        g.fillRect(fx + 1, fy, 1, 1);
+      } else if (isWild && seed < 0.24) {
+        // Terracotta berry-flower bud
+        g.fillStyle = '#C4684B';
+        g.fillRect(fx, fy, 2, 2);
+        g.fillStyle = PALETTE.uiGold;
+        g.fillRect(fx + 5, fy - 1, 1, 1);
       }
     }
   }
@@ -428,27 +805,37 @@ export class Renderer {
     let targetX: number;
     let targetY: number;
 
+    const interiorDef = getInteriorDefinition(map.id);
     if (gameState !== 'PLAYING') {
       // Gentle cinematic drift across Deep-Root Farm showcasing the barn, house, soil plot, and Gideon
       const maxX = map.width - SCREEN.WIDTH;
       const maxY = map.height - SCREEN.HEIGHT;
       targetX = maxX * (0.36 + 0.28 * Math.sin(time * 0.14));
       targetY = maxY * (0.34 + 0.12 * Math.cos(time * 0.11));
+    } else if (interiorDef) {
+      // Stardew-style centered room camera with clean #1B2A38 borders all around!
+      const T = map.tileSize;
+      const roomCenterX = (interiorDef.col0 + interiorDef.cols * 0.5) * T;
+      const roomCenterY = (interiorDef.row0 + interiorDef.rows * 0.5) * T - 14;
+      targetX = roomCenterX - SCREEN.WIDTH * 0.5;
+      targetY = roomCenterY - SCREEN.HEIGHT * 0.5;
     } else {
       // Lock camera smoothly onto player center
       targetX = player.x - SCREEN.WIDTH * 0.5;
       targetY = player.y - player.spriteHeight * 0.35 - SCREEN.HEIGHT * 0.5;
     }
 
-    // Clamp to map bounds (or center cleanly if map is smaller than viewport, e.g. Farmhouse Interior)
-    const clampedX =
-      map.width <= SCREEN.WIDTH
-        ? -(SCREEN.WIDTH - map.width) * 0.5
-        : Math.max(0, Math.min(map.width - SCREEN.WIDTH, targetX));
-    const clampedY =
-      map.height <= SCREEN.HEIGHT
-        ? -(SCREEN.HEIGHT - map.height) * 0.5
-        : Math.max(0, Math.min(map.height - SCREEN.HEIGHT, targetY));
+    // Clamp to map bounds (interiors use exact centered room framing)
+    const clampedX = interiorDef
+      ? targetX
+      : map.width <= SCREEN.WIDTH
+      ? -(SCREEN.WIDTH - map.width) * 0.5
+      : Math.max(0, Math.min(map.width - SCREEN.WIDTH, targetX));
+    const clampedY = interiorDef
+      ? targetY
+      : map.height <= SCREEN.HEIGHT
+      ? -(SCREEN.HEIGHT - map.height) * 0.5
+      : Math.max(0, Math.min(map.height - SCREEN.HEIGHT, targetY));
 
     let shakeX = 0;
     let shakeY = 0;
@@ -493,7 +880,7 @@ export class Renderer {
     const isEveningWindow = gameState !== 'PLAYING' ? true : timeSnap.minutes >= 17 * 60;
     const isTwilightOrNight = isEveningWindow;
 
-    const isIndoor = map.id === 'house' || map.id === 'gym';
+    const isIndoor = isInteriorMap(map.id);
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -547,11 +934,9 @@ export class Renderer {
       this.drawBeachWaterAnimation(ctx, map, time, showGhostShipShimmer);
     } else if (isMines && mineFloorState) {
       this.drawMineFloorGroundFeatures(ctx, mineFloorState, time);
-    } else if (isIndoor) {
-      // Cozy interior timber frame walls border
-      ctx.strokeStyle = PALETTE.uiGold;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(33, 65, map.width - 66, map.height - 98);
+    } else if (map.id === 'interior_church') {
+      // Soft colored stained-glass sunbeams cast onto the Church nave floor
+      this.drawChurchFloorLightBeams(ctx, time);
     }
 
     // 6. Player footstep dust, grass splashes & tool impact particles
@@ -1313,7 +1698,7 @@ export class Renderer {
         this.drawMateus(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'tree':
-        this.drawTree(ctx, prop.x, prop.y, prop.variant ?? 0);
+        this.drawTree(ctx, prop);
         break;
       case 'fence-h':
         this.drawHorizontalFence(ctx, prop.x, prop.y);
@@ -1334,7 +1719,7 @@ export class Renderer {
         this.drawIronStreetLamp(ctx, prop.x, prop.y, time, isTwilightOrNight);
         break;
       case 'rock':
-        this.drawRock(ctx, prop.x, prop.y, prop.variant ?? 0);
+        this.drawRock(ctx, prop);
         break;
       case 'shipping-box':
         this.drawShippingBox(ctx, prop.x, prop.y, time);
@@ -1401,6 +1786,9 @@ export class Renderer {
         break;
       case 'shop-beach':
         this.drawUrbanShopBuilding(ctx, prop.x, prop.y, prop.w, prop.h, '#295066', '#3FE0A0', 'beach');
+        break;
+      case 'gym-building':
+        this.drawGymBuilding(ctx, prop.x, prop.y, prop.w, prop.h, time);
         break;
       case 'gym-weights':
         this.drawGymWeights(ctx, prop.x, prop.y);
@@ -1471,6 +1859,102 @@ export class Renderer {
       case 'mine-torch':
         this.drawMineTorch(ctx, prop.x, prop.y, time, prop.variant ?? 0);
         break;
+      case 'silas-dispensary':
+        this.drawSilasDispensaryExterior(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'interior-exit-mat':
+        this.drawInteriorExitMat(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'house-window':
+        this.drawHouseTimeWindow(ctx, prop.x, prop.y, prop.w, prop.h, minutes, time);
+        break;
+      case 'church-pew':
+        this.drawChurchPew(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'church-altar':
+        this.drawChurchAltar(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'church-stained-window':
+        this.drawChurchStainedWindow(ctx, prop.x, prop.y, prop.w, prop.h, prop.variant ?? 0, time);
+        break;
+      case 'bakery-oven':
+        this.drawBakeryOven(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'bakery-herb-shelf':
+        this.drawBakeryHerbShelf(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'bakery-table':
+        this.drawBakeryTable(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'townhall-desk':
+        this.drawTownHallDesk(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'townhall-banner':
+        this.drawTownHallBanner(ctx, prop.x, prop.y, prop.w, prop.h, prop.variant ?? 0);
+        break;
+      case 'townhall-decrees-stand':
+        this.drawTownHallDecreesStand(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'shop-counter':
+        this.drawInteriorShopCounter(ctx, prop.x, prop.y, prop.w, prop.h, prop.variant ?? 0);
+        break;
+      case 'general-seed-shelf':
+        this.drawGeneralSeedShelf(ctx, prop.x, prop.y, prop.w, prop.h, prop.variant ?? 0);
+        break;
+      case 'general-crate':
+        this.drawGeneralCrate(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'general-potted-plant':
+        this.drawGeneralPottedPlant(ctx, prop.x, prop.y);
+        break;
+      case 'carpentry-bench':
+        this.drawCarpentryBench(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'carpentry-lumber':
+        this.drawCarpentryLumber(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'carpentry-display-chair':
+        this.drawCarpentryDisplayChair(ctx, prop.x, prop.y);
+        break;
+      case 'tailor-mannequin':
+        this.drawTailorMannequin(ctx, prop.x, prop.y, prop.variant ?? 0);
+        break;
+      case 'tailor-fabric-rack':
+        this.drawTailorFabricRack(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'tailor-mirror':
+        this.drawGymMirror(ctx, prop.x - 8, prop.y, time);
+        break;
+      case 'beach-net-wall':
+        this.drawBeachNetWall(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'beach-chart-table':
+        this.drawBeachChartTable(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'beach-rod-rack':
+        this.drawBeachRodRack(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'forge-furnace':
+        this.drawForgeFurnace(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'forge-anvil':
+        this.drawForgeAnvil(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'forge-gears-wall':
+        this.drawForgeGearsWall(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'forge-blueprint-desk':
+        this.drawForgeBlueprintDesk(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'lab-flask-shelf':
+        this.drawLabFlaskShelf(ctx, prop.x, prop.y, prop.w, prop.h, time, prop.variant ?? 0);
+        break;
+      case 'lab-alchemy-table':
+        this.drawLabAlchemyTable(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'lab-med-cot':
+        this.drawLabMedCot(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
     }
   }
 
@@ -1527,6 +2011,30 @@ export class Renderer {
     time: number
   ): void {
     const bodyH = 4 * WORLD.TILE_SIZE; // 128
+    const houseImg = this.assets.getImage('buildingFarmhouse');
+    if (houseImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + bodyH + 10, w * 0.48, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = 196;
+      const drawH = 196;
+      const drawX = Math.round(x + (w - drawW) * 0.5);
+      const drawY = Math.round(y + bodyH + 16 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        houseImg,
+        0,
+        0,
+        houseImg.naturalWidth,
+        houseImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      return;
+    }
 
     // Ground drop shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.42)';
@@ -1729,6 +2237,34 @@ export class Renderer {
     const h = 4 * WORLD.TILE_SIZE; // 128
     const cx = x + w * 0.5;
     const pulse = 0.65 + 0.35 * Math.sin(time * 2.2);
+
+    const barnImg = this.assets.getImage('buildingBarn');
+    if (barnImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + h + 4, w * 0.48, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = 186;
+      const drawH = 186;
+      const drawX = Math.round(cx - drawW * 0.5);
+      const drawY = Math.round(y + h + 10 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        barnImg,
+        0,
+        0,
+        barnImg.naturalWidth,
+        barnImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      // Subtle emerald runic glint under the ancient barn door
+      ctx.fillStyle = `rgba(63, 224, 160, ${(0.24 + 0.22 * pulse).toFixed(2)})`;
+      ctx.fillRect(Math.round(cx - 16), Math.round(y + h - 4), 32, 4);
+      return;
+    }
 
     // Drop shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.46)';
@@ -2069,20 +2605,84 @@ export class Renderer {
     ctx.fillRect(cx + 2, y + 6, 2, 2);
   }
 
-  private drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, variant: number): void {
-    const cx = x + 22;
+  private drawTree(ctx: CanvasRenderingContext2D, prop: WorldProp): void {
+    const x = prop.x;
+    const y = prop.y;
+    const variant = prop.variant ?? 0;
+    const cx = Math.round(x + 22);
+    const trunkBaseY = Math.round(prop.sortY);
 
-    // Ground shadow
+    // Chopped tree stump left cleanly on the ground after 4/3/2 axe hits
+    if (prop.stump) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(cx, trunkBaseY - 1, 12, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bark cylinder & roots
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(cx - 9, trunkBaseY - 12, 18, 12);
+      ctx.fillRect(cx - 11, trunkBaseY - 5, 4, 5);
+      ctx.fillRect(cx + 7, trunkBaseY - 5, 4, 5);
+      ctx.fillStyle = PALETTE.soil;
+      ctx.fillRect(cx - 7, trunkBaseY - 10, 14, 9);
+      // Fresh cut top wood ring
+      ctx.fillStyle = '#C99E68';
+      ctx.fillRect(cx - 8, trunkBaseY - 13, 16, 5);
+      ctx.fillStyle = '#E5C392';
+      ctx.fillRect(cx - 5, trunkBaseY - 12, 10, 3);
+      ctx.fillStyle = '#8C623D';
+      ctx.fillRect(cx - 2, trunkBaseY - 11, 4, 1);
+      // Small emerald moss tuft on the stump base
+      ctx.fillStyle = PALETTE.grassLight;
+      ctx.fillRect(cx - 8, trunkBaseY - 4, 4, 2);
+      return;
+    }
+
+    const shakeX =
+      prop.shakeTimer && prop.shakeTimer > 0
+        ? Math.round(Math.sin(prop.shakeTimer * 52) * 3)
+        : 0;
+
+    const style = prop.treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
+    const treeImg = this.assets.getImage(style === 'oak' ? 'natureTreeOak' : 'natureTreePine');
+
+    if (treeImg) {
+      // Soft elliptical ground shadow anchored right beneath the trunk
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(cx, trunkBaseY - 2, 22, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp pixel-art 128x160 tree drawn at 88x110 anchored cleanly to trunkBaseY for true Y-sorting
+      const drawW = 88;
+      const drawH = 110;
+      const drawX = Math.round(cx - drawW * 0.5 + shakeX);
+      const drawY = Math.round(trunkBaseY - drawH + 8);
+      AssetManager.drawCrisp(
+        ctx,
+        treeImg,
+        0,
+        0,
+        treeImg.naturalWidth,
+        treeImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      return;
+    }
+
+    // Procedural fallback tree
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(cx - 16, y + 48, 32, 9);
 
-    // Trunk
     ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(cx - 4, y + 36, 8, 18);
+    ctx.fillRect(cx - 4 + shakeX, y + 36, 8, 18);
     ctx.fillStyle = PALETTE.soil;
-    ctx.fillRect(cx - 2, y + 36, 3, 17);
+    ctx.fillRect(cx - 2 + shakeX, y + 36, 3, 17);
 
-    // Layered dark cozy-gothic pine canopy
     const tiers = [
       { ty: y + 26, hw: 19, h: 16 },
       { ty: y + 14, hw: 15, h: 15 },
@@ -2090,26 +2690,21 @@ export class Renderer {
     ];
 
     for (const tier of tiers) {
-      // Deep shadow silhouette (#1B2A38)
       ctx.fillStyle = PALETTE.night;
-      ctx.fillRect(cx - tier.hw, tier.ty + 2, tier.hw * 2, tier.h);
-      // Dark pine needles (#223E2D)
+      ctx.fillRect(cx - tier.hw + shakeX, tier.ty + 2, tier.hw * 2, tier.h);
       ctx.fillStyle = PALETTE.grassDeep;
-      ctx.fillRect(cx - tier.hw + 2, tier.ty, tier.hw * 2 - 4, tier.h - 2);
-      // Mid foliage (#2E5338)
+      ctx.fillRect(cx - tier.hw + 2 + shakeX, tier.ty, tier.hw * 2 - 4, tier.h - 2);
       ctx.fillStyle = PALETTE.grassDark;
-      ctx.fillRect(cx - tier.hw + 4, tier.ty - 1, tier.hw * 2 - 8, tier.h - 5);
-      // Subtle highlight tufts (#3E6B48)
+      ctx.fillRect(cx - tier.hw + 4 + shakeX, tier.ty - 1, tier.hw * 2 - 8, tier.h - 5);
       ctx.fillStyle = variant === 1 ? PALETTE.grassLight : PALETTE.grass;
-      ctx.fillRect(cx - tier.hw + 6, tier.ty, 5, 4);
-      ctx.fillRect(cx + 1, tier.ty + 2, 5, 3);
+      ctx.fillRect(cx - tier.hw + 6 + shakeX, tier.ty, 5, 4);
+      ctx.fillRect(cx + 1 + shakeX, tier.ty + 2, 5, 3);
     }
 
-    // Spire tip
     ctx.fillStyle = PALETTE.grassDark;
-    ctx.fillRect(cx - 4, y - 3, 8, 7);
+    ctx.fillRect(cx - 4 + shakeX, y - 3, 8, 7);
     ctx.fillStyle = PALETTE.grass;
-    ctx.fillRect(cx - 2, y - 6, 4, 5);
+    ctx.fillRect(cx - 2 + shakeX, y - 6, 4, 5);
   }
 
   private drawHorizontalFence(ctx: CanvasRenderingContext2D, x: number, y: number): void {
@@ -2202,7 +2797,14 @@ export class Renderer {
     ctx.fillRect(x + 20, y + 11, 4, 3);
   }
 
-  private drawRock(ctx: CanvasRenderingContext2D, x: number, y: number, variant: number): void {
+  private drawRock(ctx: CanvasRenderingContext2D, prop: WorldProp): void {
+    const shakeX =
+      prop.shakeTimer && prop.shakeTimer > 0
+        ? Math.round(Math.sin(prop.shakeTimer * 54) * 2.5)
+        : 0;
+    const x = prop.x + shakeX;
+    const y = prop.y;
+    const variant = prop.variant ?? 0;
     ctx.fillStyle = 'rgba(27, 42, 56, 0.35)';
     ctx.fillRect(x + 2, y + 12, 20, 5);
     ctx.fillStyle = PALETTE.stoneDark;
@@ -2604,6 +3206,38 @@ export class Renderer {
     const h = 4 * WORLD.TILE_SIZE; // 128
     const cx = x + w * 0.5;
     const flicker = 0.92 + 0.08 * Math.sin(time * 3.4);
+
+    const bakeryImg = this.assets.getImage('buildingBakery');
+    if (bakeryImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.44)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + h + 4, w * 0.48, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = 192;
+      const drawH = 192;
+      const drawX = Math.round(cx - drawW * 0.5);
+      const drawY = Math.round(y + h + 10 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        bakeryImg,
+        0,
+        0,
+        bakeryImg.naturalWidth,
+        bakeryImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      if (restored) {
+        // Warm golden restored-bakery garland lanterns
+        for (const lx of [drawX + 34, drawX + 96, drawX + 158]) {
+          ctx.fillStyle = flicker > 0.94 ? PALETTE.lampCore : PALETTE.lamp;
+          ctx.fillRect(lx - 2, drawY + 94, 4, 4);
+        }
+      }
+      return;
+    }
 
     // Ground shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.44)';
@@ -3565,6 +4199,46 @@ export class Renderer {
     isTwilightOrNight: boolean,
     time: number
   ): void {
+    const churchImg = this.assets.getImage('buildingChurch');
+    if (churchImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h - 2, w * 0.46, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = 208;
+      const drawH = 208;
+      const drawX = Math.round(x + (w - drawW) * 0.5);
+      const drawY = Math.round(y + h + 8 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        churchImg,
+        0,
+        0,
+        churchImg.naturalWidth,
+        churchImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      if (isTwilightOrNight) {
+        const glow = 0.22 + 0.08 * Math.sin(time * 2.4);
+        const grad = ctx.createRadialGradient(
+          x + w * 0.5,
+          drawY + 124,
+          10,
+          x + w * 0.5,
+          drawY + 124,
+          72
+        );
+        grad.addColorStop(0, `rgba(232, 168, 73, ${glow.toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x + w * 0.5 - 72, drawY + 52, 144, 144);
+      }
+      return;
+    }
+
     // Ground shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 8, y + h - 8, w - 16, 12);
@@ -3730,6 +4404,33 @@ export class Renderer {
     accentColor: string,
     kind: 'general' | 'furniture' | 'tailor' | 'beach'
   ): void {
+    if (kind === 'beach') {
+      const beachImg = this.assets.getImage('buildingBeachShack');
+      if (beachImg) {
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.52, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const drawW = 148;
+        const drawH = 148;
+        const drawX = Math.round(x + (w - drawW) * 0.5);
+        const drawY = Math.round(y + h + 8 - drawH);
+        AssetManager.drawCrisp(
+          ctx,
+          beachImg,
+          0,
+          0,
+          beachImg.naturalWidth,
+          beachImg.naturalHeight,
+          drawX,
+          drawY,
+          drawW,
+          drawH
+        );
+        return;
+      }
+    }
+
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 4, y + h - 6, w - 8, 10);
     // Timber-frame Cozy-Gothic wall
@@ -3780,6 +4481,67 @@ export class Renderer {
       ctx.fillRect(x + w * 0.5 - 6, y + 22, 12, 2);
       ctx.fillRect(x + w * 0.5 + 2, y + 17, 2, 7);
     }
+  }
+
+  private drawGymBuilding(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    // Ground contact shadow
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.44)';
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, y + h - 8, w * 0.46, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const gymImg = this.assets.getImage('buildingGym');
+    if (gymImg) {
+      AssetManager.drawCrisp(
+        ctx,
+        gymImg,
+        0,
+        0,
+        gymImg.naturalWidth,
+        gymImg.naturalHeight,
+        Math.round(x),
+        Math.round(y),
+        Math.round(w),
+        Math.round(h)
+      );
+      // Warm doorway lantern shimmer
+      const pulse = 0.14 + Math.sin(time * 2.6) * 0.04;
+      ctx.fillStyle = `rgba(232, 168, 73, ${pulse.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h - 18, 22, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    // Procedural Cozy-Gothic fallback for closed Academia Ferro & Vigor
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 12, y + 48, w - 24, h - 56);
+    ctx.fillStyle = '#4B3A36';
+    ctx.fillRect(x + 18, y + 54, w - 36, h - 64);
+    // Steep gothic iron-slate roof
+    ctx.fillStyle = '#242B36';
+    ctx.fillRect(x + 6, y + 28, w - 12, 28);
+    ctx.fillStyle = '#313B4C';
+    ctx.fillRect(x + 20, y + 14, w - 40, 20);
+    // Crimson/gold banner crest & heavy arched entrance door
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + w * 0.5 - 26, y + 58, 52, 18);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 - 16, y + 65, 32, 4);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + w * 0.5 - 22, y + h - 62, 44, 54);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + w * 0.5 - 18, y + h - 58, 36, 48);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 30, y + 92, 26, 26);
+    ctx.fillRect(x + w - 56, y + 92, 26, 26);
   }
 
   private drawGymWeights(ctx: CanvasRenderingContext2D, x: number, y: number): void {
@@ -4115,10 +4877,13 @@ export class Renderer {
     }
 
     if (sheetImg) {
-      // Clean fixed elliptical ground shadow under protagonist's feet
+      const customSheet = getCustomizedPlayerSheet(sheetImg, player.appearance);
+      const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
+
+      // Clean fixed elliptical ground shadow under protagonist's feet scaled by bodyType
       ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
       ctx.beginPath();
-      ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(footX, footY, 11 * bodyScaleX, 3.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Map cardinal facing direction to exact 4x4 spritesheet row (64x64 px per frame)
@@ -4132,12 +4897,13 @@ export class Renderer {
           : 0; // 'south'
       const col = player.isMoving ? player.animFrame % 4 : 0;
 
-      const drawX = Math.round(footX - 24);
+      const drawW = Math.round(48 * bodyScaleX);
+      const drawX = Math.round(footX - drawW * 0.5);
       const drawY = Math.round(footY - 46);
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheetImg, col * 64, row * 64, 64, 64, drawX, drawY, 48, 48);
+      ctx.drawImage(customSheet, col * 64, row * 64, 64, 64, drawX, drawY, drawW, 48);
       ctx.restore();
     } else {
       const staticKey: AssetKey =
@@ -4214,6 +4980,7 @@ export class Renderer {
     const toolAssetMap: Record<NonNullable<Player['actionTool']>, AssetKey> = {
       hoe: 'uiHoe',
       watering_can: 'uiWateringCan',
+      axe: 'uiAxe',
       iron_pickaxe: 'uiPickaxe',
       rusty_sword: 'uiSword',
       fishing_rod: 'uiFishingRod',
@@ -4238,13 +5005,13 @@ export class Renderer {
 
     // Compute smooth directional swing angle (radians) per tool personality
     let angle = 0;
-    const toolSize = tool === 'rusty_sword' || tool === 'fishing_rod' ? 24 : 20;
+    const toolSize = tool === 'rusty_sword' || tool === 'fishing_rod' ? 24 : 21;
 
     if (tool === 'rusty_sword') {
       // Sweeping slash arc from -60° to +75°
       const eased = 1 - Math.pow(1 - p, 2.4);
       angle = (-60 + 135 * eased) * (Math.PI / 180);
-    } else if (tool === 'hoe' || tool === 'iron_pickaxe') {
+    } else if (tool === 'hoe' || tool === 'axe' || tool === 'iron_pickaxe') {
       // Crisp overhead windup (-55°) then snappy downward impact (+68°)
       if (p < 0.28) {
         const up = p / 0.28;
@@ -4407,7 +5174,8 @@ export class Renderer {
     gameState: GameState,
     time: number
   ): void {
-    const isIndoor = map.id === 'house' || map.id === 'gym';
+    const interiorDef = getInteriorDefinition(map.id);
+    const isIndoor = interiorDef !== null;
     const isMines = map.id === 'mines';
     const minutes = gameState !== 'PLAYING' ? 19 * 60 + 20 : timeSnap.minutes;
 
@@ -4423,12 +5191,12 @@ export class Renderer {
       tintG = 28;
       tintB = 40;
       darknessAlpha = 0.58;
-    } else if (isIndoor) {
-      // Cozy warm interior hearth glow regardless of time of day
-      tintR = 48;
-      tintG = 34;
-      tintB = 26;
-      darknessAlpha = minutes >= 19 * 60 ? 0.16 : 0.08;
+    } else if (interiorDef) {
+      // Outdoor night NEVER darkens dedicated interiors — each room has cozy ambient lighting!
+      tintR = interiorDef.ambientR;
+      tintG = interiorDef.ambientG;
+      tintB = interiorDef.ambientB;
+      darknessAlpha = interiorDef.ambientAlpha;
     } else if (minutes < 11 * 60) {
       // Morning (06:00–11:00): crisp clean light with subtle dawn coolness at 06:00
       const t = Math.max(0, Math.min(1, (minutes - 360) / 180));
@@ -4809,19 +5577,71 @@ export class Renderer {
     time: number,
     showGhostShipShimmer: boolean
   ): void {
-    // Gentle animated seafoam crests across Mist Pier water rows (rows 11..19)
+    const T = map.tileSize;
     ctx.save();
-    for (let i = 0; i < 18; i++) {
-      const wx = ((i * 59 + Math.round(time * 9)) % (map.width - 64)) + 32;
-      const wy = 368 + (i % 7) * 34 + Math.round(Math.sin(time * 1.8 + i) * 3);
-      const alpha = 0.25 + 0.2 * Math.sin(time * 2.2 + i * 1.1);
-      ctx.fillStyle = `rgba(127, 178, 196, ${alpha.toFixed(2)})`;
-      ctx.fillRect(wx, wy, 14, 2);
-      ctx.fillStyle = `rgba(239, 228, 206, ${(alpha * 0.65).toFixed(2)})`;
+
+    // 1. Animated white shoreline wave foam advancing & receding smoothly along row 14
+    const shoreY = 14 * T;
+    for (let c = 0; c < map.cols; c++) {
+      if (map.tiles[14]?.[c] !== TileType.Water) continue;
+      const sx = c * T;
+      const surge = Math.sin(time * 2.1 + c * 0.72) * 4.2;
+      const fy = Math.round(shoreY + surge);
+      const foamAlpha = 0.55 + 0.25 * Math.sin(time * 2.1 + c * 0.72);
+
+      // Wet turquoise wash right behind the white foam crest
+      ctx.fillStyle = `rgba(116, 198, 210, ${(foamAlpha * 0.45).toFixed(2)})`;
+      ctx.fillRect(sx, fy - 2, T, 6);
+      // Crisp pixel-art white wave foam crest
+      ctx.fillStyle = `rgba(244, 248, 245, ${foamAlpha.toFixed(2)})`;
+      ctx.fillRect(sx + 1, fy, T - 2, 3);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(foamAlpha * 0.85).toFixed(2)})`;
+      ctx.fillRect(sx + 5, fy - 1, 10, 2);
+      ctx.fillRect(sx + 19, fy, 8, 2);
+      // Trailing bubbly seafoam dots
+      ctx.fillStyle = `rgba(239, 228, 206, ${(foamAlpha * 0.55).toFixed(2)})`;
+      ctx.fillRect(sx + ((c * 7) % 24) + 3, fy + 5, 3, 1);
+    }
+
+    // 2. Sturdy weathered timber pilings supporting the three jetties in the water
+    const pilingCols = [5, 7, 12, 14, 15, 17, 22, 24, 26];
+    for (const pc of pilingCols) {
+      const py = pc >= 12 && pc <= 17 ? 17 * T : 16 * T;
+      const px = pc * T + 10;
+      ctx.fillStyle = '#2A201A';
+      ctx.fillRect(px, py - 2, 10, 14);
+      ctx.fillStyle = '#4A382B';
+      ctx.fillRect(px + 2, py - 2, 5, 12);
+      // Tiny animated lapping water ring around each piling
+      const ringW = 14 + Math.round(Math.sin(time * 2.4 + pc) * 2);
+      ctx.fillStyle = 'rgba(215, 240, 244, 0.48)';
+      ctx.fillRect(Math.round(px + 5 - ringW * 0.5), py + 9, ringW, 2);
+    }
+
+    // 3. Shimmering animated water reflections across all 3 ocean depth bands (rows 14..19)
+    for (let i = 0; i < 28; i++) {
+      const band = i % 3;
+      const speed = band === 0 ? 11 : band === 1 ? 8 : 6;
+      const wx = ((i * 53 + Math.round(time * speed)) % (map.width - 48)) + 16;
+      const wy = shoreY + 18 + band * 54 + ((i * 19) % 34) + Math.round(Math.sin(time * 1.9 + i) * 2.5);
+      // Skip drawing water glint on top of wooden pier tiles
+      const tileCol = Math.floor(wx / T);
+      const tileRow = Math.floor(wy / T);
+      if (map.tiles[tileRow]?.[tileCol] !== TileType.Water) continue;
+
+      const alpha = 0.28 + 0.26 * Math.sin(time * 2.6 + i * 1.3);
+      ctx.fillStyle =
+        band === 0
+          ? `rgba(164, 224, 232, ${alpha.toFixed(2)})`
+          : band === 1
+          ? `rgba(127, 194, 212, ${(alpha * 0.9).toFixed(2)})`
+          : `rgba(98, 160, 186, ${(alpha * 0.8).toFixed(2)})`;
+      ctx.fillRect(wx, wy, 14 - band * 2, 2);
+      ctx.fillStyle = `rgba(246, 240, 224, ${(alpha * 0.72).toFixed(2)})`;
       ctx.fillRect(wx + 3, wy, 5, 1);
     }
 
-    // Ghost Ship Card #10 emerald shimmer in water off the main pier (night >=18:00 or Sunday)
+    // 4. Ghost Ship Card #10 emerald shimmer in water off the main pier (night >=18:00 or Sunday)
     if (showGhostShipShimmer && map.ghostShipWaterSpot) {
       const gx = Math.round(map.ghostShipWaterSpot.x);
       const gy = Math.round(map.ghostShipWaterSpot.y);
@@ -5443,6 +6263,681 @@ export class Renderer {
     ctx.arc(0, 0, 31, angle - 0.8 + progress * 0.35, angle + 0.8 + progress * 0.35);
     ctx.stroke();
     ctx.restore();
+  }
+
+  // ================= STAGE 11B: EXTERIOR DISPENSARY & 11 DEDICATED INTERIOR PROPS =================
+
+  private drawSilasDispensaryExterior(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    // Ground shadow
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.48, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone & moss-timber apothecary cottage walls
+    ctx.fillStyle = '#242E36';
+    ctx.fillRect(x + 8, y + 32, w - 16, h - 34);
+    ctx.fillStyle = '#33424B';
+    ctx.fillRect(x + 12, y + 36, w - 24, h - 40);
+
+    // Steep mossy Cozy-Gothic roof
+    ctx.fillStyle = '#1E2A30';
+    ctx.fillRect(x + 2, y + 20, w - 4, 18);
+    ctx.fillStyle = '#2B3E44';
+    ctx.fillRect(x + 12, y + 8, w - 24, 16);
+    ctx.fillStyle = PALETTE.grass;
+    ctx.fillRect(x + 18, y + 10, 26, 5);
+    ctx.fillRect(x + w - 40, y + 18, 22, 4);
+
+    // Emerald Mist glowing apothecary windows (#3FE0A0)
+    const glow = 0.75 + 0.25 * Math.sin(time * 2.6);
+    for (const wx of [x + 18, x + w - 38]) {
+      ctx.fillStyle = '#192229';
+      ctx.fillRect(wx, y + 48, 20, 22);
+      ctx.fillStyle = `rgba(63, 224, 160, ${glow.toFixed(2)})`;
+      ctx.fillRect(wx + 2, y + 50, 16, 18);
+      ctx.fillStyle = PALETTE.runeCore;
+      ctx.fillRect(wx + 5, y + 54, 6, 8);
+      ctx.fillStyle = '#192229';
+      ctx.fillRect(wx + 9, y + 50, 2, 18);
+    }
+
+    // Center arched oak door with glowing emerald lantern
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + w * 0.5 - 14, y + h - 40, 28, 38);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + w * 0.5 - 11, y + h - 37, 22, 35);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 + 5, y + h - 20, 3, 3);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(x + w * 0.5 - 3, y + h - 46, 6, 5);
+  }
+
+  private drawInteriorExitMat(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    // Cozy woven exit doormat at south door threshold
+    ctx.fillStyle = '#522021';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+    ctx.strokeStyle = PALETTE.uiGold;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 4.5, y + 4.5, w - 9, h - 9);
+    // Gentle pulsing down-chevron indicator
+    const pulse = 0.55 + 0.35 * Math.sin(time * 3.4);
+    ctx.fillStyle = `rgba(239, 228, 206, ${pulse.toFixed(2)})`;
+    const cx = Math.round(x + w * 0.5);
+    const cy = Math.round(y + h * 0.5);
+    ctx.fillRect(cx - 5, cy - 2, 10, 2);
+    ctx.fillRect(cx - 3, cy, 6, 2);
+    ctx.fillRect(cx - 1, cy + 2, 2, 2);
+  }
+
+  private drawHouseTimeWindow(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    minutes: number,
+    time: number
+  ): void {
+    // Frame
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y, w, h);
+    // Sky color reacting dynamically to external time of day!
+    let skyTop = '#6FA7C7';
+    let skyBot = '#B7D9E6';
+    if (minutes < 8 * 60) {
+      skyTop = '#9E7BB5';
+      skyBot = '#E8A849';
+    } else if (minutes >= 17 * 60 && minutes < 20 * 60) {
+      skyTop = '#5B587A';
+      skyBot = '#E8A849';
+    } else if (minutes >= 20 * 60) {
+      skyTop = '#121E2A';
+      skyBot = '#1B2A38';
+    }
+    ctx.fillStyle = skyTop;
+    ctx.fillRect(x + 3, y + 3, w - 6, Math.floor((h - 6) * 0.55));
+    ctx.fillStyle = skyBot;
+    ctx.fillRect(x + 3, y + 3 + Math.floor((h - 6) * 0.55), w - 6, Math.ceil((h - 6) * 0.45));
+    // Twinkling stars at night
+    if (minutes >= 20 * 60) {
+      const tw = Math.sin(time * 3.5) > 0 ? '#EFE4CE' : '#D9B45B';
+      ctx.fillStyle = tw;
+      ctx.fillRect(x + 9, y + 8, 2, 2);
+      ctx.fillRect(x + w - 14, y + 11, 2, 2);
+      ctx.fillRect(x + 18, y + 15, 1, 1);
+    }
+    // Mullions & curtains
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + Math.floor(w * 0.5) - 1, y + 3, 2, h - 6);
+    ctx.fillRect(x + 3, y + Math.floor(h * 0.5) - 1, w - 6, 2);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 2, y + 2, 5, h - 4);
+    ctx.fillRect(x + w - 7, y + 2, 5, h - 4);
+  }
+
+  private drawChurchFloorLightBeams(ctx: CanvasRenderingContext2D, time: number): void {
+    const T = WORLD.TILE_SIZE;
+    const pulse = 0.14 + 0.04 * Math.sin(time * 1.4);
+    const beams = [
+      { x: 10 * T + 8, color: `rgba(232, 168, 73, ${pulse.toFixed(3)})` },
+      { x: 14 * T + 8, color: `rgba(63, 224, 160, ${(pulse * 0.85).toFixed(3)})` },
+      { x: 18 * T + 8, color: `rgba(217, 130, 148, ${pulse.toFixed(3)})` },
+    ];
+    for (const b of beams) {
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.moveTo(b.x, 5 * T + 20);
+      ctx.lineTo(b.x + 44, 5 * T + 20);
+      ctx.lineTo(b.x + 62, 11 * T);
+      ctx.lineTo(b.x - 14, 11 * T);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  private drawChurchStainedWindow(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    variant: number,
+    time: number
+  ): void {
+    ctx.fillStyle = '#1E2430';
+    ctx.fillRect(x, y, w, h);
+    const glow = 0.82 + 0.18 * Math.sin(time * 2.1 + variant);
+    ctx.fillStyle = variant === 1 ? `rgba(63, 224, 160, ${glow.toFixed(2)})` : `rgba(232, 168, 73, ${glow.toFixed(2)})`;
+    ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + Math.floor(w * 0.5) - 7, y + 10, 14, 14);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(x + Math.floor(w * 0.5) - 3, y + 14, 6, 6);
+    ctx.fillStyle = '#1E2430';
+    ctx.fillRect(x + Math.floor(w * 0.5) - 1, y + 4, 2, h - 8);
+    ctx.fillRect(x + 4, y + Math.floor(h * 0.5) - 1, w - 8, 2);
+  }
+
+  private drawChurchAltar(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    ctx.fillStyle = 'rgba(20, 26, 36, 0.45)';
+    ctx.fillRect(x + 4, y + h - 4, w - 8, 8);
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 2, y + 10, w - 4, h - 10);
+    ctx.fillStyle = '#566074';
+    ctx.fillRect(x + 6, y + 14, w - 12, h - 18);
+    // White & crimson altar cloth with gold cross
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 8, y + 8, w - 16, 12);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + w * 0.5 - 12, y + 12, 24, 22);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 - 2, y + 15, 4, 14);
+    ctx.fillRect(x + w * 0.5 - 6, y + 19, 12, 3);
+    // Lit candles on left & right
+    const flick = Math.sin(time * 7) > 0 ? PALETTE.lampCore : PALETTE.lamp;
+    for (const cx of [x + 18, x + 28, x + w - 22, x + w - 32]) {
+      ctx.fillStyle = PALETTE.uiText;
+      ctx.fillRect(cx, y + 2, 4, 9);
+      ctx.fillStyle = flick;
+      ctx.fillRect(cx + 1, y - 3, 2, 5);
+    }
+  }
+
+  private drawChurchPew(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = 'rgba(20, 26, 36, 0.35)';
+    ctx.fillRect(x + 2, y + h - 4, w - 4, 6);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 4, w, h - 6);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 3, y + 6, w - 6, 8);
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(x + 3, y + 14, w - 6, 5);
+  }
+
+  private drawBakeryOven(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    ctx.fillStyle = 'rgba(27, 42, 56, 0.42)';
+    ctx.fillRect(x + 4, y + h - 6, w - 8, 9);
+    // Brick dome oven body
+    ctx.fillStyle = '#5E3427';
+    ctx.fillRect(x + 4, y + 8, w - 8, h - 10);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 8, y + 12, w - 16, h - 18);
+    ctx.fillStyle = '#3A281E';
+    ctx.fillRect(x + w * 0.5 - 12, y - 6, 24, 18);
+    // Glowing animated firebox embers
+    ctx.fillStyle = '#1D1412';
+    ctx.fillRect(x + 18, y + 26, w - 36, 20);
+    const pulse = Math.sin(time * 9) > 0;
+    ctx.fillStyle = '#D95B26';
+    ctx.fillRect(x + 22, y + 32, w - 44, 12);
+    ctx.fillStyle = pulse ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillRect(x + 26, y + 34, w - 52, 8);
+  }
+
+  private drawBakeryHerbShelf(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 3, y + 14, w - 6, 3);
+    ctx.fillRect(x + 3, y + 27, w - 6, 3);
+    // Hanging dried herb bundles & bread jars
+    const colors = [PALETTE.grassLight, '#D9B45B', PALETTE.grass, '#EFE4CE', '#A65238'];
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fillRect(x + 6 + i * 10, y + 6, 7, 8);
+      ctx.fillRect(x + 7 + i * 10, y + 19, 6, 8);
+    }
+  }
+
+  private drawBakeryTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    // 2 wooden stools + round café table with bread & tea
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 2, y + 12, 10, 14);
+    ctx.fillRect(x + w - 12, y + 12, 10, 14);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 12, y + 6, w - 24, h - 10);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(x + 16, y + 8, w - 32, 14);
+    ctx.fillStyle = PALETTE.lamp;
+    ctx.fillRect(x + 22, y + 11, 10, 7);
+  }
+
+  private drawTownHallBanner(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    variant: number
+  ): void {
+    if (variant === 1) {
+      // Framed antique portrait of Cinzaverde
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(x, y, w, h - 8);
+      ctx.fillStyle = '#242B36';
+      ctx.fillRect(x + 3, y + 3, w - 6, h - 14);
+      ctx.fillStyle = PALETTE.fog;
+      ctx.fillRect(x + 5, y + 5, w - 10, 12);
+      ctx.fillStyle = PALETTE.lamp;
+      ctx.fillRect(x + w * 0.5 - 3, y + 12, 6, 6);
+    } else {
+      // Hanging crimson & gold municipal banner
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(x + 4, y, w - 8, 4);
+      ctx.fillStyle = PALETTE.crimson;
+      ctx.fillRect(x + 8, y + 4, w - 16, h - 10);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(x + w * 0.5 - 5, y + 12, 10, 10);
+    }
+  }
+
+  private drawTownHallDesk(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = 'rgba(20, 26, 36, 0.45)';
+    ctx.fillRect(x + 4, y + h - 4, w - 8, 8);
+    ctx.fillStyle = '#2B1B15';
+    ctx.fillRect(x, y + 6, w, h - 8);
+    ctx.fillStyle = '#4A2E22';
+    ctx.fillRect(x + 4, y + 8, w - 8, 16);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 6, y + 26, w - 12, 2);
+    // Tall stacks of municipal papers & Bartolomeu's brass seal stamp!
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 14, y + 2, 18, 14);
+    ctx.fillRect(x + 38, y + 5, 16, 12);
+    ctx.fillRect(x + w - 36, y + 1, 20, 15);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w * 0.5 - 5, y + 6, 10, 9);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + w * 0.5 - 3, y + 4, 6, 3);
+  }
+
+  private drawTownHallDecreesStand(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 6, w - 8, h - 8);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 8, y + 10, w - 16, 20);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 11, y + 12, 10, 14);
+    ctx.fillRect(x + 23, y + 12, 10, 14);
+    const pulse = Math.sin(time * 3) > 0 ? PALETTE.lampCore : PALETTE.uiGold;
+    ctx.fillStyle = pulse;
+    ctx.fillRect(x + w * 0.5 - 3, y + 2, 6, 4);
+  }
+
+  private drawInteriorShopCounter(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    variant: number
+  ): void {
+    const accents = ['#3E6B48', '#A67246', '#6B2A3C', '#295066'];
+    const accent = accents[variant % accents.length];
+    ctx.fillStyle = 'rgba(20, 26, 36, 0.38)';
+    ctx.fillRect(x + 4, y + h - 4, w - 8, 7);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 4, w, h - 6);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 3, y + 6, w - 6, 12);
+    ctx.fillStyle = accent;
+    ctx.fillRect(x + 6, y + 18, w - 12, 9);
+    // Brass cash register / ledger book on counter
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w - 28, y + 1, 16, 11);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 16, y + 6, 18, 9);
+  }
+
+  private drawGeneralSeedShelf(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    variant: number
+  ): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 3, y + 15, w - 6, 3);
+    ctx.fillRect(x + 3, y + 28, w - 6, 3);
+    // Colorful seed bags
+    const bagColors = ['#3FE0A0', '#E8A849', '#9E2A2B', '#6FA7C7', '#D9B45B'];
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = bagColors[(i + variant) % bagColors.length];
+      ctx.fillRect(x + 6 + i * 10, y + 6, 8, 9);
+      ctx.fillStyle = bagColors[(i + variant + 2) % bagColors.length];
+      ctx.fillRect(x + 6 + i * 10, y + 19, 8, 9);
+    }
+  }
+
+  private drawGeneralCrate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 4, w, h - 4);
+    ctx.fillStyle = '#755640';
+    ctx.fillRect(x + 3, y + 7, w - 6, h - 10);
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 3, y + 15, w - 6, 2);
+    // Fresh produce peeking out
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 7, y + 2, 7, 6);
+    ctx.fillStyle = PALETTE.grassLight;
+    ctx.fillRect(x + 17, y + 1, 8, 7);
+  }
+
+  private drawGeneralPottedPlant(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = PALETTE.roofDark;
+    ctx.fillRect(x + 5, y + 18, 16, 12);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 3, y + 16, 20, 4);
+    ctx.fillStyle = PALETTE.grassDark;
+    ctx.fillRect(x + 4, y + 4, 18, 13);
+    ctx.fillStyle = PALETTE.grassLight;
+    ctx.fillRect(x + 7, y + 2, 12, 10);
+  }
+
+  private drawCarpentryBench(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 8, w, h - 8);
+    ctx.fillStyle = '#9C734B';
+    ctx.fillRect(x + 3, y + 10, w - 6, 14);
+    // Saw, hammer & wood shavings
+    ctx.fillStyle = '#9BA5B4';
+    ctx.fillRect(x + 12, y + 13, 22, 4);
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 32, y + 12, 7, 6);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 52, y + 14, 18, 5);
+  }
+
+  private drawCarpentryLumber(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#7D5838' : '#966C46';
+      ctx.fillRect(x + 2, y + 6 + i * 7, w - 4, 6);
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(x + 2, y + 11 + i * 7, w - 4, 1);
+    }
+  }
+
+  private drawCarpentryDisplayChair(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 8, y + 4, 34, 34);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 12, y + 8, 26, 22);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 12, y + 6, 26, 2);
+  }
+
+  private drawTailorMannequin(ctx: CanvasRenderingContext2D, x: number, y: number, variant: number): void {
+    // Wooden stand
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 12, y + 34, 6, 12);
+    ctx.fillRect(x + 7, y + 44, 16, 4);
+    // Displayed outfit: 0=Gothic Overcoat, 1=Market Vest, 2=Navigator's Cloak
+    const coats = ['#1E3444', '#6E2430', '#1B3C5A'];
+    const scarves = ['#9E2A2B', '#D9B45B', '#3FE0A0'];
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(x + 11, y + 4, 8, 8);
+    ctx.fillStyle = coats[variant % 3];
+    ctx.fillRect(x + 6, y + 12, 18, 24);
+    ctx.fillStyle = scarves[variant % 3];
+    ctx.fillRect(x + 7, y + 12, 16, 5);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 14, y + 19, 2, 12);
+  }
+
+  private drawTailorFabricRack(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+    const rolls = ['#9E2A2B', '#1B3C5A', '#3E6B48', '#D9B45B', '#5B587A', '#3FE0A0'];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = rolls[i];
+      ctx.fillRect(x + 6 + i * 12, y + 6, 9, 13);
+      ctx.fillStyle = rolls[(i + 3) % rolls.length];
+      ctx.fillRect(x + 6 + i * 12, y + 23, 9, 13);
+    }
+  }
+
+  private drawBeachNetWall(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.strokeStyle = '#C6B08E';
+    ctx.lineWidth = 1;
+    for (let gx = x + 4; gx < x + w - 4; gx += 10) {
+      ctx.beginPath();
+      ctx.moveTo(gx, y + 4);
+      ctx.lineTo(gx + 6, y + h - 8);
+      ctx.stroke();
+    }
+    for (let gy = y + 8; gy < y + h - 6; gy += 8) {
+      ctx.beginPath();
+      ctx.moveTo(x + 4, gy);
+      ctx.lineTo(x + w - 4, gy + 3);
+      ctx.stroke();
+    }
+    // Cork floats
+    ctx.fillStyle = PALETTE.roof;
+    ctx.fillRect(x + 14, y + 6, 6, 4);
+    ctx.fillRect(x + 46, y + 8, 6, 4);
+  }
+
+  private drawBeachChartTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 6, w, h - 8);
+    ctx.fillStyle = '#6E5E4F';
+    ctx.fillRect(x + 3, y + 8, w - 6, 20);
+    // Nautical chart parchment & compass
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(x + 10, y + 10, w - 24, 16);
+    ctx.fillStyle = '#295066';
+    ctx.fillRect(x + 16, y + 14, 18, 8);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 38, y + 16, 4, 4);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w - 12, y + 12, 6, 6);
+  }
+
+  private drawBeachRodRack(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 10, w - 8, h - 12);
+    // 4 Displayed Fishing Rods leaning upright
+    const rodColors = ['#8F6A43', '#3FE0A0', '#D9B45B', '#6FA7C7'];
+    for (let i = 0; i < 4; i++) {
+      const rx = x + 12 + i * 14;
+      ctx.fillStyle = rodColors[i];
+      ctx.fillRect(rx, y + 2, 3, h - 8);
+      ctx.fillStyle = '#EFE4CE';
+      ctx.fillRect(rx + 3, y + 4, 1, 20);
+    }
+  }
+
+  private drawForgeFurnace(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    ctx.fillStyle = '#1D2028';
+    ctx.fillRect(x + 4, y + 6, w - 8, h - 8);
+    ctx.fillStyle = '#383F4C';
+    ctx.fillRect(x + 8, y + 10, w - 16, h - 16);
+    // Roaring forge fire mouth
+    ctx.fillStyle = '#141110';
+    ctx.fillRect(x + 16, y + 28, w - 32, 22);
+    const flicker = Math.sin(time * 12) > 0;
+    ctx.fillStyle = '#D95B26';
+    ctx.fillRect(x + 19, y + 34, w - 38, 14);
+    ctx.fillStyle = flicker ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillRect(x + 24, y + 36, w - 48, 10);
+    // Rising hot sparks
+    const spY = Math.floor((time * 28) % 18);
+    ctx.fillStyle = PALETTE.lampCore;
+    ctx.fillRect(x + 28, y + 32 - spY, 2, 2);
+    ctx.fillRect(x + w - 30, y + 38 - ((spY + 9) % 18), 2, 2);
+  }
+
+  private drawForgeAnvil(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = 'rgba(20, 26, 36, 0.45)';
+    ctx.fillRect(x + 4, y + h - 4, w - 8, 6);
+    ctx.fillStyle = '#242933';
+    ctx.fillRect(x + 8, y + 16, w - 16, 12);
+    ctx.fillStyle = '#4B5566';
+    ctx.fillRect(x + 2, y + 8, w - 4, 10);
+    ctx.fillStyle = '#7D8799';
+    ctx.fillRect(x + 6, y + 8, w - 12, 3);
+  }
+
+  private drawForgeGearsWall(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const drawGear = (cx: number, cy: number, r: number, phase: number) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(phase);
+      ctx.fillStyle = '#B8843B';
+      ctx.fillRect(-r, -3, r * 2, 6);
+      ctx.fillRect(-3, -r, 6, r * 2);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2B2B33';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawGear(x + 20, y + 18, 12, time * 0.5);
+    drawGear(x + 44, y + 22, 10, -time * 0.65);
+  }
+
+  private drawForgeBlueprintDesk(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x, y + 6, w, h - 8);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 3, y + 8, w - 6, 20);
+    // Blue Automaton blueprint sheet with bright white/gold schematic lines
+    ctx.fillStyle = '#21486B';
+    ctx.fillRect(x + 10, y + 10, w - 20, 16);
+    ctx.strokeStyle = '#EFE4CE';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 15.5, y + 13.5, 16, 9);
+    ctx.strokeRect(x + 36.5, y + 12.5, 12, 11);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + w - 22, y + 15, 6, 6);
+  }
+
+  private drawLabFlaskShelf(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number,
+    variant: number
+  ): void {
+    ctx.fillStyle = '#1E272C';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#2C3840';
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.fillStyle = '#1E272C';
+    ctx.fillRect(x + 3, y + 16, w - 6, 3);
+    ctx.fillRect(x + 3, y + 29, w - 6, 3);
+    // Glowing Emerald Mist (#3FE0A0) flasks!
+    const pulse = 0.72 + 0.28 * Math.sin(time * 2.8 + variant);
+    for (let i = 0; i < 5; i++) {
+      const fx = x + 7 + i * 12;
+      ctx.fillStyle = i % 2 === 0 ? `rgba(63, 224, 160, ${pulse.toFixed(2)})` : '#8CC8E8';
+      ctx.fillRect(fx, y + 8, 7, 8);
+      ctx.fillStyle = i % 2 === 1 ? `rgba(63, 224, 160, ${pulse.toFixed(2)})` : '#D9B45B';
+      ctx.fillRect(fx, y + 21, 7, 8);
+    }
+  }
+
+  private drawLabAlchemyTable(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    ctx.fillStyle = '#232C33';
+    ctx.fillRect(x, y + 10, w, h - 10);
+    ctx.fillStyle = '#38464F';
+    ctx.fillRect(x + 3, y + 12, w - 6, 16);
+    // Bubbling emerald retorts & distillation coil
+    const b1 = Math.floor((time * 16) % 10);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(x + 14, y + 4, 14, 14);
+    ctx.fillRect(x + 42, y + 2, 16, 16);
+    ctx.fillStyle = PALETTE.runeCore;
+    ctx.fillRect(x + 18, y + 6 - (b1 % 5), 3, 3);
+    ctx.fillRect(x + 47, y + 4 - ((b1 + 3) % 6), 3, 3);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 28, y + 6, 14, 3);
+    ctx.fillRect(x + 68, y + 8, 12, 10);
+  }
+
+  private drawLabMedCot(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    ctx.fillStyle = '#242C36';
+    ctx.fillRect(x, y + 6, w, h - 8);
+    ctx.fillStyle = '#DCE4E8';
+    ctx.fillRect(x + 4, y + 10, w - 8, h - 16);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(x + 6, y + 12, 14, h - 20);
+    ctx.fillStyle = '#3E6B48';
+    ctx.fillRect(x + 22, y + 10, w - 26, h - 16);
   }
 }
 

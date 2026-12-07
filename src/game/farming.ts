@@ -27,6 +27,7 @@ export type FertilizerType = 'none' | 'organic' | 'corrosive';
 export type ItemId =
   | 'hoe'
   | 'watering_can'
+  | 'axe'
   | 'fishing_rod_basic'
   | 'fishing_rod_fiber'
   | 'iron_pickaxe'
@@ -50,9 +51,11 @@ export type ItemId =
   | 'fish_needle'
   | 'fish_catfish'
   | 'fish_ghost_salmon'
+  | 'wood'
   | 'hardwood'
   | 'phosphor_mushroom'
   | 'rare_herb'
+  | 'stone'
   | 'copper_ore'
   | 'iron_ore'
   | 'gold_ore'
@@ -408,13 +411,24 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
   food_strawberry_jam: ECONOMY_DATA.processedItems[2],
   fert_organic_bio: ECONOMY_DATA.processedItems[3],
   fert_corrosive_silas: ECONOMY_DATA.processedItems[4],
+  axe: {
+    id: 'axe',
+    kind: 'tool',
+    names: { 'pt-BR': 'Machado de Lenhador', en: 'Woodcutter Axe' },
+    descriptions: {
+      'pt-BR': 'Ferramenta essencial para cortar árvores na Fazenda e no Bosque, rendendo Madeira (+Botânica).',
+      en: 'Essential tool for chopping trees on the Farm and in Whispering Woods for Wood (+Botany).',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
   iron_pickaxe: {
     id: 'iron_pickaxe',
     kind: 'tool',
     names: { 'pt-BR': 'Picareta de Ferro', en: 'Iron Pickaxe' },
     descriptions: {
-      'pt-BR': 'Entregue por Gideão na Cena 03. Quebra rochas e extrai minérios exclusivos nas Catacumbas.',
-      en: 'Given by Gideon in Scene 03. Breaks rocks and mines exclusive ores inside the Catacombs.',
+      'pt-BR': 'Quebra rochas na Fazenda e nas Catacumbas, extraindo Pedra e minérios raros.',
+      en: 'Breaks rocks on the Farm and inside the Catacombs, extracting Stone and rare ores.',
     },
     sellPrice: null,
     energyRestore: null,
@@ -487,6 +501,17 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 260,
     energyRestore: 55,
   },
+  wood: {
+    id: 'wood',
+    kind: 'forage',
+    names: { 'pt-BR': 'Madeira', en: 'Wood' },
+    descriptions: {
+      'pt-BR': 'Toras recém-cortadas de carvalhos e pinheiros de Cinzaverde. Útil para venda e carpintaria.',
+      en: 'Freshly chopped oak and pine timber from Cinzaverde. Useful for selling and carpentry.',
+    },
+    sellPrice: 12,
+    energyRestore: null,
+  },
   hardwood: {
     id: 'hardwood',
     kind: 'forage',
@@ -519,6 +544,17 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     },
     sellPrice: 85,
     energyRestore: 28,
+  },
+  stone: {
+    id: 'stone',
+    kind: 'ore',
+    names: { 'pt-BR': 'Pedra', en: 'Stone' },
+    descriptions: {
+      'pt-BR': 'Blocos de pedra cinzenta extraídos com Picareta na Fazenda e nas Catacumbas.',
+      en: 'Grey slate stone mined with a Pickaxe on the Farm and inside the Catacombs.',
+    },
+    sellPrice: 10,
+    energyRestore: null,
   },
   copper_ore: {
     id: 'copper_ore',
@@ -762,15 +798,15 @@ export class FarmingSystem {
       eternal_pact_flower: 0,
     };
 
-    // 12-slot Inventory: Slots 0..5 start with Hoe, Watering Can, and 10 of each Spring seed
+    // 12-slot Inventory: Slots 0..5 start with Hoe, Watering Can, Axe, and Spring seeds
     this.inventory = [
       { index: 0, id: 'hoe', kind: 'tool', quantity: null },
       { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
-      { index: 2, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
-      { index: 3, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
-      { index: 4, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
-      { index: 5, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
-      { index: 6, id: null, kind: null, quantity: null },
+      { index: 2, id: 'axe', kind: 'tool', quantity: null },
+      { index: 3, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
+      { index: 4, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
+      { index: 5, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
+      { index: 6, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
       { index: 7, id: null, kind: null, quantity: null },
       { index: 8, id: null, kind: null, quantity: null },
       { index: 9, id: null, kind: null, quantity: null },

@@ -5,6 +5,7 @@ import { InputState } from './input';
 export type PlayerActionTool =
   | 'hoe'
   | 'watering_can'
+  | 'axe'
   | 'iron_pickaxe'
   | 'rusty_sword'
   | 'fishing_rod';
@@ -100,6 +101,9 @@ export class Player {
     if (tool === 'hoe') {
       // Earth clods (#4A3528, #604534) & cream soil dust (#EFE4CE)
       this.spawnActionBurst(fx, fy, ['#4A3528', '#604534', '#EFE4CE'], 9, 44, 150);
+    } else if (tool === 'axe') {
+      // Crisp timber splinters & oak/pine leaf flecks
+      this.spawnActionBurst(fx, fy - 6, ['#755640', '#D9B45B', '#3E6B48', '#EFE4CE'], 10, 52, 135);
     } else if (tool === 'watering_can') {
       // Sparkling blue water droplets falling onto the target tile
       this.spawnActionBurst(fx, fy - 6, ['#6CCFF6', '#A8E8FF', '#3A9BD5'], 8, 28, 120);

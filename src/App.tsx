@@ -18,6 +18,7 @@ import {
 import { ASSET_MANIFEST } from './assetManager';
 import { DEFAULT_AUDIO_SETTINGS } from './audio';
 import { DEFAULT_APPEARANCE } from './characterCreator';
+import { getInteriorDefinition } from './interiors';
 import { CardArtwork } from './components/CardArtFallback';
 import { CharacterCreatorModal } from './components/CharacterCreatorModal';
 import { CivicBoardModal } from './components/CivicBoardModal';
@@ -541,21 +542,21 @@ export default function App() {
                 <div className="flex flex-col items-start gap-1.5">
                   <div className="parchment-frame px-3 py-1.5 sm:px-3.5 sm:py-2 pointer-events-auto flex flex-col gap-1.5">
                     <span className="font-gothic font-bold text-[#EFE4CE] tracking-wide whitespace-nowrap block leading-none text-[clamp(0.74rem,1.25vw,0.98rem)]">
-                      {snapshot.currentMap === 'house'
-                        ? t.locationHouseName
-                        : snapshot.currentMap === 'square'
-                        ? t.locationSquareName
-                        : snapshot.currentMap === 'church'
-                        ? t.locationChurchName
-                        : snapshot.currentMap === 'gym'
-                        ? t.locationGymName
-                        : snapshot.currentMap === 'beach'
-                        ? t.locationBeachName
-                        : snapshot.currentMap === 'woods'
-                        ? t.locationWoodsName
-                        : snapshot.currentMap === 'mines'
-                        ? `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}`
-                        : t.locationName}
+                      {(() => {
+                        const interiorDef = getInteriorDefinition(snapshot.currentMap);
+                        if (interiorDef) {
+                          return interiorDef.names[snapshot.language];
+                        }
+                        if (snapshot.currentMap === 'square') return t.locationSquareName;
+                        if (snapshot.currentMap === 'church') return t.locationChurchName;
+                        if (snapshot.currentMap === 'gym') return t.locationGymName;
+                        if (snapshot.currentMap === 'beach') return t.locationBeachName;
+                        if (snapshot.currentMap === 'woods') return t.locationWoodsName;
+                        if (snapshot.currentMap === 'mines') {
+                          return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}`;
+                        }
+                        return t.locationName;
+                      })()}
                     </span>
 
                     <div className="flex items-center gap-1.5 sm:gap-2 font-pixel text-[#EFE4CE]/90 leading-none text-[clamp(0.54rem,0.85vw,0.72rem)] whitespace-nowrap">

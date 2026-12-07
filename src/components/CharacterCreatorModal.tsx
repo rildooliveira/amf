@@ -30,6 +30,7 @@ import {
   resolveDisplayName,
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
+import { getBodyScaleX, getCustomizedPlayerSheet } from '../playerCustomizer';
 import { ControlPromptBadge } from './ControlPrompts';
 
 interface CharacterCreatorModalProps {
@@ -53,12 +54,25 @@ interface CharacterCreatorModalProps {
   onConfirm: () => void;
 }
 
-const PREVIEW_DIRECTIONS: readonly Direction[] = ['south', 'east', 'north', 'west'];
+const PREVIEW_DIRECTIONS: readonly Direction[] = ['south', 'west', 'east', 'north'];
+
+const PREVIEW_SHEET_URLS: Record<GenderId, string> = {
+  male: '/assets/sprites/player_male_sheet.png',
+  female: '/assets/sprites/player_female_sheet.png',
+  other: '/assets/sprites/player_other_sheet.png',
+};
+
+const PREVIEW_DIR_ROW: Record<Direction, number> = {
+  south: 0,
+  west: 1,
+  east: 2,
+  north: 3,
+};
 
 /**
  * Cozy-Gothic Character Creator displayed between Title Screen and Scene 01.
  * Includes customizable Character Name (direct PC keyboard typing + 100% Xbox-navigable
- * Virtual Keyboard), Gender/Body/Skin/Hair customization, and live 3x rotating preview.
+ * Virtual Keyboard), Gender/Body/Skin/Hair customization, and live 3x customized 4x4 spritesheet preview.
  * Strictly respects the 90% Title-Safe Area with zero inline styles.
  */
 export function CharacterCreatorModal({
@@ -83,44 +97,86 @@ export function CharacterCreatorModal({
 }: CharacterCreatorModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const [manualDirOffset, setManualDirOffset] = useState(0);
+  const sheetCacheRef = useRef<Partial<Record<GenderId, HTMLImageElement>>>({});
+  const [sheetReadyTick, setSheetReadyTick] = useState(0);
+  const [selectedDirIdx, setSelectedDirIdx] = useState(0);
+  const [autoRotate, setAutoRotate] = useState(true);
 
-  // Live 3x animated pixel-art preview rotating every 1.8s
+  // Preload all 3 real 4x4 protagonist spritesheets for instant crisp 3x preview switching
+  useEffect(() => {
+    let mounted = true;
+    (Object.keys(PREVIEW_SHEET_URLS) as GenderId[]).forEach((gender) => {
+      if (sheetCacheRef.current[gender]) return;
+      const img = new Image();
+      img.onload = () => {
+        if (!mounted) return;
+        sheetCacheRef.current[gender] = img;
+        setSheetReadyTick((n) => n + 1);
+      };
+      img.src = PREVIEW_SHEET_URLS[gender];
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Live 3x animated pixel-art preview using the real customized 4x4 spritesheet (64x64 * 3 = 192x192)
   useEffect(() => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const baseSheet = sheetCacheRef.current[appearance.gender];
+    const customSheet =
+      baseSheet && baseSheet.complete && baseSheet.naturalWidth >= 256
+        ? getCustomizedPlayerSheet(baseSheet, appearance)
+        : null;
+    const bodyScaleX = getBodyScaleX(appearance.bodyType);
+
     let rafId = 0;
     const startTs = performance.now();
 
     const renderFrame = (now: number) => {
       const elapsed = (now - startTs) / 1000;
-      const autoDirIdx = Math.floor(elapsed / 1.8);
-      const dirIdx = ((autoDirIdx + manualDirOffset) % 4 + 4) % 4;
+      const dirIdx = autoRotate
+        ? ((Math.floor(elapsed / 2.2) + selectedDirIdx) % 4 + 4) % 4
+        : ((selectedDirIdx % 4) + 4) % 4;
       const facing = PREVIEW_DIRECTIONS[dirIdx];
-      const animFrame = Math.floor(elapsed * 5) % 4;
+      const animFrame = Math.floor(elapsed * 6.5) % 4;
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
 
-      // Subtle Cozy-Gothic stone pedestal under the protagonist
+      // Subtle Cozy-Gothic stone pedestal & crisp elliptical ground shadow scaled with body type
       ctx.fillStyle = '#2A2320';
-      ctx.fillRect(14, 124, 68, 12);
+      ctx.fillRect(36, 166, 120, 18);
       ctx.fillStyle = '#363D4A';
-      ctx.fillRect(18, 122, 60, 8);
+      ctx.fillRect(42, 162, 108, 12);
       ctx.fillStyle = '#D9B45B';
-      ctx.fillRect(18, 122, 60, 1);
+      ctx.fillRect(42, 162, 108, 2);
 
-      drawLayeredPlayerSprite(ctx, 48, 126, facing, true, animFrame, elapsed, appearance, 3);
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(96, 166, Math.round(36 * bodyScaleX), 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (customSheet) {
+        const row = PREVIEW_DIR_ROW[facing];
+        const drawW = Math.round(192 * bodyScaleX);
+        const drawX = Math.round(96 - drawW * 0.5);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(customSheet, animFrame * 64, row * 64, 64, 64, drawX, -14, drawW, 192);
+      } else {
+        drawLayeredPlayerSprite(ctx, 96, 166, facing, true, animFrame, elapsed, appearance, 4);
+      }
 
       rafId = requestAnimationFrame(renderFrame);
     };
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [appearance, manualDirOffset]);
+  }, [appearance, selectedDirIdx, autoRotate, sheetReadyTick]);
 
   const genderLabel = (id: GenderId): string => {
     if (id === 'male') return t.genderMale;
@@ -662,31 +718,74 @@ export function CharacterCreatorModal({
               </p>
             </div>
 
-            <div className="relative flex flex-col items-center justify-center bg-[#151E28] border border-[#D9B45B]/55 px-5 py-1.5 shadow-[inset_0_0_18px_rgba(27,42,56,0.95)]">
+            <div className="relative flex flex-col items-center justify-center bg-[#151E28] border border-[#D9B45B]/55 px-3 py-1.5 shadow-[inset_0_0_18px_rgba(27,42,56,0.95)] w-full">
               <canvas
                 ref={previewCanvasRef}
-                width={96}
-                height={144}
-                className="pixel-canvas block w-24 h-36"
+                width={192}
+                height={192}
+                className="pixel-canvas block w-32 h-32 sm:w-36 sm:h-36"
               />
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1 flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setManualDirOffset((v) => v - 1)}
+                  onClick={() => {
+                    setAutoRotate(false);
+                    setSelectedDirIdx((v) => (v + 3) % 4);
+                  }}
                   className="cursor-pointer p-1 bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#D9B45B] hover:text-[#D9B45B]"
                   aria-label="Rotate left"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <RotateCcw className="w-3 h-3 text-[#D9B45B]/75" aria-hidden="true" />
                 <button
                   type="button"
-                  onClick={() => setManualDirOffset((v) => v + 1)}
+                  onClick={() => setAutoRotate((v) => !v)}
+                  className={`cursor-pointer px-1.5 py-0.5 font-pixel text-[9px] inline-flex items-center gap-1 border transition-colors ${
+                    autoRotate
+                      ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
+                      : 'bg-[#241E1C] text-[#EFE4CE]/80 border-[#4A3528] hover:border-[#D9B45B]'
+                  }`}
+                >
+                  <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+                  <span>{language === 'pt-BR' ? 'Girar' : 'Spin'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAutoRotate(false);
+                    setSelectedDirIdx((v) => (v + 1) % 4);
+                  }}
                   className="cursor-pointer p-1 bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#D9B45B] hover:text-[#D9B45B]"
                   aria-label="Rotate right"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
+              </div>
+              <div className="mt-1 grid grid-cols-4 gap-1 w-full">
+                {(
+                  [
+                    { idx: 0, pt: 'Frente', en: 'Front' },
+                    { idx: 1, pt: 'Esq.', en: 'Left' },
+                    { idx: 2, pt: 'Dir.', en: 'Right' },
+                    { idx: 3, pt: 'Costas', en: 'Back' },
+                  ] as const
+                ).map((d) => (
+                  <button
+                    key={d.idx}
+                    type="button"
+                    onClick={() => {
+                      setAutoRotate(false);
+                      setSelectedDirIdx(d.idx);
+                    }}
+                    className={`cursor-pointer py-0.5 font-pixel text-[9px] border transition-colors ${
+                      !autoRotate && selectedDirIdx === d.idx
+                        ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
+                        : 'bg-[#241E1C] text-[#EFE4CE]/75 border-[#4A3528] hover:border-[#D9B45B]/65'
+                    }`}
+                  >
+                    {language === 'pt-BR' ? d.pt : d.en}
+                  </button>
+                ))}
               </div>
             </div>
 
