@@ -59,6 +59,17 @@ import {
   SHOPS_CATALOG,
 } from '../data/shops';
 import {
+  ComputedEquipmentBonuses,
+  computeEquipmentBonuses,
+  DEFAULT_EQUIPMENT,
+  DEFAULT_UNLOCKED_EXPANSIONS,
+  EQUIP_SLOT_ORDER,
+  EquipmentLoadout,
+  getGearDef,
+  isEquippableGear,
+  UnlockedExpansions,
+} from '../equipment';
+import {
   evaluateGiftPreference,
   NPC_CATALOG,
   NpcId,
@@ -132,7 +143,7 @@ import {
 import { FISH_SPECIES, FishingMinigameSystem } from './fishing';
 import { I18nManager } from './i18n';
 import { InputManager } from './input';
-import { GameMap, NpcEntity } from './map';
+import { ExpansionBlockadeZone, GameMap, NpcEntity } from './map';
 import { MINE_CONFIG, MinesSystem } from './mines';
 import { Player } from './player';
 import { Renderer } from './renderer';
@@ -149,6 +160,7 @@ interface ActiveToast extends NotificationToast {
 const LEDGER_TABS_ORDER: LedgerTab[] = [
   'inventory',
   'character',
+  'map',
   'cards',
   'relationships',
   'achievements',
@@ -160,6 +172,7 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
   rafael: 'furniture',
   beatriz: 'tailor',
   sofia: 'beach',
+  helena: 'forge',
 };
 
 const PAUSE_OPTIONS: readonly PauseOptionId[] = [
@@ -219,6 +232,10 @@ export class GameEngine {
   private ledgerTab: LedgerTab = 'inventory';
   private inventorySelectedIndex = 0;
   private albumSelectedIndex = 0;
+  private equipment: EquipmentLoadout = { ...DEFAULT_EQUIPMENT };
+  private characterEquipSelectedIndex = 0;
+  private worldMapOpen = false;
+  private unlockedExpansions: UnlockedExpansions = { ...DEFAULT_UNLOCKED_EXPANSIONS };
 
   private radialOpen = false;
   private radialHoveredIndex = 0;
@@ -605,6 +622,12 @@ export class GameEngine {
       elevatorModalOpen: this.elevatorModalOpen,
       elevatorSelectedIndex: this.elevatorSelectedIndex,
       eternalPactUnlocked: this.eternalPactUnlocked,
+      equipment: { ...this.equipment },
+      equipmentBonuses: this.getEquipmentBonuses(),
+      characterEquipSelectedIndex: this.characterEquipSelectedIndex,
+      worldMapOpen: this.worldMapOpen,
+      worldMapUrl: this.assets.getImageUrl('uiWorldMap'),
+      unlockedExpansions: { ...this.unlockedExpansions },
     };
   }
 
@@ -710,6 +733,11 @@ export class GameEngine {
       snap.elevatorModalOpen ? '1' : '0',
       snap.elevatorSelectedIndex,
       snap.eternalPactUnlocked ? '1' : '0',
+      `${snap.equipment.helmet ?? '-'}:${snap.equipment.armor ?? '-'}:${snap.equipment.boots ?? '-'}:${snap.equipment.weapon ?? '-'}:${snap.equipment.amulet ?? '-'}`,
+      snap.characterEquipSelectedIndex,
+      snap.worldMapOpen ? '1' : '0',
+      snap.worldMapUrl ? '1' : '0',
+      `${snap.unlockedExpansions.capitalBridge ? 1 : 0}${snap.unlockedExpansions.sanctuaryGate ? 1 : 0}${snap.unlockedExpansions.mistIsland ? 1 : 0}`,
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -717,16 +745,35 @@ export class GameEngine {
     this.listeners.forEach((fn) => fn(snap));
   }
 
+  private getEquipmentBonuses(): ComputedEquipmentBonuses {
+    return computeEquipmentBonuses(this.equipment, this.player.appearance.outfitId);
+  }
+
+  private syncEquipmentStats(): void {
+    const bonuses = this.getEquipmentBonuses();
+    this.mines.setMaxHpBonus(bonuses.maxHpBonus);
+  }
+
+  private applyAllExpansionUnlocks(): void {
+    this.squareMap.applyExpansionUnlocks(this.unlockedExpansions);
+    this.woodsMap.applyExpansionUnlocks(this.unlockedExpansions);
+    this.beachMap.applyExpansionUnlocks(this.unlockedExpansions);
+  }
+
   private getCombinedShopDiscountRate(): number {
+    const outfitCharismaDiscount = this.getEquipmentBonuses().charismaBonus * 0.015;
     return Math.min(
       0.35,
-      this.civic.getShopDiscountRate() + this.characterStats.getCharismaShopDiscount()
+      this.civic.getShopDiscountRate() +
+        this.characterStats.getCharismaShopDiscount() +
+        outfitCharismaDiscount
     );
   }
 
   private isAnyModalBlocking(): boolean {
     return (
       this.pauseOpen ||
+      this.worldMapOpen ||
       this.elevatorModalOpen ||
       this.fishing.isActive() ||
       this.dialogue.isActive() ||
@@ -1131,6 +1178,7 @@ export class GameEngine {
     this.virtualKeyboardOpen = false;
     this.gameState = 'PLAYING';
     this.ledgerOpen = false;
+    this.worldMapOpen = false;
     this.shopOpen = false;
     this.craftingOpenStation = null;
     this.civicBoardOpen = false;
@@ -1142,6 +1190,8 @@ export class GameEngine {
     this.sleepFadePhase = 'none';
     this.mapFadePhase = 'none';
     this.fadeAlpha = 0;
+    this.syncEquipmentStats();
+    this.applyAllExpansionUnlocks();
     if (this.currentMap !== 'farm') {
       this.switchActiveMap('farm');
     }
@@ -1249,6 +1299,9 @@ export class GameEngine {
   }
 
   private interactWithNpc(npc: NpcEntity): void {
+    // Strict same-environment rule: never start conversation with an NPC in a different room/map
+    if (npc.mapId !== this.currentMap) return;
+
     // Halt the NPC immediately, snap to idle frame 0, and face the protagonist in 4 directions
     this.map.faceNpcToward(npc, this.player.x, this.player.y);
 
@@ -2198,10 +2251,45 @@ export class GameEngine {
 
     this.ledgerOpen = next;
     if (next) {
+      this.worldMapOpen = false;
       this.radialOpen = false;
     }
     this.playTone(next ? 587 : 415, 0.06, 0.045);
     this.emitSnapshot();
+  }
+
+  public toggleWorldMap(forceState?: boolean): void {
+    if (this.gameState !== 'PLAYING') return;
+    if (
+      this.pauseOpen ||
+      this.elevatorModalOpen ||
+      this.fishing.isActive() ||
+      this.dialogue.isActive() ||
+      this.shopOpen ||
+      this.craftingOpenStation !== null ||
+      this.civicBoardOpen ||
+      this.npcActionMenu !== null ||
+      this.sleepPromptOpen ||
+      this.sleepFadePhase !== 'none' ||
+      this.mapFadePhase !== 'none' ||
+      this.cardLoreModalId !== null ||
+      this.characterStats.getPendingProfessionSkill() !== null
+    ) {
+      return;
+    }
+    const next = forceState !== undefined ? forceState : !this.worldMapOpen;
+    if (next === this.worldMapOpen) return;
+    this.worldMapOpen = next;
+    if (next) {
+      this.ledgerOpen = false;
+      this.radialOpen = false;
+    }
+    this.playTone(next ? 554.37 : 415.3, 0.06, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeWorldMap(): void {
+    this.toggleWorldMap(false);
   }
 
   public setLedgerTab(tab: LedgerTab): void {
@@ -2212,6 +2300,8 @@ export class GameEngine {
         ? 494
         : tab === 'character'
         ? 523
+        : tab === 'map'
+        ? 540
         : tab === 'cards'
         ? 554
         : tab === 'relationships'
@@ -2268,11 +2358,104 @@ export class GameEngine {
   public equipSelectedInventoryItem(index = this.inventorySelectedIndex): void {
     const slot = this.farming.inventory[index];
     if (!slot || !slot.id) return;
+
+    // Equippable Gear (Helmet, Armor, Boots, Weapon, Amulet): move out of Inventory into Equipment Loadout
+    if (isEquippableGear(slot.id)) {
+      const gearDef = getGearDef(slot.id);
+      if (gearDef) {
+        const gearId = slot.id;
+        const prevEquipped = this.equipment[gearDef.slot];
+        this.equipment[gearDef.slot] = gearId;
+
+        if (prevEquipped) {
+          const prevDef = ITEM_CATALOG[prevEquipped];
+          slot.id = prevEquipped;
+          slot.kind = prevDef.kind;
+          slot.cropId = prevDef.cropId;
+          slot.quantity = prevDef.kind === 'tool' ? null : 1;
+        } else if (slot.quantity !== null && slot.quantity > 1) {
+          slot.quantity -= 1;
+        } else {
+          slot.id = null;
+          slot.kind = null;
+          slot.cropId = undefined;
+          slot.quantity = null;
+        }
+
+        this.syncEquipmentStats();
+        const lang = this.i18n.getLanguage();
+        this.pushToast(`${this.i18n.t('equipSuccessToast')}: ${ITEM_CATALOG[gearId].names[lang]}`, 'reward');
+        this.playTone(587.33, 0.06, 0.048);
+        setTimeout(() => this.playTone(783.99, 0.08, 0.04), 55);
+        this.emitSnapshot(true);
+        return;
+      }
+    }
+
     const swapped = this.farming.equipOrSwapToActiveHotbar(index);
     if (swapped) {
       this.playTone(523.25, 0.055, 0.045);
       this.emitSnapshot();
     }
+  }
+
+  public selectEquipSlot(slotIndex: number): void {
+    const clamped =
+      ((slotIndex % EQUIP_SLOT_ORDER.length) + EQUIP_SLOT_ORDER.length) % EQUIP_SLOT_ORDER.length;
+    if (clamped === this.characterEquipSelectedIndex) return;
+    this.characterEquipSelectedIndex = clamped;
+    this.playTone(460 + clamped * 24, 0.038, 0.032);
+    this.emitSnapshot();
+  }
+
+  public interactEquipmentSlot(slotIndex = this.characterEquipSelectedIndex): void {
+    const clamped =
+      ((slotIndex % EQUIP_SLOT_ORDER.length) + EQUIP_SLOT_ORDER.length) % EQUIP_SLOT_ORDER.length;
+    this.characterEquipSelectedIndex = clamped;
+    const slotId = EQUIP_SLOT_ORDER[clamped];
+    const lang = this.i18n.getLanguage();
+
+    if (slotId === 'outfit') {
+      if (this.ownedOutfitIds.length <= 1) {
+        this.playTone(320, 0.05, 0.035);
+        return;
+      }
+      const curIdx = Math.max(
+        0,
+        this.ownedOutfitIds.indexOf(this.player.appearance.outfitId as OutfitId)
+      );
+      const nextOutfit = this.ownedOutfitIds[(curIdx + 1) % this.ownedOutfitIds.length];
+      this.player.setAppearance({
+        ...this.player.appearance,
+        outfitId: nextOutfit,
+      });
+      this.pushToast(
+        `${this.i18n.t('shopOutfitEquippedToast')}: ${OUTFIT_CATALOG[nextOutfit].names[lang]}`,
+        'reward'
+      );
+      this.playTone(587.33, 0.06, 0.045);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    const equippedId = this.equipment[slotId];
+    if (!equippedId) return;
+
+    const added = this.farming.addItemToInventory(equippedId, 1);
+    if (!added) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+
+    this.equipment[slotId] = null;
+    this.syncEquipmentStats();
+    this.pushToast(
+      `${this.i18n.t('unequipSuccessToast')}: ${ITEM_CATALOG[equippedId].names[lang]}`,
+      'reward'
+    );
+    this.playTone(440, 0.06, 0.042);
+    this.emitSnapshot(true);
   }
 
   public selectAlbumCard(index: number): void {
@@ -2453,7 +2636,9 @@ export class GameEngine {
         unlockedAchievementIds: this.achievements.getUnlockedIds(),
         unlockedElevatorFloors: this.mines.getUnlockedElevatorFloors(),
         eternalPactUnlocked: this.eternalPactUnlocked,
+        unlockedExpansions: { ...this.unlockedExpansions },
       },
+      equipment: { ...this.equipment },
       settings: {
         audio: this.audio.getSettings(),
       },
@@ -2579,12 +2764,22 @@ export class GameEngine {
     this.scene02Completed = Boolean(data.progression.scene02Completed);
     this.scene03Completed = Boolean(data.progression.scene03Completed);
     this.eternalPactUnlocked = Boolean(data.progression.eternalPactUnlocked);
+    this.unlockedExpansions = {
+      ...DEFAULT_UNLOCKED_EXPANSIONS,
+      ...(data.progression.unlockedExpansions ?? {}),
+    };
+    this.equipment = {
+      ...DEFAULT_EQUIPMENT,
+      ...(data.equipment ?? {}),
+    };
     this.cards.restoreUnlocked(data.progression.unlockedCardIds ?? []);
     this.achievements.restoreUnlocked(data.progression.unlockedAchievementIds ?? []);
     this.mines.restoreState(
       data.economy.hp ?? MINE_CONFIG.MAX_HP,
       data.progression.unlockedElevatorFloors ?? [1]
     );
+    this.syncEquipmentStats();
+    this.applyAllExpansionUnlocks();
 
     this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
     this.woodsMap.respawnWoodsForage();
@@ -2609,6 +2804,7 @@ export class GameEngine {
 
     this.gameState = 'PLAYING';
     this.pauseOpen = false;
+    this.worldMapOpen = false;
     this.ledgerOpen = false;
     this.shopOpen = false;
     this.craftingOpenStation = null;
@@ -2833,6 +3029,7 @@ export class GameEngine {
   }
 
   private performMineSwordAttack(): void {
+    const eqAttackBonus = this.getEquipmentBonuses().attack;
     const outcome = this.mines.performSwordSwing(
       this.player.x,
       this.player.y,
@@ -2840,7 +3037,8 @@ export class GameEngine {
       this.characterStats.attributes.strength,
       this.characterStats.attributes.dexterity,
       this.characterStats.hasProfession('combat_fighter'),
-      this.characterStats.hasProfession('combat_scout')
+      this.characterStats.hasProfession('combat_scout'),
+      eqAttackBonus
     );
     if (!outcome) return;
 
@@ -2971,10 +3169,21 @@ export class GameEngine {
       return;
     }
 
-    // 2. Clicking nearby NPC (Gideon, Bartolomeu, or Dona Clara)
-    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y);
+    // 2. Clicking nearby NPC in the SAME environment/room
+    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
     if (nearNpc && Math.hypot(worldX - nearNpc.x, worldY - (nearNpc.y - 22)) <= 36) {
       this.interactWithNpc(nearNpc);
+      return;
+    }
+
+    // 2b. Clicking one of the 3 Future Expansion Blockades
+    const nearBlockade = this.map.getNearestExpansionBlockade(
+      this.player.x,
+      this.player.y,
+      this.unlockedExpansions
+    );
+    if (nearBlockade && Math.hypot(worldX - nearBlockade.x, worldY - nearBlockade.y) <= 56) {
+      this.interactExpansionBlockade(nearBlockade);
       return;
     }
 
@@ -3139,7 +3348,12 @@ export class GameEngine {
         this.player.facing = dy >= 0 ? 'south' : 'north';
       }
       const equipped = this.farming.getEquippedSlot();
-      if (equipped.id === 'rusty_sword') {
+      if (
+        equipped.id === 'rusty_sword' ||
+        (equipped.id !== 'iron_pickaxe' &&
+          !(equipped.id && isEdibleItem(equipped.kind)) &&
+          this.equipment.weapon !== null)
+      ) {
         this.performMineSwordAttack();
         return;
       }
@@ -3456,6 +3670,17 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
+  private interactExpansionBlockade(blockade: ExpansionBlockadeZone): void {
+    const message =
+      blockade.key === 'capitalBridge'
+        ? this.i18n.t('blockadeBridgeMessage')
+        : blockade.key === 'sanctuaryGate'
+        ? this.i18n.t('blockadeGateMessage')
+        : this.i18n.t('blockadeBoatMessage');
+    this.pushToast(message, 'warning');
+    this.playTone(260, 0.09, 0.045);
+  }
+
   private performHarvestOrInteract(): void {
     const isNightWindow = this.timeManager.isNightCardWindow();
 
@@ -3472,10 +3697,21 @@ export class GameEngine {
       return;
     }
 
-    // 2. Talk / Gift / Shop / Church / Romance nearby NPC
-    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y);
+    // 2. Talk / Gift / Shop / Church / Romance nearby NPC (strictly same map/room)
+    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
     if (nearNpc) {
       this.interactWithNpc(nearNpc);
+      return;
+    }
+
+    // 2b. Future Expansion Blockades (Capital Bridge / Sanctuary Gate / Mist Island Boat)
+    const nearBlockade = this.map.getNearestExpansionBlockade(
+      this.player.x,
+      this.player.y,
+      this.unlockedExpansions
+    );
+    if (nearBlockade) {
+      this.interactExpansionBlockade(nearBlockade);
       return;
     }
 
@@ -3691,7 +3927,11 @@ export class GameEngine {
     if (input.justPressed.toggleSafeArea) {
       this.toggleSafeArea();
     }
-    if (input.justPressed.toggleLanguage) {
+    // During gameplay, Xbox [View] opens the World Map; keyboard [L] still toggles language everywhere
+    if (
+      input.justPressed.toggleLanguage &&
+      (this.gameState !== 'PLAYING' || input.activeMode === 'keyboard')
+    ) {
       this.toggleLanguage();
     }
     if (input.justPressed.debugAddAffinity && this.showSafeArea && this.gameState === 'PLAYING') {
@@ -3751,6 +3991,14 @@ export class GameEngine {
       this.updateCivicBoardModal(input);
     } else if (this.npcActionMenu !== null) {
       this.updateNpcActionMenu(input);
+    } else if (this.worldMapOpen) {
+      if (
+        input.justPressed.cancel ||
+        input.justPressed.toggleWorldMap ||
+        input.justPressed.start
+      ) {
+        this.closeWorldMap();
+      }
     } else if (this.ledgerOpen) {
       this.updateLedger(input);
     } else {
@@ -3763,6 +4011,7 @@ export class GameEngine {
       dt,
       this.player.x,
       this.player.y,
+      this.currentMap,
       this.gameState !== 'PLAYING' || this.isAnyModalBlocking()
     );
     this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime, dt);
@@ -3779,7 +4028,7 @@ export class GameEngine {
 
     const nearNpc =
       canShowWorldPrompts && this.nearNpcId
-        ? this.map.npcs.find((n) => n.id === this.nearNpcId) ?? null
+        ? this.map.npcs.find((n) => n.id === this.nearNpcId && n.mapId === this.currentMap) ?? null
         : null;
     const giftItemId = this.getEquippedGiftableItem();
     const nearNpcIntroDone = nearNpc
@@ -3825,6 +4074,11 @@ export class GameEngine {
       const nearShop = this.map.getNearestShopZone(this.player.x, this.player.y);
       const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
       const nearDoor = this.map.getNearestDoor(this.player.x, this.player.y);
+      const nearBlockade = this.map.getNearestExpansionBlockade(
+        this.player.x,
+        this.player.y,
+        this.unlockedExpansions
+      );
       if (this.map.bakeryCounterZone && this.isNearBakeryCounter()) {
         worldPrompt = {
           x: this.map.bakeryCounterZone.x,
@@ -3847,6 +4101,10 @@ export class GameEngine {
           shopPrompt = isXbox
             ? this.i18n.t('shopTailorPromptXbox')
             : this.i18n.t('shopTailorPromptKeyboard');
+        } else if (nearShop.shopId === 'forge') {
+          shopPrompt = isXbox
+            ? this.i18n.t('shopForgePromptXbox')
+            : this.i18n.t('shopForgePromptKeyboard');
         } else {
           shopPrompt = isXbox
             ? this.i18n.t('shopBeachPromptXbox')
@@ -3856,6 +4114,24 @@ export class GameEngine {
           x: nearShop.x,
           y: nearShop.y - 36,
           text: shopPrompt,
+        };
+      } else if (nearBlockade) {
+        const bText =
+          nearBlockade.key === 'capitalBridge'
+            ? isXbox
+              ? this.i18n.t('blockadeBridgePromptXbox')
+              : this.i18n.t('blockadeBridgePromptKeyboard')
+            : nearBlockade.key === 'sanctuaryGate'
+            ? isXbox
+              ? this.i18n.t('blockadeGatePromptXbox')
+              : this.i18n.t('blockadeGatePromptKeyboard')
+            : isXbox
+            ? this.i18n.t('blockadeBoatPromptXbox')
+            : this.i18n.t('blockadeBoatPromptKeyboard');
+        worldPrompt = {
+          x: nearBlockade.x,
+          y: nearBlockade.y - 38,
+          text: bText,
         };
       } else if (nearGym) {
         let gymPrompt: string;
@@ -4682,7 +4958,7 @@ export class GameEngine {
 
     if (this.ledgerTab === 'inventory') {
       const total = this.farming.inventory.length;
-      const cols = total > 12 ? 6 : 4;
+      const cols = 6;
       if (jp.menuRight) {
         this.selectInventorySlot((this.inventorySelectedIndex + 1) % total);
       } else if (jp.menuLeft) {
@@ -4698,6 +4974,20 @@ export class GameEngine {
       }
       if (jp.confirm) {
         this.equipSelectedInventoryItem(this.inventorySelectedIndex);
+      }
+    } else if (this.ledgerTab === 'character') {
+      const total = EQUIP_SLOT_ORDER.length;
+      if (jp.menuRight) {
+        this.selectEquipSlot((this.characterEquipSelectedIndex + 1) % total);
+      } else if (jp.menuLeft) {
+        this.selectEquipSlot((this.characterEquipSelectedIndex - 1 + total) % total);
+      } else if (jp.menuDown) {
+        this.selectEquipSlot((this.characterEquipSelectedIndex + 3) % total);
+      } else if (jp.menuUp) {
+        this.selectEquipSlot((this.characterEquipSelectedIndex - 3 + total) % total);
+      }
+      if (jp.confirm) {
+        this.interactEquipmentSlot(this.characterEquipSelectedIndex);
       }
     } else if (this.ledgerTab === 'cards') {
       const cols = 4;
@@ -4765,7 +5055,11 @@ export class GameEngine {
       return;
     }
 
-    // 3. Toggle Livro-Caixa ([Y] Xbox or [I] / [Tab] Keyboard)
+    // 3. Toggle Livro-Caixa ([Y] Xbox or [I] / [Tab] Keyboard) & World Map ([M] / [View])
+    if (jp.toggleWorldMap) {
+      this.toggleWorldMap(true);
+      return;
+    }
     if (jp.toggleLedger) {
       this.toggleLedger(true);
       return;
@@ -4782,12 +5076,13 @@ export class GameEngine {
       this.playTone(460 + this.farming.selectedSlot * 24, 0.04, 0.032);
     }
 
-    // 5. Player movement & collisions (scaled by Endurance attribute!)
+    // 5. Player movement & collisions (scaled by Endurance attribute + Equipped Boots speed bonus!)
+    const eqBonuses = this.getEquipmentBonuses();
     this.player.update(
       dt,
       input,
       this.map.colliders,
-      this.characterStats.getMoveSpeedMultiplier(),
+      this.characterStats.getMoveSpeedMultiplier() * (1 + eqBonuses.speedBonusPct / 100),
       this.map.getSurfaceAt(this.player.x, this.player.y)
     );
 
@@ -4869,9 +5164,9 @@ export class GameEngine {
       }
     }
 
-    // 5c. Real-time Mines Enemies & Contact Damage
+    // 5c. Real-time Mines Enemies & Contact Damage (mitigated by Equipment DEF!)
     if (this.currentMap === 'mines') {
-      const mineTick = this.mines.update(dt, this.player.x, this.player.y);
+      const mineTick = this.mines.update(dt, this.player.x, this.player.y, eqBonuses.defense);
       if (mineTick.cameraShake > 0) {
         this.renderer.triggerCameraShake(
           mineTick.cameraShake,
@@ -4901,7 +5196,7 @@ export class GameEngine {
       }
     }
 
-    const nearest = this.map.getNearestNpc(this.player.x, this.player.y);
+    const nearest = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
     this.nearNpcId = nearest ? nearest.id : null;
 
     // 6. Use equipped tool/seed/food/rod/sword/pickaxe — OR give gift directly via [X] beside NPC!
@@ -4926,7 +5221,12 @@ export class GameEngine {
 
       if (this.currentMap === 'mines') {
         const equipped = this.farming.getEquippedSlot();
-        if (equipped.id === 'rusty_sword') {
+        if (
+          equipped.id === 'rusty_sword' ||
+          (equipped.id !== 'iron_pickaxe' &&
+            !(equipped.id && isEdibleItem(equipped.kind)) &&
+            this.equipment.weapon !== null)
+        ) {
           this.performMineSwordAttack();
           return;
         }

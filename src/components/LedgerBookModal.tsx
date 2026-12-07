@@ -4,13 +4,18 @@ import {
   Backpack,
   BookOpen,
   CheckCircle2,
+  Compass,
   Dumbbell,
+  Footprints,
   Gift,
   Heart,
   Landmark,
   Lock,
   Scale,
+  Shield,
+  Shirt,
   Sparkles,
+  Sword,
   Trophy,
   User,
   Users,
@@ -19,6 +24,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { ECONOMY_DATA } from '../data/economy';
+import { OUTFIT_CATALOG, OutfitId } from '../data/shops';
+import {
+  EQUIP_SLOT_ORDER,
+  EquipSlotId,
+  formatGearBonusSummary,
+  GEAR_STATS_CATALOG,
+} from '../equipment';
 import { ACHIEVEMENTS_CATALOG } from '../game/achievements';
 import { LEGEND_CARDS_CATALOG } from '../game/cards';
 import {
@@ -36,6 +48,7 @@ import { CardArtwork } from './CardArtFallback';
 import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
 import { PortraitView } from './PortraitView';
+import { WorldMapView } from './WorldMapModal';
 
 interface LedgerBookModalProps {
   snapshot: GameSnapshot;
@@ -45,6 +58,8 @@ interface LedgerBookModalProps {
   onSelectInventorySlot: (index: number) => void;
   onEatItem: (index: number) => void;
   onEquipItem: (index: number) => void;
+  onSelectEquipSlot: (slotIndex: number) => void;
+  onInteractEquipSlot: (slotIndex: number) => void;
   onSelectAlbumCard: (index: number) => void;
   onAskToDate: (npcId: NpcId) => void;
   onPropose: (npcId: NpcId) => void;
@@ -65,6 +80,8 @@ export function LedgerBookModal({
   onSelectInventorySlot,
   onEatItem,
   onEquipItem,
+  onSelectEquipSlot,
+  onInteractEquipSlot,
   onSelectAlbumCard,
   onAskToDate,
   onPropose,
@@ -165,6 +182,21 @@ export function LedgerBookModal({
             <button
               type="button"
               role="tab"
+              aria-selected={snapshot.ledgerTab === 'map'}
+              onClick={() => onSelectTab('map')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'map'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.ledgerTabMap}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
               aria-selected={snapshot.ledgerTab === 'cards'}
               onClick={() => onSelectTab('cards')}
               className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
@@ -225,14 +257,10 @@ export function LedgerBookModal({
           </div>
         </div>
 
-        {/* ================= TAB 1: 12/18-SLOT INVENTORY ================= */}
+        {/* ================= TAB 1: 24-SLOT INVENTORY (6x4 GRID) ================= */}
         {snapshot.ledgerTab === 'inventory' && (
-          <div className="grid grid-cols-1 md:grid-cols-[1.2fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
-            <div
-              className={`grid gap-2 content-start ${
-                snapshot.inventorySlots.length > 12 ? 'grid-cols-6' : 'grid-cols-4'
-              }`}
-            >
+          <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            <div className="grid grid-cols-6 gap-1.5 content-start">
               {snapshot.inventorySlots.map((slot, idx) => {
                 const isFocused = snapshot.inventorySelectedIndex === idx;
                 const isInHotbar = idx < HOTBAR_SIZE;
@@ -273,6 +301,11 @@ export function LedgerBookModal({
                       <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
                         +{slot.id ? ITEM_CATALOG[slot.id].growthBonusDays ?? 1 : 1}
                         {t.daysUnit}
+                      </span>
+                    )}
+                    {slot.kind === 'gear' && (
+                      <span className="absolute top-1 right-1.5 font-pixel text-[8px] leading-none text-[#D9B45B]">
+                        EQ
                       </span>
                     )}
 
@@ -324,6 +357,8 @@ export function LedgerBookModal({
                           ? t.inventoryCategoryOre
                           : focusedItemDef.kind === 'drop'
                           ? t.inventoryCategoryDrop
+                          : focusedItemDef.kind === 'gear'
+                          ? t.inventoryCategoryGear
                           : t.inventoryCategoryCrop}
                         {isFocusedInHotbar ? ` · ${t.inventoryEquippedBadge}` : ''}
                       </div>
@@ -371,6 +406,15 @@ export function LedgerBookModal({
                         </span>
                       </div>
                     )}
+
+                    {GEAR_STATS_CATALOG[focusedItemDef.id] && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#EFE4CE]/70">{t.equipPanelTitle}</span>
+                        <span className="text-[#3FE0A0] font-bold">
+                          {formatGearBonusSummary(focusedItemDef.id, lang)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -407,12 +451,14 @@ export function LedgerBookModal({
                       className="parchment-button cursor-pointer flex-1 py-1.5 px-2.5 flex items-center justify-center gap-1.5 font-pixel text-xs whitespace-nowrap"
                     >
                       <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-                      <span>{t.inventoryEquipAction}</span>
+                      <span>
+                        {focusedItemDef.kind === 'gear' ? t.promptEquip : t.inventoryEquipAction}
+                      </span>
                     </button>
                   )}
                 </div>
 
-                {!isFocusedInHotbar && focusedItemDef && (
+                {!isFocusedInHotbar && focusedItemDef && focusedItemDef.kind !== 'gear' && (
                   <p className="font-pixel text-[10px] text-[#EFE4CE]/60 text-center">
                     {t.inventorySwapHint} (#{snapshot.selectedSlot + 1})
                   </p>
@@ -471,6 +517,122 @@ export function LedgerBookModal({
                   </span>
                 </div>
               </div>
+
+              {/* 6-Slot Visual Equipment Panel (Helmet, Armor, Outfit, Boots, Weapon, Amulet) */}
+              {(() => {
+                const bonuses = snapshot.equipmentBonuses;
+                const slotLabelMap: Record<EquipSlotId, string> = {
+                  helmet: t.equipSlotHelmet,
+                  armor: t.equipSlotArmor,
+                  outfit: t.equipSlotOutfit,
+                  boots: t.equipSlotBoots,
+                  weapon: t.equipSlotWeapon,
+                  amulet: t.equipSlotAmulet,
+                };
+                const outfitDef =
+                  OUTFIT_CATALOG[snapshot.playerAppearance.outfitId as OutfitId] ??
+                  OUTFIT_CATALOG.farm_default;
+
+                return (
+                  <div className="bg-[#1D1816] border border-[#4A3528] p-2.5 sm:p-3 flex flex-col gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3528] pb-1.5">
+                      <h3 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
+                        {t.equipPanelTitle}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-1.5 font-pixel text-[10px] tabular-nums">
+                        <span className="px-1.5 py-0.5 bg-[#2B2320] border border-[#A65238]/80 text-[#E8A849]">
+                          +{bonuses.attack} {lang === 'pt-BR' ? 'ATQ' : 'ATK'}
+                        </span>
+                        <span className="px-1.5 py-0.5 bg-[#2B2320] border border-[#4E5869] text-[#EFE4CE]">
+                          +{bonuses.defense} DEF
+                        </span>
+                        <span className="px-1.5 py-0.5 bg-[#1F3027] border border-[#3E6B48] text-[#3FE0A0]">
+                          +{bonuses.maxHpBonus} HP
+                        </span>
+                        {bonuses.speedBonusPct > 0 && (
+                          <span className="px-1.5 py-0.5 bg-[#242B36] border border-[#6FA7C7]/70 text-[#A6D2E8]">
+                            +{bonuses.speedBonusPct}% {lang === 'pt-BR' ? 'Vel.' : 'Spd'}
+                          </span>
+                        )}
+                        {bonuses.charismaBonus > 0 && (
+                          <span className="px-1.5 py-0.5 bg-[#342429] border border-[#D9B45B]/75 text-[#D9B45B]">
+                            +{bonuses.charismaBonus} {lang === 'pt-BR' ? 'Car.' : 'Cha'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      {EQUIP_SLOT_ORDER.map((slotId, idx) => {
+                        const isFocused = snapshot.characterEquipSelectedIndex === idx;
+                        const itemId =
+                          slotId === 'outfit' ? null : snapshot.equipment[slotId];
+                        const itemDef = itemId ? ITEM_CATALOG[itemId] : null;
+                        const isOutfit = slotId === 'outfit';
+
+                        return (
+                          <button
+                            key={slotId}
+                            type="button"
+                            onMouseEnter={() => onSelectEquipSlot(idx)}
+                            onClick={() => {
+                              onSelectEquipSlot(idx);
+                              onInteractEquipSlot(idx);
+                            }}
+                            className={`cursor-pointer p-2 flex flex-col items-center justify-between gap-1 text-center transition-colors min-h-[76px] ${
+                              isFocused
+                                ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
+                                : itemDef || isOutfit
+                                ? 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/70'
+                                : 'bg-[#161210] border border-[#4A3528]/70 hover:border-[#D9B45B]/50'
+                            }`}
+                          >
+                            <span className="font-pixel text-[9px] text-[#D9B45B] leading-none truncate max-w-full">
+                              {slotLabelMap[slotId]}
+                            </span>
+
+                            <div className="w-8 h-8 flex items-center justify-center">
+                              {isOutfit ? (
+                                <div
+                                  className="w-7 h-7 border border-[#D9B45B] flex items-center justify-center"
+                                  style={{ backgroundColor: outfitDef.swatchCoat }}
+                                >
+                                  <Shirt
+                                    className="w-4 h-4"
+                                    style={{ color: outfitDef.swatchTrim }}
+                                    aria-hidden="true"
+                                  />
+                                </div>
+                              ) : itemDef ? (
+                                <HotbarItemIcon
+                                  itemId={itemDef.id}
+                                  className="w-8 h-8 pixel-canvas"
+                                />
+                              ) : slotId === 'weapon' ? (
+                                <Sword className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                              ) : slotId === 'boots' ? (
+                                <Footprints className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                              ) : slotId === 'amulet' ? (
+                                <Sparkles className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                              ) : (
+                                <Shield className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                              )}
+                            </div>
+
+                            <span className="font-pixel text-[8px] text-[#EFE4CE]/85 leading-tight truncate max-w-full">
+                              {isOutfit
+                                ? outfitDef.names[lang]
+                                : itemDef
+                                ? itemDef.names[lang]
+                                : t.equipEmptyLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch min-h-0 flex-1">
                 {/* Left Column: 6 Trainable Attributes */}
@@ -605,7 +767,10 @@ export function LedgerBookModal({
           );
         })()}
 
-        {/* ================= TAB 3: 12-CARD ALBUM (LEGEND OF ALISTAIR VANE) ================= */}
+        {/* ================= TAB 3: WORLD MAP (MAPA DE CINZAVERDE) ================= */}
+        {snapshot.ledgerTab === 'map' && <WorldMapView snapshot={snapshot} t={t} />}
+
+        {/* ================= TAB 4: 12-CARD ALBUM (LEGEND OF ALISTAIR VANE) ================= */}
         {snapshot.ledgerTab === 'cards' && (
           <div className="grid grid-cols-1 md:grid-cols-[1.25fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
             <div className="grid grid-cols-4 gap-2 content-start">
@@ -1153,6 +1318,12 @@ export function LedgerBookModal({
                   <span>{t.promptEat}</span>
                 </span>
               </>
+            )}
+            {snapshot.ledgerTab === 'character' && (
+              <span className="inline-flex items-center gap-1">
+                <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                <span>{t.equipUnequipAction}</span>
+              </span>
             )}
           </div>
 

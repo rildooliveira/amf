@@ -456,6 +456,36 @@ export interface TranslationDictionary {
   gymDoorPromptXbox: string;
   gymDoorPromptKeyboard: string;
   gymDoorInteriorSoonToast: string;
+  // Stage 11C: 6-Slot Equipment, 24-Slot Bag, Helena Forge, World Map & 3 Expansion Blockades
+  inventoryCategoryGear: string;
+  ledgerTabMap: string;
+  worldMapTitle: string;
+  worldMapSubtitle: string;
+  worldMapYouAreHere: string;
+  worldMapLockedBadge: string;
+  worldMapHudButton: string;
+  equipPanelTitle: string;
+  equipSlotHelmet: string;
+  equipSlotArmor: string;
+  equipSlotOutfit: string;
+  equipSlotBoots: string;
+  equipSlotWeapon: string;
+  equipSlotAmulet: string;
+  equipEmptyLabel: string;
+  equipUnequipAction: string;
+  equipSuccessToast: string;
+  unequipSuccessToast: string;
+  shopForgePromptXbox: string;
+  shopForgePromptKeyboard: string;
+  blockadeBridgePromptXbox: string;
+  blockadeBridgePromptKeyboard: string;
+  blockadeBridgeMessage: string;
+  blockadeGatePromptXbox: string;
+  blockadeGatePromptKeyboard: string;
+  blockadeGateMessage: string;
+  blockadeBoatPromptXbox: string;
+  blockadeBoatPromptKeyboard: string;
+  blockadeBoatMessage: string;
 }
 
 export const DICTIONARY: Record<Language, TranslationDictionary> = {
@@ -544,7 +574,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     ledgerHudLabel: 'Livro-Caixa',
     ledgerTitle: 'Livro-Caixa',
     ledgerSubtitle: 'Registros, Provisões e a Lenda de Alistair Vane',
-    ledgerTabInventory: 'Inventário (12)',
+    ledgerTabInventory: 'Inventário (24)',
     ledgerTabCards: 'Álbum das 12 Cartas',
     inventoryEmptySlot: 'Espaço Vazio',
     inventoryEmptyDesc: 'Colha safras na Fazenda Raiz-Funda para guardar, comer ou vender na Caixa de Embarque.',
@@ -784,11 +814,11 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     shopOwnedBadge: 'Adquirido',
     shopEquipOutfitAction: 'Vestir Traje',
     shopFurnitureInstalledBadge: 'Na Casa',
-    shopBackpackUpgradedBadge: 'Mochila 18 Slots',
+    shopBackpackUpgradedBadge: 'Mochila Reforçada',
     shopCharismaDiscountNote: 'Desconto total aplicado',
     shopOutfitEquippedToast: 'Novo traje equipado',
     shopFurnitureBoughtToast: 'Móvel instalado dentro de casa',
-    shopBackpackUpgradedToast: 'Mochila Expandida! Agora 18 slots no Livro-Caixa.',
+    shopBackpackUpgradedToast: 'Mochila de Couro Reforçada equipada! +20 Energia Máxima!',
     inventoryCategoryBait: 'Isca de Pesca',
     churchCharityAction: 'Caridade & Oração (+1 Fé)',
     churchStudyAction: 'Estudar Manuscritos (+1 Sabedoria)',
@@ -913,7 +943,39 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     needPickaxeToast: 'Precisa da Picareta para quebrar pedras!',
     gymDoorPromptXbox: '[A] Academia Ferro & Vigor (Treinar)',
     gymDoorPromptKeyboard: '[E] Academia Ferro & Vigor (Treinar)',
-    gymDoorInteriorSoonToast: 'Treino concluído na Academia! (Interior dedicado chega na Etapa 11B)',
+    gymDoorInteriorSoonToast: 'Treino concluído na Academia!',
+    inventoryCategoryGear: 'Equipamento',
+    ledgerTabMap: 'Mapa',
+    worldMapTitle: 'Mapa de Cinzaverde',
+    worldMapSubtitle: 'Regiões exploráveis e rotas bloqueadas para futuras expansões.',
+    worldMapYouAreHere: 'Você está aqui',
+    worldMapLockedBadge: 'Expansão Futura (Bloqueado)',
+    worldMapHudButton: '[M] Mapa',
+    equipPanelTitle: 'Equipamentos (6 Slots)',
+    equipSlotHelmet: 'Capacete',
+    equipSlotArmor: 'Armadura',
+    equipSlotOutfit: 'Traje',
+    equipSlotBoots: 'Botas',
+    equipSlotWeapon: 'Arma',
+    equipSlotAmulet: 'Amuleto',
+    equipEmptyLabel: 'Vazio',
+    equipUnequipAction: 'Desequipar / Trocar Traje',
+    equipSuccessToast: 'Equipado',
+    unequipSuccessToast: 'Desequipado',
+    shopForgePromptXbox: '[A] Forja de Armas & Armaduras',
+    shopForgePromptKeyboard: '[E] Forja de Armas & Armaduras',
+    blockadeBridgePromptXbox: '[A] Ler Placa da Ponte',
+    blockadeBridgePromptKeyboard: '[E] Ler Placa da Ponte',
+    blockadeBridgeMessage:
+      'Ponte da Estrada para a Capital — Em reconstrução pela Prefeitura. Em breve!',
+    blockadeGatePromptXbox: '[A] Inspecionar Portão Selado',
+    blockadeGatePromptKeyboard: '[E] Inspecionar Portão Selado',
+    blockadeGateMessage:
+      'Um selo ancestral bloqueia o caminho para o Santuário Antigo...',
+    blockadeBoatPromptXbox: '[A] Ler Placa do Cais',
+    blockadeBoatPromptKeyboard: '[E] Ler Placa do Cais',
+    blockadeBoatMessage:
+      'A névoa densa impede a travessia para a Ilha da Névoa por enquanto...',
   },
   en: {
     gameTitle: 'Magical Farm Adventure',
@@ -1000,7 +1062,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     ledgerHudLabel: 'Ledger',
     ledgerTitle: 'Ledger Book',
     ledgerSubtitle: 'Accounts, Provisions & the Legend of Alistair Vane',
-    ledgerTabInventory: 'Inventory (12)',
+    ledgerTabInventory: 'Inventory (24)',
     ledgerTabCards: '12-Card Album',
     inventoryEmptySlot: 'Empty Slot',
     inventoryEmptyDesc: 'Harvest crops on Deep-Root Farm to keep, eat for energy, or sell in the Shipping Box.',
@@ -1369,7 +1431,39 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     needPickaxeToast: 'You need a Pickaxe to break rocks!',
     gymDoorPromptXbox: '[A] Iron & Vigor Gym (Train)',
     gymDoorPromptKeyboard: '[E] Iron & Vigor Gym (Train)',
-    gymDoorInteriorSoonToast: 'Gym session complete! (Dedicated interior arrives in Stage 11B)',
+    gymDoorInteriorSoonToast: 'Gym session complete!',
+    inventoryCategoryGear: 'Equipment',
+    ledgerTabMap: 'Map',
+    worldMapTitle: 'Map of Cinzaverde',
+    worldMapSubtitle: 'Explorable regions and sealed routes for future expansions.',
+    worldMapYouAreHere: 'You are here',
+    worldMapLockedBadge: 'Future Expansion (Locked)',
+    worldMapHudButton: '[M] Map',
+    equipPanelTitle: 'Equipment (6 Slots)',
+    equipSlotHelmet: 'Helmet',
+    equipSlotArmor: 'Armor',
+    equipSlotOutfit: 'Outfit',
+    equipSlotBoots: 'Boots',
+    equipSlotWeapon: 'Weapon',
+    equipSlotAmulet: 'Amulet',
+    equipEmptyLabel: 'Empty',
+    equipUnequipAction: 'Unequip / Cycle Outfit',
+    equipSuccessToast: 'Equipped',
+    unequipSuccessToast: 'Unequipped',
+    shopForgePromptXbox: '[A] Weapons & Armor Forge',
+    shopForgePromptKeyboard: '[E] Weapons & Armor Forge',
+    blockadeBridgePromptXbox: '[A] Read Bridge Sign',
+    blockadeBridgePromptKeyboard: '[E] Read Bridge Sign',
+    blockadeBridgeMessage:
+      'Capital Road Bridge — Under reconstruction by Town Hall. Coming soon!',
+    blockadeGatePromptXbox: '[A] Inspect Sealed Gate',
+    blockadeGatePromptKeyboard: '[E] Inspect Sealed Gate',
+    blockadeGateMessage:
+      'An ancient seal blocks the path to the Ancient Sanctuary...',
+    blockadeBoatPromptXbox: '[A] Read Pier Sign',
+    blockadeBoatPromptKeyboard: '[E] Read Pier Sign',
+    blockadeBoatMessage:
+      'Dense fog prevents crossing to the Island of Mist for now...',
   },
 };
 

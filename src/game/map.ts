@@ -1,5 +1,6 @@
 import type { CraftingStationId } from '../data/economy';
 import type { FurnitureId, ShopId } from '../data/shops';
+import type { ExpansionKey, UnlockedExpansions } from '../equipment';
 import {
   BuildingDoorZone,
   getInteriorDefinition,
@@ -130,7 +131,11 @@ export type PropKind =
   | 'forge-blueprint-desk'
   | 'lab-flask-shelf'
   | 'lab-alchemy-table'
-  | 'lab-med-cot';
+  | 'lab-med-cot'
+  // Expansion Blockade Props (Capital Bridge, Sanctuary Gate, Mist Island Boat)
+  | 'blockade-bridge'
+  | 'blockade-gate'
+  | 'blockade-boat';
 
 export interface WorldProp {
   id: string;
@@ -157,6 +162,8 @@ export type NpcDirection = 'down' | 'left' | 'right' | 'up';
 export interface NpcEntity {
   id: string;
   npcId: NpcId;
+  /** Strict environment ownership so NPCs can NEVER render or interact across maps/walls */
+  mapId: MapId;
   nameKey:
     | 'npcGideonName'
     | 'npcBartolomeuName'
@@ -253,6 +260,15 @@ export interface GymActivityZone {
   radius: number;
 }
 
+export interface ExpansionBlockadeZone {
+  key: ExpansionKey;
+  x: number;
+  y: number;
+  radius: number;
+  propId: string;
+  colliderRef: Rect;
+}
+
 export type ForageItemKind = 'hardwood' | 'phosphor_mushroom' | 'rare_herb';
 
 export interface ForageNode {
@@ -294,6 +310,7 @@ export class GameMap {
   public forageNodes: ForageNode[] = [];
   public fishingZones: FishingZone[] = [];
   public doors: BuildingDoorZone[] = [];
+  public expansionBlockades: ExpansionBlockadeZone[] = [];
 
   // Interactive zones (nullable when not on that map)
   public houseDoorZone: ZonePoint | null = null;
@@ -698,6 +715,7 @@ export class GameMap {
     this.npcs.push({
       id: 'npc-gideon',
       npcId: 'gideon',
+      mapId: this.id,
       nameKey: 'npcGideonName',
       titleKey: 'npcGideonTitle',
       x: gideonX,
@@ -856,7 +874,10 @@ export class GameMap {
     this.setTile(12, 13, TileType.GrassWild);
     this.setTile(17, 13, TileType.GrassWild);
 
-    // 3. World boundaries (leaving North cols 11..12, East rows 10..11, South cols 14..15, West rows 10..11 open!)
+    // East Capital Bridge expansion road (cols 25..29, rows 15..16 — blocked by collapsed bridge rubble!)
+    this.fillRectTiles(25, 15, 5, 2, TileType.Cobblestone);
+
+    // 3. World boundaries (leaving North cols 11..12, East rows 10..11 + Capital Bridge rows 15..16, South cols 14..15, West rows 10..11 open!)
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
@@ -868,9 +889,10 @@ export class GameMap {
       // Southern stone curb & trees split around Beach avenue (cols 14..15)
       { x: 0, y: 18 * T + 6, w: 14 * T - 2, h: 2 * T },
       { x: 16 * T + 2, y: 18 * T + 6, w: this.width - (16 * T + 2), h: 2 * T },
-      // Eastern border trees split around Gym avenue (rows 10..11)
+      // Eastern border trees split around Gym avenue (rows 10..11) and Capital Bridge (rows 15..16)
       { x: 28 * T + 6, y: 0, w: 2 * T, h: 10 * T - 2 },
-      { x: 28 * T + 6, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) }
+      { x: 28 * T + 6, y: 12 * T + 2, w: 2 * T, h: 3 * T - 4 },
+      { x: 28 * T + 6, y: 17 * T + 2, w: 2 * T, h: this.height - (17 * T + 2) }
     );
 
     // Exits from Cinzaverde Square
@@ -1206,7 +1228,31 @@ export class GameMap {
       this.addIronLamp(ironLamps[i].col, ironLamps[i].row, i);
     }
 
-    // 10. Framing Cozy-Gothic Pines leaving North (cols 11..12), East (rows 10..11), and South (cols 14..15) avenues open
+    // Expansion Blockade #1: Ponte Quebrada da Capital (East-South Road of Central Square)
+    const brX = 27 * T - 4;
+    const brY = 14 * T + 20;
+    const brCol: Rect = { x: brX + 8, y: brY + 12, w: 54, h: 52 };
+    this.props.push({
+      id: 'blockade-capital-bridge',
+      kind: 'blockade-bridge',
+      x: brX,
+      y: brY,
+      w: 72,
+      h: 72,
+      sortY: brY + 62,
+      colliderRef: brCol,
+    });
+    this.colliders.push(brCol);
+    this.expansionBlockades.push({
+      key: 'capitalBridge',
+      x: brX + 18,
+      y: brY + 38,
+      radius: 62,
+      propId: 'blockade-capital-bridge',
+      colliderRef: brCol,
+    });
+
+    // 10. Framing Cozy-Gothic Pines leaving North (cols 11..12), East Gym (rows 10..11), East Bridge (rows 15..16), and South (cols 14..15) open
     for (let c = 0; c < this.cols; c += 2) {
       if (c >= 10 && c <= 13) continue;
       this.addTree(c * T + ((c % 3) * 3 - 4), 0 * T + 2, c % 3);
@@ -1217,7 +1263,7 @@ export class GameMap {
     for (const r of [4, 7, 13, 16, 18]) {
       this.addTree(-8, r * T - 6, r % 3);
     }
-    for (const r of [4, 7, 13, 16, 18]) {
+    for (const r of [4, 7, 13, 18]) {
       this.addTree(28 * T + 10, r * T - 6, (r + 2) % 3);
     }
     for (let c = 2; c <= 27; c += 3) {
@@ -1225,7 +1271,6 @@ export class GameMap {
       this.addTree(c * T, 18 * T + 4, c % 3);
     }
     this.addRock(3 * T + 6, 16 * T + 16, 0);
-    this.addRock(26 * T + 4, 15 * T + 10, 1);
   }
 
   private addNpcEntity(
@@ -1271,6 +1316,7 @@ export class GameMap {
     this.npcs.push({
       id,
       npcId,
+      mapId: this.id,
       nameKey,
       titleKey,
       x,
@@ -1358,54 +1404,76 @@ export class GameMap {
     const T = this.tileSize;
     this.setupInteriorShell('house');
 
-    // Warm stone hearth at upper center
-    const hearthX = 13 * T + 4;
-    const hearthY = 6 * T - 10;
+    // Warm base woven rug in the center of the living area (always cozy; upgrades when Rustic Rug is bought)
     this.props.push({
-      id: 'house-hearth',
-      kind: 'house-hearth',
-      x: hearthX,
-      y: hearthY,
-      w: 58,
-      h: 48,
-      sortY: hearthY + 42,
-    });
-    this.colliders.push({ x: hearthX + 4, y: hearthY + 20, w: 50, h: 24 });
-    this.lights.push({
-      x: hearthX + 29,
-      y: hearthY + 32,
-      radius: 120,
-      color: 'lamp',
-      intensity: 0.8,
-      flickerSpeed: 4.5,
-      phase: 0.2,
+      id: 'house-base-rug',
+      kind: 'house-rug',
+      x: 13 * T + 8,
+      y: 10 * T + 8,
+      w: 112,
+      h: 70,
+      sortY: 1,
     });
 
-    // Time-reactive window on north wall (reflects dawn/day/twilight/night sky!)
-    this.props.push({
-      id: 'house-window-north',
-      kind: 'house-window',
-      x: 18 * T + 6,
-      y: 5 * T + 24,
-      w: 44,
-      h: 34,
-      sortY: 6 * T + 4,
-    });
-
-    // Cozy Farmhouse Bed on West wall (interactable to open Sleep Prompt!)
-    const bedX = 9 * T + 14;
-    const bedY = 8 * T + 6;
+    // Real Cozy Farmhouse Bed (bed.png) in the upper-left corner — [A]/[E] opens Sleep Prompt!
+    const bedX = 9 * T + 10;
+    const bedY = 6 * T + 12;
     this.props.push({
       id: 'house-bed',
       kind: 'house-bed',
       x: bedX,
       y: bedY,
-      w: 48,
-      h: 64,
-      sortY: bedY + 56,
+      w: 58,
+      h: 72,
+      sortY: bedY + 64,
     });
-    this.colliders.push({ x: bedX + 4, y: bedY + 12, w: 40, h: 46 });
-    this.bedZone = { x: bedX + 48, y: bedY + 36, radius: 58 };
+    this.colliders.push({ x: bedX + 4, y: bedY + 14, w: 50, h: 52 });
+    this.bedZone = { x: bedX + 46, y: bedY + 56, radius: 64 };
+
+    // Real Lit Stone Fireplace (fireplace.png) centered on the North wall with animated warm amber glow
+    const hearthX = 14 * T - 2;
+    const hearthY = 5 * T + 14;
+    this.props.push({
+      id: 'house-hearth',
+      kind: 'house-hearth',
+      x: hearthX,
+      y: hearthY,
+      w: 68,
+      h: 58,
+      sortY: hearthY + 52,
+    });
+    this.colliders.push({ x: hearthX + 6, y: hearthY + 26, w: 56, h: 26 });
+    this.lights.push({
+      x: hearthX + 34,
+      y: hearthY + 42,
+      radius: 145,
+      color: 'lamp',
+      intensity: 0.88,
+      flickerSpeed: 4.5,
+      phase: 0.2,
+    });
+
+    // Two framed time-reactive windows flanking the north fireplace (dawn/day/twilight/night sky!)
+    this.props.push(
+      {
+        id: 'house-window-north-west',
+        kind: 'house-window',
+        x: 11 * T + 22,
+        y: 5 * T + 22,
+        w: 44,
+        h: 34,
+        sortY: 6 * T + 4,
+      },
+      {
+        id: 'house-window-north-east',
+        kind: 'house-window',
+        x: 17 * T + 4,
+        y: 5 * T + 22,
+        w: 44,
+        h: 34,
+        sortY: 6 * T + 4,
+      }
+    );
   }
 
   /**
@@ -2288,7 +2356,7 @@ export class GameMap {
     });
 
     // Heavy Iron Anvil near the Furnace
-    const anvX = 11 * T + 8;
+    const anvX = 10 * T + 10;
     const anvY = 9 * T + 12;
     this.props.push({
       id: 'forge-anvil',
@@ -2301,49 +2369,65 @@ export class GameMap {
     });
     this.colliders.push({ x: anvX + 6, y: anvY + 10, w: 32, h: 18 });
 
-    // Automaton Blueprint Drafting Desk in center-east
-    const bpX = 14 * T + 8;
-    const bpY = 9 * T + 8;
+    // Weapons & Armor Armory Shop Counter (uses real shop_counter.png) — opens Helena's Forge Shop!
+    const cntX = 13 * T + 4;
+    const cntY = 9 * T + 4;
+    this.props.push({
+      id: 'forge-shop-counter',
+      kind: 'shop-counter',
+      x: cntX,
+      y: cntY,
+      w: 112,
+      h: 38,
+      sortY: cntY + 30,
+      variant: 4,
+    });
+    this.colliders.push({ x: cntX + 4, y: cntY + 10, w: 104, h: 24 });
+    this.shopZones.push({ shopId: 'forge', x: cntX + 56, y: cntY + 38, radius: 66 });
+
+    // Automaton Blueprint Drafting Desk in East corner
+    const bpX = 17 * T + 22;
+    const bpY = 10 * T + 22;
     this.props.push({
       id: 'forge-blueprint-desk',
       kind: 'forge-blueprint-desk',
       x: bpX,
       y: bpY,
-      w: 84,
-      h: 42,
-      sortY: bpY + 36,
+      w: 76,
+      h: 38,
+      sortY: bpY + 32,
     });
-    this.colliders.push({ x: bpX + 6, y: bpY + 14, w: 72, h: 22 });
+    this.colliders.push({ x: bpX + 6, y: bpY + 12, w: 64, h: 20 });
 
     // Cozy Corner Bed in North-East corner
-    const bedX = 18 * T + 16;
+    const bedX = 18 * T + 18;
     const bedY = 6 * T + 12;
     this.props.push({
       id: 'helena-bed',
       kind: 'house-bed',
       x: bedX,
       y: bedY,
-      w: 48,
+      w: 52,
       h: 64,
       sortY: bedY + 56,
     });
-    this.colliders.push({ x: bedX + 4, y: bedY + 12, w: 40, h: 46 });
+    this.colliders.push({ x: bedX + 4, y: bedY + 12, w: 44, h: 46 });
 
-    // Helena Ferro-Frio working between her anvil and blueprint table!
+    // Helena Ferro-Frio behind her Weapons & Armor Forge counter!
     this.addNpcEntity(
       'npc-helena',
       'helena',
       'helena',
       'npcHelenaName',
       'npcHelenaTitle',
-      13 * T + 14,
-      11 * T + 14,
+      14 * T + 24,
+      8 * T + 22,
       {
-        patrolSpeed: 24,
+        patrolSpeed: 22,
+        interactRadius: 76,
         patrolWaypoints: [
-          { x: 13 * T + 14, y: 11 * T + 14 },
-          { x: 16 * T + 14, y: 11 * T + 14 },
-          { x: 12 * T + 26, y: 12 * T + 14 },
+          { x: 14 * T + 14, y: 8 * T + 22 },
+          { x: 15 * T + 24, y: 8 * T + 22 },
         ],
       }
     );
@@ -2478,8 +2562,8 @@ export class GameMap {
     }
 
     if (ownedFurniture.includes('bookshelf')) {
-      const bx = 10 * T + 26;
-      const by = 6 * T + 4;
+      const bx = 18 * T + 18;
+      const by = 6 * T + 6;
       this.props.push({
         id: 'dyn-furn-bookshelf',
         kind: 'house-bookshelf',
@@ -2492,8 +2576,8 @@ export class GameMap {
     }
 
     if (ownedFurniture.includes('painting_cinzaverde')) {
-      const px = 16 * T + 6;
-      const py = 5 * T + 26;
+      const px = 16 * T + 4;
+      const py = 5 * T + 22;
       this.props.push({
         id: 'dyn-furn-painting',
         kind: 'house-painting',
@@ -2959,6 +3043,30 @@ export class GameMap {
       });
     }
 
+    // Expansion Blockade #3: Mist Island Boat & Pier Signpost at the East Tip of Mist Pier
+    const boatX = 25 * T + 10;
+    const boatY = 14 * T + 2;
+    const boatCol: Rect = { x: boatX + 10, y: boatY + 12, w: 54, h: 38 };
+    this.props.push({
+      id: 'blockade-mist-island',
+      kind: 'blockade-boat',
+      x: boatX,
+      y: boatY,
+      w: 74,
+      h: 56,
+      sortY: boatY + 48,
+      colliderRef: boatCol,
+    });
+    this.colliders.push(boatCol);
+    this.expansionBlockades.push({
+      key: 'mistIsland',
+      x: boatX + 14,
+      y: boatY + 20,
+      radius: 64,
+      propId: 'blockade-mist-island',
+      colliderRef: boatCol,
+    });
+
     // Coastal Iron Lamps
     this.addIronLamp(5, 10, 0);
     this.addIronLamp(12, 10, 1);
@@ -3005,18 +3113,55 @@ export class GameMap {
     this.fillRectTiles(4, 7, 7, 4, TileType.GrassWild);
     this.fillRectTiles(20, 7, 6, 5, TileType.GrassWild);
 
-    // World & forest perimeter colliders leaving South exit (cols 13..16) open back to Farm
+    // Mossy stone avenue heading North to the Sealed Ancient Gate (cols 13..16, rows 2..6)
+    this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
+
+    // World & forest perimeter colliders leaving South exit (cols 13..16) open back to Farm & North Gate alcove open
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
-      { x: 0, y: 0, w: this.width, h: 3 * T },
+      { x: 0, y: 0, w: 13 * T - 2, h: 3 * T },
+      { x: 17 * T + 2, y: 0, w: this.width - (17 * T + 2), h: 3 * T },
       { x: 0, y: 0, w: 2 * T + 10, h: this.height },
       { x: 27 * T + 14, y: 0, w: 3 * T, h: this.height },
       { x: 0, y: 17 * T + 8, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 17 * T + 8, w: this.width, h: 3 * T }
     );
     this.southExitZone = { x: 13 * T, y: 19 * T + 4, w: 4 * T, h: 28 };
+
+    // Expansion Blockade #2: Sealed Ancient Gate with Glowing Green Runes at Extreme North of Woods
+    const gateX = 13 * T + 4;
+    const gateY = 2 * T - 4;
+    const gateCol: Rect = { x: gateX, y: gateY + 18, w: 120, h: 34 };
+    this.props.push({
+      id: 'blockade-sanctuary-gate',
+      kind: 'blockade-gate',
+      x: gateX,
+      y: gateY,
+      w: 120,
+      h: 60,
+      sortY: gateY + 52,
+      colliderRef: gateCol,
+    });
+    this.colliders.push(gateCol);
+    this.lights.push({
+      x: gateX + 60,
+      y: gateY + 30,
+      radius: 86,
+      color: 'rune',
+      intensity: 0.72,
+      flickerSpeed: 2.0,
+      phase: 0.4,
+    });
+    this.expansionBlockades.push({
+      key: 'sanctuaryGate',
+      x: gateX + 60,
+      y: gateY + 58,
+      radius: 66,
+      propId: 'blockade-sanctuary-gate',
+      colliderRef: gateCol,
+    });
 
     // Gnarled Ancient Hollow Tree (West Grove — hides Card #06!)
     const gTreeX = 3 * T + 10;
@@ -3114,9 +3259,9 @@ export class GameMap {
     this.addTree(24 * T + 12, 9 * T + 16, 1, true, 'pine');
     this.addTree(22 * T + 18, 14 * T + 8, 0, true, 'oak');
 
-    // Dense perimeter pines
+    // Dense perimeter pines (leaving North Sanctuary Gate cols 13..16 and Silas Dispensary cols 19..25 open!)
     for (let c = 1; c < 29; c += 2) {
-      if (c >= 19 && c <= 25) continue;
+      if ((c >= 12 && c <= 17) || (c >= 19 && c <= 25)) continue;
       this.addTree(c * T, 1 * T + 4, c % 3, false, 'pine');
     }
     for (let r = 4; r <= 16; r += 3) {
@@ -3675,10 +3820,18 @@ export class GameMap {
    * and attentive look-at-player behavior. Gideon stays at his farm post and turns toward
    * the protagonist when approached.
    */
-  public updateNpcs(dt: number, playerX: number, playerY: number, frozen = false): void {
+  public updateNpcs(
+    dt: number,
+    playerX: number,
+    playerY: number,
+    currentMap: MapId = this.id,
+    frozen = false
+  ): void {
     const lookDirs: readonly NpcDirection[] = ['down', 'left', 'down', 'right'];
 
     for (const npc of this.npcs) {
+      // Strict same-environment rule: never update or orient an NPC belonging to another map
+      if (npc.mapId !== currentMap) continue;
       const distToPlayer = Math.hypot(playerX - npc.x, playerY - npc.y);
       const nearPlayer = distToPlayer <= 74;
 
@@ -3822,10 +3975,44 @@ export class GameMap {
     return 'grass';
   }
 
-  public getNearestNpc(px: number, py: number): NpcEntity | null {
+  public applyExpansionUnlocks(unlocked: UnlockedExpansions): void {
+    for (const b of this.expansionBlockades) {
+      const isOpen = unlocked[b.key];
+      const prop = this.props.find((p) => p.id === b.propId);
+      if (isOpen) {
+        if (prop) {
+          this.props = this.props.filter((p) => p.id !== b.propId);
+        }
+        const cIdx = this.colliders.indexOf(b.colliderRef);
+        if (cIdx !== -1) this.colliders.splice(cIdx, 1);
+      }
+    }
+  }
+
+  public getNearestExpansionBlockade(
+    px: number,
+    py: number,
+    unlocked: UnlockedExpansions
+  ): ExpansionBlockadeZone | null {
+    let best: ExpansionBlockadeZone | null = null;
+    let bestDist = Infinity;
+    for (const b of this.expansionBlockades) {
+      if (unlocked[b.key]) continue;
+      const dist = Math.hypot(px - b.x, py - b.y);
+      if (dist <= b.radius && dist < bestDist) {
+        best = b;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  public getNearestNpc(px: number, py: number, currentMap: MapId = this.id): NpcEntity | null {
     let best: NpcEntity | null = null;
     let bestDist = Infinity;
     for (const npc of this.npcs) {
+      // Strict same-environment rule: an indoor NPC can NEVER interact with an outdoor player (and vice versa)
+      if (npc.mapId !== currentMap) continue;
       const dist = Math.hypot(px - npc.x, py - npc.y);
       if (dist <= npc.interactRadius && dist < bestDist) {
         best = npc;

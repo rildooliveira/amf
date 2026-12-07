@@ -131,6 +131,17 @@ export class MinesSystem {
     return this.hp - before;
   }
 
+  public setMaxHpBonus(bonus: number): void {
+    const newMax = MINE_CONFIG.MAX_HP + Math.max(0, Math.round(bonus));
+    const diff = newMax - this.maxHp;
+    this.maxHp = newMax;
+    if (diff > 0) {
+      this.hp = Math.min(this.maxHp, this.hp + diff);
+    } else {
+      this.hp = Math.min(this.maxHp, this.hp);
+    }
+  }
+
   public restoreFullHp(): void {
     this.hp = this.maxHp;
   }
@@ -346,12 +357,13 @@ export class MinesSystem {
     strength: number,
     dexterity: number,
     hasFighterProf: boolean,
-    hasScoutProf: boolean
+    hasScoutProf: boolean,
+    equipmentAttackBonus = 0
   ): SwordSwingOutcome | null {
     if (!this.floorState || this.swingCooldown > 0) return null;
     this.swingCooldown = MINE_CONFIG.SWING_COOLDOWN;
 
-    const range = 46;
+    const range = 48;
     const offset = {
       north: { x: 0, y: -24 },
       south: { x: 0, y: 20 },
@@ -363,7 +375,7 @@ export class MinesSystem {
     const cy = py + offset.y;
 
     const critChance = Math.min(0.65, 0.1 + dexterity * 0.03 + (hasScoutProf ? 0.15 : 0));
-    const baseDmg = Math.round((18 + strength * 3) * (hasFighterProf ? 1.2 : 1));
+    const baseDmg = Math.round((18 + strength * 3 + Math.max(0, equipmentAttackBonus)) * (hasFighterProf ? 1.2 : 1));
 
     let hitCount = 0;
     let critCount = 0;
@@ -545,7 +557,8 @@ export class MinesSystem {
   public update(
     dt: number,
     playerX: number,
-    playerY: number
+    playerY: number,
+    equipmentDefense = 0
   ): {
     playerDamaged: number;
     playerDefeated: boolean;
@@ -659,10 +672,11 @@ export class MinesSystem {
       e.x = Math.max(minX, Math.min(maxX, e.x + (moveX + e.vx) * dt));
       e.y = Math.max(minY, Math.min(maxY, e.y + (moveY + e.vy) * dt));
 
-      // Contact damage to player
+      // Contact damage to player (mitigated by equipped Helmet/Armor/Boots/Amulet DEF)
       if (this.playerInvulnTimer <= 0 && dist < 22) {
-        this.hp = Math.max(0, this.hp - e.damage);
-        playerDamaged = e.damage;
+        const reducedDamage = Math.max(1, Math.round(e.damage - equipmentDefense * 0.45));
+        this.hp = Math.max(0, this.hp - reducedDamage);
+        playerDamaged = reducedDamage;
         this.playerInvulnTimer = 0.95;
         cameraShake = Math.max(cameraShake, e.kind === 'golem' ? 4.8 : 2.8);
       }

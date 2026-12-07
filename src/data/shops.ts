@@ -2,7 +2,7 @@ import type { Language } from '../game/config';
 import type { ItemId } from '../game/farming';
 import type { NpcId } from '../relationships';
 
-export type ShopId = 'bakery' | 'general' | 'furniture' | 'tailor' | 'beach';
+export type ShopId = 'bakery' | 'general' | 'furniture' | 'tailor' | 'beach' | 'forge';
 
 export type FurnitureId =
   | 'rug_rustic'
@@ -198,18 +198,18 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: 'South-Wind General Store',
     },
     subtitles: {
-      'pt-BR': 'Lucas Vento-Sul · Sementes, Biofertilizante e Mochila Ampliada (+6 slots).',
-      en: 'Lucas South-Wind · Seeds, Bio-Fertilizer, and Expanded Backpack (+6 slots).',
+      'pt-BR': 'Lucas Vento-Sul · Sementes, Biofertilizante e Mochila Reforçada (+20 Energia Máx).',
+      en: 'Lucas South-Wind · Seeds, Bio-Fertilizer, and Reinforced Pack (+20 Max Energy).',
     },
     offers: [
       {
         offerId: 'upgrade_backpack_18',
         kind: 'backpack_upgrade',
         price: 350,
-        names: { 'pt-BR': 'Mochila Ampliada (+6 Slots)', en: 'Expanded Backpack (+6 Slots)' },
+        names: { 'pt-BR': 'Mochila de Expedição (+20 Energia)', en: 'Expedition Pack (+20 Energy)' },
         descriptions: {
-          'pt-BR': 'Amplia permanentemente seu Inventário no Livro-Caixa de 12 para 18 espaços.',
-          en: 'Permanently expands your Ledger Inventory from 12 to 18 slots.',
+          'pt-BR': 'Alças ergonômicas de couro para sua Mochila de 24 slots, concedendo +20 de Energia Máxima.',
+          en: 'Ergonomic leather straps for your 24-slot bag, granting +20 Max Energy permanently.',
         },
       },
       { offerId: 'gen_axe', kind: 'item', itemId: 'axe', price: 85 },
@@ -275,6 +275,27 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'beach_rod_basic', kind: 'item', itemId: 'fishing_rod_basic', price: 150 },
       { offerId: 'beach_rod_fiber', kind: 'item', itemId: 'fishing_rod_fiber', price: 450 },
       { offerId: 'beach_mist_bait', kind: 'item', itemId: 'bait_mist', price: 20 },
+    ],
+  },
+  forge: {
+    id: 'forge',
+    keeperNpcId: 'helena',
+    supportsSellTab: true,
+    titles: {
+      'pt-BR': 'Forja & Armaria Ferro-Frio',
+      en: 'Cold-Iron Weapons & Armor Forge',
+    },
+    subtitles: {
+      'pt-BR': 'Helena Ferro-Frio · Armas, armaduras e equipamentos forjados para as Catacumbas.',
+      en: 'Helena Cold-Iron · Hand-forged weapons, armor, and gear for the Catacombs.',
+    },
+    offers: [
+      { offerId: 'forge_sword_iron', kind: 'item', itemId: 'gear_sword_iron', price: 300 },
+      { offerId: 'forge_sword_mist', kind: 'item', itemId: 'gear_sword_mist', price: 950 },
+      { offerId: 'forge_helmet_iron', kind: 'item', itemId: 'gear_helmet_iron', price: 250 },
+      { offerId: 'forge_armor_plate', kind: 'item', itemId: 'gear_armor_plate', price: 550 },
+      { offerId: 'forge_boots_iron', kind: 'item', itemId: 'gear_boots_iron', price: 300 },
+      { offerId: 'forge_amulet_mist', kind: 'item', itemId: 'gear_amulet_mist', price: 420 },
     ],
   },
 };

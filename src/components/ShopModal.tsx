@@ -23,6 +23,7 @@ import {
   ITEM_CATALOG,
   ItemKind,
 } from '../game/farming';
+import { formatGearBonusSummary, GEAR_STATS_CATALOG } from '../equipment';
 import { TranslationDictionary } from '../game/i18n';
 import { NPC_CATALOG } from '../relationships';
 import { ControlPromptBadge } from './ControlPrompts';
@@ -135,6 +136,7 @@ export function ShopModal({
     if (kind === 'forage') return t.inventoryCategoryForage;
     if (kind === 'ore') return t.inventoryCategoryOre;
     if (kind === 'drop') return t.inventoryCategoryDrop;
+    if (kind === 'gear') return t.inventoryCategoryGear;
     return t.inventoryCategoryCrop;
   };
 
@@ -188,6 +190,8 @@ export function ShopModal({
           ? t.inventoryCategoryFertilizer
           : itemDef?.kind === 'tool'
           ? t.inventoryCategoryTool
+          : itemDef?.kind === 'gear'
+          ? t.inventoryCategoryGear
           : itemDef?.kind === 'bait'
           ? t.inventoryCategoryBait
           : t.inventoryCategorySeed,
@@ -402,6 +406,11 @@ export function ShopModal({
                           {itemDef?.energyRestore && (
                             <span className="text-[#3FE0A0]">+{itemDef.energyRestore} E</span>
                           )}
+                          {offer.itemId && GEAR_STATS_CATALOG[offer.itemId] && (
+                            <span className="text-[#3FE0A0]">
+                              {formatGearBonusSummary(offer.itemId, lang)}
+                            </span>
+                          )}
                           {meta.badge && (
                             <span className="inline-flex items-center gap-0.5 text-[#3FE0A0]">
                               <Check className="w-2.5 h-2.5" aria-hidden="true" />
@@ -475,6 +484,15 @@ export function ShopModal({
                               : ''}
                           </span>
                         </div>
+                      </div>
+                    )}
+
+                    {focusedItemDef?.id && GEAR_STATS_CATALOG[focusedItemDef.id] && (
+                      <div className="pt-2 border-t border-[#4A3528]/80 flex items-center justify-between font-pixel text-xs">
+                        <span className="text-[#EFE4CE]/70">{t.equipPanelTitle}</span>
+                        <span className="text-[#3FE0A0] font-bold">
+                          {formatGearBonusSummary(focusedItemDef.id, lang)}
+                        </span>
                       </div>
                     )}
 

@@ -4,6 +4,8 @@ export type AssetCategory =
   | 'enemies'
   | 'crops'
   | 'buildings'
+  | 'furniture'
+  | 'gear'
   | 'nature'
   | 'ui'
   | 'xbox_store';
@@ -489,7 +491,12 @@ export const ASSET_MANIFEST = {
     frameHeight: 64,
   },
 
-  // ===== 6 Closed Exterior Buildings (192x192) =====
+  uiWorldMap: {
+    path: '/assets/ui/world_map.jpg',
+    category: 'ui',
+  },
+
+  // ===== 14 Closed Exterior Buildings =====
   buildingFarmhouse: {
     path: '/assets/buildings/farmhouse.png',
     category: 'buildings',
@@ -525,6 +532,106 @@ export const ASSET_MANIFEST = {
     category: 'buildings',
     frameWidth: 192,
     frameHeight: 192,
+  },
+  buildingTownHall: {
+    path: '/assets/buildings/town_hall.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingClockTower: {
+    path: '/assets/buildings/clock_tower.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingGeneralStore: {
+    path: '/assets/buildings/general_store.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingCarpenterShop: {
+    path: '/assets/buildings/carpenter_shop.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingTailorShop: {
+    path: '/assets/buildings/tailor_shop.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingWeaponsForge: {
+    path: '/assets/buildings/weapons_forge.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingApothecary: {
+    path: '/assets/buildings/apothecary.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingGazebo: {
+    path: '/assets/buildings/gazebo.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+
+  // ===== 4 Interior Furniture PNGs =====
+  furnitureBed: {
+    path: '/assets/furniture/bed.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureFireplace: {
+    path: '/assets/furniture/fireplace.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureCrib: {
+    path: '/assets/furniture/crib.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureShopCounter: {
+    path: '/assets/furniture/shop_counter.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+
+  // ===== 4 Equipment Gear PNGs =====
+  gearHelmetIron: {
+    path: '/assets/gear/helmet_iron.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  gearArmorPlate: {
+    path: '/assets/gear/armor_plate.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  gearBootsIron: {
+    path: '/assets/gear/boots_iron.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  gearSwordMist: {
+    path: '/assets/gear/sword_mist.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
   },
 
   // ===== 2 Detailed Nature Trees (128x160) =====

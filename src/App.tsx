@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Baby,
   BookOpen,
+  Compass,
   Gamepad2,
   Heart,
   Keyboard,
@@ -18,6 +19,11 @@ import {
 import { ASSET_MANIFEST } from './assetManager';
 import { DEFAULT_AUDIO_SETTINGS } from './audio';
 import { DEFAULT_APPEARANCE } from './characterCreator';
+import {
+  computeEquipmentBonuses,
+  DEFAULT_EQUIPMENT,
+  DEFAULT_UNLOCKED_EXPANSIONS,
+} from './equipment';
 import { getInteriorDefinition } from './interiors';
 import { CardArtwork } from './components/CardArtFallback';
 import { CharacterCreatorModal } from './components/CharacterCreatorModal';
@@ -34,6 +40,7 @@ import { PauseMenuModal } from './components/PauseMenuModal';
 import { ProfessionModal } from './components/ProfessionModal';
 import { RadialWheel } from './components/RadialWheel';
 import { ShopModal } from './components/ShopModal';
+import { WorldMapModal } from './components/WorldMapModal';
 import { getAchievementDef } from './game/achievements';
 import { LEGEND_CARDS_CATALOG } from './game/cards';
 import { SKILL_ORDER } from './game/characterStats';
@@ -46,16 +53,16 @@ import { NPC_CATALOG, NpcId } from './relationships';
 const INITIAL_INVENTORY: InventorySlotSnapshot[] = [
   { index: 0, id: 'hoe', kind: 'tool', quantity: null },
   { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
-  { index: 2, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
-  { index: 3, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
-  { index: 4, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
-  { index: 5, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
-  { index: 6, id: null, kind: null, quantity: null },
-  { index: 7, id: null, kind: null, quantity: null },
-  { index: 8, id: null, kind: null, quantity: null },
-  { index: 9, id: null, kind: null, quantity: null },
-  { index: 10, id: null, kind: null, quantity: null },
-  { index: 11, id: null, kind: null, quantity: null },
+  { index: 2, id: 'axe', kind: 'tool', quantity: null },
+  { index: 3, id: 'iron_pickaxe', kind: 'tool', quantity: null },
+  { index: 4, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
+  { index: 5, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
+  ...Array.from({ length: 18 }, (_, i) => ({
+    index: i + 6,
+    id: null,
+    kind: null,
+    quantity: null,
+  })),
 ];
 
 const INITIAL_SNAPSHOT: GameSnapshot = {
@@ -244,6 +251,12 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   elevatorModalOpen: false,
   elevatorSelectedIndex: 0,
   eternalPactUnlocked: false,
+  equipment: { ...DEFAULT_EQUIPMENT },
+  equipmentBonuses: computeEquipmentBonuses(DEFAULT_EQUIPMENT, DEFAULT_APPEARANCE.outfitId),
+  characterEquipSelectedIndex: 0,
+  worldMapOpen: false,
+  worldMapUrl: null,
+  unlockedExpansions: { ...DEFAULT_UNLOCKED_EXPANSIONS },
 };
 
 export default function App() {
@@ -341,6 +354,7 @@ export default function App() {
   const anyBlockingModal =
     snapshot.dialogue !== null ||
     snapshot.ledgerOpen ||
+    snapshot.worldMapOpen ||
     snapshot.shopOpen ||
     snapshot.craftingOpenStation !== null ||
     snapshot.civicBoardOpen ||
@@ -607,6 +621,19 @@ export default function App() {
                       >
                         <BookOpen className="w-3 h-3" aria-hidden="true" />
                         <span>{t.ledgerHudLabel}</span>
+                      </button>
+
+                      <span className="text-[#D9B45B]/50" aria-hidden="true">
+                        ·
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.toggleWorldMap(true)}
+                        className="cursor-pointer inline-flex items-center gap-1 text-[#EFE4CE]/90 hover:text-[#D9B45B] transition-colors shrink-0"
+                      >
+                        <Compass className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
+                        <span>{t.worldMapHudButton}</span>
                       </button>
 
                       <span className="text-[#D9B45B]/50" aria-hidden="true">
@@ -1163,7 +1190,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* ================= "LIVRO-CAIXA" (INVENTÁRIO + 12 CARTAS + RELAÇÕES + CONQUISTAS) ================= */}
+              {/* ================= "LIVRO-CAIXA" (INVENTÁRIO 24 SLOTS + EQUIPAMENTOS + MAPA + 12 CARTAS + RELAÇÕES + CONQUISTAS) ================= */}
               {snapshot.ledgerOpen && (
                 <LedgerBookModal
                   snapshot={snapshot}
@@ -1173,10 +1200,21 @@ export default function App() {
                   onSelectInventorySlot={(idx) => engineRef.current?.selectInventorySlot(idx)}
                   onEatItem={(idx) => engineRef.current?.eatSelectedInventoryItem(idx)}
                   onEquipItem={(idx) => engineRef.current?.equipSelectedInventoryItem(idx)}
+                  onSelectEquipSlot={(idx) => engineRef.current?.selectEquipSlot(idx)}
+                  onInteractEquipSlot={(idx) => engineRef.current?.interactEquipmentSlot(idx)}
                   onSelectAlbumCard={(idx) => engineRef.current?.selectAlbumCard(idx)}
                   onAskToDate={(npcId) => engineRef.current?.askNpcToDate(npcId)}
                   onPropose={(npcId) => engineRef.current?.proposeToNpc(npcId)}
                   onStartFamilyQuest={(npcId) => engineRef.current?.startFamilyQuest(npcId)}
+                />
+              )}
+
+              {/* ================= REGIONAL WORLD MAP MODAL ([M] / [View]) ================= */}
+              {snapshot.worldMapOpen && (
+                <WorldMapModal
+                  snapshot={snapshot}
+                  t={t}
+                  onClose={() => engineRef.current?.closeWorldMap()}
                 />
               )}
 

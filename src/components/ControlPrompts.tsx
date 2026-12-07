@@ -1,6 +1,6 @@
 import { TranslationDictionary } from '../game/i18n';
 
-export type XboxButtonKind = 'A' | 'B' | 'X' | 'Y' | 'LB' | 'RB' | 'LBRB' | 'LT' | 'DPAD';
+export type XboxButtonKind = 'A' | 'B' | 'X' | 'Y' | 'LB' | 'RB' | 'LBRB' | 'LT' | 'DPAD' | 'View';
 
 interface ControlPromptBadgeProps {
   isXbox: boolean;

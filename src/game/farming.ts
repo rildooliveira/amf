@@ -20,7 +20,8 @@ export type ItemKind =
   | 'fish'
   | 'forage'
   | 'ore'
-  | 'drop';
+  | 'drop'
+  | 'gear';
 
 export type FertilizerType = 'none' | 'organic' | 'corrosive';
 
@@ -63,7 +64,13 @@ export type ItemId =
   | 'emerald_crystal'
   | 'mist_essence'
   | 'shadow_wing'
-  | 'ancient_bone';
+  | 'ancient_bone'
+  | 'gear_sword_iron'
+  | 'gear_sword_mist'
+  | 'gear_helmet_iron'
+  | 'gear_armor_plate'
+  | 'gear_boots_iron'
+  | 'gear_amulet_mist';
 
 /** Backward-compatible alias used by icons/hotbar */
 export type HotbarItemId = ItemId;
@@ -105,7 +112,8 @@ export function isSellableGoodsKind(kind: ItemKind | null): boolean {
     kind === 'fish' ||
     kind === 'forage' ||
     kind === 'ore' ||
-    kind === 'drop'
+    kind === 'drop' ||
+    kind === 'gear'
   );
 }
 
@@ -144,7 +152,7 @@ export const ENERGY_CONFIG = {
   HARVEST_COST: 0,
 } as const;
 
-export const INVENTORY_SIZE = 12;
+export const INVENTORY_SIZE = 24;
 export const HOTBAR_SIZE = 6;
 
 export const CROP_CATALOG: Record<CropId, CropDefinition> = {
@@ -644,6 +652,72 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 125,
     energyRestore: null,
   },
+  gear_sword_iron: {
+    id: 'gear_sword_iron',
+    kind: 'gear',
+    names: { 'pt-BR': 'Espada de Ferro', en: 'Iron Sword' },
+    descriptions: {
+      'pt-BR': 'Lâmina temperada por Helena Ferro-Frio (+12 ATQ nas Catacumbas). Equipe no Livro-Caixa.',
+      en: 'Tempered blade forged by Helena Cold-Iron (+12 ATK in the Catacombs). Equip from the Ledger.',
+    },
+    sellPrice: 150,
+    energyRestore: null,
+  },
+  gear_sword_mist: {
+    id: 'gear_sword_mist',
+    kind: 'gear',
+    names: { 'pt-BR': 'Espada da Bruma', en: 'Mist Blade' },
+    descriptions: {
+      'pt-BR': 'Lâmina rúnica infundida em névoa esmeralda (+28 ATQ nas Catacumbas).',
+      en: 'Runic blade infused with emerald mist (+28 ATK in the Catacombs).',
+    },
+    sellPrice: 475,
+    energyRestore: null,
+  },
+  gear_helmet_iron: {
+    id: 'gear_helmet_iron',
+    kind: 'gear',
+    names: { 'pt-BR': 'Elmo de Ferro', en: 'Iron Helmet' },
+    descriptions: {
+      'pt-BR': 'Elmo reforçado de Cinzaverde (+6 DEF contra monstros das Catacumbas).',
+      en: 'Reinforced Cinzaverde helmet (+6 DEF against Catacomb monsters).',
+    },
+    sellPrice: 125,
+    energyRestore: null,
+  },
+  gear_armor_plate: {
+    id: 'gear_armor_plate',
+    kind: 'gear',
+    names: { 'pt-BR': 'Armadura de Placas', en: 'Plate Armor' },
+    descriptions: {
+      'pt-BR': 'Couraça de ferro forjado (+14 DEF e +30 HP Máx nas Catacumbas).',
+      en: 'Forged iron cuirass (+14 DEF and +30 Max HP in the Catacombs).',
+    },
+    sellPrice: 275,
+    energyRestore: null,
+  },
+  gear_boots_iron: {
+    id: 'gear_boots_iron',
+    kind: 'gear',
+    names: { 'pt-BR': 'Botas Reforçadas', en: 'Reinforced Boots' },
+    descriptions: {
+      'pt-BR': 'Botas de couro com biqueira de ferro (+6 DEF e +10% Velocidade de movimento).',
+      en: 'Iron-shod leather boots (+6 DEF and +10% Movement Speed).',
+    },
+    sellPrice: 150,
+    energyRestore: null,
+  },
+  gear_amulet_mist: {
+    id: 'gear_amulet_mist',
+    kind: 'gear',
+    names: { 'pt-BR': 'Amuleto da Bruma', en: 'Mist Amulet' },
+    descriptions: {
+      'pt-BR': 'Pingente rúnico de proteção (+2 DEF, +10 HP Máx, +2 Sorte e +2 Sabedoria).',
+      en: 'Runic protective pendant (+2 DEF, +10 Max HP, +2 Luck & +2 Wisdom).',
+    },
+    sellPrice: 210,
+    energyRestore: null,
+  },
 };
 
 export interface InventorySlot {
@@ -766,9 +840,7 @@ export class FarmingSystem {
   public expandBackpack(): boolean {
     if (this.backpackUpgraded) return false;
     this.backpackUpgraded = true;
-    for (let i = this.inventory.length; i < 18; i++) {
-      this.inventory.push({ index: i, id: null, kind: null, quantity: null });
-    }
+    this.addMaxEnergy(20);
     return true;
   }
 
@@ -798,7 +870,7 @@ export class FarmingSystem {
       eternal_pact_flower: 0,
     };
 
-    // 12-slot Inventory: Slots 0..5 start with Hoe, Watering Can, Axe, and Spring seeds
+    // 24-slot Inventory (6x4 grid): Slots 0..5 correspond directly to the 6-slot Quick Hotbar
     this.inventory = [
       { index: 0, id: 'hoe', kind: 'tool', quantity: null },
       { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
@@ -807,12 +879,10 @@ export class FarmingSystem {
       { index: 4, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
       { index: 5, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
       { index: 6, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
-      { index: 7, id: null, kind: null, quantity: null },
-      { index: 8, id: null, kind: null, quantity: null },
-      { index: 9, id: null, kind: null, quantity: null },
-      { index: 10, id: null, kind: null, quantity: null },
-      { index: 11, id: null, kind: null, quantity: null },
     ];
+    for (let i = this.inventory.length; i < INVENTORY_SIZE; i++) {
+      this.inventory.push({ index: i, id: null, kind: null, quantity: null });
+    }
 
     this.tiles.clear();
     for (let r = ARABLE_BOUNDS.MIN_ROW; r <= ARABLE_BOUNDS.MAX_ROW; r++) {
@@ -1570,10 +1640,10 @@ export class FarmingSystem {
     this.selectedSlot = Math.max(0, Math.min(HOTBAR_SIZE - 1, data.selectedSlot));
 
     if (data.backpackUpgraded) {
-      this.expandBackpack();
+      this.backpackUpgraded = true;
     }
 
-    const slotCount = this.backpackUpgraded ? 18 : INVENTORY_SIZE;
+    const slotCount = INVENTORY_SIZE;
     this.inventory = [];
     for (let i = 0; i < slotCount; i++) {
       const saved = data.inventorySlots[i];

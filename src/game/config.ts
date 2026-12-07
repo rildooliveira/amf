@@ -9,6 +9,11 @@ import type { AchievementBannerState, AchievementId } from './achievements';
 import type { CharacterStatsSnapshot } from './characterStats';
 import type { CropId, ItemId, ItemKind } from './farming';
 import type { FishingMinigameSnapshot } from './fishing';
+import type {
+  ComputedEquipmentBonuses,
+  EquipmentLoadout,
+  UnlockedExpansions,
+} from '../equipment';
 import type { SavedGameSummary } from '../saveSystem';
 
 export type GameState = 'TITLE_MENU' | 'CHARACTER_CREATOR' | 'PLAYING';
@@ -39,7 +44,7 @@ export type PauseOptionId =
   | 'export'
   | 'import'
   | 'language';
-export type LedgerTab = 'inventory' | 'cards' | 'relationships' | 'character' | 'achievements';
+export type LedgerTab = 'inventory' | 'character' | 'map' | 'cards' | 'relationships' | 'achievements';
 export type ShopTab = 'buy' | 'sell';
 export type CivicBoardTab = 'decrees' | 'works';
 export type SleepPromptFocus = 'yes' | 'no' | 'crib';
@@ -210,6 +215,13 @@ export interface GameSnapshot {
   elevatorModalOpen: boolean;
   elevatorSelectedIndex: number;
   eternalPactUnlocked: boolean;
+  // Stage 11C: 6-Slot Equipment, Complete World Map & 3 Blocked Expansion Paths
+  equipment: EquipmentLoadout;
+  equipmentBonuses: ComputedEquipmentBonuses;
+  characterEquipSelectedIndex: number;
+  worldMapOpen: boolean;
+  worldMapUrl: string | null;
+  unlockedExpansions: UnlockedExpansions;
 }
 
 /**

@@ -29,6 +29,7 @@ export interface InputState {
     selectSlotIndex: number | null;
     // Stage 04: Livro-Caixa (Ledger Book), Eat Crop, Radial Wheel release
     toggleLedger: boolean;
+    toggleWorldMap: boolean;
     eatItem: boolean;
     tabPrev: boolean;
     tabNext: boolean;
@@ -76,6 +77,7 @@ export class InputManager {
     hotbarNext: false,
     selectSlotIndex: null as number | null,
     toggleLedger: false,
+    toggleWorldMap: false,
     eatItem: false,
     tabPrev: false,
     tabNext: false,
@@ -132,6 +134,7 @@ export class InputManager {
       hotbarNext: false,
       selectSlotIndex: null,
       toggleLedger: false,
+      toggleWorldMap: false,
       eatItem: false,
       tabPrev: false,
       tabNext: false,
@@ -254,6 +257,8 @@ export class InputManager {
       this.queuedActions.simulateNextDay = true;
     } else if (code === 'KeyI' || code === 'Tab') {
       this.queuedActions.toggleLedger = true;
+    } else if (code === 'KeyM') {
+      this.queuedActions.toggleWorldMap = true;
     } else if (code === 'KeyC') {
       this.queuedActions.eatItem = true;
     } else if (code === 'KeyX') {
@@ -324,6 +329,7 @@ export class InputManager {
     jp.hotbarNext = this.queuedActions.hotbarNext;
     jp.selectSlotIndex = this.queuedActions.selectSlotIndex;
     jp.toggleLedger = this.queuedActions.toggleLedger;
+    jp.toggleWorldMap = this.queuedActions.toggleWorldMap;
     jp.eatItem = this.queuedActions.eatItem;
     jp.tabPrev = this.queuedActions.tabPrev;
     jp.tabNext = this.queuedActions.tabNext;
@@ -347,6 +353,7 @@ export class InputManager {
     this.queuedActions.hotbarNext = false;
     this.queuedActions.selectSlotIndex = null;
     this.queuedActions.toggleLedger = false;
+    this.queuedActions.toggleWorldMap = false;
     this.queuedActions.eatItem = false;
     this.queuedActions.tabPrev = false;
     this.queuedActions.tabNext = false;
@@ -477,6 +484,7 @@ export class InputManager {
         this.activeMode = 'gamepad';
       }
       if (viewPressed && !this.prevGamepad.view) {
+        jp.toggleWorldMap = true;
         jp.toggleLanguage = true;
         this.activeMode = 'gamepad';
       }

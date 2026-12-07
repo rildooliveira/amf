@@ -38,6 +38,11 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   crop_golden_wheat: 'cropGoldenWheat',
   crop_ash_fennel: 'cropAshFennel',
   crop_wall_strawberry: 'cropWallStrawberry',
+  gear_sword_iron: 'uiSword',
+  gear_sword_mist: 'gearSwordMist',
+  gear_helmet_iron: 'gearHelmetIron',
+  gear_armor_plate: 'gearArmorPlate',
+  gear_boots_iron: 'gearBootsIron',
 };
 
 /**
@@ -558,6 +563,66 @@ export function HotbarItemIcon({
           <rect x="9" y="10" width="3" height="3" fill="#EFE4CE" />
         </svg>
       );
+
+    case 'gear_sword_iron':
+    case 'gear_sword_mist':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#4A3528" />
+          <rect x="3" y="9" width="5" height="2" fill="#D9B45B" />
+          <rect x="6" y="10" width="2" height="3" fill="#D9B45B" />
+          <rect x="6" y="7" width="3" height="2" fill={itemId === 'gear_sword_mist' ? '#3FE0A0' : '#808A99'} />
+          <rect x="8" y="5" width="3" height="2" fill={itemId === 'gear_sword_mist' ? '#A6FFE0' : '#B8C4D4'} />
+          <rect x="10" y="3" width="3" height="3" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'gear_helmet_iron':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="3" width="8" height="3" fill="#808A99" />
+          <rect x="3" y="6" width="10" height="6" fill="#4E5869" />
+          <rect x="5" y="8" width="6" height="2" fill="#1B2A38" />
+          <rect x="7" y="4" width="2" height="6" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'gear_armor_plate':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="3" width="10" height="10" fill="#363D4A" />
+          <rect x="4" y="4" width="8" height="8" fill="#808A99" />
+          <rect x="6" y="5" width="4" height="6" fill="#4E5869" />
+          <rect x="7" y="4" width="2" height="8" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'gear_boots_iron':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="4" height="8" fill="#4A3528" />
+          <rect x="2" y="10" width="6" height="3" fill="#808A99" />
+          <rect x="9" y="4" width="4" height="8" fill="#4A3528" />
+          <rect x="8" y="10" width="6" height="3" fill="#808A99" />
+          <rect x="4" y="5" width="2" height="2" fill="#D9B45B" />
+          <rect x="10" y="5" width="2" height="2" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'gear_amulet_mist':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="2" width="6" height="1" fill="#D9B45B" />
+          <rect x="4" y="3" width="1" height="4" fill="#D9B45B" />
+          <rect x="11" y="3" width="1" height="4" fill="#D9B45B" />
+          <rect x="5" y="6" width="6" height="7" fill="#D9B45B" />
+          <rect x="6" y="7" width="4" height="5" fill="#3FE0A0" />
+          <rect x="7" y="8" width="2" height="3" fill="#A6FFE0" />
+        </svg>
+      );
+
+    default:
+      return null;
   }
 }
 

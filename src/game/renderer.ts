@@ -205,19 +205,28 @@ export class Renderer {
     g.fillStyle = '#121D27';
     g.fillRect(rx - 8, ry - wallH - 8, rw + 16, rh + wallH + 16);
 
-    // 3. North interior wall with wainscot paneling & baseboard
+    // 3. North interior wall with refined wainscot paneling, dado rail & baseboard
     g.fillStyle = def.wallMain;
     g.fillRect(rx, ry - wallH, rw, wallH + 16);
-    g.fillStyle = 'rgba(255, 240, 208, 0.06)';
-    for (let wx = rx + 4; wx < rx + rw - 4; wx += 32) {
-      g.fillRect(wx, ry - wallH + 6, 26, wallH - 12);
+    g.fillStyle = 'rgba(255, 240, 208, 0.08)';
+    for (let wx = rx + 6; wx < rx + rw - 6; wx += 32) {
+      g.fillRect(wx, ry - wallH + 6, 24, 18);
+      g.fillStyle = 'rgba(18, 24, 34, 0.24)';
+      g.fillRect(wx + 2, ry - wallH + 8, 20, 14);
+      g.fillStyle = 'rgba(255, 240, 208, 0.08)';
     }
-    // Wall crown molding & baseboard trim
+    // Warm lower wainscoting & dado molding strip
+    g.fillStyle = 'rgba(20, 16, 14, 0.22)';
+    g.fillRect(rx, ry - 10, rw, 22);
     g.fillStyle = def.wallTrim;
     g.fillRect(rx, ry - wallH, rw, 3);
+    g.fillRect(rx, ry - 11, rw, 2);
     g.fillRect(rx, ry + 12, rw, 4);
     g.fillStyle = '#1D1816';
     g.fillRect(rx, ry + 16, rw, 2);
+    // Subtle floor contact shadow along north baseboard
+    g.fillStyle = 'rgba(18, 24, 34, 0.22)';
+    g.fillRect(rx, ry + 18, rw, 4);
 
     // 4. Themed floor tiles inside the room
     for (let r = def.row0; r < def.row0 + def.rows; r++) {
@@ -959,6 +968,8 @@ export class Renderer {
 
     const npcByPropId = new Map<string, NpcEntity>();
     for (const npc of map.npcs) {
+      // Strict same-environment rule: only bind NPCs residing in the active map/interior
+      if (npc.mapId !== map.id) continue;
       npcByPropId.set(npc.id, npc);
     }
 
@@ -972,6 +983,9 @@ export class Renderer {
         continue;
       }
       const npcEntity = npcByPropId.get(prop.id);
+      if (prop.id.startsWith('npc-') && (!npcEntity || npcEntity.mapId !== map.id)) {
+        continue;
+      }
       renderItems.push({
         sortY: prop.sortY,
         draw: () =>
@@ -1955,6 +1969,15 @@ export class Renderer {
       case 'lab-med-cot':
         this.drawLabMedCot(ctx, prop.x, prop.y, prop.w, prop.h);
         break;
+      case 'blockade-bridge':
+        this.drawBlockadeBridge(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'blockade-gate':
+        this.drawBlockadeGate(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'blockade-boat':
+        this.drawBlockadeBoat(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
     }
   }
 
@@ -2894,6 +2917,31 @@ export class Renderer {
     const cx = x + w * 0.5;
     const flicker = 0.92 + 0.08 * Math.sin(time * 2.6);
 
+    const townHallImg = this.assets.getImage('buildingTownHall');
+    if (townHallImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.44)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + h + 2, w * 0.49, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = Math.round(w + 22);
+      const drawH = Math.round(h + 44);
+      const drawX = Math.round(cx - drawW * 0.5);
+      const drawY = Math.round(y + h + 8 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        townHallImg,
+        0,
+        0,
+        townHallImg.naturalWidth,
+        townHallImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      return;
+    }
+
     // Shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 4, y + h - 4, w - 4, 16);
@@ -3024,6 +3072,37 @@ export class Renderer {
     time: number
   ): void {
     const cx = x + w * 0.5;
+    const towerImg = this.assets.getImage('buildingClockTower');
+    if (towerImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + h - 4, w * 0.44, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = Math.round(w + 18);
+      const drawH = Math.round(h + 26);
+      const drawX = Math.round(cx - drawW * 0.5);
+      const drawY = Math.round(y + h + 4 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        towerImg,
+        0,
+        0,
+        towerImg.naturalWidth,
+        towerImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      // Warm gentle lantern pulse on the clock face
+      const glow = 0.14 + 0.06 * Math.sin(time * 2.0);
+      ctx.fillStyle = `rgba(232, 168, 73, ${glow.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(cx, y + h * 0.36, 17, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
     // Slight gothic crooked lean on upper tiers (+3px to the right)
     const lean = 3;
 
@@ -3125,6 +3204,31 @@ export class Renderer {
   ): void {
     const cx = x + w * 0.5;
     const baseY = y + h - 46;
+
+    const gazeboImg = this.assets.getImage('buildingGazebo');
+    if (gazeboImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + h - 4, w * 0.46, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = Math.round(w + 18);
+      const drawH = Math.round(h + 16);
+      const drawX = Math.round(cx - drawW * 0.5);
+      const drawY = Math.round(y + h + 4 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        gazeboImg,
+        0,
+        0,
+        gazeboImg.naturalWidth,
+        gazeboImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      return;
+    }
 
     // Ground shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.42)';
@@ -3384,6 +3488,30 @@ export class Renderer {
     w: number,
     time: number
   ): void {
+    const counterImg = this.assets.getImage('furnitureShopCounter');
+    if (counterImg) {
+      ctx.fillStyle = 'rgba(20, 26, 36, 0.38)';
+      ctx.fillRect(x + 2, y + 22, w - 4, 8);
+      AssetManager.drawCrisp(
+        ctx,
+        counterImg,
+        0,
+        0,
+        counterImg.naturalWidth,
+        counterImg.naturalHeight,
+        Math.round(x - 2),
+        Math.round(y - 10),
+        Math.round(w + 4),
+        38
+      );
+      // Warm freshly baked bread aroma wisps
+      const steamY = Math.round(y - 6 - ((time * 8) % 6));
+      ctx.fillStyle = 'rgba(239, 228, 206, 0.58)';
+      ctx.fillRect(x + Math.round(w * 0.65), steamY, 2, 2);
+      ctx.fillRect(x + Math.round(w * 0.78), steamY - 2, 2, 2);
+      return;
+    }
+
     // Shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 2, y + 21, w - 4, 8);
@@ -3692,6 +3820,40 @@ export class Renderer {
     y: number,
     time: number
   ): void {
+    const forgeImg = this.assets.getImage('buildingWeaponsForge');
+    if (forgeImg) {
+      const cx = x + 34;
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + 44, 52, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = 114;
+      const drawH = 114;
+      const drawX = Math.round(cx - drawW * 0.5);
+      const drawY = Math.round(y + 48 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        forgeImg,
+        0,
+        0,
+        forgeImg.naturalWidth,
+        forgeImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      // Warm forge chimney smoke & ember flicker
+      const phase = (time * 0.75) % 1;
+      ctx.fillStyle = `rgba(232, 168, 73, ${(0.22 + 0.1 * Math.sin(time * 6)).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, y + 34, 18, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(91, 88, 122, ${(0.45 * (1 - phase)).toFixed(2)})`;
+      ctx.fillRect(Math.round(drawX + 26 + phase * 6), Math.round(drawY - 4 - phase * 14), 5, 4);
+      return;
+    }
+
     // Ground shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 2, y + 36, 48, 9);
@@ -4404,31 +4566,35 @@ export class Renderer {
     accentColor: string,
     kind: 'general' | 'furniture' | 'tailor' | 'beach'
   ): void {
-    if (kind === 'beach') {
-      const beachImg = this.assets.getImage('buildingBeachShack');
-      if (beachImg) {
-        ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
-        ctx.beginPath();
-        ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.52, 13, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const drawW = 148;
-        const drawH = 148;
-        const drawX = Math.round(x + (w - drawW) * 0.5);
-        const drawY = Math.round(y + h + 8 - drawH);
-        AssetManager.drawCrisp(
-          ctx,
-          beachImg,
-          0,
-          0,
-          beachImg.naturalWidth,
-          beachImg.naturalHeight,
-          drawX,
-          drawY,
-          drawW,
-          drawH
-        );
-        return;
-      }
+    const assetKeyMap: Record<'general' | 'furniture' | 'tailor' | 'beach', AssetKey> = {
+      general: 'buildingGeneralStore',
+      furniture: 'buildingCarpenterShop',
+      tailor: 'buildingTailorShop',
+      beach: 'buildingBeachShack',
+    };
+    const shopImg = this.assets.getImage(assetKeyMap[kind]);
+    if (shopImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h - 2, w * 0.52, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const drawW = Math.max(146, Math.round(w + 22));
+      const drawH = Math.max(146, Math.round(h + 38));
+      const drawX = Math.round(x + (w - drawW) * 0.5);
+      const drawY = Math.round(y + h + 8 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        shopImg,
+        0,
+        0,
+        shopImg.naturalWidth,
+        shopImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      return;
     }
 
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
@@ -4593,6 +4759,27 @@ export class Renderer {
   }
 
   private drawHouseBed(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const bedImg = this.assets.getImage('furnitureBed');
+    if (bedImg) {
+      ctx.fillStyle = 'rgba(20, 26, 36, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(x + 32, y + 58, 28, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      AssetManager.drawCrisp(
+        ctx,
+        bedImg,
+        0,
+        0,
+        bedImg.naturalWidth,
+        bedImg.naturalHeight,
+        Math.round(x - 4),
+        Math.round(y - 6),
+        72,
+        72
+      );
+      return;
+    }
+
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 4, y + 56, 56, 8);
     // Oak frame & headboard
@@ -4615,6 +4802,37 @@ export class Renderer {
   }
 
   private drawHouseHearth(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const fpImg = this.assets.getImage('furnitureFireplace');
+    if (fpImg) {
+      // Warm animated hearth firelight spill onto the wooden floorboards
+      const pulse = 0.22 + 0.08 * Math.sin(time * 7.5);
+      const grad = ctx.createRadialGradient(x + 48, y + 54, 4, x + 48, y + 58, 56);
+      grad.addColorStop(0, `rgba(255, 198, 96, ${(pulse * 1.4).toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(232, 138, 56, ${(pulse * 0.7).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(232, 138, 56, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - 10, y + 14, 116, 90);
+
+      AssetManager.drawCrisp(
+        ctx,
+        fpImg,
+        0,
+        0,
+        fpImg.naturalWidth,
+        fpImg.naturalHeight,
+        Math.round(x + 6),
+        Math.round(y - 16),
+        84,
+        82
+      );
+
+      // Subtle animated ember flick inside firebox
+      const flick = Math.round(Math.sin(time * 11) * 1.5);
+      ctx.fillStyle = 'rgba(255, 240, 184, 0.72)';
+      ctx.fillRect(Math.round(x + 45 + flick), Math.round(y + 44 - Math.abs(flick)), 6, 6);
+      return;
+    }
+
     ctx.fillStyle = PALETTE.stoneDark;
     ctx.fillRect(x + 4, y + 4, 88, 56);
     ctx.fillStyle = '#535C6E';
@@ -4708,6 +4926,39 @@ export class Renderer {
     hasBaby: boolean,
     time: number
   ): void {
+    const cribImg = this.assets.getImage('furnitureCrib');
+    if (cribImg) {
+      ctx.fillStyle = 'rgba(20, 26, 36, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(x + 32, y + 46, 26, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      AssetManager.drawCrisp(
+        ctx,
+        cribImg,
+        0,
+        0,
+        cribImg.naturalWidth,
+        cribImg.naturalHeight,
+        Math.round(x + 2),
+        Math.round(y - 6),
+        60,
+        58
+      );
+      if (hasBaby) {
+        const breath = Math.round(Math.sin(time * 2.4) * 0.8);
+        ctx.fillStyle = '#F0CAA8';
+        ctx.fillRect(x + 26, y + 16 + breath, 12, 9);
+        ctx.fillStyle = PALETTE.night;
+        ctx.fillRect(x + 28, y + 20 + breath, 2, 1);
+        ctx.fillRect(x + 34, y + 20 + breath, 2, 1);
+        ctx.fillStyle = '#3FE0A0';
+        ctx.fillRect(x + 21, y + 24 + breath, 22, 9);
+        ctx.fillStyle = PALETTE.lampCore;
+        ctx.fillRect(x + 31, y + 3 + breath, 2, 2);
+      }
+      return;
+    }
+
     ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
     ctx.fillRect(x + 6, y + 42, 52, 6);
     // Warm handcrafted Rafael oak crib
@@ -6281,6 +6532,32 @@ export class Renderer {
     ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.48, 12, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    const apothImg = this.assets.getImage('buildingApothecary');
+    if (apothImg) {
+      const drawW = Math.max(146, Math.round(w + 22));
+      const drawH = Math.max(146, Math.round(h + 36));
+      const drawX = Math.round(x + (w - drawW) * 0.5);
+      const drawY = Math.round(y + h + 8 - drawH);
+      AssetManager.drawCrisp(
+        ctx,
+        apothImg,
+        0,
+        0,
+        apothImg.naturalWidth,
+        apothImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      const pulse = 0.14 + 0.06 * Math.sin(time * 2.5);
+      ctx.fillStyle = `rgba(63, 224, 160, ${pulse.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h - 10, 22, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
     // Stone & moss-timber apothecary cottage walls
     ctx.fillStyle = '#242E36';
     ctx.fillRect(x + 8, y + 32, w - 16, h - 34);
@@ -6612,6 +6889,25 @@ export class Renderer {
     h: number,
     variant: number
   ): void {
+    const counterImg = this.assets.getImage('furnitureShopCounter');
+    if (counterImg) {
+      ctx.fillStyle = 'rgba(20, 26, 36, 0.38)';
+      ctx.fillRect(x + 4, y + h - 3, w - 8, 7);
+      AssetManager.drawCrisp(
+        ctx,
+        counterImg,
+        0,
+        0,
+        counterImg.naturalWidth,
+        counterImg.naturalHeight,
+        Math.round(x - 2),
+        Math.round(y - 10),
+        Math.round(w + 4),
+        Math.round(h + 14)
+      );
+      return;
+    }
+
     const accents = ['#3E6B48', '#A67246', '#6B2A3C', '#295066'];
     const accent = accents[variant % accents.length];
     ctx.fillStyle = 'rgba(20, 26, 36, 0.38)';
@@ -6938,6 +7234,173 @@ export class Renderer {
     ctx.fillRect(x + 6, y + 12, 14, h - 20);
     ctx.fillStyle = '#3E6B48';
     ctx.fillRect(x + 22, y + 10, w - 26, h - 16);
+  }
+
+  /**
+   * Expansion Blockade #1: Collapsed Capital Bridge (East-South road of Central Square).
+   * Fallen masonry blocks, crossed timber sawhorses, and an interactive civic warning plaque.
+   */
+  private drawBlockadeBridge(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    // Ground rubble shadow
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
+    ctx.fillRect(x + 2, y + 8, w - 2, h - 6);
+
+    // Fallen ancient bridge masonry stones
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 12, y + 4, 24, 22);
+    ctx.fillRect(x + 20, y + 30, 26, 26);
+    ctx.fillRect(x + 6, y + 42, 20, 18);
+    ctx.fillStyle = PALETTE.stone;
+    ctx.fillRect(x + 14, y + 6, 18, 16);
+    ctx.fillRect(x + 22, y + 32, 20, 18);
+    ctx.fillRect(x + 8, y + 44, 15, 12);
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.fillRect(x + 15, y + 7, 14, 4);
+    ctx.fillRect(x + 23, y + 33, 16, 4);
+
+    // Striped timber construction sawhorse barricade
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 16, 6, 30);
+    ctx.fillRect(x + 4, y + 20, 28, 9);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 6, y + 22, 6, 5);
+    ctx.fillRect(x + 18, y + 22, 6, 5);
+    ctx.fillStyle = PALETTE.crimson;
+    ctx.fillRect(x + 12, y + 22, 6, 5);
+    ctx.fillRect(x + 24, y + 22, 6, 5);
+
+    // Interactive wooden plaque with subtle gold lantern glint
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 2, y + 2, 16, 14);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 4, y + 4, 12, 9);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(x + 6, y + 6, 8, 2);
+    ctx.fillRect(x + 6, y + 9, 6, 2);
+    const glint = 0.55 + 0.45 * Math.sin(time * 3.2);
+    ctx.fillStyle = `rgba(217, 180, 91, ${glint.toFixed(2)})`;
+    ctx.fillRect(x + 14, y, 3, 3);
+  }
+
+  /**
+   * Expansion Blockade #2: Sealed Ancient Sanctuary Gate (Extreme North of Whispering Woods).
+   * Wrought-iron barred gate between mossy stone monoliths with pulsing #3FE0A0 emerald runes.
+   */
+  private drawBlockadeGate(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const pulse = 0.55 + 0.45 * Math.sin(time * 2.8);
+    // Ground shadow
+    ctx.fillStyle = 'rgba(18, 26, 36, 0.55)';
+    ctx.fillRect(x + 4, y + h - 8, w - 8, 10);
+
+    // Left & right ancient stone gate pillars
+    for (const px of [x + 2, x + w - 24]) {
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(px, y + 4, 22, h - 6);
+      ctx.fillStyle = PALETTE.stone;
+      ctx.fillRect(px + 3, y + 7, 16, h - 12);
+      ctx.fillStyle = PALETTE.grass;
+      ctx.fillRect(px + 4, y + 8, 12, 5);
+      // Pulsing carved emerald rune on pillar
+      ctx.fillStyle = `rgba(63, 224, 160, ${pulse.toFixed(2)})`;
+      ctx.fillRect(px + 9, y + 22, 4, 10);
+      ctx.fillRect(px + 7, y + 25, 8, 3);
+    }
+
+    // Wrought-iron gate arch & vertical bars
+    ctx.fillStyle = '#1C222D';
+    ctx.fillRect(x + 22, y + 12, w - 44, 6);
+    ctx.fillRect(x + 22, y + h - 16, w - 44, 5);
+    for (let bx = x + 28; bx < x + w - 26; bx += 10) {
+      ctx.fillStyle = '#252D3B';
+      ctx.fillRect(bx, y + 12, 4, h - 16);
+      ctx.fillStyle = '#4B5568';
+      ctx.fillRect(bx + 1, y + 10, 2, 4);
+    }
+
+    // Center glowing emerald arcane lock sigil
+    const cx = Math.round(x + w * 0.5);
+    const cy = Math.round(y + h * 0.52);
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.34 * pulse).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.uiBg;
+    ctx.fillRect(cx - 7, cy - 8, 14, 16);
+    ctx.fillStyle = PALETTE.rune;
+    ctx.fillRect(cx - 5, cy - 6, 10, 12);
+    ctx.fillStyle = PALETTE.runeCore;
+    ctx.fillRect(cx - 2, cy - 3, 4, 6);
+  }
+
+  /**
+   * Expansion Blockade #3: Moored Mist Boat & Pier Plaque (East tip of Mist Pier).
+   * Gently bobbing dark-timber coastal boat shrouded in ethereal emerald-violet mist.
+   */
+  private drawBlockadeBoat(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const bob = Math.round(Math.sin(time * 2.1) * 2);
+    // Swirl of coastal mist around the hull
+    const mistAlpha = 0.22 + 0.12 * Math.sin(time * 1.7);
+    ctx.fillStyle = `rgba(166, 255, 224, ${mistAlpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.58, y + h - 8 + bob, 32, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wooden pier plaque post on left side of dock edge
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 2, y + 10, 4, 24);
+    ctx.fillRect(x - 2, y + 6, 16, 12);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x, y + 8, 12, 8);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 2, y + 10, 8, 2);
+    ctx.fillRect(x + 2, y + 13, 6, 2);
+
+    // Moored wooden boat hull bobbing on the water
+    const bx = x + 18;
+    const by = y + 14 + bob;
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(bx + 2, by + 16, 46, 16);
+    ctx.fillRect(bx + 8, by + 30, 34, 6);
+    ctx.fillStyle = PALETTE.woodPlank;
+    ctx.fillRect(bx + 4, by + 18, 42, 12);
+    ctx.fillStyle = PALETTE.soilDark;
+    ctx.fillRect(bx + 10, by + 20, 30, 8);
+    // Boat benches & coiled rope
+    ctx.fillStyle = PALETTE.woodTrim;
+    ctx.fillRect(bx + 16, by + 18, 4, 11);
+    ctx.fillRect(bx + 30, by + 18, 4, 11);
+    // Furled cream sail & mast with warm bow lantern
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(bx + 23, by - 8, 4, 28);
+    ctx.fillStyle = PALETTE.uiText;
+    ctx.fillRect(bx + 27, by - 4, 14, 18);
+    ctx.fillStyle = PALETTE.fog;
+    ctx.fillRect(bx + 29, by, 10, 12);
+    // Glowing bow lantern
+    const flick = Math.sin(time * 5.2) > 0 ? PALETTE.lampCore : PALETTE.lamp;
+    ctx.fillStyle = flick;
+    ctx.fillRect(bx + 45, by + 14, 4, 5);
   }
 }
 
