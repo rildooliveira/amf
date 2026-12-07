@@ -9,7 +9,7 @@ import type { ItemId } from '../game/farming';
  * and Cinzaverde public works (Benefactor vs. Tycoon).
  */
 
-export type CraftingStationId = 'mill' | 'oven' | 'alchemy';
+export type CraftingStationId = 'mill' | 'oven' | 'alchemy' | 'furnace';
 
 export type DecreeId =
   | 'decree_initial_supply'
@@ -208,6 +208,17 @@ export const ECONOMY_DATA: EconomyDatabase = {
         en: 'Brews organic compost or experimental mist fertilizers.',
       },
     },
+    {
+      id: 'furnace',
+      names: {
+        'pt-BR': 'Fornalha de Fundição',
+        en: 'Smelting Furnace',
+      },
+      subtitles: {
+        'pt-BR': 'Funde minérios das Catacumbas em barras metálicas e fabrica Aspersores.',
+        en: 'Smelts Catacombs ore into metal bars and crafts automatic Sprinklers.',
+      },
+    },
   ],
   recipes: [
     {
@@ -273,6 +284,97 @@ export const ECONOMY_DATA: EconomyDatabase = {
       reputationEffect: {
         benefactor: 3,
       },
+    },
+    // Stage 11B-2: Animal Product Processing on Farm Benches
+    {
+      id: 'recipe_mayonnaise',
+      stationId: 'mill',
+      outputItemId: 'proc_mayonnaise',
+      outputQuantity: 1,
+      ingredients: [{ itemId: 'animal_egg', quantity: 1 }],
+      durationMinutes: 120,
+    },
+    {
+      id: 'recipe_fine_fabric',
+      stationId: 'mill',
+      outputItemId: 'proc_fine_fabric',
+      outputQuantity: 1,
+      ingredients: [{ itemId: 'animal_wool', quantity: 1 }],
+      durationMinutes: 180,
+    },
+    {
+      id: 'recipe_artisan_cheese_cow',
+      stationId: 'oven',
+      outputItemId: 'proc_artisan_cheese',
+      outputQuantity: 1,
+      ingredients: [{ itemId: 'animal_milk', quantity: 1 }],
+      durationMinutes: 150,
+    },
+    {
+      id: 'recipe_artisan_cheese_goat',
+      stationId: 'oven',
+      outputItemId: 'proc_artisan_cheese',
+      outputQuantity: 1,
+      ingredients: [{ itemId: 'animal_goat_milk', quantity: 1 }],
+      durationMinutes: 150,
+    },
+    // Stage 11B-2: Smelting Furnace (Bars & Sprinklers)
+    {
+      id: 'recipe_bar_copper',
+      stationId: 'furnace',
+      outputItemId: 'bar_copper',
+      outputQuantity: 1,
+      ingredients: [{ itemId: 'copper_ore', quantity: 3 }],
+      durationMinutes: 120,
+    },
+    {
+      id: 'recipe_bar_iron',
+      stationId: 'furnace',
+      outputItemId: 'bar_iron',
+      outputQuantity: 1,
+      ingredients: [{ itemId: 'iron_ore', quantity: 3 }],
+      durationMinutes: 120,
+    },
+    {
+      id: 'recipe_bar_gold',
+      stationId: 'furnace',
+      outputItemId: 'bar_gold',
+      outputQuantity: 1,
+      ingredients: [{ itemId: 'gold_ore', quantity: 3 }],
+      durationMinutes: 120,
+    },
+    {
+      id: 'recipe_sprinkler_basic',
+      stationId: 'furnace',
+      outputItemId: 'sprinkler_basic',
+      outputQuantity: 1,
+      ingredients: [
+        { itemId: 'bar_copper', quantity: 1 },
+        { itemId: 'bar_iron', quantity: 1 },
+      ],
+      durationMinutes: 90,
+    },
+    {
+      id: 'recipe_sprinkler_quality',
+      stationId: 'furnace',
+      outputItemId: 'sprinkler_quality',
+      outputQuantity: 1,
+      ingredients: [
+        { itemId: 'bar_iron', quantity: 1 },
+        { itemId: 'bar_gold', quantity: 1 },
+      ],
+      durationMinutes: 120,
+    },
+    {
+      id: 'recipe_sprinkler_mist',
+      stationId: 'furnace',
+      outputItemId: 'sprinkler_mist',
+      outputQuantity: 1,
+      ingredients: [
+        { itemId: 'bar_gold', quantity: 1 },
+        { itemId: 'emerald_crystal', quantity: 1 },
+      ],
+      durationMinutes: 150,
     },
   ],
   decrees: [

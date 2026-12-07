@@ -47,6 +47,18 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   flower_dente_ouro: 'flowerDenteOuro',
   flower_lavanda_cinza: 'flowerLavandaCinza',
   flower_rosa_noturna: 'flowerRosaNoturna',
+  // Stage 11B-2: Real PNGs for Machines, 4 Tools & 4 Mines Arsenal Items
+  sprinkler_basic: 'machineAspersor',
+  sprinkler_quality: 'machineAspersor',
+  sprinkler_mist: 'machineAspersor',
+  scythe: 'uiFoice',
+  milk_pail: 'uiBaldeLeite',
+  shears: 'uiTesouraTosa',
+  shovel: 'uiPaEscavacao',
+  mine_bomb: 'gearBomba',
+  gear_magnet_ring: 'gearAnelIma',
+  gear_war_hammer: 'gearMarteloGuerra',
+  gear_mist_staff: 'gearCajadoBruma',
 };
 
 /**
@@ -720,6 +732,102 @@ export function HotbarItemIcon({
           <rect x="5" y="4" width="6" height="9" fill="#5C4232" />
           <rect x="6" y="6" width="2" height="2" fill="#3FE0A0" />
           <rect x="9" y="8" width="2" height="2" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'bar_copper':
+    case 'bar_iron':
+    case 'bar_gold': {
+      const main =
+        itemId === 'bar_gold' ? '#E8A849' : itemId === 'bar_iron' ? '#808A99' : '#C46E42';
+      const light =
+        itemId === 'bar_gold' ? '#FFF0B8' : itemId === 'bar_iron' ? '#CFD9E6' : '#E89B6E';
+      const dark =
+        itemId === 'bar_gold' ? '#9C6D24' : itemId === 'bar_iron' ? '#4E5869' : '#7C3A27';
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="7" width="10" height="5" fill={dark} />
+          <rect x="4" y="5" width="8" height="5" fill={main} />
+          <rect x="5" y="6" width="6" height="2" fill={light} />
+          <rect x="3" y="11" width="10" height="1" fill="#241E1C" />
+        </svg>
+      );
+    }
+
+    case 'honey_wild':
+    case 'honey_mist':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="2" width="6" height="2" fill="#755640" />
+          <rect x="4" y="4" width="8" height="9" fill="#5C4232" />
+          <rect
+            x="5"
+            y="5"
+            width="6"
+            height="7"
+            fill={itemId === 'honey_mist' ? '#3FE0A0' : '#E8A849'}
+          />
+          <rect
+            x="6"
+            y="6"
+            width="4"
+            height="4"
+            fill={itemId === 'honey_mist' ? '#A6FFE0' : '#FFF0B8'}
+          />
+          <rect x="6" y="4" width="4" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'proc_mayonnaise':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="2" width="6" height="2" fill="#D9B45B" />
+          <rect x="4" y="4" width="8" height="9" fill="#B8C4D4" />
+          <rect x="5" y="5" width="6" height="7" fill="#FFF7DC" />
+          <rect x="6" y="7" width="4" height="3" fill="#E8A849" />
+          <rect x="7" y="8" width="2" height="1" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'proc_artisan_cheese':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="7" width="10" height="6" fill="#C98A2E" />
+          <rect x="4" y="5" width="9" height="5" fill="#E8A849" />
+          <rect x="5" y="4" width="6" height="3" fill="#FFF0B8" />
+          <rect x="5" y="8" width="2" height="2" fill="#9E6A20" />
+          <rect x="9" y="9" width="2" height="2" fill="#9E6A20" />
+        </svg>
+      );
+
+    case 'proc_fine_fabric':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="10" height="8" fill="#EFE4CE" />
+          <rect x="4" y="5" width="8" height="6" fill="#D9B45B" />
+          <rect x="5" y="6" width="6" height="4" fill="#9E2A2B" />
+          <rect x="3" y="7" width="10" height="2" fill="#EFE4CE" opacity="0.65" />
+        </svg>
+      );
+
+    case 'hay_bundle':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="5" width="10" height="7" fill="#C99A3B" />
+          <rect x="4" y="4" width="8" height="7" fill="#E8A849" />
+          <rect x="5" y="5" width="6" height="3" fill="#FFF0B8" />
+          <rect x="7" y="4" width="2" height="8" fill="#9E2A2B" />
+        </svg>
+      );
+
+    case 'ancient_relic':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="2" width="6" height="3" fill="#D9B45B" />
+          <rect x="4" y="5" width="8" height="7" fill="#5B587A" />
+          <rect x="5" y="6" width="6" height="5" fill="#D9B45B" />
+          <rect x="7" y="7" width="2" height="3" fill="#3FE0A0" />
+          <rect x="3" y="12" width="10" height="2" fill="#7C5E2A" />
         </svg>
       );
 

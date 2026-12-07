@@ -40,6 +40,36 @@ export interface MineEnemyEntity {
   facingLeft: boolean;
   isMoving: boolean;
   lastStompStep: number;
+  stunTimer: number;
+}
+
+export interface ActiveMineBomb {
+  id: number;
+  x: number;
+  y: number;
+  timer: number;
+  maxTimer: number;
+  radius: number;
+}
+
+export interface MistProjectileEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  life: number;
+}
+
+export interface MineDropEntity {
+  id: number;
+  x: number;
+  y: number;
+  itemId: ItemId | null;
+  qty: number;
+  gold: number;
+  age: number;
 }
 
 export interface SwordSlashEffect {
@@ -49,12 +79,16 @@ export interface SwordSlashEffect {
   timer: number;
   duration: number;
   isCrit: boolean;
+  style?: 'sword' | 'hammer';
 }
 
 export interface MineFloorState {
   floor: number; // 1..10
   rocks: MineRockEntity[];
   enemies: MineEnemyEntity[];
+  bombs: ActiveMineBomb[];
+  projectiles: MistProjectileEntity[];
+  drops: MineDropEntity[];
   downLadder: { col: number; row: number; x: number; y: number } | null;
   upLadder: { x: number; y: number; radius: number };
   elevatorZone: { x: number; y: number; radius: number } | null;
@@ -64,6 +98,7 @@ export interface MineFloorState {
 export interface SwordSwingOutcome {
   hitCount: number;
   critCount: number;
+  stunnedCount?: number;
   defeated: Array<{
     kind: MineEnemyKind;
     xp: number;
@@ -328,6 +363,7 @@ export class MinesSystem {
         facingLeft: rand() > 0.5,
         isMoving: false,
         lastStompStep: 0,
+        stunTimer: 0,
       });
     }
 
@@ -335,6 +371,9 @@ export class MinesSystem {
       floor: clamped,
       rocks,
       enemies,
+      bombs: [],
+      projectiles: [],
+      drops: [],
       downLadder,
       upLadder: { x: 14 * T + 16, y: 4 * T + 16, radius: 36 },
       elevatorZone:
@@ -444,15 +483,247 @@ export class MinesSystem {
   }
 
   /**
+   * Stage 11B-2: War Hammer heavy shockwave slam — stuns Slate Golems & Skeletons for 1.5s!
+   */
+  public performWarHammerSwing(
+    px: number,
+    py: number,
+    facing: Direction,
+    strength: number,
+    dexterity: number,
+    hasFighterProf: boolean,
+    hasScoutProf: boolean,
+    equipmentAttackBonus = 0
+  ): SwordSwingOutcome | null {
+    if (!this.floorState || this.swingCooldown > 0) return null;
+    this.swingCooldown = 0.44;
+
+    const range = 60;
+    const offset = {
+      north: { x: 0, y: -24 },
+      south: { x: 0, y: 20 },
+      east: { x: 26, y: -2 },
+      west: { x: -26, y: -2 },
+    }[facing];
+    const cx = px + offset.x;
+    const cy = py + offset.y;
+
+    const critChance = Math.min(0.65, 0.12 + dexterity * 0.03 + (hasScoutProf ? 0.15 : 0));
+    const baseDmg = Math.round(
+      (22 + strength * 3.5 + Math.max(0, equipmentAttackBonus)) * (hasFighterProf ? 1.2 : 1)
+    );
+
+    let hitCount = 0;
+    let critCount = 0;
+    let stunnedCount = 0;
+    const defeated: SwordSwingOutcome['defeated'] = [];
+
+    for (let i = this.floorState.enemies.length - 1; i >= 0; i--) {
+      const e = this.floorState.enemies[i];
+      if (e.invulnTimer > 0) continue;
+      if (Math.hypot(e.x - cx, e.y - cy) <= range) {
+        const isCrit = Math.random() < critChance;
+        const dmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
+        e.hp -= dmg;
+        e.hitFlash = 0.25;
+        e.invulnTimer = 0.25;
+        e.stunTimer = Math.max(e.stunTimer, e.kind === 'golem' || e.kind === 'skeleton' ? 1.5 : 0.9);
+        hitCount += 1;
+        stunnedCount += 1;
+        if (isCrit) critCount += 1;
+
+        const dx = e.x - px;
+        const dy = e.y - py;
+        const mag = Math.max(1, Math.hypot(dx, dy));
+        e.vx = (dx / mag) * 215;
+        e.vy = (dy / mag) * 215;
+
+        if (e.hp <= 0) {
+          this.floorState.enemies.splice(i, 1);
+          const drop = this.getEnemyDrop(e.kind);
+          defeated.push({
+            kind: e.kind,
+            xp: e.xpReward,
+            dropItem: drop.dropItem,
+            bonusGold: drop.bonusGold,
+            x: e.x,
+            y: e.y,
+          });
+        }
+      }
+    }
+
+    this.activeSlash = {
+      x: cx,
+      y: cy,
+      facing,
+      timer: 0.24,
+      duration: 0.24,
+      isCrit: true,
+      style: 'hammer',
+    };
+
+    return { hitCount, critCount, stunnedCount, defeated };
+  }
+
+  /**
+   * Stage 11B-2: Fires a glowing emerald Mist Staff arcane bolt scaling with Wisdom.
+   */
+  public fireMistStaff(
+    px: number,
+    py: number,
+    facing: Direction,
+    wisdom: number,
+    equipmentAttackBonus = 0,
+    hasFighterProf = false
+  ): boolean {
+    if (!this.floorState || this.swingCooldown > 0) return false;
+    this.swingCooldown = 0.28;
+    const speed = 260;
+    const vx = facing === 'east' ? speed : facing === 'west' ? -speed : 0;
+    const vy = facing === 'south' ? speed : facing === 'north' ? -speed : 0;
+    const damage = Math.round(
+      (16 + wisdom * 4.5 + Math.max(0, equipmentAttackBonus) * 0.85) * (hasFighterProf ? 1.15 : 1)
+    );
+    this.floorState.projectiles.push({
+      id: this.nextEntityId++,
+      x: px + (vx !== 0 ? Math.sign(vx) * 14 : 0),
+      y: py - 6 + (vy !== 0 ? Math.sign(vy) * 14 : 0),
+      vx,
+      vy,
+      damage,
+      life: 1.4,
+    });
+    return true;
+  }
+
+  /**
+   * Stage 11B-2: Places a Mine Bomb on the chamber floor (1.5s fuse -> 3x3 blast).
+   */
+  public placeBomb(x: number, y: number): boolean {
+    if (!this.floorState) return false;
+    this.floorState.bombs.push({
+      id: this.nextEntityId++,
+      x,
+      y,
+      timer: 1.5,
+      maxTimer: 1.5,
+      radius: 68,
+    });
+    return true;
+  }
+
+  public spawnDrop(x: number, y: number, itemId: ItemId | null, qty: number, gold = 0): void {
+    if (!this.floorState) return;
+    this.floorState.drops.push({
+      id: this.nextEntityId++,
+      x: x + (Math.random() - 0.5) * 12,
+      y: y + (Math.random() - 0.5) * 12,
+      itemId,
+      qty,
+      gold,
+      age: 0,
+    });
+  }
+
+  private getEnemyDrop(kind: MineEnemyKind): { dropItem: ItemId; bonusGold: number } {
+    const dropItem: ItemId =
+      kind === 'golem'
+        ? this.currentFloor >= 6
+          ? 'emerald_crystal'
+          : 'gold_ore'
+        : kind === 'skeleton'
+        ? 'ancient_bone'
+        : kind === 'bat'
+        ? 'shadow_wing'
+        : 'mist_essence';
+    const bonusGold =
+      kind === 'golem'
+        ? 35 + this.currentFloor * 5
+        : kind === 'skeleton'
+        ? 25 + this.currentFloor * 4
+        : 8 + this.currentFloor * 2;
+    return { dropItem, bonusGold };
+  }
+
+  private resolveRockBreakDrops(
+    rock: MineRockEntity,
+    hasMinerProf: boolean,
+    hasGeologistProf: boolean
+  ): {
+    dropItem: ItemId;
+    dropQty: number;
+    revealedLadder: boolean;
+    foundCard11: boolean;
+    miningXp: number;
+  } {
+    let revealedLadder = false;
+    if (
+      this.floorState &&
+      this.currentFloor < MINE_CONFIG.MAX_FLOOR &&
+      !this.floorState.downLadder &&
+      (rock.hasLadder || this.floorState.rocks.length <= 2)
+    ) {
+      this.floorState.downLadder = {
+        col: rock.col,
+        row: rock.row,
+        x: rock.x,
+        y: rock.y,
+      };
+      revealedLadder = true;
+    }
+
+    let dropItem: ItemId = 'stone';
+    let dropQty = 1;
+    let foundCard11 = false;
+
+    if (rock.kind === 'card11') {
+      foundCard11 = true;
+      dropItem = 'iron_ore';
+      dropQty = 2;
+    } else if (rock.kind === 'copper') {
+      dropItem = 'copper_ore';
+      dropQty = hasMinerProf && Math.random() < 0.45 ? 2 : 1;
+    } else if (rock.kind === 'iron') {
+      dropItem = 'iron_ore';
+      dropQty = hasMinerProf && Math.random() < 0.45 ? 2 : 1;
+    } else if (rock.kind === 'gold') {
+      dropItem = 'gold_ore';
+      dropQty = hasMinerProf && Math.random() < 0.4 ? 2 : 1;
+    } else if (rock.kind === 'quartz') {
+      dropItem = 'mist_quartz';
+      dropQty = hasGeologistProf && Math.random() < 0.5 ? 2 : 1;
+    } else if (rock.kind === 'emerald') {
+      dropItem = 'emerald_crystal';
+      dropQty = hasGeologistProf && Math.random() < 0.45 ? 2 : 1;
+    } else if (Math.random() < 0.4) {
+      dropItem = this.currentFloor >= 4 ? 'iron_ore' : 'copper_ore';
+      dropQty = 1;
+    } else {
+      dropItem = 'stone';
+      dropQty = hasMinerProf ? 2 : 1;
+    }
+
+    return {
+      dropItem,
+      dropQty,
+      revealedLadder,
+      foundCard11,
+      miningXp: rock.kind === 'emerald' || rock.kind === 'gold' ? 28 : 18,
+    };
+  }
+
+  /**
    * Pickaxe strike against the nearest mine rock in front of the player (or clicked point).
-   * Strength reduces swings needed; Mining professions increase ore/gem yield.
+   * Strength & upgraded Pickaxe level reduce swings needed; Mining professions increase ore/gem yield.
    */
   public strikeRock(
     targetX: number,
     targetY: number,
     strength: number,
     hasMinerProf: boolean,
-    hasGeologistProf: boolean
+    hasGeologistProf: boolean,
+    pickaxeLevel = 1
   ): RockStrikeOutcome | null {
     if (!this.floorState) return null;
 
@@ -469,7 +740,7 @@ export class MinesSystem {
 
     if (bestIdx < 0) return null;
     const rock = this.floorState.rocks[bestIdx];
-    const power = 1 + Math.floor(strength / 3);
+    const power = 1 + Math.floor(strength / 3) + Math.max(0, pickaxeLevel - 1);
     rock.hp -= power;
     rock.hitFlash = 0.2;
 
@@ -558,12 +829,26 @@ export class MinesSystem {
     dt: number,
     playerX: number,
     playerY: number,
-    equipmentDefense = 0
+    equipmentDefense = 0,
+    magnetRadius = 42,
+    hasMinerProf = false,
+    hasGeologistProf = false
   ): {
     playerDamaged: number;
     playerDefeated: boolean;
     cameraShake: number;
     stompPoints: Array<{ x: number; y: number }>;
+    bombExplosions: Array<{
+      x: number;
+      y: number;
+      rocksBroken: number;
+      revealedLadder: boolean;
+      foundCard11: boolean;
+      miningXp: number;
+      combatXp: number;
+    }>;
+    projectileHits: Array<{ x: number; y: number; defeated: boolean; xp: number }>;
+    collectedDrops: Array<{ itemId: ItemId | null; qty: number; gold: number; x: number; y: number }>;
   } {
     if (this.swingCooldown > 0) this.swingCooldown = Math.max(0, this.swingCooldown - dt);
     if (this.playerInvulnTimer > 0) this.playerInvulnTimer = Math.max(0, this.playerInvulnTimer - dt);
@@ -574,7 +859,15 @@ export class MinesSystem {
     }
 
     if (!this.floorState) {
-      return { playerDamaged: 0, playerDefeated: false, cameraShake: 0, stompPoints: [] };
+      return {
+        playerDamaged: 0,
+        playerDefeated: false,
+        cameraShake: 0,
+        stompPoints: [],
+        bombExplosions: [],
+        projectileHits: [],
+        collectedDrops: [],
+      };
     }
 
     for (const r of this.floorState.rocks) {
@@ -590,10 +883,142 @@ export class MinesSystem {
     let playerDamaged = 0;
     let cameraShake = 0;
     const stompPoints: Array<{ x: number; y: number }> = [];
+    const bombExplosions: Array<{
+      x: number;
+      y: number;
+      rocksBroken: number;
+      revealedLadder: boolean;
+      foundCard11: boolean;
+      miningXp: number;
+      combatXp: number;
+    }> = [];
+    const projectileHits: Array<{ x: number; y: number; defeated: boolean; xp: number }> = [];
+    const collectedDrops: Array<{
+      itemId: ItemId | null;
+      qty: number;
+      gold: number;
+      x: number;
+      y: number;
+    }> = [];
 
+    // 1. Tick active Mine Bombs (1.5s fuse -> 3x3 blast)
+    for (let i = this.floorState.bombs.length - 1; i >= 0; i--) {
+      const b = this.floorState.bombs[i];
+      b.timer -= dt;
+      if (b.timer <= 0) {
+        this.floorState.bombs.splice(i, 1);
+        cameraShake = Math.max(cameraShake, 7.5);
+        let rocksBroken = 0;
+        let revealedLadder = false;
+        let foundCard11 = false;
+        let miningXp = 0;
+        let combatXp = 0;
+
+        // Destroy rocks within 3x3 blast radius
+        for (let ri = this.floorState.rocks.length - 1; ri >= 0; ri--) {
+          const rock = this.floorState.rocks[ri];
+          if (Math.hypot(rock.x - b.x, rock.y - b.y) <= b.radius) {
+            this.floorState.rocks.splice(ri, 1);
+            rocksBroken += 1;
+            const res = this.resolveRockBreakDrops(rock, hasMinerProf, hasGeologistProf);
+            if (res.revealedLadder) revealedLadder = true;
+            if (res.foundCard11) foundCard11 = true;
+            miningXp += res.miningXp;
+            this.spawnDrop(rock.x, rock.y, res.dropItem, res.dropQty, 0);
+          }
+        }
+
+        // Heavy AoE blast damage to enemies
+        for (let ei = this.floorState.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.floorState.enemies[ei];
+          const d = Math.hypot(e.x - b.x, e.y - b.y);
+          if (d <= b.radius + 14) {
+            e.hp -= 65;
+            e.hitFlash = 0.28;
+            e.stunTimer = Math.max(e.stunTimer, 0.8);
+            const mag = Math.max(1, d);
+            e.vx = ((e.x - b.x) / mag) * 240;
+            e.vy = ((e.y - b.y) / mag) * 240;
+            if (e.hp <= 0) {
+              this.floorState.enemies.splice(ei, 1);
+              combatXp += e.xpReward;
+              const drop = this.getEnemyDrop(e.kind);
+              this.spawnDrop(e.x, e.y, drop.dropItem, 1, drop.bonusGold);
+            }
+          }
+        }
+
+        bombExplosions.push({
+          x: b.x,
+          y: b.y,
+          rocksBroken,
+          revealedLadder,
+          foundCard11,
+          miningXp,
+          combatXp,
+        });
+      }
+    }
+
+    // 2. Tick Mist Staff arcane projectiles
+    for (let i = this.floorState.projectiles.length - 1; i >= 0; i--) {
+      const p = this.floorState.projectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0 || p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) {
+        this.floorState.projectiles.splice(i, 1);
+        continue;
+      }
+      let hit = false;
+      for (let ei = this.floorState.enemies.length - 1; ei >= 0; ei--) {
+        const e = this.floorState.enemies[ei];
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= 22) {
+          e.hp -= p.damage;
+          e.hitFlash = 0.22;
+          const mag = Math.max(1, Math.hypot(p.vx, p.vy));
+          e.vx = (p.vx / mag) * 140;
+          e.vy = (p.vy / mag) * 140;
+          hit = true;
+          if (e.hp <= 0) {
+            this.floorState.enemies.splice(ei, 1);
+            const drop = this.getEnemyDrop(e.kind);
+            this.spawnDrop(e.x, e.y, drop.dropItem, 1, drop.bonusGold);
+            projectileHits.push({ x: e.x, y: e.y, defeated: true, xp: e.xpReward });
+          } else {
+            projectileHits.push({ x: e.x, y: e.y, defeated: false, xp: 0 });
+          }
+          break;
+        }
+      }
+      if (hit) {
+        this.floorState.projectiles.splice(i, 1);
+      }
+    }
+
+    // 3. Tick Mine Drops & Magnet Ring attraction
+    for (let i = this.floorState.drops.length - 1; i >= 0; i--) {
+      const d = this.floorState.drops[i];
+      d.age += dt;
+      const dx = playerX - d.x;
+      const dy = playerY - d.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= magnetRadius && dist > 1) {
+        const pullSpeed = magnetRadius > 100 ? 235 : 150;
+        d.x += (dx / dist) * pullSpeed * dt;
+        d.y += (dy / dist) * pullSpeed * dt;
+      }
+      if (Math.hypot(playerX - d.x, playerY - d.y) <= 18) {
+        collectedDrops.push({ itemId: d.itemId, qty: d.qty, gold: d.gold, x: d.x, y: d.y });
+        this.floorState.drops.splice(i, 1);
+      }
+    }
+
+    // 4. Tick Enemies (respecting War Hammer stunTimer)
     for (const e of this.floorState.enemies) {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.invulnTimer > 0) e.invulnTimer = Math.max(0, e.invulnTimer - dt);
+      if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
 
       const hopRate =
         e.kind === 'bat' ? 12.5 : e.kind === 'slime' ? 5.6 : e.kind === 'golem' ? 4.2 : 6.4;
@@ -610,35 +1035,33 @@ export class MinesSystem {
       let moveX = 0;
       let moveY = 0;
 
-      if (e.kind === 'slime') {
-        // Elastic rhythmic hop pursuit when player is within 245px
-        if (dist < 245) {
-          const lift = Math.sin(e.hopPhase);
-          const hopBoost = lift > 0.08 ? 1.65 : 0.18;
-          moveX = (dx / dist) * e.speed * hopBoost;
-          moveY = (dy / dist) * e.speed * hopBoost;
-        }
-      } else if (e.kind === 'bat') {
-        // Fast swooping diagonal flight
-        if (dist < 285) {
-          const perpX = -dy / dist;
-          const perpY = dx / dist;
-          const sway = Math.sin(e.hopPhase * 0.65) * 0.52;
-          moveX = (dx / dist + perpX * sway) * e.speed;
-          moveY = (dy / dist + perpY * sway) * e.speed;
-        }
-      } else if (e.kind === 'golem') {
-        // Heavy lumbering Slate Golem march with periodic ground-shaking stomps
-        if (dist < 280) {
-          const stride = 0.65 + 0.55 * Math.abs(Math.sin(e.walkTimer));
-          moveX = (dx / dist) * e.speed * stride;
-          moveY = (dy / dist) * e.speed * stride;
-        }
-      } else {
-        // Bureaucrat Skeleton: brisk marching stride
-        if (dist < 290) {
-          moveX = (dx / dist) * e.speed;
-          moveY = (dy / dist) * e.speed;
+      if (e.stunTimer <= 0) {
+        if (e.kind === 'slime') {
+          if (dist < 245) {
+            const lift = Math.sin(e.hopPhase);
+            const hopBoost = lift > 0.08 ? 1.65 : 0.18;
+            moveX = (dx / dist) * e.speed * hopBoost;
+            moveY = (dy / dist) * e.speed * hopBoost;
+          }
+        } else if (e.kind === 'bat') {
+          if (dist < 285) {
+            const perpX = -dy / dist;
+            const perpY = dx / dist;
+            const sway = Math.sin(e.hopPhase * 0.65) * 0.52;
+            moveX = (dx / dist + perpX * sway) * e.speed;
+            moveY = (dy / dist + perpY * sway) * e.speed;
+          }
+        } else if (e.kind === 'golem') {
+          if (dist < 280) {
+            const stride = 0.65 + 0.55 * Math.abs(Math.sin(e.walkTimer));
+            moveX = (dx / dist) * e.speed * stride;
+            moveY = (dy / dist) * e.speed * stride;
+          }
+        } else {
+          if (dist < 290) {
+            moveX = (dx / dist) * e.speed;
+            moveY = (dy / dist) * e.speed;
+          }
         }
       }
 
@@ -655,7 +1078,6 @@ export class MinesSystem {
           e.facingLeft = moveX < 0;
         }
 
-        // Golem heavy footstep tremor when close enough to feel the weight
         if (e.kind === 'golem' && dist < 240) {
           const stepNum = Math.floor(e.walkTimer / Math.PI);
           if (stepNum > e.lastStompStep) {
@@ -672,8 +1094,8 @@ export class MinesSystem {
       e.x = Math.max(minX, Math.min(maxX, e.x + (moveX + e.vx) * dt));
       e.y = Math.max(minY, Math.min(maxY, e.y + (moveY + e.vy) * dt));
 
-      // Contact damage to player (mitigated by equipped Helmet/Armor/Boots/Amulet DEF)
-      if (this.playerInvulnTimer <= 0 && dist < 22) {
+      // Contact damage to player (disabled while enemy is stunned)
+      if (e.stunTimer <= 0 && this.playerInvulnTimer <= 0 && dist < 22) {
         const reducedDamage = Math.max(1, Math.round(e.damage - equipmentDefense * 0.45));
         this.hp = Math.max(0, this.hp - reducedDamage);
         playerDamaged = reducedDamage;
@@ -687,6 +1109,9 @@ export class MinesSystem {
       playerDefeated: this.hp <= 0,
       cameraShake,
       stompPoints,
+      bombExplosions,
+      projectileHits,
+      collectedDrops,
     };
   }
 }

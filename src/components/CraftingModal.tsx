@@ -86,8 +86,11 @@ export function CraftingModal({
         <div className="flex items-center justify-between gap-2 border-b border-[#4A3528] pb-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#D9B45B]/80 flex items-center justify-center">
-              {stationId === 'oven' ? (
-                <Flame className="w-4 h-4 text-[#E8A849]" aria-hidden="true" />
+              {stationId === 'oven' || stationId === 'furnace' ? (
+                <Flame
+                  className={`w-4 h-4 ${stationId === 'furnace' ? 'text-[#E87A35]' : 'text-[#E8A849]'}`}
+                  aria-hidden="true"
+                />
               ) : stationId === 'alchemy' ? (
                 <Sparkles className="w-4 h-4 text-[#3FE0A0]" aria-hidden="true" />
               ) : (

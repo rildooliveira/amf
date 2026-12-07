@@ -47,7 +47,7 @@ import { WorldMapModal } from './components/WorldMapModal';
 import { getAchievementDef } from './game/achievements';
 import { LEGEND_CARDS_CATALOG } from './game/cards';
 import { SKILL_ORDER } from './game/characterStats';
-import { GameSnapshot, InventorySlotSnapshot, SCREEN } from './game/config';
+import { DEFAULT_TOOL_LEVELS, GameSnapshot, InventorySlotSnapshot, SCREEN } from './game/config';
 import { CHEST_SIZE, CROP_CATALOG, ENERGY_CONFIG, ITEM_CATALOG } from './game/farming';
 import { DICTIONARY } from './game/i18n';
 import { GameEngine } from './game/main';
@@ -60,12 +60,12 @@ const INITIAL_INVENTORY: InventorySlotSnapshot[] = [
   { index: 3, id: 'iron_pickaxe', kind: 'tool', quantity: null },
   { index: 4, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
   { index: 5, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
-  ...Array.from({ length: 6 }, (_, i) => ({
-    index: i + 6,
-    id: null,
-    kind: null,
-    quantity: null,
-  })),
+  { index: 6, id: 'scythe', kind: 'tool', quantity: null },
+  { index: 7, id: 'milk_pail', kind: 'tool', quantity: null },
+  { index: 8, id: 'shears', kind: 'tool', quantity: null },
+  { index: 9, id: 'shovel', kind: 'tool', quantity: null },
+  { index: 10, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 6 },
+  { index: 11, id: null, kind: null, quantity: null },
 ];
 
 const INITIAL_SNAPSHOT: GameSnapshot = {
@@ -203,6 +203,15 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
       totalMinutes: 0,
       progress: 0,
     },
+    {
+      stationId: 'furnace',
+      status: 'idle',
+      recipeId: null,
+      outputItemId: null,
+      elapsedMinutes: 0,
+      totalMinutes: 0,
+      progress: 0,
+    },
   ],
   civicBoardOpen: false,
   civicBoardTab: 'decrees',
@@ -278,6 +287,11 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   totalFlowersHarvested: 0,
   totalAnimalProductsCollected: 0,
   totalAnimalsPetted: 0,
+  toolLevels: { ...DEFAULT_TOOL_LEVELS },
+  beehiveReady: true,
+  beehiveMagical: true,
+  placedSprinklersCount: 0,
+  hasMagnetRing: false,
 };
 
 export default function App() {
@@ -921,6 +935,13 @@ export default function App() {
                         </div>
                       )}
 
+                      {snapshot.hasMagnetRing && (
+                        <div className="parchment-frame px-2.5 py-1 border border-[#3FE0A0]/70 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#3FE0A0] flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <Sparkles className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
+                          <span>{t.magnetRingHudBadge}</span>
+                        </div>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => engineRef.current?.debugAdvanceTime()}
@@ -1308,6 +1329,7 @@ export default function App() {
                   onSell={(listIdx, sellAll) =>
                     engineRef.current?.sellShopEntry(listIdx, sellAll)
                   }
+                  onUpgradeTool={(toolId) => engineRef.current?.upgradeTool(toolId)}
                 />
               )}
 

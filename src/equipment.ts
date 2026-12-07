@@ -95,7 +95,99 @@ export const GEAR_STATS_CATALOG: Partial<Record<ItemId, GearStatsDef>> = {
     speedBonusPct: 0,
     luckWisdomBonus: 2,
   },
+  gear_magnet_ring: {
+    slot: 'amulet',
+    atkBonus: 0,
+    defBonus: 2,
+    hpBonus: 15,
+    speedBonusPct: 0,
+    luckWisdomBonus: 3,
+  },
+  gear_war_hammer: {
+    slot: 'weapon',
+    atkBonus: 22,
+    defBonus: 0,
+    hpBonus: 0,
+    speedBonusPct: 0,
+    luckWisdomBonus: 0,
+  },
+  gear_mist_staff: {
+    slot: 'weapon',
+    atkBonus: 18,
+    defBonus: 0,
+    hpBonus: 0,
+    speedBonusPct: 0,
+    luckWisdomBonus: 4,
+  },
 };
+
+export interface ToolUpgradeTierDef {
+  level: 1 | 2 | 3 | 4 | 5;
+  costGold: number;
+  materialId: ItemId | null;
+  materialQty: number;
+  names: Record<Language, string>;
+  areaSummary: Record<Language, string>;
+  strikeSummary: Record<Language, string>;
+  accentColor: string;
+}
+
+export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
+  {
+    level: 1,
+    costGold: 0,
+    materialId: null,
+    materialQty: 0,
+    names: { 'pt-BR': 'Básico', en: 'Basic' },
+    areaSummary: { 'pt-BR': '1 bloco por uso', en: '1 tile per use' },
+    strikeSummary: { 'pt-BR': 'Poder padrão', en: 'Standard power' },
+    accentColor: '#808A99',
+  },
+  {
+    level: 2,
+    costGold: 200,
+    materialId: 'bar_copper',
+    materialQty: 2,
+    names: { 'pt-BR': 'Cobre', en: 'Copper' },
+    areaSummary: { 'pt-BR': 'Segure [X]: 3 blocos em linha', en: 'Hold [X]: 3 tiles in a line' },
+    strikeSummary: { 'pt-BR': '+1 poder de corte/mineração', en: '+1 chop/mining power' },
+    accentColor: '#D9824B',
+  },
+  {
+    level: 3,
+    costGold: 500,
+    materialId: 'bar_iron',
+    materialQty: 3,
+    names: { 'pt-BR': 'Ferro', en: 'Iron' },
+    areaSummary: { 'pt-BR': 'Segure [X]: 5 blocos em linha', en: 'Hold [X]: 5 tiles in a line' },
+    strikeSummary: { 'pt-BR': '+2 poder · -1 energia', en: '+2 power · -1 energy' },
+    accentColor: '#B8C4D4',
+  },
+  {
+    level: 4,
+    costGold: 1000,
+    materialId: 'bar_gold',
+    materialQty: 3,
+    names: { 'pt-BR': 'Ouro', en: 'Gold' },
+    areaSummary: { 'pt-BR': 'Segure [X]: área 3×3 (9 blocos!)', en: 'Hold [X]: 3×3 area (9 tiles!)' },
+    strikeSummary: { 'pt-BR': '+3 poder · -1 energia', en: '+3 power · -1 energy' },
+    accentColor: '#E8A849',
+  },
+  {
+    level: 5,
+    costGold: 2000,
+    materialId: 'emerald_crystal',
+    materialQty: 3,
+    names: { 'pt-BR': 'Bruma Esmeralda', en: 'Emerald Mist' },
+    areaSummary: { 'pt-BR': 'Segure [X]: 3×3 mágico · -50% Energia', en: 'Hold [X]: 3×3 arcane · -50% Energy' },
+    strikeSummary: { 'pt-BR': '+4 poder · -2 energia', en: '+4 power · -2 energy' },
+    accentColor: '#3FE0A0',
+  },
+];
+
+export function getToolTierDef(level: number): ToolUpgradeTierDef {
+  return TOOL_UPGRADE_TIERS[Math.max(0, Math.min(4, level - 1))] ?? TOOL_UPGRADE_TIERS[0];
+}
 
 export const OUTFIT_CHARISMA_BONUS: Record<OutfitId, number> = {
   farm_default: 0,

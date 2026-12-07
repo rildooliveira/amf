@@ -72,6 +72,8 @@ export type PropKind =
   | 'station-mill'
   | 'station-oven'
   | 'station-alchemy'
+  | 'station-furnace'
+  | 'beehive'
   | 'helena-forge'
   | 'mist-distillery'
   // Stage 08B Props
@@ -317,6 +319,25 @@ export interface WildFlowerNode {
   phase: number;
 }
 
+export interface TallGrassNode {
+  id: string;
+  x: number;
+  y: number;
+  cut: boolean;
+  seed: number;
+}
+
+export type DigSpotLootKind = 'relic' | 'bait' | 'ore' | 'gold';
+
+export interface DigSpotNode {
+  id: string;
+  x: number;
+  y: number;
+  dug: boolean;
+  phase: number;
+  lootKind: DigSpotLootKind;
+}
+
 export type AnimalSpecies =
   | 'gato'
   | 'cachorro'
@@ -404,6 +425,8 @@ export class GameMap {
   public gymZones: GymActivityZone[] = [];
   public forageNodes: ForageNode[] = [];
   public flowerNodes: WildFlowerNode[] = [];
+  public tallGrassNodes: TallGrassNode[] = [];
+  public digSpots: DigSpotNode[] = [];
   public animals: WorldAnimalEntity[] = [];
   public citizens: TownCitizenEntity[] = [];
   public fishingZones: FishingZone[] = [];
@@ -413,6 +436,7 @@ export class GameMap {
   // Interactive zones (nullable when not on that map)
   public houseDoorZone: ZonePoint | null = null;
   public barnHatchZone: ZonePoint | null = null;
+  public beehiveZone: ZonePoint | null = null;
   public bedZone: ZonePoint | null = null;
   public chestZones: ZonePoint[] = [];
   public fireplaceZone: ZonePoint | null = null;
@@ -482,6 +506,8 @@ export class GameMap {
 
     if (isExpanded) {
       this.respawnDailyFlowers();
+      this.respawnDailyTallGrass();
+      this.respawnDailyDigSpots();
     }
   }
 
@@ -701,6 +727,50 @@ export class GameMap {
       flickerSpeed: 2.6,
       phase: 2.1,
     });
+
+    // 4) Stage 11B-2: Smelting Furnace ("Fornalha de Fundição") beside the Craft Yard
+    const furnX = 4 * T + 2;
+    const furnY = 11 * T + 2;
+    this.props.push({
+      id: 'station-furnace',
+      kind: 'station-furnace',
+      x: furnX,
+      y: furnY,
+      w: 40,
+      h: 44,
+      sortY: furnY + 38,
+    });
+    this.colliders.push({ x: furnX + 4, y: furnY + 16, w: 32, h: 24 });
+    this.craftingZones.push({
+      stationId: 'furnace',
+      x: furnX + 20,
+      y: furnY + 28,
+      radius: 48,
+    });
+    this.lights.push({
+      x: furnX + 20,
+      y: furnY + 24,
+      radius: 56,
+      color: 'lamp',
+      intensity: 0.64,
+      flickerSpeed: 5.4,
+      phase: 0.7,
+    });
+
+    // 5) Stage 11B-2: Farm Beehive ("Colmeia") beside the sunny flower edge of the crop plot
+    const hiveX = 19 * T + 18;
+    const hiveY = 12 * T + 6;
+    this.props.push({
+      id: 'farm-beehive',
+      kind: 'beehive',
+      x: hiveX,
+      y: hiveY,
+      w: 44,
+      h: 48,
+      sortY: hiveY + 42,
+    });
+    this.colliders.push({ x: hiveX + 8, y: hiveY + 20, w: 28, h: 22 });
+    this.beehiveZone = { x: hiveX + 22, y: hiveY + 30, radius: 52 };
 
     // 6. Protagonist's House
     const houseX = 8 * T;
@@ -4830,6 +4900,119 @@ export class GameMap {
       }
     }
     return best;
+  }
+
+  public respawnDailyTallGrass(): void {
+    const T = this.tileSize;
+    this.tallGrassNodes = [];
+    if (this.id === 'farm') {
+      const spots: Array<[number, number]> = [
+        [7, 17],
+        [8, 18],
+        [10, 17],
+        [12, 18],
+        [15, 17],
+        [17, 18],
+        [22, 15],
+        [24, 16],
+        [23, 21],
+        [14, 22],
+        [27, 22],
+        [28, 8],
+      ];
+      spots.forEach(([c, r], idx) => {
+        this.tallGrassNodes.push({
+          id: `grass-farm-${idx}`,
+          x: c * T + 16,
+          y: r * T + 16,
+          cut: false,
+          seed: idx * 1.37,
+        });
+      });
+    } else if (this.id === 'woods') {
+      const spots: Array<[number, number]> = [
+        [10, 14],
+        [13, 18],
+        [17, 12],
+        [21, 16],
+        [26, 13],
+        [30, 18],
+        [34, 15],
+        [19, 24],
+      ];
+      spots.forEach(([c, r], idx) => {
+        this.tallGrassNodes.push({
+          id: `grass-woods-${idx}`,
+          x: c * T + 16,
+          y: r * T + 16,
+          cut: false,
+          seed: idx * 1.91,
+        });
+      });
+    }
+  }
+
+  public cutTallGrassNear(tx: number, ty: number, radius = 48): Array<{ x: number; y: number }> {
+    const cutList: Array<{ x: number; y: number }> = [];
+    for (const g of this.tallGrassNodes) {
+      if (g.cut) continue;
+      if (Math.hypot(g.x - tx, g.y - ty) <= radius) {
+        g.cut = true;
+        cutList.push({ x: g.x, y: g.y });
+      }
+    }
+    return cutList;
+  }
+
+  public respawnDailyDigSpots(): void {
+    const T = this.tileSize;
+    this.digSpots = [];
+    const table: Partial<Record<MapId, Array<[number, number, DigSpotLootKind]>>> = {
+      farm: [
+        [9, 19, 'relic'],
+        [23, 13, 'bait'],
+        [18, 23, 'ore'],
+      ],
+      woods: [
+        [15, 16, 'relic'],
+        [28, 21, 'ore'],
+      ],
+      beach: [
+        [16, 11, 'bait'],
+        [32, 12, 'relic'],
+      ],
+    };
+    const entries = table[this.id];
+    if (!entries) return;
+    entries.forEach(([c, r, lootKind], idx) => {
+      this.digSpots.push({
+        id: `dig-${this.id}-${idx}`,
+        x: c * T + 16,
+        y: r * T + 16,
+        dug: false,
+        phase: idx * 1.7,
+        lootKind,
+      });
+    });
+  }
+
+  public getNearestDigSpot(px: number, py: number, radius = 48): DigSpotNode | null {
+    let best: DigSpotNode | null = null;
+    let bestDist = Infinity;
+    for (const d of this.digSpots) {
+      if (d.dug) continue;
+      const dist = Math.hypot(px - d.x, py - d.y);
+      if (dist <= radius && dist < bestDist) {
+        best = d;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  public hasUnharvestedFarmFlower(): boolean {
+    if (this.id !== 'farm') return false;
+    return this.flowerNodes.some((f) => !f.collected);
   }
 
   public getNearestNpc(px: number, py: number, currentMap: MapId = this.id): NpcEntity | null {
