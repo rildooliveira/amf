@@ -16,12 +16,12 @@ import {
   GENDER_OPTIONS,
   GenderId,
   HAIR_COLOR_PALETTES,
-  HAIR_STYLE_OPTIONS,
   HairColorId,
-  HairStyleId,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
   SkinToneId,
+  STARTING_OUTFIT_COLORS,
+  StartingOutfitColorId,
 } from '../characterCreator';
 import { Direction, Language } from '../game/config';
 import { TranslationDictionary } from '../game/i18n';
@@ -193,19 +193,9 @@ export function CharacterCreatorModal({
     return t.bodyStandard;
   };
 
-  const hairStyleLabel = (id: HairStyleId): string => {
-    switch (id) {
-      case 'short':
-        return t.hairShort;
-      case 'long':
-        return t.hairLong;
-      case 'curly':
-        return t.hairCurly;
-      case 'bun':
-        return t.hairBun;
-      case 'spiky':
-        return t.hairSpiky;
-    }
+  const outfitColorLabel = (id: StartingOutfitColorId): string => {
+    const pal = STARTING_OUTFIT_COLORS.find((p) => p.id === id);
+    return pal ? pal.labels[language] : id;
   };
 
   const skinLabel = (id: SkinToneId): string => {
@@ -580,36 +570,36 @@ export function CharacterCreatorModal({
                   </div>
                 </div>
 
-                {/* 4. Hair Style */}
+                {/* 4. Starting Outfit Color (Real palette swap on clothing) */}
                 <div
-                  onMouseEnter={() => onFocusRow('hairStyle')}
-                  className={rowBoxClass('hairStyle')}
+                  onMouseEnter={() => onFocusRow('outfitColor')}
+                  className={rowBoxClass('outfitColor')}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-pixel text-[10px] sm:text-xs text-[#D9B45B]">
-                      {t.creatorRowHairStyle}
+                      {t.creatorRowOutfitColor}
                     </span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        aria-label="Previous hair style"
+                        aria-label="Previous outfit color"
                         onClick={() => {
-                          onFocusRow('hairStyle');
-                          onCycleOption('hairStyle', -1);
+                          onFocusRow('outfitColor');
+                          onCycleOption('outfitColor', -1);
                         }}
                         className="cursor-pointer p-0.5 text-[#EFE4CE]/75 hover:text-[#D9B45B]"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
                       </button>
                       <span className="font-pixel text-[10px] sm:text-xs text-[#EFE4CE] min-w-[64px] text-center">
-                        {hairStyleLabel(appearance.hairStyle)}
+                        {outfitColorLabel(appearance.starterOutfitColor ?? 'classic')}
                       </span>
                       <button
                         type="button"
-                        aria-label="Next hair style"
+                        aria-label="Next outfit color"
                         onClick={() => {
-                          onFocusRow('hairStyle');
-                          onCycleOption('hairStyle', 1);
+                          onFocusRow('outfitColor');
+                          onCycleOption('outfitColor', 1);
                         }}
                         className="cursor-pointer p-0.5 text-[#EFE4CE]/75 hover:text-[#D9B45B]"
                       >
@@ -618,24 +608,37 @@ export function CharacterCreatorModal({
                     </div>
                   </div>
                   <div className="grid grid-cols-5 gap-1">
-                    {HAIR_STYLE_OPTIONS.map((style) => (
-                      <button
-                        key={style}
-                        type="button"
-                        aria-pressed={appearance.hairStyle === style}
-                        onClick={() => {
-                          onFocusRow('hairStyle');
-                          onSetField({ hairStyle: style });
-                        }}
-                        className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] truncate transition-colors ${
-                          appearance.hairStyle === style
-                            ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
-                            : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
-                        }`}
-                      >
-                        {hairStyleLabel(style)}
-                      </button>
-                    ))}
+                    {STARTING_OUTFIT_COLORS.map((pal) => {
+                      const activeColor = appearance.starterOutfitColor ?? 'classic';
+                      return (
+                        <button
+                          key={pal.id}
+                          type="button"
+                          aria-pressed={activeColor === pal.id}
+                          onClick={() => {
+                            onFocusRow('outfitColor');
+                            onSetField({ starterOutfitColor: pal.id });
+                          }}
+                          className={`cursor-pointer py-0.5 px-1 flex items-center justify-center gap-1 font-pixel text-[9px] sm:text-[10px] transition-colors ${
+                            activeColor === pal.id
+                              ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
+                              : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
+                          }`}
+                        >
+                          <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 shrink-0" aria-hidden="true">
+                            <rect
+                              width="12"
+                              height="12"
+                              fill={pal.base}
+                              stroke="#EFE4CE"
+                              strokeWidth="1"
+                            />
+                            <rect x="7" y="7" width="4" height="4" fill={pal.accent} />
+                          </svg>
+                          <span className="truncate">{pal.labels[language]}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

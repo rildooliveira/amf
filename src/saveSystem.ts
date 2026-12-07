@@ -116,6 +116,7 @@ export interface SaveGameData {
     unlockedElevatorFloors: number[];
     eternalPactUnlocked: boolean;
     unlockedExpansions?: UnlockedExpansions;
+    enteredBuildingNpcs?: NpcId[];
   };
   equipment?: EquipmentLoadout;
   settings?: {

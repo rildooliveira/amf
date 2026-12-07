@@ -5,13 +5,14 @@ export type BodyTypeId = 'slim' | 'standard' | 'sturdy';
 export type SkinToneId = 'fair' | 'warm' | 'olive' | 'deep';
 export type HairStyleId = 'short' | 'long' | 'curly' | 'bun' | 'spiky';
 export type HairColorId = 'ebony' | 'chestnut' | 'auburn' | 'golden' | 'silver';
+export type StartingOutfitColorId = 'classic' | 'forest' | 'plum' | 'slate' | 'terracotta';
 
 export type CreatorRowId =
   | 'name'
   | 'gender'
   | 'bodyType'
   | 'skinTone'
-  | 'hairStyle'
+  | 'outfitColor'
   | 'hairColor'
   | 'confirm';
 
@@ -21,7 +22,9 @@ export interface PlayerAppearance {
   skinTone: SkinToneId;
   hairStyle: HairStyleId;
   hairColor: HairColorId;
-  /** Reserved outfit slot for Stage 08B Clothing Shop */
+  /** Starting outfit color swatch selectable in Character Creator */
+  starterOutfitColor?: StartingOutfitColorId;
+  /** Tailor Shop outfit slot */
   outfitId: string;
 }
 
@@ -53,6 +56,49 @@ export interface OutfitPalette {
 
 export const GENDER_OPTIONS: readonly GenderId[] = ['male', 'female', 'other'];
 export const BODY_TYPE_OPTIONS: readonly BodyTypeId[] = ['slim', 'standard', 'sturdy'];
+export interface StartingOutfitColorSwatch {
+  id: StartingOutfitColorId;
+  base: string;
+  accent: string;
+  labels: Record<Language, string>;
+}
+
+export const STARTING_OUTFIT_COLORS: readonly StartingOutfitColorSwatch[] = [
+  {
+    id: 'classic',
+    base: '#6B5544',
+    accent: '#C48A4E',
+    labels: { 'pt-BR': 'Clássico', en: 'Classic' },
+  },
+  {
+    id: 'forest',
+    base: '#2E5D46',
+    accent: '#D9B45B',
+    labels: { 'pt-BR': 'Floresta', en: 'Forest' },
+  },
+  {
+    id: 'plum',
+    base: '#68355E',
+    accent: '#D99B78',
+    labels: { 'pt-BR': 'Ameixa', en: 'Plum' },
+  },
+  {
+    id: 'slate',
+    base: '#354E6B',
+    accent: '#9CC0D9',
+    labels: { 'pt-BR': 'Ardósia', en: 'Slate' },
+  },
+  {
+    id: 'terracotta',
+    base: '#9B4834',
+    accent: '#E2B46E',
+    labels: { 'pt-BR': 'Terracota', en: 'Terracotta' },
+  },
+];
+
+export const STARTING_OUTFIT_COLOR_OPTIONS: readonly StartingOutfitColorId[] =
+  STARTING_OUTFIT_COLORS.map((c) => c.id);
+
 export const HAIR_STYLE_OPTIONS: readonly HairStyleId[] = [
   'short',
   'long',
@@ -175,6 +221,7 @@ export const DEFAULT_APPEARANCE: PlayerAppearance = {
   skinTone: 'warm',
   hairStyle: 'short',
   hairColor: 'chestnut',
+  starterOutfitColor: 'classic',
   outfitId: 'farm_default',
 };
 
@@ -183,7 +230,7 @@ export const CREATOR_ROWS_ORDER: readonly CreatorRowId[] = [
   'gender',
   'bodyType',
   'skinTone',
-  'hairStyle',
+  'outfitColor',
   'hairColor',
   'confirm',
 ];

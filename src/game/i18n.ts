@@ -211,6 +211,7 @@ export interface TranslationDictionary {
   creatorRowBodyType: string;
   creatorRowSkinTone: string;
   creatorRowHairStyle: string;
+  creatorRowOutfitColor: string;
   creatorRowHairColor: string;
   creatorPreviewTitle: string;
   creatorPreviewHint: string;
@@ -704,6 +705,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     creatorRowBodyType: 'Tipo de Corpo',
     creatorRowSkinTone: 'Tom de Pele',
     creatorRowHairStyle: 'Estilo de Cabelo',
+    creatorRowOutfitColor: 'Cor do Traje Inicial',
     creatorRowHairColor: 'Cor do Cabelo',
     creatorPreviewTitle: 'Prévia 3×',
     creatorPreviewHint: 'Rotação automática',
@@ -1192,6 +1194,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     creatorRowBodyType: 'Body Type',
     creatorRowSkinTone: 'Skin Tone',
     creatorRowHairStyle: 'Hair Style',
+    creatorRowOutfitColor: 'Starting Outfit Color',
     creatorRowHairColor: 'Hair Color',
     creatorPreviewTitle: '3× Preview',
     creatorPreviewHint: 'Auto-rotating',

@@ -863,26 +863,23 @@ export class Renderer {
       targetX = maxX * (0.36 + 0.28 * Math.sin(time * 0.14));
       targetY = maxY * (0.34 + 0.12 * Math.cos(time * 0.11));
     } else if (interiorDef) {
-      // Stardew-style centered room camera with clean #1B2A38 borders all around!
-      const T = map.tileSize;
-      const roomCenterX = (interiorDef.col0 + interiorDef.cols * 0.5) * T;
-      const roomCenterY = (interiorDef.row0 + interiorDef.rows * 0.5) * T - 14;
-      targetX = roomCenterX - SCREEN.WIDTH * 0.5;
-      targetY = roomCenterY - SCREEN.HEIGHT * 0.5;
+      // Dedicated 16:9 pixel-art interior scenes fill the full 640x360 screen with a fixed centered camera
+      targetX = 0;
+      targetY = 0;
     } else {
       // Lock camera smoothly onto player center
       targetX = player.x - SCREEN.WIDTH * 0.5;
       targetY = player.y - player.spriteHeight * 0.35 - SCREEN.HEIGHT * 0.5;
     }
 
-    // Clamp to map bounds (interiors use exact centered room framing)
+    // Clamp to map bounds (interiors use exact fixed 0,0 framing for 640x360 full-screen scenes)
     const clampedX = interiorDef
-      ? targetX
+      ? 0
       : map.width <= SCREEN.WIDTH
       ? -(SCREEN.WIDTH - map.width) * 0.5
       : Math.max(0, Math.min(map.width - SCREEN.WIDTH, targetX));
     const clampedY = interiorDef
-      ? targetY
+      ? 0
       : map.height <= SCREEN.HEIGHT
       ? -(SCREEN.HEIGHT - map.height) * 0.5
       : Math.max(0, Math.min(map.height - SCREEN.HEIGHT, targetY));
@@ -953,8 +950,15 @@ export class Renderer {
     ctx.fillStyle = PALETTE.night;
     ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
 
-    // 2. Blit baked ground layer (pixel-snapped camera; supports centered small interiors)
-    ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
+    // 2. Draw dedicated 16:9 pixel-art interior background full-screen (640x360) OR blit outdoor baked ground
+    const activeInteriorDef = isIndoor ? getInteriorDefinition(map.id) : null;
+    const interiorBgImg = activeInteriorDef ? this.assets.getImage(activeInteriorDef.bgAssetKey) : null;
+    if (interiorBgImg) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+    } else {
+      ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
+    }
 
     ctx.save();
     ctx.translate(-this.camX, -this.camY);
@@ -985,8 +989,8 @@ export class Renderer {
       this.drawBeachWaterAnimation(ctx, map, time, showGhostShipShimmer);
     } else if (isMines && mineFloorState) {
       this.drawMineFloorGroundFeatures(ctx, mineFloorState, time);
-    } else if (map.id === 'interior_church') {
-      // Soft colored stained-glass sunbeams cast onto the Church nave floor
+    } else if (map.id === 'interior_church' && !interiorBgImg) {
+      // Fallback stained-glass beams only when pixel-art JPG has not loaded yet
       this.drawChurchFloorLightBeams(ctx, time);
     }
 

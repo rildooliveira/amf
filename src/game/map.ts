@@ -220,6 +220,10 @@ export interface NpcEntity {
   patrolIndex: number;
   patrolWaitTimer: number;
   patrolSpeed: number;
+  routineState?: 'idle' | 'walkingToDoor' | 'inside';
+  doorPath?: Array<{ x: number; y: number }>;
+  doorPathIndex?: number;
+  targetInteriorMapId?: InteriorMapId;
   propRef?: WorldProp;
   colliderRef?: Rect;
 }
@@ -1309,59 +1313,213 @@ export class GameMap {
     }
     this.addRock(3 * T + 6, 16 * T + 16, 0);
 
-    // Bartolomeu & Dona Clara greet the player physically in the Square ONLY before Scene 02 completes;
-    // once Scene 02 finishes, setScene02OutdoorNpcs(false) moves them strictly indoors!
-    this.setScene02OutdoorNpcs(true);
+    // Welcome NPCs (Bartolomeu, Dona Clara, Beatriz, Lucas & Helena) begin outdoors near their buildings
+    // and visibly walk into their doors (walkingToDoor -> inside) once their initial outdoor chat completes!
+    this.syncSquareWelcomeNpcs(new Set());
+  }
+
+  private getSquareWelcomeConfig(npcId: NpcId): {
+    entityId: string;
+    propKind: PropKind;
+    nameKey: NpcEntity['nameKey'];
+    titleKey: NpcEntity['titleKey'];
+    x: number;
+    y: number;
+    targetInterior: InteriorMapId;
+    doorPath: Array<{ x: number; y: number }>;
+  } | null {
+    const T = this.tileSize;
+    switch (npcId) {
+      case 'bartolomeu':
+        return {
+          entityId: 'npc-bartolomeu-sq',
+          propKind: 'bartolomeu',
+          nameKey: 'npcBartolomeuName',
+          titleKey: 'npcBartolomeuTitle',
+          x: 7 * T + 8,
+          y: 10 * T + 8,
+          targetInterior: 'interior_townhall',
+          doorPath: [
+            { x: 6.5 * T, y: 9.2 * T },
+            { x: 6.5 * T, y: 8 * T + 4 },
+          ],
+        };
+      case 'clara':
+        return {
+          entityId: 'npc-clara-sq',
+          propKind: 'clara',
+          nameKey: 'npcClaraName',
+          titleKey: 'npcClaraTitle',
+          x: 9 * T + 12,
+          y: 10 * T + 28,
+          targetInterior: 'interior_bakery',
+          doorPath: [
+            { x: 11 * T, y: 9.1 * T },
+            { x: 18 * T + 12, y: 9.1 * T },
+            { x: 22 * T, y: 9.4 * T },
+            { x: 22 * T, y: 9 * T + 6 },
+          ],
+        };
+      case 'beatriz':
+        return {
+          entityId: 'npc-beatriz-sq',
+          propKind: 'beatriz',
+          nameKey: 'npcBeatrizName',
+          titleKey: 'npcBeatrizTitle',
+          x: 3 * T + 50,
+          y: 15 * T + 26,
+          targetInterior: 'interior_tailor',
+          doorPath: [{ x: 3 * T + 50, y: 13 * T + 70 }],
+        };
+      case 'lucas':
+        return {
+          entityId: 'npc-lucas-sq',
+          propKind: 'lucas',
+          nameKey: 'npcLucasName',
+          titleKey: 'npcLucasTitle',
+          x: 8 * T + 49,
+          y: 17 * T + 18,
+          targetInterior: 'interior_general',
+          doorPath: [{ x: 8 * T + 49, y: 14 * T + 90 }],
+        };
+      case 'helena':
+        return {
+          entityId: 'npc-helena-sq',
+          propKind: 'helena',
+          nameKey: 'npcHelenaName',
+          titleKey: 'npcHelenaTitle',
+          x: 25 * T + 54,
+          y: 6 * T + 6,
+          targetInterior: 'interior_helena',
+          doorPath: [{ x: 25 * T + 54, y: 3 * T + 66 }],
+        };
+      default:
+        return null;
+    }
+  }
+
+  private removeNpcByEntityId(entityId: string): void {
+    const npc = this.npcs.find((n) => n.id === entityId);
+    if (!npc) return;
+    this.props = this.props.filter((p) => p.id !== entityId);
+    if (npc.colliderRef) {
+      const cIdx = this.colliders.indexOf(npc.colliderRef);
+      if (cIdx !== -1) this.colliders.splice(cIdx, 1);
+    }
+    this.npcs = this.npcs.filter((n) => n.id !== entityId);
   }
 
   /**
-   * Controls whether Bartolomeu & Dona Clara stand outdoors in Cinzaverde Square for Scene 02.
-   * As soon as Scene 02 completes (or on loading a save with scene02Completed=true),
-   * their outdoor Square sprites are removed so they reside strictly inside Town Hall & Bakery.
+   * Synchronizes the 5 outdoor welcome NPCs on Cinzaverde Square according to who has already
+   * walked inside their establishment.
    */
-  public setScene02OutdoorNpcs(visible: boolean): void {
+  public syncSquareWelcomeNpcs(enteredBuildingNpcs: Set<NpcId>): void {
     if (this.id !== 'square') return;
-    const T = this.tileSize;
-    const outdoorIds = ['npc-bartolomeu-sq', 'npc-clara-sq'];
-    const existing = this.npcs.filter((n) => outdoorIds.includes(n.id));
+    const welcomeIds: readonly NpcId[] = ['bartolomeu', 'clara', 'beatriz', 'lucas', 'helena'];
+    for (const npcId of welcomeIds) {
+      const cfg = this.getSquareWelcomeConfig(npcId);
+      if (!cfg) continue;
+      const shouldBeOutside = !enteredBuildingNpcs.has(npcId);
+      const existing = this.npcs.find((n) => n.id === cfg.entityId);
 
-    if (!visible) {
-      if (existing.length === 0) return;
-      for (const npc of existing) {
-        this.props = this.props.filter((p) => p.id !== npc.id);
-        if (npc.colliderRef) {
-          const cIdx = this.colliders.indexOf(npc.colliderRef);
-          if (cIdx !== -1) this.colliders.splice(cIdx, 1);
+      if (!shouldBeOutside) {
+        if (existing) this.removeNpcByEntityId(cfg.entityId);
+        continue;
+      }
+
+      if (!existing) {
+        this.addNpcEntity(
+          cfg.entityId,
+          npcId,
+          cfg.propKind,
+          cfg.nameKey,
+          cfg.titleKey,
+          cfg.x,
+          cfg.y,
+          { interactRadius: 58 }
+        );
+        const added = this.npcs.find((n) => n.id === cfg.entityId);
+        if (added) {
+          added.routineState = 'idle';
+          added.targetInteriorMapId = cfg.targetInterior;
+          added.doorPath = cfg.doorPath.map((pt) => ({ ...pt }));
+          added.doorPathIndex = 0;
         }
       }
-      this.npcs = this.npcs.filter((n) => !outdoorIds.includes(n.id));
-      return;
     }
+  }
 
-    if (existing.length === 2) return;
-    if (!this.npcs.some((n) => n.id === 'npc-bartolomeu-sq')) {
-      this.addNpcEntity(
-        'npc-bartolomeu-sq',
-        'bartolomeu',
-        'bartolomeu',
-        'npcBartolomeuName',
-        'npcBartolomeuTitle',
-        7 * T + 8,
-        10 * T + 10,
-        { interactRadius: 56 }
-      );
+  /**
+   * Transitions an outdoor Square welcome NPC into `walkingToDoor` so they visibly walk
+   * with their 4x4 spritesheet straight to their building door and enter inside.
+   */
+  public startNpcWalkToDoor(npcId: NpcId): boolean {
+    if (this.id !== 'square') return false;
+    const cfg = this.getSquareWelcomeConfig(npcId);
+    if (!cfg) return false;
+    const npc = this.npcs.find((n) => n.id === cfg.entityId);
+    if (!npc || npc.routineState === 'walkingToDoor' || npc.routineState === 'inside') {
+      return false;
     }
-    if (!this.npcs.some((n) => n.id === 'npc-clara-sq')) {
-      this.addNpcEntity(
-        'npc-clara-sq',
-        'clara',
-        'clara',
-        'npcClaraName',
-        'npcClaraTitle',
-        9 * T + 12,
-        11 * T + 10,
-        { interactRadius: 56 }
-      );
+    npc.routineState = 'walkingToDoor';
+    npc.doorPath = cfg.doorPath.map((pt) => ({ ...pt }));
+    npc.doorPathIndex = 0;
+    npc.targetInteriorMapId = cfg.targetInterior;
+    npc.patrolWaitTimer = 0;
+    npc.patrolSpeed = 58;
+    // Remove solid collider while walking to door so the player cannot accidentally jam them
+    if (npc.colliderRef) {
+      const cIdx = this.colliders.indexOf(npc.colliderRef);
+      if (cIdx !== -1) this.colliders.splice(cIdx, 1);
+      npc.colliderRef = undefined;
+    }
+    return true;
+  }
+
+  /**
+   * Completes any in-progress walkingToDoor routines immediately (e.g., if the player enters a door
+   * or changes map while an NPC is still walking toward their entrance).
+   */
+  public finalizeWalkingNpcs(): Array<{ npcId: NpcId; targetInterior: InteriorMapId }> {
+    const completed: Array<{ npcId: NpcId; targetInterior: InteriorMapId }> = [];
+    const walking = this.npcs.filter(
+      (n) => n.routineState === 'walkingToDoor' && n.targetInteriorMapId
+    );
+    for (const npc of walking) {
+      const targetInterior = npc.targetInteriorMapId!;
+      npc.routineState = 'inside';
+      npc.mapId = targetInterior;
+      this.removeNpcByEntityId(npc.id);
+      completed.push({ npcId: npc.npcId, targetInterior });
+    }
+    return completed;
+  }
+
+  /**
+   * Strict room-ownership sync for interior NPCs: an NPC only exists inside their building
+   * once they are indoors (`present === true`). While outdoors welcoming the player, `mapId` is `'square'`.
+   */
+  public setInteriorNpcPresent(npcId: NpcId, present: boolean): void {
+    for (const npc of this.npcs) {
+      if (npc.npcId === npcId) {
+        npc.mapId = present ? this.id : 'square';
+        npc.routineState = present ? 'inside' : 'idle';
+      }
+    }
+  }
+
+  public setScene02OutdoorNpcs(visible: boolean): void {
+    if (this.id !== 'square') return;
+    if (!visible) {
+      this.removeNpcByEntityId('npc-bartolomeu-sq');
+      this.removeNpcByEntityId('npc-clara-sq');
+    } else {
+      const entered = new Set<NpcId>(['beatriz', 'lucas', 'helena']);
+      const existingOutside = new Set(this.npcs.map((n) => n.npcId));
+      for (const id of ['beatriz', 'lucas', 'helena'] as const) {
+        if (existingOutside.has(id)) entered.delete(id);
+      }
+      this.syncSquareWelcomeNpcs(entered);
     }
   }
 
@@ -1439,211 +1597,125 @@ export class GameMap {
    * Cozy warm timber room with Bed (sleep prompt), Stone Hearth, and dynamic purchased furniture!
    */
   /**
-   * Shared Stardew-style interior room builder: centers the room inside the 30x20 grid
-   * with dark #1B2A38 surroundings, solid wall colliders, south door threshold, and Exit Mat.
+   * Shared 640x360 pixel-art interior shell: sets invisible perimeter wall colliders
+   * around the real JPG artwork and registers the invisible Exit Doormat trigger zone.
+   * Zero procedural fillRect walls, floors, or exit-mat props are generated.
    */
-  private setupInteriorShell(mapId: InteriorMapId): void {
-    const T = this.tileSize;
+  private setupInteriorShell(
+    mapId: InteriorMapId,
+    bounds: { left: number; right: number; top: number; bottom: number }
+  ): void {
     const def = INTERIOR_DEFINITIONS[mapId];
-    this.initBlankGrid(TileType.DarkForestFloor);
-
-    // Fill room floor tiles
-    this.fillRectTiles(def.col0, def.row0, def.cols, def.rows, TileType.WoodFloor);
-    // Doorway threshold (2 tiles wide at bottom center)
-    const bottomRow = def.row0 + def.rows;
-    this.fillRectTiles(def.doorCol, bottomRow - 1, 2, 2, TileType.WoodFloor);
-
-    // Solid room wall colliders
-    const leftX = def.col0 * T;
-    const rightX = (def.col0 + def.cols) * T;
-    const topY = def.row0 * T;
-    const botY = bottomRow * T;
-
-    this.colliders.push(
-      // Top wall (leaves wall face visible above floor)
-      { x: 0, y: 0, w: this.width, h: topY + 18 },
-      // West & East walls
-      { x: 0, y: 0, w: leftX + 6, h: this.height },
-      { x: rightX - 6, y: 0, w: this.width - (rightX - 6), h: this.height },
-      // South wall split around door threshold
-      { x: 0, y: botY - 8, w: def.doorCol * T - 2, h: this.height },
-      { x: (def.doorCol + 2) * T + 2, y: botY - 8, w: this.width, h: this.height },
-      // Stop below exit mat
-      { x: 0, y: botY + 26, w: this.width, h: 64 }
-    );
+    this.initBlankGrid(TileType.WoodFloor);
 
     const matRect = getInteriorExitMatRect(def);
     this.exitMatZone = matRect;
     this.southExitZone = matRect;
 
-    // Visible woven Exit Doormat on the south threshold
-    this.props.push({
-      id: 'interior-exit-mat',
-      kind: 'interior-exit-mat',
-      x: def.doorCol * T + 6,
-      y: botY - 10,
-      w: 2 * T - 12,
-      h: 22,
-      sortY: 2,
-    });
+    const doorLeft = matRect.x - 2;
+    const doorRight = matRect.x + matRect.w + 2;
+
+    // Invisible outer wall colliders matched strictly to the 640x360 pixel-art scene
+    this.colliders.push(
+      // North wall
+      { x: 0, y: 0, w: 640, h: bounds.top },
+      // West & East walls
+      { x: 0, y: 0, w: bounds.left, h: 360 },
+      { x: bounds.right, y: 0, w: 640 - bounds.right, h: 360 },
+      // South wall split cleanly around the doormat entrance
+      { x: 0, y: bounds.bottom, w: doorLeft, h: 360 - bounds.bottom },
+      { x: doorRight, y: bounds.bottom, w: 640 - doorRight, h: 360 - bounds.bottom },
+      // Floor stop directly beneath exit mat
+      { x: 0, y: matRect.y + matRect.h + 2, w: 640, h: 48 }
+    );
   }
 
   /**
-   * 1) Casa do Protagonista ("Protagonist's Farmhouse")
-   * Warm timber planks, animated stone hearth, time-reactive window, cozy bed, and dynamic purchased furniture!
+   * 1) Casa do Protagonista (public/assets/interiors/interior_casa.jpg)
+   * Pure pixel-art scene with invisible colliders, Bed sleep zone, Fireplace glow,
+   * and optional Wooden Crib PNG (crib.png) placed in the open upper-right floor corner when purchased.
    */
   private buildHouseInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('house');
+    this.setupInteriorShell('house', { left: 74, right: 566, top: 138, bottom: 302 });
 
-    // Warm base woven rug in the center of the living area (always cozy; upgrades when Rustic Rug is bought)
-    this.props.push({
-      id: 'house-base-rug',
-      kind: 'house-rug',
-      x: 13 * T + 8,
-      y: 10 * T + 8,
-      w: 112,
-      h: 70,
-      sortY: 1,
-    });
+    // Invisible furniture colliders aligned directly to interior_casa.jpg
+    this.colliders.push(
+      // Bed (upper-left)
+      { x: 74, y: 94, w: 98, h: 114 },
+      // Fireplace hearth protrusion (north-center)
+      { x: 244, y: 116, w: 174, h: 32 },
+      // Chest & bookshelf (north-right)
+      { x: 450, y: 112, w: 116, h: 42 },
+      // Left plant table & bucket
+      { x: 74, y: 204, w: 66, h: 66 },
+      // Bottom-left barrels, crate & chest
+      { x: 74, y: 266, w: 184, h: 40 },
+      // Right writing desk
+      { x: 526, y: 158, w: 40, h: 52 },
+      // Dining table & chairs (lower-right)
+      { x: 422, y: 186, w: 118, h: 108 }
+    );
 
-    // Real Cozy Farmhouse Bed (bed.png) in the upper-left corner — [A]/[E] opens Sleep Prompt!
-    const bedX = 9 * T + 10;
-    const bedY = 6 * T + 12;
-    this.props.push({
-      id: 'house-bed',
-      kind: 'house-bed',
-      x: bedX,
-      y: bedY,
-      w: 58,
-      h: 72,
-      sortY: bedY + 64,
-    });
-    this.colliders.push({ x: bedX + 4, y: bedY + 14, w: 50, h: 52 });
-    this.bedZone = { x: bedX + 46, y: bedY + 56, radius: 64 };
+    // Invisible Sleep prompt zone aligned right beside the painted bed
+    this.bedZone = { x: 168, y: 184, radius: 64 };
 
-    // Real Lit Stone Fireplace (fireplace.png) centered on the North wall with animated warm amber glow
-    const hearthX = 14 * T - 2;
-    const hearthY = 5 * T + 14;
-    this.props.push({
-      id: 'house-hearth',
-      kind: 'house-hearth',
-      x: hearthX,
-      y: hearthY,
-      w: 68,
-      h: 58,
-      sortY: hearthY + 52,
-    });
-    this.colliders.push({ x: hearthX + 6, y: hearthY + 26, w: 56, h: 26 });
+    // Subtle animated hearth firelight over the painted fireplace
     this.lights.push({
-      x: hearthX + 34,
-      y: hearthY + 42,
-      radius: 145,
+      x: 320,
+      y: 120,
+      radius: 130,
       color: 'lamp',
-      intensity: 0.88,
+      intensity: 0.42,
       flickerSpeed: 4.5,
       phase: 0.2,
     });
-
-    // Two framed time-reactive windows flanking the north fireplace (dawn/day/twilight/night sky!)
-    this.props.push(
-      {
-        id: 'house-window-north-west',
-        kind: 'house-window',
-        x: 11 * T + 22,
-        y: 5 * T + 22,
-        w: 44,
-        h: 34,
-        sortY: 6 * T + 4,
-      },
-      {
-        id: 'house-window-north-east',
-        kind: 'house-window',
-        x: 17 * T + 4,
-        y: 5 * T + 22,
-        w: 44,
-        h: 34,
-        sortY: 6 * T + 4,
-      }
-    );
   }
 
   /**
-   * 2) Academia Ferro & Vigor ("Iron & Vigor Gym")
-   * Light wood + tatami mat, North mirror (Charisma), Dumbbell/Bench rack (Strength),
-   * Punching bag & jump ropes (Endurance), with Mestre Bruto & Camila patrolling inside!
+   * 2) Academia Ferro & Vigor (public/assets/interiors/interior_academia.jpg)
+   * Invisible colliders & training zones over the painted dumbbells, north gold mirror,
+   * and tatami ropes/punching bag, with Mestre Bruto & Camila exercising on the floor.
    */
   private buildGymInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_gym');
+    this.setupInteriorShell('interior_gym', { left: 56, right: 584, top: 126, bottom: 292 });
 
-    // Large North Wall Mirror (Charisma training)
-    const mirX = 14 * T;
-    const mirY = 5 * T - 6;
-    this.props.push({
-      id: 'gym-mirror',
-      kind: 'gym-mirror',
-      x: mirX,
-      y: mirY,
-      w: 64,
-      h: 58,
-      sortY: mirY + 46,
-    });
-    this.colliders.push({ x: mirX + 4, y: mirY + 26, w: 56, h: 22 });
-    this.gymZones.push({ activityId: 'mirror', x: mirX + 32, y: mirY + 58, radius: 56 });
-
-    // Dumbbell Rack & Heavy Bench Press on West wing (Strength training)
-    const wtX = 9 * T + 4;
-    const wtY = 7 * T + 8;
-    this.props.push({
-      id: 'gym-weights',
-      kind: 'gym-weights',
-      x: wtX,
-      y: wtY,
-      w: 96,
-      h: 48,
-      sortY: wtY + 40,
-    });
-    this.colliders.push({ x: wtX + 6, y: wtY + 16, w: 84, h: 24 });
-    this.gymZones.push({ activityId: 'weights', x: wtX + 48, y: wtY + 46, radius: 58 });
-
-    // Heavy Punching Bag & Speed Ropes on East tatami wing (Endurance training)
-    const rpX = 18 * T + 8;
-    const rpY = 7 * T + 6;
-    this.props.push({
-      id: 'gym-ropes',
-      kind: 'gym-ropes',
-      x: rpX,
-      y: rpY,
-      w: 88,
-      h: 54,
-      sortY: rpY + 46,
-    });
-    this.colliders.push({ x: rpX + 10, y: rpY + 20, w: 68, h: 24 });
-    this.gymZones.push({ activityId: 'ropes', x: rpX + 44, y: rpY + 52, radius: 58 });
-
-    // Warm overhead gym wall sconces
-    this.lights.push(
-      { x: 10 * T + 16, y: 6 * T + 8, radius: 130, color: 'lamp', intensity: 0.7, flickerSpeed: 1.8, phase: 0.2 },
-      { x: 19 * T + 16, y: 6 * T + 8, radius: 130, color: 'lamp', intensity: 0.7, flickerSpeed: 2.1, phase: 1.1 }
+    this.colliders.push(
+      // Dumbbell racks (north-west)
+      { x: 74, y: 98, w: 164, h: 46 },
+      // Weight bench (mid-west)
+      { x: 80, y: 146, w: 76, h: 42 },
+      // Hanging punching bag base (north-east)
+      { x: 522, y: 112, w: 28, h: 40 }
     );
 
-    // Mestre Bruto Valente & Camila Ritmo training inside with 4x4 spritesheets!
+    // Invisible training zones directly over the painted gym equipment
+    this.gymZones.push(
+      { activityId: 'weights', x: 166, y: 166, radius: 64 },
+      { activityId: 'mirror', x: 320, y: 142, radius: 58 },
+      { activityId: 'ropes', x: 468, y: 158, radius: 70 }
+    );
+
+    this.lights.push(
+      { x: 250, y: 78, radius: 96, color: 'lamp', intensity: 0.28, flickerSpeed: 1.8, phase: 0.2 },
+      { x: 390, y: 78, radius: 96, color: 'lamp', intensity: 0.28, flickerSpeed: 2.1, phase: 1.1 }
+    );
+
+    // Mestre Bruto Valente & Camila Ritmo exercising cleanly on the painted gym floor
     this.addNpcEntity(
       'npc-bruto',
       'bruto',
       'bruto',
       'npcBrutoName',
       'npcBrutoTitle',
-      11 * T + 12,
-      11 * T + 10,
+      188,
+      228,
       {
         patrolSpeed: 26,
         isExercising: true,
         patrolWaypoints: [
-          { x: 11 * T + 12, y: 11 * T + 10 },
-          { x: 13 * T + 8, y: 11 * T + 10 },
-          { x: 11 * T + 20, y: 12 * T + 16 },
+          { x: 188, y: 228 },
+          { x: 248, y: 228 },
+          { x: 214, y: 254 },
         ],
       }
     );
@@ -1653,123 +1725,81 @@ export class GameMap {
       'camila',
       'npcCamilaName',
       'npcCamilaTitle',
-      18 * T + 10,
-      11 * T + 10,
+      456,
+      214,
       {
         patrolSpeed: 34,
         isExercising: true,
         patrolWaypoints: [
-          { x: 18 * T + 10, y: 11 * T + 10 },
-          { x: 20 * T + 6, y: 11 * T + 12 },
-          { x: 18 * T + 24, y: 12 * T + 16 },
+          { x: 456, y: 214 },
+          { x: 512, y: 214 },
+          { x: 478, y: 252 },
         ],
       }
     );
   }
 
   /**
-   * 3) Igreja de Cinzaverde ("Church of Cinzaverde")
-   * Polished stone nave with crimson aisle carpet (#9E2A2B), 6 wooden pews, glowing stained glass,
-   * candlelit altar, interactive manuscript lectern (+Wisdom/Arcane), Padre Tenório, Beata Maria Helena & Irmã Lívia!
+   * 3) Igreja de Cinzaverde (public/assets/interiors/interior_igreja.jpg)
+   * Invisible colliders aligned to the altar, columns, baptismal font, manuscript bookshelves,
+   * and wooden pews, with Padre Tenório, Beata Maria Helena & Irmã Lívia inside.
    */
   private buildChurchInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_church');
+    this.setupInteriorShell('interior_church', { left: 74, right: 566, top: 126, bottom: 292 });
 
-    // 3 Stained Glass Windows along north wall casting colored light shafts onto the stone floor
-    for (const col of [10, 14, 18]) {
-      this.props.push({
-        id: `church-stained-${col}`,
-        kind: 'church-stained-window',
-        x: col * T + 4,
-        y: 4 * T + 20,
-        w: 52,
-        h: 44,
-        sortY: 5 * T + 4,
-        variant: col === 14 ? 1 : 0,
-      });
-    }
-
-    // Candlelit Stone Altar at north center
-    const altX = 13 * T + 10;
-    const altY = 6 * T + 6;
-    this.props.push({
-      id: 'church-altar',
-      kind: 'church-altar',
-      x: altX,
-      y: altY,
-      w: 108,
-      h: 44,
-      sortY: altY + 38,
-    });
-    this.colliders.push({ x: altX + 6, y: altY + 14, w: 96, h: 24 });
-    this.lights.push(
-      { x: altX + 20, y: altY + 16, radius: 110, color: 'lamp', intensity: 0.78, flickerSpeed: 3.4, phase: 0.2 },
-      { x: altX + 88, y: altY + 16, radius: 110, color: 'lamp', intensity: 0.78, flickerSpeed: 3.9, phase: 1.5 }
+    this.colliders.push(
+      // Baptismal font (north-west)
+      { x: 84, y: 80, w: 78, h: 66 },
+      // Left & right nave stone columns
+      { x: 174, y: 118, w: 26, h: 52 },
+      { x: 440, y: 118, w: 26, h: 52 },
+      // Pulpit & central raised altar
+      { x: 222, y: 88, w: 28, h: 36 },
+      { x: 256, y: 80, w: 128, h: 58 },
+      // Manuscript bookshelves & study desk (north-east)
+      { x: 462, y: 66, w: 100, h: 86 },
+      // Far-left pews
+      { x: 118, y: 196, w: 68, h: 20 },
+      { x: 118, y: 230, w: 68, h: 20 },
+      { x: 118, y: 264, w: 68, h: 20 },
+      // Mid-left pews
+      { x: 212, y: 166, w: 66, h: 20 },
+      { x: 212, y: 198, w: 66, h: 20 },
+      { x: 212, y: 230, w: 66, h: 20 },
+      { x: 212, y: 264, w: 66, h: 20 },
+      // Mid-right pews
+      { x: 362, y: 166, w: 66, h: 20 },
+      { x: 362, y: 198, w: 66, h: 20 },
+      { x: 362, y: 230, w: 66, h: 20 },
+      { x: 362, y: 264, w: 66, h: 20 },
+      // Far-right pews
+      { x: 454, y: 196, w: 68, h: 20 },
+      { x: 454, y: 230, w: 68, h: 20 },
+      { x: 454, y: 264, w: 68, h: 20 }
     );
 
-    // Ancient Manuscript Lectern (interactive: Study +Wisdom / +Arcane)
-    const lecX = 9 * T + 8;
-    const lecY = 6 * T + 18;
-    this.props.push({
-      id: 'chapel-lectern-inside',
-      kind: 'chapel-lectern',
-      x: lecX,
-      y: lecY,
-      w: 32,
-      h: 36,
-      sortY: lecY + 30,
-    });
-    this.colliders.push({ x: lecX + 6, y: lecY + 16, w: 20, h: 16 });
-    this.chapelLecternZone = { x: lecX + 16, y: lecY + 28, radius: 54 };
+    // Invisible interactive zone over the painted Manuscript Bookshelf & Study Desk (north-east)
+    this.chapelLecternZone = { x: 492, y: 164, radius: 64 };
 
-    // 6 Wooden Church Pews (3 left, 3 right of the crimson center aisle)
-    const pewRows = [9, 11, 13];
-    for (let i = 0; i < pewRows.length; i++) {
-      const r = pewRows[i];
-      // Left pew
-      const lx = 9 * T + 10;
-      const ly = r * T + 4;
-      this.props.push({
-        id: `church-pew-l-${i}`,
-        kind: 'church-pew',
-        x: lx,
-        y: ly,
-        w: 112,
-        h: 24,
-        sortY: ly + 20,
-      });
-      this.colliders.push({ x: lx + 4, y: ly + 8, w: 104, h: 12 });
+    this.lights.push(
+      { x: 320, y: 84, radius: 115, color: 'lamp', intensity: 0.34, flickerSpeed: 3.4, phase: 0.2 },
+      { x: 506, y: 116, radius: 90, color: 'lamp', intensity: 0.28, flickerSpeed: 3.9, phase: 1.5 }
+    );
 
-      // Right pew
-      const rx = 17 * T + 6;
-      this.props.push({
-        id: `church-pew-r-${i}`,
-        kind: 'church-pew',
-        x: rx,
-        y: ly,
-        w: 112,
-        h: 24,
-        sortY: ly + 20,
-      });
-      this.colliders.push({ x: rx + 4, y: ly + 8, w: 104, h: 12 });
-    }
-
-    // Padre Tenório, Beata Maria Helena & Irmã Lívia inside the Church!
     this.addNpcEntity(
       'npc-tenorio',
       'tenorio',
       'tenorio',
       'npcTenorioName',
       'npcTenorioTitle',
-      15 * T,
-      8 * T + 8,
+      320,
+      158,
       {
         patrolSpeed: 20,
         patrolWaypoints: [
-          { x: 15 * T, y: 8 * T + 8 },
-          { x: 13 * T + 20, y: 8 * T + 12 },
-          { x: 16 * T + 12, y: 8 * T + 12 },
+          { x: 320, y: 158 },
+          { x: 300, y: 162 },
+          { x: 340, y: 162 },
         ],
       }
     );
@@ -1779,13 +1809,13 @@ export class GameMap {
       'maria_helena',
       'npcMariaHelenaName',
       'npcMariaHelenaTitle',
-      19 * T + 24,
-      8 * T + 14,
+      478,
+      178,
       {
         patrolSpeed: 18,
         patrolWaypoints: [
-          { x: 19 * T + 24, y: 8 * T + 14 },
-          { x: 18 * T + 16, y: 8 * T + 18 },
+          { x: 478, y: 178 },
+          { x: 460, y: 182 },
         ],
       }
     );
@@ -1795,934 +1825,376 @@ export class GameMap {
       'livia',
       'npcLiviaName',
       'npcLiviaTitle',
-      11 * T + 10,
-      8 * T + 16,
+      146,
+      172,
       {
         patrolSpeed: 21,
         patrolWaypoints: [
-          { x: 11 * T + 10, y: 8 * T + 16 },
-          { x: 12 * T + 14, y: 8 * T + 12 },
+          { x: 146, y: 172 },
+          { x: 162, y: 176 },
         ],
       }
     );
   }
 
   /**
-   * 4) Padaria da Dona Clara ("Dona Clara's Bakery")
-   * Checkered floor, animated wood-fired oven, bread display counter, herb shelves,
-   * 2 cafe tables, and Dona Clara tending behind the counter!
+   * 4) Padaria da Dona Clara (public/assets/interiors/interior_padaria.jpg)
+   * Invisible colliders aligned to the brick oven, bread counters, and cafe tables.
    */
   private buildBakeryInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_bakery');
+    this.setupInteriorShell('interior_bakery', { left: 74, right: 566, top: 154, bottom: 302 });
 
-    // Wood-fired brick oven at north-center with glowing embers
-    const ovX = 14 * T - 6;
-    const ovY = 5 * T + 22;
-    this.props.push({
-      id: 'bakery-oven',
-      kind: 'bakery-oven',
-      x: ovX,
-      y: ovY,
-      w: 76,
-      h: 56,
-      sortY: ovY + 50,
-    });
-    this.colliders.push({ x: ovX + 6, y: ovY + 26, w: 64, h: 24 });
+    this.colliders.push(
+      // Left bread display counter
+      { x: 74, y: 164, w: 236, h: 52 },
+      // Right pastry display counter
+      { x: 396, y: 164, w: 170, h: 52 },
+      // Flour sacks on west side
+      { x: 74, y: 214, w: 62, h: 28 },
+      // Left & right cafe tables
+      { x: 78, y: 248, w: 116, h: 52 },
+      { x: 452, y: 248, w: 112, h: 52 }
+    );
+
+    // Invisible Bakery Shop Counter trigger zone directly in front of the bread counter
+    this.bakeryCounterZone = { x: 256, y: 232, radius: 74 };
+
     this.lights.push({
-      x: ovX + 38,
-      y: ovY + 40,
-      radius: 145,
+      x: 320,
+      y: 118,
+      radius: 130,
       color: 'lamp',
-      intensity: 0.85,
+      intensity: 0.36,
       flickerSpeed: 4.8,
       phase: 0.4,
     });
 
-    // Dried herb & flour shelves on north-left and north-right walls
-    for (const [idx, col] of [
-      [0, 10],
-      [1, 18],
-    ] as const) {
-      const sx = col * T + 4;
-      const sy = 6 * T + 2;
-      this.props.push({
-        id: `bakery-herb-shelf-${idx}`,
-        kind: 'bakery-herb-shelf',
-        x: sx,
-        y: sy,
-        w: 62,
-        h: 40,
-        sortY: sy + 34,
-      });
-      this.colliders.push({ x: sx + 4, y: sy + 18, w: 54, h: 18 });
-    }
-
-    // Wooden Bakery Display Counter with loaves (opens Bakery Shop!)
-    const cntX = 12 * T + 12;
-    const cntY = 9 * T + 6;
-    this.props.push({
-      id: 'bakery-counter-inside',
-      kind: 'bakery-counter',
-      x: cntX,
-      y: cntY,
-      w: 136,
-      h: 32,
-      sortY: cntY + 26,
-    });
-    this.colliders.push({ x: cntX + 4, y: cntY + 10, w: 128, h: 18 });
-    this.bakeryCounterZone = { x: cntX + 68, y: cntY + 34, radius: 64 };
-
-    // 2 Cozy Cafe Tables with Chairs
-    for (const [idx, tx, ty] of [
-      [0, 10 * T + 8, 12 * T + 4],
-      [1, 18 * T + 10, 12 * T + 4],
-    ] as const) {
-      this.props.push({
-        id: `bakery-table-${idx}`,
-        kind: 'bakery-table',
-        x: tx,
-        y: ty,
-        w: 56,
-        h: 36,
-        sortY: ty + 30,
-      });
-      this.colliders.push({ x: tx + 10, y: ty + 10, w: 36, h: 20 });
-    }
-
-    // Dona Clara behind the counter (interactable directly or via counter!)
     this.addNpcEntity(
       'npc-clara',
       'clara',
       'clara',
       'npcClaraName',
       'npcClaraTitle',
-      14 * T + 24,
-      8 * T + 28,
+      332,
+      188,
       {
-        interactRadius: 68,
+        interactRadius: 84,
         patrolSpeed: 20,
         patrolWaypoints: [
-          { x: 14 * T + 24, y: 8 * T + 28 },
-          { x: 15 * T + 22, y: 8 * T + 28 },
+          { x: 332, y: 188 },
+          { x: 364, y: 188 },
         ],
       }
     );
   }
 
   /**
-   * 5) Prefeitura de Cinzaverde ("Cinzaverde Town Hall")
-   * Noble dark wood floor, municipal banners, Mayor Bartolomeu's paper-stacked desk & brass stamp,
-   * and internal Decrees & Civic Works stand!
+   * 5) Prefeitura de Cinzaverde (public/assets/interiors/interior_prefeitura.jpg)
+   * Invisible colliders aligned to Mayor Bartolomeu's central desk, notice board, and seating area.
    */
   private buildTownHallInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_townhall');
+    this.setupInteriorShell('interior_townhall', { left: 74, right: 566, top: 146, bottom: 302 });
 
-    // Hanging Municipal Banners & Antique Portraits along north wall
-    for (const [idx, col] of [
-      [0, 10],
-      [1, 14],
-      [2, 18],
-    ] as const) {
-      this.props.push({
-        id: `townhall-banner-${idx}`,
-        kind: 'townhall-banner',
-        x: col * T + 8,
-        y: 4 * T + 22,
-        w: 44,
-        h: 42,
-        sortY: 5 * T + 4,
-        variant: idx,
-      });
-    }
-
-    // Mayor Bartolomeu's Mahogany Bureaucratic Desk with stacked decrees & brass stamp
-    const deskX = 12 * T + 18;
-    const deskY = 8 * T + 6;
-    this.props.push({
-      id: 'townhall-desk',
-      kind: 'townhall-desk',
-      x: deskX,
-      y: deskY,
-      w: 148,
-      h: 40,
-      sortY: deskY + 34,
-    });
-    this.colliders.push({ x: deskX + 6, y: deskY + 12, w: 136, h: 22 });
-
-    // Internal Decrees & Civic Works Ledger Stand (opens CivicBoardModal!)
-    const decX = 9 * T + 14;
-    const decY = 10 * T + 12;
-    this.props.push({
-      id: 'townhall-decrees-stand',
-      kind: 'townhall-decrees-stand',
-      x: decX,
-      y: decY,
-      w: 44,
-      h: 42,
-      sortY: decY + 36,
-    });
-    this.colliders.push({ x: decX + 6, y: decY + 18, w: 32, h: 18 });
-    this.noticeBoardZone = { x: decX + 22, y: decY + 34, radius: 58 };
-
-    // Tall Archive Bookshelf on East wall
-    this.props.push({
-      id: 'townhall-bookshelf',
-      kind: 'house-bookshelf',
-      x: 19 * T + 22,
-      y: 6 * T + 6,
-      w: 44,
-      h: 44,
-      sortY: 7 * T + 12,
-    });
-    this.colliders.push({ x: 19 * T + 26, y: 6 * T + 22, w: 36, h: 22 });
-
-    this.lights.push(
-      { x: 15 * T, y: 8 * T + 12, radius: 150, color: 'lamp', intensity: 0.78, flickerSpeed: 2.2, phase: 0.5 },
-      { x: decX + 22, y: decY + 16, radius: 95, color: 'lamp', intensity: 0.65, flickerSpeed: 3.1, phase: 1.8 }
+    this.colliders.push(
+      // Notice board (mid-left)
+      { x: 88, y: 142, w: 88, h: 66 },
+      // Mayor's mahogany desk (center)
+      { x: 268, y: 150, w: 104, h: 56 },
+      // Bottom-left archive chests & coat rack
+      { x: 74, y: 264, w: 194, h: 42 },
+      // Bottom-right meeting table & green armchairs
+      { x: 416, y: 196, w: 132, h: 102 },
+      // East side writing desk
+      { x: 516, y: 158, w: 50, h: 54 }
     );
 
-    // Mayor Bartolomeu Vesper behind his desk!
+    // Invisible Civic Decrees & Works Board trigger over the painted wall notice board
+    this.noticeBoardZone = { x: 132, y: 222, radius: 66 };
+
+    this.lights.push({
+      x: 320,
+      y: 114,
+      radius: 135,
+      color: 'lamp',
+      intensity: 0.32,
+      flickerSpeed: 2.4,
+      phase: 0.5,
+    });
+
     this.addNpcEntity(
       'npc-bartolomeu',
       'bartolomeu',
       'bartolomeu',
       'npcBartolomeuName',
       'npcBartolomeuTitle',
-      15 * T,
-      7 * T + 26,
+      320,
+      154,
       {
-        interactRadius: 72,
-        patrolSpeed: 18,
+        interactRadius: 88,
+        patrolSpeed: 16,
         patrolWaypoints: [
-          { x: 15 * T, y: 7 * T + 26 },
-          { x: 14 * T + 6, y: 7 * T + 26 },
-          { x: 15 * T + 26, y: 7 * T + 26 },
+          { x: 320, y: 154 },
+          { x: 298, y: 154 },
+          { x: 342, y: 154 },
         ],
       }
     );
   }
 
   /**
-   * 6) Loja Geral do Lucas ("Lucas's General Store")
-   * Colorful seed shelves, potted plants, wooden produce crates, counter & Lucas Vento-Sul!
+   * Shared invisible collision & counter setup for the 4 Boutique/Shop interiors using interior_loja.jpg
+   * (Loja Geral do Lucas, Marcenaria do Rafael, Alfaiataria da Beatriz, Cabana da Praia da Sofia).
    */
-  private buildGeneralInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_general');
+  private setupSharedShopInterior(mapId: InteriorMapId, shopId: ShopId): void {
+    this.setupInteriorShell(mapId, { left: 46, right: 594, top: 136, bottom: 312 });
 
-    // Colorful Seed Shelves along North & West walls
-    for (const [idx, sx, sy] of [
-      [0, 10 * T + 6, 6 * T + 2],
-      [1, 14 * T + 2, 6 * T + 2],
-      [2, 18 * T + 2, 6 * T + 2],
-    ] as const) {
-      this.props.push({
-        id: `general-shelf-${idx}`,
-        kind: 'general-seed-shelf',
-        x: sx,
-        y: sy,
-        w: 64,
-        h: 42,
-        sortY: sy + 36,
-        variant: idx,
-      });
-      this.colliders.push({ x: sx + 4, y: sy + 18, w: 56, h: 18 });
-    }
-
-    // Shop Counter
-    const cntX = 12 * T + 16;
-    const cntY = 9 * T + 10;
-    this.props.push({
-      id: 'general-counter',
-      kind: 'shop-counter',
-      x: cntX,
-      y: cntY,
-      w: 128,
-      h: 32,
-      sortY: cntY + 26,
-      variant: 0,
-    });
-    this.colliders.push({ x: cntX + 4, y: cntY + 10, w: 120, h: 18 });
-    this.shopZones.push({ shopId: 'general', x: cntX + 64, y: cntY + 34, radius: 64 });
-
-    // Wooden Crates & Potted Plants
-    for (const [idx, cx, cy] of [
-      [0, 10 * T + 4, 11 * T + 18],
-      [1, 19 * T + 4, 11 * T + 18],
-    ] as const) {
-      this.props.push({
-        id: `general-crate-${idx}`,
-        kind: 'general-crate',
-        x: cx,
-        y: cy,
-        w: 36,
-        h: 30,
-        sortY: cy + 26,
-      });
-      this.colliders.push({ x: cx + 4, y: cy + 12, w: 28, h: 14 });
-    }
-    this.props.push(
-      {
-        id: 'general-plant-0',
-        kind: 'general-potted-plant',
-        x: 11 * T + 14,
-        y: 12 * T + 12,
-        w: 26,
-        h: 32,
-        sortY: 13 * T + 8,
-      },
-      {
-        id: 'general-plant-1',
-        kind: 'general-potted-plant',
-        x: 18 * T + 2,
-        y: 12 * T + 12,
-        w: 26,
-        h: 32,
-        sortY: 13 * T + 8,
-      }
+    this.colliders.push(
+      // Central wooden counter
+      { x: 218, y: 132, w: 204, h: 58 },
+      // Left workbench, mannequin & plants
+      { x: 46, y: 138, w: 68, h: 174 },
+      // Right shelves & mannequin
+      { x: 508, y: 152, w: 86, h: 160 },
+      // Bottom-left crates
+      { x: 46, y: 274, w: 106, h: 40 },
+      // Bottom-right jars & potted plant
+      { x: 478, y: 276, w: 116, h: 38 }
     );
 
-    this.lights.push({
-      x: 15 * T,
-      y: 8 * T + 16,
-      radius: 160,
-      color: 'lamp',
-      intensity: 0.72,
-      flickerSpeed: 2.0,
-      phase: 0.7,
-    });
+    // Invisible shop counter trigger right in front of the painted central counter
+    this.shopZones.push({ shopId, x: 320, y: 208, radius: 74 });
 
+    this.lights.push(
+      { x: 256, y: 68, radius: 110, color: 'lamp', intensity: 0.28, flickerSpeed: 2.0, phase: 0.3 },
+      { x: 384, y: 68, radius: 110, color: 'lamp', intensity: 0.28, flickerSpeed: 2.3, phase: 1.2 }
+    );
+  }
+
+  /**
+   * 6) Loja Geral do Lucas (public/assets/interiors/interior_loja.jpg)
+   */
+  private buildGeneralInterior(): void {
+    this.setupSharedShopInterior('interior_general', 'general');
     this.addNpcEntity(
       'npc-lucas',
       'lucas',
       'lucas',
       'npcLucasName',
       'npcLucasTitle',
-      15 * T,
-      8 * T + 28,
+      320,
+      146,
       {
-        interactRadius: 68,
+        interactRadius: 86,
         patrolSpeed: 20,
         patrolWaypoints: [
-          { x: 14 * T + 12, y: 8 * T + 28 },
-          { x: 15 * T + 20, y: 8 * T + 28 },
+          { x: 292, y: 146 },
+          { x: 348, y: 146 },
         ],
       }
     );
   }
 
   /**
-   * 7) Marcenaria e Decoração do Rafael ("Rafael's Carpentry & Decor")
-   * Sawdust floor, carpentry workbench, stacked lumber planks, showcase Wooden Crib & furniture,
-   * counter & Rafael Lenha-Forte!
+   * 7) Marcenaria e Decoração do Rafael (public/assets/interiors/interior_loja.jpg)
    */
   private buildFurnitureInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_furniture');
-
-    // Carpentry Workbench on North-West
-    const wbX = 10 * T + 4;
-    const wbY = 6 * T + 8;
-    this.props.push({
-      id: 'carpentry-bench',
-      kind: 'carpentry-bench',
-      x: wbX,
-      y: wbY,
-      w: 88,
-      h: 40,
-      sortY: wbY + 34,
-    });
-    this.colliders.push({ x: wbX + 4, y: wbY + 14, w: 80, h: 20 });
-
-    // Stacked Lumber Planks on North-East
-    const lbX = 17 * T + 14;
-    const lbY = 6 * T + 12;
-    this.props.push({
-      id: 'carpentry-lumber',
-      kind: 'carpentry-lumber',
-      x: lbX,
-      y: lbY,
-      w: 76,
-      h: 36,
-      sortY: lbY + 30,
-    });
-    this.colliders.push({ x: lbX + 4, y: lbY + 12, w: 68, h: 20 });
-
-    // Showcase Wooden Crib & Rustic Chair on display!
-    const cribX = 10 * T + 4;
-    const cribY = 11 * T + 10;
-    this.props.push({
-      id: 'carpentry-display-crib',
-      kind: 'house-crib',
-      x: cribX,
-      y: cribY,
-      w: 50,
-      h: 44,
-      sortY: cribY + 38,
-    });
-    this.colliders.push({ x: cribX + 6, y: cribY + 16, w: 38, h: 22 });
-
-    const chairX = 18 * T + 14;
-    const chairY = 11 * T + 12;
-    this.props.push({
-      id: 'carpentry-display-chair',
-      kind: 'carpentry-display-chair',
-      x: chairX,
-      y: chairY,
-      w: 52,
-      h: 42,
-      sortY: chairY + 36,
-    });
-    this.colliders.push({ x: chairX + 6, y: chairY + 16, w: 40, h: 20 });
-
-    // Shop Counter
-    const cntX = 12 * T + 20;
-    const cntY = 9 * T + 10;
-    this.props.push({
-      id: 'furniture-counter',
-      kind: 'shop-counter',
-      x: cntX,
-      y: cntY,
-      w: 120,
-      h: 32,
-      sortY: cntY + 26,
-      variant: 1,
-    });
-    this.colliders.push({ x: cntX + 4, y: cntY + 10, w: 112, h: 18 });
-    this.shopZones.push({ shopId: 'furniture', x: cntX + 60, y: cntY + 34, radius: 64 });
-
-    this.lights.push({
-      x: 15 * T,
-      y: 8 * T + 12,
-      radius: 155,
-      color: 'lamp',
-      intensity: 0.74,
-      flickerSpeed: 2.3,
-      phase: 1.0,
-    });
-
+    this.setupSharedShopInterior('interior_furniture', 'furniture');
     this.addNpcEntity(
       'npc-rafael',
       'rafael',
       'rafael',
       'npcRafaelName',
       'npcRafaelTitle',
-      15 * T,
-      8 * T + 28,
+      320,
+      146,
       {
-        interactRadius: 68,
+        interactRadius: 86,
         patrolSpeed: 20,
         patrolWaypoints: [
-          { x: 14 * T + 14, y: 8 * T + 28 },
-          { x: 15 * T + 22, y: 8 * T + 28 },
+          { x: 292, y: 146 },
+          { x: 348, y: 146 },
         ],
       }
     );
   }
 
   /**
-   * 8) Alfaiataria da Beatriz ("Beatriz's Tailor Shop")
-   * Plum carpet, 3 dressmaker mannequins displaying the outfits for sale,
-   * fabric bolts rack, tall fitting mirror, counter & Beatriz Agulha-Dourada!
+   * 8) Alfaiataria da Beatriz (public/assets/interiors/interior_loja.jpg)
    */
   private buildTailorInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_tailor');
-
-    // 3 Mannequins displaying Gothic Overcoat, Market Vest, and Navigator's Cloak!
-    for (let i = 0; i < 3; i++) {
-      const mx = 10 * T + 8 + i * 38;
-      const my = 11 * T + 4;
-      this.props.push({
-        id: `tailor-mannequin-${i}`,
-        kind: 'tailor-mannequin',
-        x: mx,
-        y: my,
-        w: 30,
-        h: 50,
-        sortY: my + 44,
-        variant: i,
-      });
-      this.colliders.push({ x: mx + 6, y: my + 28, w: 18, h: 16 });
-    }
-
-    // Colorful Fabric Bolts Rack on North-Left
-    const fabX = 10 * T + 4;
-    const fabY = 6 * T + 4;
-    this.props.push({
-      id: 'tailor-fabric-rack',
-      kind: 'tailor-fabric-rack',
-      x: fabX,
-      y: fabY,
-      w: 84,
-      h: 42,
-      sortY: fabY + 36,
-    });
-    this.colliders.push({ x: fabX + 4, y: fabY + 18, w: 76, h: 18 });
-
-    // Tall Fitting Mirror on North-East
-    const mirX = 18 * T + 8;
-    const mirY = 6 * T;
-    this.props.push({
-      id: 'tailor-mirror',
-      kind: 'tailor-mirror',
-      x: mirX,
-      y: mirY,
-      w: 44,
-      h: 56,
-      sortY: mirY + 48,
-    });
-    this.colliders.push({ x: mirX + 6, y: mirY + 26, w: 32, h: 22 });
-
-    // Tailor Shop Counter
-    const cntX = 13 * T + 4;
-    const cntY = 9 * T + 6;
-    this.props.push({
-      id: 'tailor-counter',
-      kind: 'shop-counter',
-      x: cntX,
-      y: cntY,
-      w: 120,
-      h: 32,
-      sortY: cntY + 26,
-      variant: 2,
-    });
-    this.colliders.push({ x: cntX + 4, y: cntY + 10, w: 112, h: 18 });
-    this.shopZones.push({ shopId: 'tailor', x: cntX + 60, y: cntY + 34, radius: 64 });
-
-    this.lights.push(
-      { x: 15 * T, y: 8 * T + 8, radius: 145, color: 'lamp', intensity: 0.76, flickerSpeed: 2.0, phase: 0.3 },
-      { x: 11 * T + 20, y: 12 * T, radius: 90, color: 'lamp', intensity: 0.55, flickerSpeed: 2.5, phase: 1.6 }
-    );
-
+    this.setupSharedShopInterior('interior_tailor', 'tailor');
     this.addNpcEntity(
       'npc-beatriz',
       'beatriz',
       'beatriz',
       'npcBeatrizName',
       'npcBeatrizTitle',
-      15 * T,
-      8 * T + 26,
+      320,
+      146,
       {
-        interactRadius: 68,
+        interactRadius: 86,
         patrolSpeed: 21,
         patrolWaypoints: [
-          { x: 14 * T + 12, y: 8 * T + 26 },
-          { x: 15 * T + 24, y: 8 * T + 26 },
+          { x: 292, y: 146 },
+          { x: 348, y: 146 },
         ],
       }
     );
   }
 
   /**
-   * 9) Cabana da Praia da Sofia ("Sofia's Beach Shack")
-   * Salt-weathered planks, hanging fishing nets, nautical chart table, displayed fishing rods,
-   * tackle counter & Sofia Maré-Alta!
+   * 9) Cabana da Praia da Sofia (public/assets/interiors/interior_loja.jpg)
    */
   private buildBeachInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_beach');
-
-    // Hanging Fishing Nets on North Wall
-    this.props.push({
-      id: 'beach-net-left',
-      kind: 'beach-net-wall',
-      x: 10 * T + 6,
-      y: 5 * T + 22,
-      w: 76,
-      h: 40,
-      sortY: 6 * T + 4,
-    });
-
-    // Displayed Fishing Rod Rack on North-East
-    const rodX = 17 * T + 14;
-    const rodY = 6 * T + 2;
-    this.props.push({
-      id: 'beach-rod-rack',
-      kind: 'beach-rod-rack',
-      x: rodX,
-      y: rodY,
-      w: 68,
-      h: 46,
-      sortY: rodY + 40,
-    });
-    this.colliders.push({ x: rodX + 6, y: rodY + 20, w: 56, h: 20 });
-
-    // Nautical Chart Table on South-West
-    const tblX = 10 * T + 4;
-    const tblY = 11 * T + 12;
-    this.props.push({
-      id: 'beach-chart-table',
-      kind: 'beach-chart-table',
-      x: tblX,
-      y: tblY,
-      w: 74,
-      h: 42,
-      sortY: tblY + 36,
-    });
-    this.colliders.push({ x: tblX + 6, y: tblY + 12, w: 62, h: 24 });
-
-    // Tackle Counter
-    const cntX = 13 * T;
-    const cntY = 9 * T + 8;
-    this.props.push({
-      id: 'beach-counter',
-      kind: 'shop-counter',
-      x: cntX,
-      y: cntY,
-      w: 120,
-      h: 32,
-      sortY: cntY + 26,
-      variant: 3,
-    });
-    this.colliders.push({ x: cntX + 4, y: cntY + 10, w: 112, h: 18 });
-    this.shopZones.push({ shopId: 'beach', x: cntX + 60, y: cntY + 34, radius: 64 });
-
-    this.lights.push(
-      { x: 15 * T, y: 8 * T + 12, radius: 135, color: 'lamp', intensity: 0.7, flickerSpeed: 2.7, phase: 0.5 },
-      { x: tblX + 36, y: tblY + 16, radius: 80, color: 'rune', intensity: 0.42, flickerSpeed: 1.9, phase: 1.2 }
-    );
-
+    this.setupSharedShopInterior('interior_beach', 'beach');
     this.addNpcEntity(
       'npc-sofia',
       'sofia',
       'sofia',
       'npcSofiaName',
       'npcSofiaTitle',
-      15 * T,
-      8 * T + 26,
+      320,
+      146,
       {
-        interactRadius: 68,
+        interactRadius: 86,
         patrolSpeed: 22,
         patrolWaypoints: [
-          { x: 14 * T + 10, y: 8 * T + 26 },
-          { x: 15 * T + 22, y: 8 * T + 26 },
+          { x: 292, y: 146 },
+          { x: 348, y: 146 },
         ],
       }
     );
   }
 
   /**
-   * 10) Oficina / Casa da Helena ("Helena's Forge & Workshop")
-   * Dark stone floor, roaring hearth forge with sparks, heavy iron anvil, brass gears on wall,
-   * Automaton blueprint table, corner bed & Helena Ferro-Frio!
+   * 10) Oficina / Forja da Helena (public/assets/interiors/interior_forja.jpg)
+   * Invisible colliders aligned to the roaring furnace, anvil, L-shaped blueprint counter & crates.
    */
   private buildHelenaInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_helena');
+    this.setupInteriorShell('interior_helena', { left: 58, right: 582, top: 136, bottom: 290 });
 
-    // Roaring Forge Furnace at North-West
-    const fnX = 10 * T + 4;
-    const fnY = 5 * T + 20;
-    this.props.push({
-      id: 'forge-furnace',
-      kind: 'forge-furnace',
-      x: fnX,
-      y: fnY,
-      w: 74,
-      h: 60,
-      sortY: fnY + 54,
-    });
-    this.colliders.push({ x: fnX + 6, y: fnY + 26, w: 62, h: 28 });
+    this.colliders.push(
+      // Stone forge furnace & coal sacks (north-west)
+      { x: 58, y: 60, w: 184, h: 112 },
+      // Heavy iron anvil (mid-west)
+      { x: 206, y: 174, w: 48, h: 50 },
+      // L-shaped armory counter (mid-east)
+      { x: 382, y: 120, w: 34, h: 104 },
+      { x: 382, y: 182, w: 152, h: 48 },
+      // Left workbench & bottom-left coal bins/crates
+      { x: 52, y: 154, w: 30, h: 74 },
+      { x: 56, y: 234, w: 186, h: 58 },
+      // Bottom-right weapons display bench & crates
+      { x: 398, y: 230, w: 184, h: 60 }
+    );
+
+    // Invisible Weapons & Armor Shop trigger in front of Helena's L-shaped counter
+    this.shopZones.push({ shopId: 'forge', x: 454, y: 244, radius: 74 });
+
     this.lights.push({
-      x: fnX + 36,
-      y: fnY + 42,
-      radius: 155,
+      x: 134,
+      y: 126,
+      radius: 140,
       color: 'lamp',
-      intensity: 0.9,
+      intensity: 0.42,
       flickerSpeed: 5.2,
       phase: 0.1,
     });
 
-    // Brass Gears mounted on North wall
-    this.props.push({
-      id: 'forge-gears-wall',
-      kind: 'forge-gears-wall',
-      x: 14 * T + 6,
-      y: 5 * T + 22,
-      w: 68,
-      h: 38,
-      sortY: 6 * T + 4,
-    });
-
-    // Heavy Iron Anvil near the Furnace
-    const anvX = 10 * T + 10;
-    const anvY = 9 * T + 12;
-    this.props.push({
-      id: 'forge-anvil',
-      kind: 'forge-anvil',
-      x: anvX,
-      y: anvY,
-      w: 44,
-      h: 32,
-      sortY: anvY + 26,
-    });
-    this.colliders.push({ x: anvX + 6, y: anvY + 10, w: 32, h: 18 });
-
-    // Weapons & Armor Armory Shop Counter (uses real shop_counter.png) — opens Helena's Forge Shop!
-    const cntX = 13 * T + 4;
-    const cntY = 9 * T + 4;
-    this.props.push({
-      id: 'forge-shop-counter',
-      kind: 'shop-counter',
-      x: cntX,
-      y: cntY,
-      w: 112,
-      h: 38,
-      sortY: cntY + 30,
-      variant: 4,
-    });
-    this.colliders.push({ x: cntX + 4, y: cntY + 10, w: 104, h: 24 });
-    this.shopZones.push({ shopId: 'forge', x: cntX + 56, y: cntY + 38, radius: 66 });
-
-    // Automaton Blueprint Drafting Desk in East corner
-    const bpX = 17 * T + 22;
-    const bpY = 10 * T + 22;
-    this.props.push({
-      id: 'forge-blueprint-desk',
-      kind: 'forge-blueprint-desk',
-      x: bpX,
-      y: bpY,
-      w: 76,
-      h: 38,
-      sortY: bpY + 32,
-    });
-    this.colliders.push({ x: bpX + 6, y: bpY + 12, w: 64, h: 20 });
-
-    // Cozy Corner Bed in North-East corner
-    const bedX = 18 * T + 18;
-    const bedY = 6 * T + 12;
-    this.props.push({
-      id: 'helena-bed',
-      kind: 'house-bed',
-      x: bedX,
-      y: bedY,
-      w: 52,
-      h: 64,
-      sortY: bedY + 56,
-    });
-    this.colliders.push({ x: bedX + 4, y: bedY + 12, w: 44, h: 46 });
-
-    // Helena Ferro-Frio behind her Weapons & Armor Forge counter!
     this.addNpcEntity(
       'npc-helena',
       'helena',
       'helena',
       'npcHelenaName',
       'npcHelenaTitle',
-      14 * T + 24,
-      8 * T + 22,
+      454,
+      174,
       {
+        interactRadius: 90,
         patrolSpeed: 22,
-        interactRadius: 76,
         patrolWaypoints: [
-          { x: 14 * T + 14, y: 8 * T + 22 },
-          { x: 15 * T + 24, y: 8 * T + 22 },
+          { x: 432, y: 174 },
+          { x: 478, y: 174 },
         ],
       }
     );
   }
 
   /**
-   * 11) Dispensário / Laboratório do Dr. Silas ("Dr. Silas's Apothecary & Lab")
-   * Glowing Emerald Mist (#3FE0A0) flask shelves, bubbling alchemical table, medical cot,
-   * tall bookcase & Dr. Silas Orvalho!
+   * 11) Dispensário / Laboratório do Dr. Silas (public/assets/interiors/interior_alquimia.jpg)
+   * Invisible colliders aligned to the emerald alchemy bench, medical cot & privacy screen, and apothecary desks.
    */
   private buildSilasInterior(): void {
-    const T = this.tileSize;
-    this.setupInteriorShell('interior_silas');
+    this.setupInteriorShell('interior_silas', { left: 74, right: 566, top: 148, bottom: 302 });
 
-    // Glowing Emerald Mist Flask Shelves on North wall
-    for (const [idx, sx] of [
-      [0, 10 * T + 6],
-      [1, 14 * T + 2],
-    ] as const) {
-      const sy = 6 * T + 2;
-      this.props.push({
-        id: `lab-flask-shelf-${idx}`,
-        kind: 'lab-flask-shelf',
-        x: sx,
-        y: sy,
-        w: 72,
-        h: 44,
-        sortY: sy + 38,
-        variant: idx,
-      });
-      this.colliders.push({ x: sx + 4, y: sy + 20, w: 64, h: 18 });
-      this.lights.push({
-        x: sx + 36,
-        y: sy + 22,
-        radius: 105,
-        color: 'rune',
-        intensity: 0.72,
-        flickerSpeed: 2.2 + idx * 0.5,
-        phase: idx * 1.3,
-      });
-    }
+    this.colliders.push(
+      // Bubbling alchemical bench (north-center)
+      { x: 256, y: 118, w: 126, h: 58 },
+      // Medical cot & privacy screen (south-west)
+      { x: 76, y: 154, w: 142, h: 146 },
+      // Apothecary study desk (north-east)
+      { x: 452, y: 108, w: 78, h: 52 },
+      // East mortar table & shelf
+      { x: 518, y: 162, w: 48, h: 140 }
+    );
 
-    // Tall Medical & Botanical Bookcase on North-East
-    this.props.push({
-      id: 'lab-bookshelf',
-      kind: 'house-bookshelf',
-      x: 18 * T + 14,
-      y: 6 * T + 2,
-      w: 44,
-      h: 44,
-      sortY: 7 * T + 8,
-    });
-    this.colliders.push({ x: 18 * T + 18, y: 6 * T + 18, w: 36, h: 22 });
-
-    // Bubbling Alchemical Table in Center-Left
-    const alcX = 11 * T + 4;
-    const alcY = 9 * T + 10;
-    this.props.push({
-      id: 'lab-alchemy-table',
-      kind: 'lab-alchemy-table',
-      x: alcX,
-      y: alcY,
-      w: 92,
-      h: 42,
-      sortY: alcY + 36,
-    });
-    this.colliders.push({ x: alcX + 6, y: alcY + 14, w: 80, h: 22 });
     this.lights.push({
-      x: alcX + 46,
-      y: alcY + 16,
-      radius: 120,
+      x: 318,
+      y: 134,
+      radius: 125,
       color: 'rune',
-      intensity: 0.78,
+      intensity: 0.36,
       flickerSpeed: 3.1,
       phase: 0.7,
     });
 
-    // Medical Examination Cot on East Wing
-    const cotX = 17 * T + 20;
-    const cotY = 9 * T + 16;
-    this.props.push({
-      id: 'lab-med-cot',
-      kind: 'lab-med-cot',
-      x: cotX,
-      y: cotY,
-      w: 58,
-      h: 44,
-      sortY: cotY + 38,
-    });
-    this.colliders.push({ x: cotX + 6, y: cotY + 14, w: 46, h: 24 });
-
-    // Dr. Silas Orvalho tending his emerald mist flasks!
     this.addNpcEntity(
       'npc-silas',
       'silas',
       'silas',
       'npcSilasName',
       'npcSilasTitle',
-      13 * T + 14,
-      11 * T + 22,
+      336,
+      218,
       {
         patrolSpeed: 21,
         patrolWaypoints: [
-          { x: 13 * T + 14, y: 11 * T + 22 },
-          { x: 16 * T + 8, y: 11 * T + 22 },
-          { x: 15 * T, y: 8 * T + 20 },
+          { x: 336, y: 218 },
+          { x: 416, y: 218 },
+          { x: 372, y: 252 },
         ],
       }
     );
   }
 
   /**
-   * Updates visible furniture pieces inside the Farmhouse Interior when purchased at Rafael's shop.
+   * Places the purchased Wooden Crib PNG (crib.png) cleanly into the open upper-right floor corner
+   * of interior_casa.jpg without overlaying blocky procedural furniture on top of the pixel-art scene.
    */
   public applyHouseFurniture(ownedFurniture: FurnitureId[], hasChild: boolean): void {
     if (this.id !== 'house') return;
-    const T = this.tileSize;
-    // Remove previous dynamic furniture props & table-lamp light
     this.props = this.props.filter((p) => !p.id.startsWith('dyn-furn-'));
-    this.lights = this.lights.slice(0, 1); // Keep base hearth light
-
-    if (ownedFurniture.includes('rug_rustic')) {
-      this.props.push({
-        id: 'dyn-furn-rug',
-        kind: 'house-rug',
-        x: 13 * T + 8,
-        y: 10 * T + 12,
-        w: 112,
-        h: 72,
-        sortY: 1, // Always beneath player feet
-      });
-    }
-
-    if (ownedFurniture.includes('bookshelf')) {
-      const bx = 18 * T + 18;
-      const by = 6 * T + 6;
-      this.props.push({
-        id: 'dyn-furn-bookshelf',
-        kind: 'house-bookshelf',
-        x: bx,
-        y: by,
-        w: 44,
-        h: 44,
-        sortY: by + 38,
-      });
-    }
-
-    if (ownedFurniture.includes('painting_cinzaverde')) {
-      const px = 16 * T + 4;
-      const py = 5 * T + 22;
-      this.props.push({
-        id: 'dyn-furn-painting',
-        kind: 'house-painting',
-        x: px,
-        y: py,
-        w: 46,
-        h: 34,
-        sortY: py + 24,
-      });
-    }
-
-    if (ownedFurniture.includes('table_lamp')) {
-      const lx = 18 * T + 16;
-      const ly = 8 * T + 4;
-      this.props.push({
-        id: 'dyn-furn-lamp',
-        kind: 'house-table-lamp',
-        x: lx,
-        y: ly,
-        w: 32,
-        h: 40,
-        sortY: ly + 34,
-      });
-      this.lights.push({
-        x: lx + 16,
-        y: ly + 12,
-        radius: 105,
-        color: 'lamp',
-        intensity: 0.72,
-        flickerSpeed: 3.2,
-        phase: 1.4,
-      });
-    }
+    this.lights = this.lights.slice(0, 1); // Keep subtle hearth firelight
 
     if (ownedFurniture.includes('wooden_crib')) {
-      const cx = 18 * T + 8;
-      const cy = 11 * T + 6;
+      const cx = 408;
+      const cy = 148;
       this.props.push({
         id: 'dyn-furn-crib',
         kind: hasChild ? 'house-crib-baby' : 'house-crib',
         x: cx,
         y: cy,
-        w: 50,
-        h: 44,
-        sortY: cy + 38,
+        w: 44,
+        h: 42,
+        sortY: cy + 36,
       });
       if (hasChild) {
         this.lights.push({
-          x: cx + 25,
+          x: cx + 22,
           y: cy + 20,
           radius: 56,
           color: 'rune',
-          intensity: 0.45,
+          intensity: 0.38,
           flickerSpeed: 2.2,
           phase: 0.9,
         });
@@ -3984,13 +3456,71 @@ export class GameMap {
     playerX: number,
     playerY: number,
     currentMap: MapId = this.id,
-    frozen = false
+    frozen = false,
+    onNpcEnteredDoor?: (npcId: NpcId, targetInterior: InteriorMapId) => void
   ): void {
     const lookDirs: readonly NpcDirection[] = ['down', 'left', 'down', 'right'];
+    const enteredNow: Array<{ entityId: string; npcId: NpcId; targetInterior: InteriorMapId }> = [];
 
     for (const npc of this.npcs) {
       // Strict same-environment rule: never update or orient an NPC belonging to another map
       if (npc.mapId !== currentMap) continue;
+
+      // Real walking-to-door routine: NPC visibly walks with 4x4 spritesheet straight to their door and enters!
+      if (npc.routineState === 'walkingToDoor' && npc.doorPath && npc.doorPath.length > 0) {
+        if (frozen) {
+          npc.isMoving = false;
+          npc.animFrame = 0;
+          npc.animTimer = 0;
+          continue;
+        }
+        const wpIdx = npc.doorPathIndex ?? 0;
+        const target = npc.doorPath[Math.min(wpIdx, npc.doorPath.length - 1)];
+        const dx = target.x - npc.x;
+        const dy = target.y - npc.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= 5) {
+          if (wpIdx + 1 < npc.doorPath.length) {
+            npc.doorPathIndex = wpIdx + 1;
+          } else if (npc.targetInteriorMapId) {
+            npc.routineState = 'inside';
+            npc.mapId = npc.targetInteriorMapId;
+            npc.isMoving = false;
+            npc.animFrame = 0;
+            enteredNow.push({
+              entityId: npc.id,
+              npcId: npc.npcId,
+              targetInterior: npc.targetInteriorMapId,
+            });
+          }
+          continue;
+        }
+
+        const speed = npc.patrolSpeed || 58;
+        const step = Math.min(dist, speed * dt);
+        npc.x += (dx / dist) * step;
+        npc.y += (dy / dist) * step;
+        npc.isMoving = true;
+
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          npc.dir = dx < 0 ? 'left' : 'right';
+        } else {
+          npc.dir = dy < 0 ? 'up' : 'down';
+        }
+        npc.facingLeft = npc.dir === 'left';
+        npc.animTimer += dt * 7.0;
+        npc.animFrame = Math.floor(npc.animTimer) % 4;
+        npc.walkTimer = npc.animTimer;
+
+        if (npc.propRef) {
+          npc.propRef.x = npc.x - 18;
+          npc.propRef.y = npc.y - 46;
+          npc.propRef.sortY = npc.y;
+        }
+        continue;
+      }
+
       const distToPlayer = Math.hypot(playerX - npc.x, playerY - npc.y);
       const nearPlayer = distToPlayer <= 74;
 
@@ -4088,6 +3618,11 @@ export class GameMap {
         npc.colliderRef.y = npc.y - 10;
       }
     }
+
+    for (const done of enteredNow) {
+      this.removeNpcByEntityId(done.entityId);
+      onNpcEnteredDoor?.(done.npcId, done.targetInterior);
+    }
   }
 
   public getNearestDoor(px: number, py: number): BuildingDoorZone | null {
@@ -4172,6 +3707,7 @@ export class GameMap {
     for (const npc of this.npcs) {
       // Strict same-environment rule: an indoor NPC can NEVER interact with an outdoor player (and vice versa)
       if (npc.mapId !== currentMap) continue;
+      if (npc.routineState === 'walkingToDoor') continue;
       const dist = Math.hypot(px - npc.x, py - npc.y);
       if (dist <= npc.interactRadius && dist < bestDist) {
         best = npc;

@@ -1,3 +1,4 @@
+import type { AssetKey } from './assetManager';
 import type { InteriorMapId, Language, MapId, OutdoorMapId, Rect } from './game/config';
 import { WORLD } from './game/config';
 
@@ -28,21 +29,24 @@ export interface InteriorDefinition {
   id: InteriorMapId;
   names: Record<Language, string>;
   floorTheme: InteriorFloorTheme;
-  /** Room tile bounds inside the 30x20 grid (centered cleanly on 640x360 with #1B2A38 borders) */
+  /** Real 16:9 pixel-art background image rendered full-screen at 640x360 with fixed camera */
+  bgAssetKey: AssetKey;
+  /** Legacy tile bounds retained for fallback if an asset is still loading */
   col0: number;
   row0: number;
   cols: number;
   rows: number;
-  /** Door threshold column (2 tiles wide: doorCol .. doorCol+1 at bottom wall) */
   doorCol: number;
-  /** Where player spawns when entering this interior (just above exit mat, facing north) */
+  /** Exact 640x360 screen-space spawn coordinates (just above the real exit mat, facing north) */
   spawnX: number;
   spawnY: number;
+  /** Exact 640x360 screen-space invisible exit trigger zone aligned over the art's doormat */
+  exitMatRect: Rect;
   /** Exact exterior return destination (directly in front of the building's door, facing south) */
   returnMap: OutdoorMapId;
   returnX: number;
   returnY: number;
-  /** Cozy ambient wall tint & light mood */
+  /** Cozy ambient tint overlay (kept very gentle over the real pixel-art scenes) */
   wallMain: string;
   wallTrim: string;
   ambientR: number;
@@ -87,8 +91,8 @@ export function isValidMapId(value: unknown): value is MapId {
 }
 
 /**
- * Single source of truth for all 11 dedicated Stardew-style Cozy-Gothic interiors:
- * room dimensions centered on 640x360, spawn points, exit mats, and exact exterior return coordinates.
+ * Single source of truth for all 11 dedicated interiors mapped to the 8 real 16:9 pixel-art scenes
+ * in public/assets/interiors/ (rendered at 640x360 with a fixed centered camera).
  */
 export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
   house: {
@@ -98,13 +102,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Protagonist's Farmhouse",
     },
     floorTheme: 'house_wood',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorCasa',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 282,
+    exitMatRect: { x: 286, y: 294, w: 68, h: 36 },
     returnMap: 'farm',
     returnX: 11 * T,
     returnY: 8.3 * T,
@@ -113,7 +119,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 48,
     ambientG: 34,
     ambientB: 26,
-    ambientAlpha: 0.1,
+    ambientAlpha: 0.04,
   },
   interior_gym: {
     id: 'interior_gym',
@@ -122,13 +128,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: 'Iron & Vigor Gym',
     },
     floorTheme: 'gym_wood_tatami',
-    col0: 8,
-    row0: 5,
-    cols: 14,
-    rows: 10,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorAcademia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 274,
+    exitMatRect: { x: 290, y: 286, w: 60, h: 38 },
     returnMap: 'gym',
     returnX: 15 * T,
     returnY: 10.2 * T,
@@ -137,7 +145,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 46,
     ambientG: 36,
     ambientB: 30,
-    ambientAlpha: 0.08,
+    ambientAlpha: 0.03,
   },
   interior_church: {
     id: 'interior_church',
@@ -146,13 +154,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: 'Church of Cinzaverde',
     },
     floorTheme: 'church_stone',
-    col0: 8,
-    row0: 5,
-    cols: 14,
-    rows: 10,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorIgreja',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 276,
+    exitMatRect: { x: 292, y: 288, w: 56, h: 42 },
     returnMap: 'church',
     returnX: 14 * T,
     returnY: 8.3 * T,
@@ -161,7 +171,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 44,
     ambientG: 38,
     ambientB: 52,
-    ambientAlpha: 0.12,
+    ambientAlpha: 0.04,
   },
   interior_bakery: {
     id: 'interior_bakery',
@@ -170,13 +180,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Dona Clara's Bakery",
     },
     floorTheme: 'bakery_checker',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorPadaria',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 282,
+    exitMatRect: { x: 286, y: 294, w: 68, h: 36 },
     returnMap: 'square',
     returnX: 22 * T,
     returnY: 9.7 * T,
@@ -185,7 +197,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 56,
     ambientG: 38,
     ambientB: 24,
-    ambientAlpha: 0.08,
+    ambientAlpha: 0.03,
   },
   interior_townhall: {
     id: 'interior_townhall',
@@ -194,13 +206,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: 'Cinzaverde Town Hall',
     },
     floorTheme: 'townhall_noble',
-    col0: 8,
-    row0: 5,
-    cols: 14,
-    rows: 10,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorPrefeitura',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 282,
+    exitMatRect: { x: 286, y: 294, w: 68, h: 36 },
     returnMap: 'square',
     returnX: 6.5 * T,
     returnY: 8.9 * T,
@@ -209,7 +223,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 46,
     ambientG: 34,
     ambientB: 28,
-    ambientAlpha: 0.1,
+    ambientAlpha: 0.04,
   },
   interior_general: {
     id: 'interior_general',
@@ -218,13 +232,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Lucas's General Store",
     },
     floorTheme: 'general_wood',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorLoja',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 292,
+    exitMatRect: { x: 286, y: 306, w: 68, h: 36 },
     returnMap: 'square',
     returnX: 9.5 * T,
     returnY: 17.5 * T,
@@ -233,7 +249,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 42,
     ambientG: 38,
     ambientB: 28,
-    ambientAlpha: 0.08,
+    ambientAlpha: 0.03,
   },
   interior_furniture: {
     id: 'interior_furniture',
@@ -242,13 +258,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Rafael's Carpentry & Decor",
     },
     floorTheme: 'furniture_sawdust',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorLoja',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 292,
+    exitMatRect: { x: 286, y: 306, w: 68, h: 36 },
     returnMap: 'square',
     returnX: 22.6 * T,
     returnY: 16.9 * T,
@@ -257,7 +275,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 50,
     ambientG: 36,
     ambientB: 24,
-    ambientAlpha: 0.09,
+    ambientAlpha: 0.03,
   },
   interior_tailor: {
     id: 'interior_tailor',
@@ -266,13 +284,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Beatriz's Tailor Shop",
     },
     floorTheme: 'tailor_plum',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorLoja',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 292,
+    exitMatRect: { x: 286, y: 306, w: 68, h: 36 },
     returnMap: 'square',
     returnX: 4.5 * T,
     returnY: 15.9 * T,
@@ -281,7 +301,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 50,
     ambientG: 32,
     ambientB: 42,
-    ambientAlpha: 0.09,
+    ambientAlpha: 0.03,
   },
   interior_beach: {
     id: 'interior_beach',
@@ -290,13 +310,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Sofia's Beach Shack",
     },
     floorTheme: 'beach_weathered',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorLoja',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 292,
+    exitMatRect: { x: 286, y: 306, w: 68, h: 36 },
     returnMap: 'beach',
     returnX: 8 * T,
     returnY: 8.1 * T,
@@ -305,7 +327,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 34,
     ambientG: 46,
     ambientB: 54,
-    ambientAlpha: 0.09,
+    ambientAlpha: 0.03,
   },
   interior_helena: {
     id: 'interior_helena',
@@ -314,13 +336,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Helena's Forge & Workshop",
     },
     floorTheme: 'forge_stone',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorForja',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 274,
+    exitMatRect: { x: 290, y: 286, w: 60, h: 38 },
     returnMap: 'square',
     returnX: 26.8 * T,
     returnY: 6.1 * T,
@@ -329,7 +353,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 54,
     ambientG: 34,
     ambientB: 24,
-    ambientAlpha: 0.14,
+    ambientAlpha: 0.04,
   },
   interior_silas: {
     id: 'interior_silas',
@@ -338,13 +362,15 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
       en: "Dr. Silas's Apothecary & Lab",
     },
     floorTheme: 'lab_stone',
-    col0: 9,
-    row0: 6,
-    cols: 12,
-    rows: 9,
-    doorCol: 14,
-    spawnX: 15 * T,
-    spawnY: 14.1 * T,
+    bgAssetKey: 'interiorAlquimia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 282,
+    exitMatRect: { x: 286, y: 294, w: 68, h: 36 },
     returnMap: 'woods',
     returnX: 22 * T,
     returnY: 7.8 * T,
@@ -353,7 +379,7 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 26,
     ambientG: 48,
     ambientB: 44,
-    ambientAlpha: 0.14,
+    ambientAlpha: 0.04,
   },
 };
 
@@ -363,11 +389,5 @@ export function getInteriorDefinition(mapId: MapId): InteriorDefinition | null {
 }
 
 export function getInteriorExitMatRect(def: InteriorDefinition): Rect {
-  const bottomRow = def.row0 + def.rows;
-  return {
-    x: def.doorCol * T + 4,
-    y: bottomRow * T - 6,
-    w: 2 * T - 8,
-    h: 22,
-  };
+  return { ...def.exitMatRect };
 }

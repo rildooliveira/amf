@@ -5,6 +5,7 @@ export type AssetCategory =
   | 'crops'
   | 'buildings'
   | 'furniture'
+  | 'interiors'
   | 'gear'
   | 'nature'
   | 'ui'
@@ -694,6 +695,40 @@ export const ASSET_MANIFEST = {
     category: 'nature',
     frameWidth: 128,
     frameHeight: 160,
+  },
+
+  // ===== 8 Dedicated 16:9 Pixel-Art Interior Scenes (640x360) =====
+  interiorCasa: {
+    path: '/assets/interiors/interior_casa.jpg',
+    category: 'interiors',
+  },
+  interiorAcademia: {
+    path: '/assets/interiors/interior_academia.jpg',
+    category: 'interiors',
+  },
+  interiorIgreja: {
+    path: '/assets/interiors/interior_igreja.jpg',
+    category: 'interiors',
+  },
+  interiorPadaria: {
+    path: '/assets/interiors/interior_padaria.jpg',
+    category: 'interiors',
+  },
+  interiorPrefeitura: {
+    path: '/assets/interiors/interior_prefeitura.jpg',
+    category: 'interiors',
+  },
+  interiorForja: {
+    path: '/assets/interiors/interior_forja.jpg',
+    category: 'interiors',
+  },
+  interiorAlquimia: {
+    path: '/assets/interiors/interior_alquimia.jpg',
+    category: 'interiors',
+  },
+  interiorLoja: {
+    path: '/assets/interiors/interior_loja.jpg',
+    category: 'interiors',
   },
 
   // ===== Title Screen Atmospheric Hero Art =====

@@ -7,9 +7,9 @@ import {
   DEFAULT_APPEARANCE,
   GENDER_OPTIONS,
   HAIR_COLOR_PALETTES,
-  HAIR_STYLE_OPTIONS,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
+  STARTING_OUTFIT_COLOR_OPTIONS,
 } from '../characterCreator';
 import {
   ALL_INTERIOR_MAP_IDS,
@@ -226,6 +226,8 @@ export class GameEngine {
   private virtualKeyboardCol = 0;
 
   private nearNpcId: string | null = null;
+  private enteredBuildingNpcs = new Set<NpcId>();
+  private pendingOutdoorDoorNpcId: NpcId | null = null;
 
   // Stage 02/03/04 modal & UI states
   private ledgerOpen = false;
@@ -347,6 +349,7 @@ export class GameEngine {
     this.beachMap = new GameMap('beach');
     this.woodsMap = new GameMap('woods');
     this.minesMap = new GameMap('mines');
+    this.syncAllWelcomeNpcLocations();
     this.map = this.farmMap;
     this.player = new Player();
     this.farming = new FarmingSystem();
@@ -448,9 +451,10 @@ export class GameEngine {
           this.relationships.markMet('gideon');
         } else if (scriptId === 'square_scene_02') {
           this.scene02Completed = true;
-          this.squareMap.setScene02OutdoorNpcs(false);
           this.relationships.markMet('bartolomeu');
           this.relationships.markMet('clara');
+          this.squareMap.startNpcWalkToDoor('bartolomeu');
+          this.squareMap.startNpcWalkToDoor('clara');
         } else if (scriptId === 'barn_scene_03') {
           this.scene03Completed = true;
           this.pushToast(this.i18n.t('minesToolsReceivedToast'), 'reward');
@@ -464,6 +468,13 @@ export class GameEngine {
             this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, true);
             this.pushToast(this.i18n.t('familyQuestRewardToast'), 'reward');
             this.unlockAchievement('new_generation');
+          }
+        }
+        if (this.pendingOutdoorDoorNpcId) {
+          const pendingNpc = this.pendingOutdoorDoorNpcId;
+          this.pendingOutdoorDoorNpcId = null;
+          if (this.currentMap === 'square' && !this.enteredBuildingNpcs.has(pendingNpc)) {
+            this.squareMap.startNpcWalkToDoor(pendingNpc);
           }
         }
         this.emitSnapshot(true);
@@ -654,7 +665,7 @@ export class GameEngine {
     const craftKey = snap.craftingStations
       .map((s) => `${s.stationId}:${s.status}:${s.elapsedMinutes}`)
       .join(',');
-    const appKey = `${snap.playerName}:${snap.playerAppearance.gender}:${snap.playerAppearance.bodyType}:${snap.playerAppearance.skinTone}:${snap.playerAppearance.hairStyle}:${snap.playerAppearance.hairColor}:${snap.playerAppearance.outfitId}:${snap.creatorFocusRow}:${snap.virtualKeyboardOpen ? 1 : 0}:${snap.virtualKeyboardRow}:${snap.virtualKeyboardCol}`;
+    const appKey = `${snap.playerName}:${snap.playerAppearance.gender}:${snap.playerAppearance.bodyType}:${snap.playerAppearance.skinTone}:${snap.playerAppearance.hairStyle}:${snap.playerAppearance.hairColor}:${snap.playerAppearance.starterOutfitColor ?? 'classic'}:${snap.playerAppearance.outfitId}:${snap.creatorFocusRow}:${snap.virtualKeyboardOpen ? 1 : 0}:${snap.virtualKeyboardRow}:${snap.virtualKeyboardCol}`;
     const achKey = `${snap.unlockedAchievementIds.join(',')}:${snap.activeAchievementBanner?.id ?? 'none'}`;
     const statsKey = `${snap.characterStats.workoutsToday}:${snap.characterStats.pendingProfessionSkill ?? 'none'}:${snap.professionChoiceIndex}:${Object.values(snap.characterStats.attributes).join(',')}:${snap.characterStats.skills.map((s) => `${s.level}-${s.xp}-${s.professionId ?? ''}`).join(',')}`;
 
@@ -932,7 +943,50 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
+  private static readonly SQUARE_WELCOME_INTERIORS: ReadonlyArray<{
+    npcId: NpcId;
+    interiorMapId: InteriorMapId;
+  }> = [
+    { npcId: 'bartolomeu', interiorMapId: 'interior_townhall' },
+    { npcId: 'clara', interiorMapId: 'interior_bakery' },
+    { npcId: 'beatriz', interiorMapId: 'interior_tailor' },
+    { npcId: 'lucas', interiorMapId: 'interior_general' },
+    { npcId: 'helena', interiorMapId: 'interior_helena' },
+  ];
+
+  private syncAllWelcomeNpcLocations(): void {
+    this.squareMap.syncSquareWelcomeNpcs(this.enteredBuildingNpcs);
+    for (const entry of GameEngine.SQUARE_WELCOME_INTERIORS) {
+      const interiorMap = this.interiorMaps.get(entry.interiorMapId);
+      if (interiorMap) {
+        interiorMap.setInteriorNpcPresent(entry.npcId, this.enteredBuildingNpcs.has(entry.npcId));
+      }
+    }
+  }
+
+  private handleNpcEnteredDoor(npcId: NpcId, targetInterior: InteriorMapId): void {
+    this.enteredBuildingNpcs.add(npcId);
+    const interiorMap = this.interiorMaps.get(targetInterior);
+    if (interiorMap) {
+      interiorMap.setInteriorNpcPresent(npcId, true);
+    }
+    if (this.currentMap === 'square') {
+      this.audio.playDoorClose();
+    }
+    this.emitSnapshot(true);
+  }
+
   private switchActiveMap(mapId: MapId): void {
+    if (this.currentMap === 'square' && mapId !== 'square') {
+      const arrived = this.squareMap.finalizeWalkingNpcs();
+      for (const item of arrived) {
+        this.enteredBuildingNpcs.add(item.npcId);
+        const interiorMap = this.interiorMaps.get(item.targetInterior);
+        if (interiorMap) {
+          interiorMap.setInteriorNpcPresent(item.npcId, true);
+        }
+      }
+    }
     this.currentMap = mapId;
     this.map = this.mapById(mapId);
     if (mapId === 'house') {
@@ -969,7 +1023,7 @@ export class GameEngine {
         // Auto-trigger Scene 02 on very first arrival in Praça Central de Cinzaverde
         // ONLY while physically on square and both outdoor intro NPCs are present!
         if (this.currentMap === 'square' && !this.scene02Completed) {
-          this.squareMap.setScene02OutdoorNpcs(true);
+          this.syncAllWelcomeNpcLocations();
           this.startSquareScene02();
         }
         this.emitSnapshot(true);
@@ -1164,11 +1218,16 @@ export class GameEngine {
       const idx = ids.indexOf(current.skinTone);
       const next = ids[(idx + step + ids.length) % ids.length];
       this.setPlayerAppearanceField({ skinTone: next });
-    } else if (row === 'hairStyle') {
-      const idx = HAIR_STYLE_OPTIONS.indexOf(current.hairStyle);
+    } else if (row === 'outfitColor') {
+      const currentColor = current.starterOutfitColor ?? 'classic';
+      const idx = STARTING_OUTFIT_COLOR_OPTIONS.indexOf(currentColor);
+      const safeIdx = idx >= 0 ? idx : 0;
       const next =
-        HAIR_STYLE_OPTIONS[(idx + step + HAIR_STYLE_OPTIONS.length) % HAIR_STYLE_OPTIONS.length];
-      this.setPlayerAppearanceField({ hairStyle: next });
+        STARTING_OUTFIT_COLOR_OPTIONS[
+          (safeIdx + step + STARTING_OUTFIT_COLOR_OPTIONS.length) %
+            STARTING_OUTFIT_COLOR_OPTIONS.length
+        ];
+      this.setPlayerAppearanceField({ starterOutfitColor: next });
     } else if (row === 'hairColor') {
       const ids = HAIR_COLOR_PALETTES.map((p) => p.id);
       const idx = ids.indexOf(current.hairColor);
@@ -1197,7 +1256,11 @@ export class GameEngine {
     this.fadeAlpha = 0;
     this.syncEquipmentStats();
     this.applyAllExpansionUnlocks();
-    this.squareMap.setScene02OutdoorNpcs(!this.scene02Completed);
+    if (!this.scene02Completed) {
+      this.enteredBuildingNpcs.clear();
+      this.pendingOutdoorDoorNpcId = null;
+    }
+    this.syncAllWelcomeNpcLocations();
     if (this.currentMap !== 'farm') {
       this.switchActiveMap('farm');
     }
@@ -1256,6 +1319,13 @@ export class GameEngine {
 
   private startNpcConversation(npcId: NpcId): void {
     this.relationships.markMet(npcId);
+    if (
+      this.currentMap === 'square' &&
+      !this.enteredBuildingNpcs.has(npcId) &&
+      (npcId === 'beatriz' || npcId === 'lucas' || npcId === 'helena')
+    ) {
+      this.pendingOutdoorDoorNpcId = npcId;
+    }
     const timeSnap = this.timeManager.getSnapshot();
     const unlockedCardsCount = this.cards.getCount().unlocked;
 
@@ -1388,6 +1458,13 @@ export class GameEngine {
     if (option === 'talk') {
       this.startNpcConversation(npcId);
     } else if (option === 'shop') {
+      if (
+        this.currentMap === 'square' &&
+        !this.enteredBuildingNpcs.has(npcId) &&
+        (npcId === 'beatriz' || npcId === 'lucas' || npcId === 'helena')
+      ) {
+        this.pendingOutdoorDoorNpcId = npcId;
+      }
       const shopId = SHOPKEEPER_MAP[npcId];
       if (shopId) this.openShop(shopId);
     } else if (option === 'church_charity') {
@@ -1803,6 +1880,13 @@ export class GameEngine {
   public closeShop(): void {
     if (!this.shopOpen) return;
     this.shopOpen = false;
+    if (this.pendingOutdoorDoorNpcId) {
+      const pendingNpc = this.pendingOutdoorDoorNpcId;
+      this.pendingOutdoorDoorNpcId = null;
+      if (this.currentMap === 'square' && !this.enteredBuildingNpcs.has(pendingNpc)) {
+        this.squareMap.startNpcWalkToDoor(pendingNpc);
+      }
+    }
     this.playTone(392, 0.055, 0.04);
     this.emitSnapshot(true);
   }
@@ -2657,6 +2741,7 @@ export class GameEngine {
         unlockedElevatorFloors: this.mines.getUnlockedElevatorFloors(),
         eternalPactUnlocked: this.eternalPactUnlocked,
         unlockedExpansions: { ...this.unlockedExpansions },
+        enteredBuildingNpcs: Array.from(this.enteredBuildingNpcs),
       },
       equipment: { ...this.equipment },
       settings: {
@@ -2783,7 +2868,17 @@ export class GameEngine {
 
     this.prologueCompleted = Boolean(data.progression.prologueCompleted);
     this.scene02Completed = Boolean(data.progression.scene02Completed);
-    this.squareMap.setScene02OutdoorNpcs(!this.scene02Completed);
+    this.enteredBuildingNpcs.clear();
+    this.pendingOutdoorDoorNpcId = null;
+    if (Array.isArray(data.progression.enteredBuildingNpcs)) {
+      for (const npcId of data.progression.enteredBuildingNpcs) {
+        this.enteredBuildingNpcs.add(npcId);
+      }
+    } else if (this.scene02Completed) {
+      this.enteredBuildingNpcs.add('bartolomeu');
+      this.enteredBuildingNpcs.add('clara');
+    }
+    this.syncAllWelcomeNpcLocations();
     this.scene03Completed = Boolean(data.progression.scene03Completed);
     this.eternalPactUnlocked = Boolean(data.progression.eternalPactUnlocked);
     this.unlockedExpansions = {
@@ -4034,7 +4129,8 @@ export class GameEngine {
       this.player.x,
       this.player.y,
       this.currentMap,
-      this.gameState !== 'PLAYING' || this.isAnyModalBlocking()
+      this.gameState !== 'PLAYING' || this.isAnyModalBlocking(),
+      (npcId, targetInterior) => this.handleNpcEnteredDoor(npcId, targetInterior)
     );
     this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime, dt);
 
@@ -4050,7 +4146,12 @@ export class GameEngine {
 
     const nearNpc =
       canShowWorldPrompts && this.nearNpcId
-        ? this.map.npcs.find((n) => n.id === this.nearNpcId && n.mapId === this.currentMap) ?? null
+        ? this.map.npcs.find(
+            (n) =>
+              n.id === this.nearNpcId &&
+              n.mapId === this.currentMap &&
+              n.routineState !== 'walkingToDoor'
+          ) ?? null
         : null;
     const giftItemId = this.getEquippedGiftableItem();
     const nearNpcIntroDone = nearNpc
