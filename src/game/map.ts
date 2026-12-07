@@ -1,3 +1,4 @@
+import type { AssetKey } from '../assetManager';
 import type { CraftingStationId } from '../data/economy';
 import type { FurnitureId, ShopId } from '../data/shops';
 import type { ExpansionKey, UnlockedExpansions } from '../equipment';
@@ -10,7 +11,8 @@ import {
 } from '../interiors';
 import { NpcId } from '../relationships';
 import type { GymActivityId } from './characterStats';
-import { InteriorMapId, MapId, Rect, WORLD } from './config';
+import { InteriorMapId, Language, MapId, Rect, WORLD } from './config';
+import type { ItemId } from './farming';
 
 export enum TileType {
   Grass = 0,
@@ -136,9 +138,12 @@ export type PropKind =
   | 'blockade-bridge'
   | 'blockade-gate'
   | 'blockade-boat'
-  // Natural Solid Perimeter Borders (Victorian/Rustic Stone Walls & Rocky Cliffs)
+  // Natural Solid Perimeter Borders & Stage 11B-1 Organic Nature Props
   | 'border-stone-wall'
-  | 'border-cliff';
+  | 'border-cliff'
+  | 'mountain-rock'
+  | 'dense-bush'
+  | 'flower-vase';
 
 export interface WorldProp {
   id: string;
@@ -296,13 +301,96 @@ export interface FishingZone {
   isGhostShipSpot?: boolean;
 }
 
+export type WildFlowerItemId =
+  | 'flower_lirio_bruma'
+  | 'flower_dente_ouro'
+  | 'flower_lavanda_cinza'
+  | 'flower_rosa_noturna';
+
+export interface WildFlowerNode {
+  id: string;
+  itemId: WildFlowerItemId;
+  assetKey: AssetKey;
+  x: number;
+  y: number;
+  collected: boolean;
+  phase: number;
+}
+
+export type AnimalSpecies =
+  | 'gato'
+  | 'cachorro'
+  | 'cavalo'
+  | 'galinha'
+  | 'pato'
+  | 'vaca'
+  | 'cabra'
+  | 'ovelha'
+  | 'porco'
+  | 'coelho'
+  | 'cervo'
+  | 'gaivota'
+  | 'corvo';
+
+export type AnimalRole = 'pet' | 'mount' | 'livestock' | 'wildlife';
+
+export interface WorldAnimalEntity {
+  id: string;
+  species: AnimalSpecies;
+  role: AnimalRole;
+  assetKey: AssetKey;
+  names: Record<Language, string>;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  targetX: number;
+  targetY: number;
+  waitTimer: number;
+  speed: number;
+  facingLeft: boolean;
+  isMoving: boolean;
+  animTime: number;
+  size: number;
+  interactRadius: number;
+  produceItemId?: ItemId;
+  altProduceItemId?: ItemId;
+  pettedToday: boolean;
+  collectedToday: boolean;
+  mountedHidden?: boolean;
+}
+
+export interface TownCitizenEntity {
+  id: string;
+  names: Record<Language, string>;
+  sheetKey: AssetKey;
+  portraitNpcId: NpcId;
+  tintHex: string;
+  x: number;
+  y: number;
+  dir: NpcDirection;
+  isMoving: boolean;
+  animFrame: number;
+  animTimer: number;
+  patrolWaypoints: Array<{ x: number; y: number }>;
+  patrolIndex: number;
+  patrolWaitTimer: number;
+  patrolSpeed: number;
+  interactRadius: number;
+  lines: Array<Record<Language, string>>;
+  nextLineIndex: number;
+}
+
+const EXPANDED_OUTDOOR_MAPS = new Set<MapId>(['farm', 'square', 'church', 'woods', 'beach']);
+
 export class GameMap {
   public readonly id: MapId;
-  public readonly cols = WORLD.COLS;
-  public readonly rows = WORLD.ROWS;
+  public readonly cols: number;
+  public readonly rows: number;
   public readonly tileSize = WORLD.TILE_SIZE;
-  public readonly width = WORLD.WIDTH;
-  public readonly height = WORLD.HEIGHT;
+  public readonly width: number;
+  public readonly height: number;
 
   public tiles: TileType[][] = [];
   public tileSeeds: number[][] = [];
@@ -315,6 +403,9 @@ export class GameMap {
   public shopZones: ShopCounterZone[] = [];
   public gymZones: GymActivityZone[] = [];
   public forageNodes: ForageNode[] = [];
+  public flowerNodes: WildFlowerNode[] = [];
+  public animals: WorldAnimalEntity[] = [];
+  public citizens: TownCitizenEntity[] = [];
   public fishingZones: FishingZone[] = [];
   public doors: BuildingDoorZone[] = [];
   public expansionBlockades: ExpansionBlockadeZone[] = [];
@@ -323,6 +414,8 @@ export class GameMap {
   public houseDoorZone: ZonePoint | null = null;
   public barnHatchZone: ZonePoint | null = null;
   public bedZone: ZonePoint | null = null;
+  public chestZones: ZonePoint[] = [];
+  public fireplaceZone: ZonePoint | null = null;
   public shippingBoxZone: ZonePoint | null = null;
   public bakeryCounterZone: ZonePoint | null = null;
   public noticeBoardZone: ZonePoint | null = null;
@@ -343,6 +436,12 @@ export class GameMap {
 
   constructor(mapId: MapId = 'farm') {
     this.id = mapId;
+    const isExpanded = EXPANDED_OUTDOOR_MAPS.has(mapId);
+    this.cols = isExpanded ? WORLD.EXPANDED_COLS : WORLD.COLS;
+    this.rows = isExpanded ? WORLD.EXPANDED_ROWS : WORLD.ROWS;
+    this.width = this.cols * this.tileSize;
+    this.height = this.rows * this.tileSize;
+
     if (mapId === 'farm') {
       this.buildDeepRootFarm();
     } else if (mapId === 'house') {
@@ -379,6 +478,10 @@ export class GameMap {
       this.buildMinesChamber();
     } else {
       this.buildCinzaverdeSquare();
+    }
+
+    if (isExpanded) {
+      this.respawnDailyFlowers();
     }
   }
 
@@ -428,7 +531,8 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.house.names,
     });
     this.shippingBoxZone = { x: 14 * T + 16, y: 6 * T + 20, radius: 48 };
-    this.eastExitZone = { x: 29 * T + 4, y: 10 * T - 6, w: 28, h: 2 * T + 12 };
+    // East exit spans the expanded 48-col eastern border road to Cinzaverde Square
+    this.eastExitZone = { x: (this.cols - 1) * T + 4, y: 10 * T - 6, w: 28, h: 2 * T + 12 };
 
     // 1. Initialize base grass & deterministic variation seeds
     this.tiles = [];
@@ -467,7 +571,7 @@ export class GameMap {
       }
     }
 
-    // 3. Cobblestone road network (#363D4A) + Craft Yard apron beside the Barn
+    // 3. Cobblestone road network (#363D4A) + Craft Yard apron beside the Barn + Expanded East Road to Square
     this.fillRectTiles(2, 8, 3, 4, TileType.Cobblestone);
     this.fillRectTiles(4, 7, 2, 2, TileType.Cobblestone);
     this.fillRectTiles(5, 8, 6, 1, TileType.Cobblestone);
@@ -475,7 +579,10 @@ export class GameMap {
     this.fillRectTiles(10, 8, 12, 1, TileType.Cobblestone);
     this.fillRectTiles(16, 7, 2, 1, TileType.Cobblestone);
     this.fillRectTiles(21, 8, 2, 4, TileType.Cobblestone);
-    this.fillRectTiles(21, 10, 9, 2, TileType.Cobblestone);
+    this.fillRectTiles(21, 10, 27, 2, TileType.Cobblestone);
+    // Gentle dirt/stone apron leading south to the Horse hitch & Animal Corral gate
+    this.fillRectTiles(26, 12, 3, 6, TileType.Cobblestone);
+    this.fillRectTiles(28, 17, 3, 2, TileType.Cobblestone);
 
     // 4. World boundary invisible safety colliders
     this.colliders.push(
@@ -754,37 +861,51 @@ export class GameMap {
       phase: 0.9,
     });
 
-    // 9. Natural Solid Farm Borders:
-    // - Animated flowing river along South edge (rows 18..19) & lower-West edge (cols 0..1, rows 8..19)
-    // - Rustic stone retaining wall along East edge (leaving rows 10..11 East road to Square open)
-    // - Dense pine/oak forest & rocky ridge along North edge (leaving cols 19..21 North trail to Woods open)
-    this.fillRectTiles(0, 18, this.cols, 2, TileType.Water);
-    this.fillRectTiles(0, 8, 2, 12, TileType.Water);
-    // Solid river water colliders matching the exact river banks (zero invisible grass walls!)
+    // 9. Organic Natural Farm Borders (48x34 Stardew-scale meadow — ZERO gray stone walls!):
+    // - Animated flowing river along South edge (rows 31..33) & West edge (cols 0..1, rows 8..33)
+    // - North trail to Whispering Woods open at cols 19..21
+    // - East road to Cinzaverde Square open at rows 10..11
+    this.fillRectTiles(0, 31, this.cols, 3, TileType.Water);
+    this.fillRectTiles(0, 8, 2, 26, TileType.Water);
+    // Natural river bend pond in the far south-east corner
+    this.fillRectTiles(43, 28, 5, 6, TileType.Water);
     this.colliders.push(
-      { x: 0, y: 18 * T - 2, w: this.width, h: 2 * T + 4 },
-      { x: 0, y: 8 * T - 2, w: 2 * T - 2, h: 10 * T + 4 }
+      { x: 0, y: 31 * T - 2, w: this.width, h: 3 * T + 4 },
+      { x: 0, y: 8 * T - 2, w: 2 * T - 2, h: 24 * T + 4 },
+      { x: 43 * T - 2, y: 28 * T - 2, w: 5 * T + 4, h: 6 * T + 4 },
+      // East organic forest/rock barrier flanking the East road (rows 10..11)
+      { x: 46 * T, y: 0, w: 2 * T, h: 10 * T - 2 },
+      { x: 46 * T, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) },
+      // Upper-west organic rocks/bushes beside Barn (rows 3..7)
+      { x: 0, y: 3 * T, w: 2 * T - 4, h: 5 * T }
     );
 
-    // Upper-west rustic stone wall + trees between Barn & river headwaters (rows 3..7)
-    this.addBorderStoneWall(1 * T + 4, 3 * T + 4, 18, 5 * T - 6, 0);
-    // North rustic stone wall flanking the North Woods Trail (cols 15..18 and 22..27)
-    this.addBorderStoneWall(15 * T, 3 * T - 2, 3 * T + 18, 20, 0);
-    this.addBorderStoneWall(22 * T + 14, 3 * T - 2, 5 * T + 18, 20, 0);
-    // East rustic stone wall flanking the East Square Road (rows 3..8 and 13..17)
-    this.addBorderStoneWall(27 * T + 8, 3 * T + 12, 20, 5 * T + 20, 0);
-    this.addBorderStoneWall(27 * T + 8, 12 * T + 28, 20, 5 * T + 4, 0);
-
-    // Stage 08C: Cobblestone / forest trail north to Whispering Woods (cols 19..21, rows 0..8)
+    // Cobblestone trail north to Whispering Woods (cols 19..21, rows 0..8)
     this.fillRectTiles(19, 0, 3, 8, TileType.Cobblestone);
     this.northExitZone = { x: 19 * T, y: 0, w: 3 * T, h: 28 };
     this.addGatePost(18, 3);
     this.addGatePost(22, 3);
 
-    this.addGatePost(27, 9);
-    this.addGatePost(27, 12);
-    this.addLanternPost(20, 9);
+    this.addGatePost(45, 9);
+    this.addGatePost(45, 12);
+    this.addIronLamp(20, 9, 0);
+    this.addIronLamp(28, 9, 1);
+    this.addIronLamp(38, 9, 2);
     this.addLanternPost(5, 10);
+
+    // 9b. Spacious East Farm Wooden Corral (cols 30..43, rows 13..25) with wide West gate (rows 17..18)
+    for (let c = 30; c <= 43; c++) {
+      this.addHorizontalFence(c, 13);
+      this.addHorizontalFence(c, 25);
+    }
+    for (let r = 14; r <= 24; r++) {
+      if (r !== 17 && r !== 18) {
+        this.addVerticalFence(30, r);
+      }
+      this.addVerticalFence(43, r);
+    }
+    this.addGatePost(29, 16);
+    this.addGatePost(29, 19);
 
     // Breakable farm rocks (require Iron Pickaxe to mine Stone & occasional Copper Ore)
     this.addRock(23 * T + 6, 5 * T + 8, 0, true);
@@ -792,6 +913,9 @@ export class GameMap {
     this.addRock(3 * T + 8, 15 * T + 10, 1, true);
     this.addRock(5 * T + 14, 16 * T + 6, 0, true);
     this.addRock(23 * T + 18, 15 * T + 14, 1, true);
+    this.addRock(10 * T + 12, 23 * T + 8, 0, true);
+    this.addRock(18 * T + 10, 26 * T + 12, 1, true);
+    this.addRock(34 * T + 8, 6 * T + 10, 0, true);
 
     // Reachable choppable Oak & Pine trees inside Deep-Root Farm clearings (require Axe!)
     this.addTree(22 * T + 18, 6 * T + 22, 0, true, 'oak');
@@ -799,49 +923,62 @@ export class GameMap {
     this.addTree(25 * T + 12, 14 * T + 14, 0, true, 'oak');
     this.addTree(23 * T + 6, 16 * T + 4, 2, true, 'pine');
     this.addTree(3 * T + 6, 13 * T + 4, 0, true, 'oak');
-    this.addTree(6 * T + 14, 15 * T + 18, 1, true, 'pine');
+    this.addTree(6 * T + 14, 19 * T + 18, 1, true, 'pine');
+    this.addTree(14 * T + 10, 22 * T + 12, 0, true, 'oak');
+    this.addTree(22 * T + 14, 25 * T + 8, 1, true, 'pine');
+    this.addTree(32 * T + 10, 5 * T + 12, 0, true, 'oak');
+    this.addTree(39 * T + 8, 6 * T + 14, 1, true, 'pine');
+    this.addTree(32 * T + 16, 27 * T + 10, 0, true, 'oak');
 
-    // 10. Dense Northern Forest & Cliff Border (leaving ONLY cols 19..21 open for Whispering Woods!)
-    this.addBorderCliff(0, 2 * T - 6, 18 * T + 26, 26, 0);
-    this.addBorderCliff(22 * T + 6, 2 * T - 6, 8 * T, 26, 0);
-    for (let c = 0; c < this.cols; c += 2) {
+    // 10. Dense Northern Forest, Mountain Rocks & Bushes Border (leaving ONLY cols 19..21 open for Woods!)
+    for (let c = 0; c < this.cols; c += 3) {
       if (c >= 18 && c <= 22) continue;
-      this.addTree(c * T + ((c % 4) * 3 - 4), 0 * T + 4, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
+      this.addMountainRock(c * T - 6, 1 * T + 4, c % 3, false);
     }
     for (let c = 1; c < this.cols; c += 2) {
       if (c >= 18 && c <= 22) continue;
-      this.addTree(c * T + ((c % 3) * 4 - 6), 1 * T + 6, (c + 1) % 3, false, 'pine');
+      this.addTree(c * T + ((c % 4) * 3 - 4), 0 * T + 6, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
+      if (c % 4 === 1) {
+        this.addDenseBush(c * T + 4, 2 * T + 4, c % 2, false);
+      }
     }
-    const foreTreeCols = [0, 1, 14, 16, 24, 26, 28, 29];
-    for (const c of foreTreeCols) {
-      this.addTree(c * T + 2, 2 * T + 2, (c * 2) % 3, false, c % 2 === 0 ? 'pine' : 'oak');
+    for (const c of [0, 1, 14, 16, 24, 27, 30, 34, 38, 42, 45]) {
+      this.addTree(c * T + 2, 2 * T + 4, (c * 2) % 3, false, c % 2 === 0 ? 'pine' : 'oak');
     }
     this.colliders.push(
       {
         x: 0,
         y: 0,
         w: 19 * T - 2,
-        h: 3 * T - 12,
+        h: 3 * T - 10,
       },
       {
         x: 22 * T + 2,
         y: 0,
         w: this.width - (22 * T + 2),
-        h: 3 * T - 12,
+        h: 3 * T - 10,
       }
     );
 
-    // Dense flanking trees behind the West river & East stone wall
-    for (const r of [3, 5, 7, 10, 13, 16]) {
-      this.addTree(-8, r * T - 6, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+    // Organic West & East treeline, mountain rocks & dense bushes
+    for (let r = 3; r <= 29; r += 3) {
+      this.addTree(-8, r * T - 4, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+      if (r % 2 === 1) this.addDenseBush(12, r * T + 14, r % 2, false);
     }
-    for (const r of [4, 6, 8, 13, 15, 17]) {
-      this.addTree(28 * T + 14, r * T - 6, (r + 1) % 3, false, r % 2 === 0 ? 'pine' : 'oak');
+    for (let r = 3; r <= 28; r += 2) {
+      if (r >= 9 && r <= 12) continue;
+      this.addTree(46 * T + 10, r * T - 6, (r + 1) % 3, false, r % 2 === 0 ? 'pine' : 'oak');
+      if (r % 4 === 0) this.addMountainRock(45 * T + 18, r * T + 2, r % 3, false);
+      else this.addDenseBush(45 * T + 16, r * T + 12, r % 2, false);
     }
-    // Riverbank boulders along the south river
-    this.addRock(4 * T + 8, 17 * T + 18, 0, false);
-    this.addRock(13 * T + 4, 17 * T + 20, 1, false);
-    this.addRock(22 * T + 10, 17 * T + 18, 0, false);
+    // Scenic riverbank bushes & rocks along the southern river
+    for (let c = 3; c <= 41; c += 5) {
+      if (c % 2 === 0) this.addDenseBush(c * T, 30 * T + 6, c % 2, false);
+      else this.addRock(c * T + 6, 30 * T + 14, c % 2, false);
+    }
+
+    // 11. Live Farm Animals: 2 Pets (Cat & Dog), 1 Mountable Horse, 6 Corral Livestock & 1 Meadow Crow!
+    this.populateFarmAnimals();
   }
 
   /**
@@ -876,15 +1013,15 @@ export class GameMap {
       this.tileSeeds.push(rowSeeds);
     }
 
-    // 2. Damp cobblestone plaza & pathways (#363D4A)
+    // 2. Damp cobblestone plaza & pathways (#363D4A) across expanded 48x34 Cinzaverde Square
     // West entrance avenue from Deep-Root Farm
     this.fillRectTiles(0, 10, 6, 2, TileType.Cobblestone);
     // North avenue to Church Square (cols 11..12, rows 0..6)
     this.fillRectTiles(11, 0, 2, 6, TileType.Cobblestone);
-    // East avenue to Iron & Vigor Gym (cols 25..29, rows 10..11)
-    this.fillRectTiles(25, 10, 5, 2, TileType.Cobblestone);
-    // South avenue to Beach Square & Pier (cols 14..15, rows 16..19)
-    this.fillRectTiles(14, 16, 2, 4, TileType.Cobblestone);
+    // East avenue extending all the way to Iron & Vigor Gym (cols 25..47, rows 10..11)
+    this.fillRectTiles(25, 10, 23, 2, TileType.Cobblestone);
+    // South avenue extending all the way to Beach Square & Pier (cols 14..15, rows 16..33)
+    this.fillRectTiles(14, 16, 2, 18, TileType.Cobblestone);
     // Main grand Central Square plaza
     this.fillRectTiles(4, 6, 22, 11, TileType.Cobblestone);
     // Secret damp alley behind Town Hall (cols 2..11, rows 3..5) -> Card #03!
@@ -895,31 +1032,42 @@ export class GameMap {
     // Rear herb garden path behind Dona Clara's Bakery (cols 19..27, rows 3..5) -> Card #04!
     this.fillRectTiles(19, 3, 9, 3, TileType.Cobblestone);
     this.fillRectTiles(26, 6, 2, 5, TileType.Cobblestone);
+    // Expanded Southern Town Promenade & Botanical Park paths (rows 18..29)
+    this.fillRectTiles(6, 20, 32, 2, TileType.Cobblestone);
+    this.fillRectTiles(34, 12, 2, 14, TileType.Cobblestone);
+    this.fillRectTiles(14, 25, 22, 2, TileType.Cobblestone);
+    // Scenic park pond / canal in SE Square
+    this.fillRectTiles(38, 22, 6, 5, TileType.Water);
     // Mossy planter strip around the Gazebo corners for cozy greenery contrast
     this.setTile(12, 10, TileType.GrassWild);
     this.setTile(17, 10, TileType.GrassWild);
     this.setTile(12, 13, TileType.GrassWild);
     this.setTile(17, 13, TileType.GrassWild);
 
-    // East Capital Bridge expansion road (cols 25..29, rows 15..16 — blocked by collapsed bridge rubble!)
-    this.fillRectTiles(25, 15, 5, 2, TileType.Cobblestone);
+    // East Capital Bridge expansion road (cols 25..47, rows 15..16)
+    this.fillRectTiles(25, 15, 23, 2, TileType.Cobblestone);
 
-    // 3. World boundaries (leaving North cols 11..12, East rows 10..11 + Capital Bridge rows 15..16, South cols 14..15, West rows 10..11 open!)
+    // 3. World boundaries (leaving North cols 11..12, East rows 10..11, South cols 14..15, West rows 10..11 open!)
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
       { x: 0, y: this.height, w: this.width, h: 16 },
-      // Northern treeline wall split around Church avenue (cols 11..12)
+      // Northern organic cliff/forest border split around Church avenue (cols 11..12)
       { x: 0, y: 0, w: 11 * T - 2, h: 2 * T + 12 },
       { x: 13 * T + 2, y: 0, w: this.width - (13 * T + 2), h: 2 * T + 12 },
-      // Southern stone curb & trees split around Beach avenue (cols 14..15)
-      { x: 0, y: 18 * T + 6, w: 14 * T - 2, h: 2 * T },
-      { x: 16 * T + 2, y: 18 * T + 6, w: this.width - (16 * T + 2), h: 2 * T },
-      // Eastern border trees split around Gym avenue (rows 10..11) and Capital Bridge (rows 15..16)
-      { x: 28 * T + 6, y: 0, w: 2 * T, h: 10 * T - 2 },
-      { x: 28 * T + 6, y: 12 * T + 2, w: 2 * T, h: 3 * T - 4 },
-      { x: 28 * T + 6, y: 17 * T + 2, w: 2 * T, h: this.height - (17 * T + 2) }
+      // Southern organic treeline split around Beach avenue (cols 14..15)
+      { x: 0, y: 31 * T + 4, w: 14 * T - 2, h: 3 * T },
+      { x: 16 * T + 2, y: 31 * T + 4, w: this.width - (16 * T + 2), h: 3 * T },
+      // West organic treeline split around Farm road (rows 10..11)
+      { x: 0, y: 0, w: 1 * T + 26, h: 10 * T - 2 },
+      { x: 0, y: 12 * T + 2, w: 1 * T + 26, h: this.height - (12 * T + 2) },
+      // East organic treeline split around Gym avenue (rows 10..11) and Capital Bridge (rows 15..16)
+      { x: 46 * T + 4, y: 0, w: 2 * T, h: 10 * T - 2 },
+      { x: 46 * T + 4, y: 12 * T + 2, w: 2 * T, h: 3 * T - 4 },
+      { x: 46 * T + 4, y: 17 * T + 2, w: 2 * T, h: this.height - (17 * T + 2) },
+      // Park pond water collider
+      { x: 38 * T, y: 22 * T, w: 6 * T, h: 5 * T }
     );
 
     // Exits from Cinzaverde Square
@@ -927,18 +1075,11 @@ export class GameMap {
     this.eastExitZone = { x: this.width - 24, y: 10 * T - 4, w: 24, h: 2 * T + 8 };
     this.southExitZone = { x: 14 * T - 4, y: this.height - 24, w: 2 * T + 8, h: 24 };
 
-    // West entrance perimeter walls (leaving rows 10..11 open to return to Farm!)
-    for (let r = 3; r <= 8; r++) {
-      this.addHedgeWall(1, r);
-    }
-    for (let r = 13; r <= 17; r++) {
-      this.addHedgeWall(1, r);
-    }
     this.addGatePost(1, 9);
     this.addGatePost(1, 12);
     // East Gym entrance gateposts
-    this.addGatePost(28, 9);
-    this.addGatePost(28, 12);
+    this.addGatePost(45, 9);
+    this.addGatePost(45, 12);
 
     // 4. Colonial Town Hall ("Prefeitura") — Upper-Left (cols 3..9, rows 4..7)
     const hallX = 3 * T;
@@ -1117,26 +1258,15 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_bakery.names,
     });
 
-    // 7c. Lush Ash-Fennel Planters behind Dona Clara's Bakery (hiding Card #04 at 21*T+16, 4*T+8)
+    // 7c. Ornamental Flower Vases (vaso_flores.png) behind Dona Clara's Bakery (hiding Card #04 at 21*T+16, 4*T+8)
     const planterPositions = [
       { col: 20, row: 4 },
-      { col: 21, row: 4 },
+      { col: 22, row: 4 },
       { col: 23, row: 4 },
     ];
     for (let i = 0; i < planterPositions.length; i++) {
       const p = planterPositions[i];
-      const px = p.col * T + 2;
-      const py = p.row * T + 18;
-      this.props.push({
-        id: `fennel-planter-${i}`,
-        kind: 'fennel-planter',
-        x: px,
-        y: py,
-        w: 36,
-        h: 26,
-        sortY: py + 22,
-        variant: i,
-      });
+      this.addFlowerVase(p.col * T, p.row * T + 10, i, false);
     }
 
     // 7d. Helena's Forge & Workshop Building (NE Square, hiding Card #05 behind it!)
@@ -1243,20 +1373,57 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_furniture.names,
     });
 
-    // 9. 5 Wrought-Iron Street Lamps that automatically ignite at twilight/night (#E8A849)
+    // 9. Wrought-Iron Street Lamps (poste_lampiao.png) + Flower Vases & Park Benches across 48x34 Square
     const ironLamps = [
       { col: 5, row: 9 },
       { col: 10, row: 7 },
       { col: 18, row: 7 },
       { col: 12, row: 16 },
       { col: 18, row: 16 },
+      { col: 32, row: 9 },
+      { col: 40, row: 9 },
+      { col: 12, row: 22 },
+      { col: 24, row: 22 },
+      { col: 34, row: 22 },
+      { col: 12, row: 28 },
     ];
     for (let i = 0; i < ironLamps.length; i++) {
       this.addIronLamp(ironLamps[i].col, ironLamps[i].row, i);
     }
+    const sqVases = [
+      { col: 11, row: 10 },
+      { col: 18, row: 10 },
+      { col: 11, row: 14 },
+      { col: 18, row: 14 },
+      { col: 13, row: 22 },
+      { col: 16, row: 22 },
+      { col: 33, row: 19 },
+    ];
+    sqVases.forEach((v, i) => this.addFlowerVase(v.col * T, v.row * T, i, true));
 
-    // Expansion Blockade #1: Ponte Quebrada da Capital (East-South Road of Central Square)
-    const brX = 27 * T - 4;
+    // Park benches in the southern promenade
+    for (const [bIdx, b] of [
+      { col: 9, row: 22 },
+      { col: 21, row: 22 },
+      { col: 28, row: 22 },
+      { col: 22, row: 27 },
+    ].entries()) {
+      const bx = b.col * T;
+      const by = b.row * T;
+      this.props.push({
+        id: `sq-bench-${bIdx}`,
+        kind: 'stone-bench',
+        x: bx,
+        y: by,
+        w: 52,
+        h: 24,
+        sortY: by + 20,
+      });
+      this.colliders.push({ x: bx + 4, y: by + 8, w: 44, h: 12 });
+    }
+
+    // Expansion Blockade #1: Ponte Quebrada da Capital (Far East-South Road of Central Square)
+    const brX = 43 * T - 4;
     const brY = 14 * T + 20;
     const brCol: Rect = { x: brX + 8, y: brY + 12, w: 54, h: 52 };
     this.props.push({
@@ -1279,43 +1446,57 @@ export class GameMap {
       colliderRef: brCol,
     });
 
-    // 10. Solid Victorian Stone Walls, Rocky Cliffs & Framing Pines sealing all non-road edges
-    // North cliff ridge flanking Church avenue (cols 11..12)
-    this.addBorderCliff(0, 1 * T + 14, 11 * T - 2, 28, 1);
-    this.addBorderCliff(13 * T + 2, 1 * T + 14, this.width - (13 * T + 2), 28, 1);
-    // South Victorian low stone wall flanking Beach avenue (cols 14..15)
-    this.addBorderStoneWall(0, 18 * T + 4, 14 * T - 2, 24, 1);
-    this.addBorderStoneWall(16 * T + 2, 18 * T + 4, this.width - (16 * T + 2), 24, 1);
-    // East Victorian stone wall flanking Gym avenue (rows 10..11) & Capital Bridge (rows 15..16)
-    this.addBorderStoneWall(28 * T + 4, 2 * T + 6, 22, 7 * T + 24, 1);
-    this.addBorderStoneWall(28 * T + 4, 12 * T + 4, 22, 2 * T + 24, 1);
-    this.addBorderStoneWall(28 * T + 4, 17 * T + 2, 22, 2 * T, 1);
-    // West Victorian stone wall flanking Farm road (rows 10..11)
-    this.addBorderStoneWall(0 * T + 16, 2 * T + 8, 22, 7 * T + 20, 1);
-    this.addBorderStoneWall(0 * T + 16, 12 * T + 6, 22, 6 * T + 4, 1);
-
+    // 10. Organic Natural Borders (Mountain Rocks, Dense Bushes & Framing Pines/Oaks — ZERO gray stone walls!)
+    for (let c = 0; c < this.cols; c += 3) {
+      if (c >= 10 && c <= 13) continue;
+      this.addMountainRock(c * T - 4, 1 * T + 4, c % 3, false);
+    }
     for (let c = 0; c < this.cols; c += 2) {
       if (c >= 10 && c <= 13) continue;
-      this.addTree(c * T + ((c % 3) * 3 - 4), 0 * T + 2, c % 3);
+      this.addTree(c * T + ((c % 3) * 3 - 4), 0 * T + 4, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
     }
-    for (const c of [0, 1, 2, 18, 28, 29]) {
-      this.addTree(c * T + 2, 1 * T + 6, (c + 1) % 3);
+    for (const c of [0, 1, 2, 18, 29, 33, 37, 41, 45]) {
+      this.addTree(c * T + 2, 1 * T + 12, (c + 1) % 3, false, c % 2 === 0 ? 'oak' : 'pine');
     }
-    for (const r of [4, 7, 13, 16, 18]) {
-      this.addTree(-8, r * T - 6, r % 3);
+    // West border organic trees & bushes flanking Farm road (rows 10..11)
+    for (let r = 3; r <= 30; r += 2) {
+      if (r >= 9 && r <= 12) continue;
+      this.addTree(-6, r * T - 4, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+      this.addDenseBush(18, r * T + 6, r % 2, false);
     }
-    for (const r of [4, 7, 13, 18]) {
-      this.addTree(28 * T + 10, r * T - 6, (r + 2) % 3);
+    // East border organic rocks, bushes & trees flanking Gym road (rows 10..11) & Capital Bridge (rows 15..16)
+    for (let r = 3; r <= 30; r += 2) {
+      if ((r >= 9 && r <= 12) || (r >= 14 && r <= 17)) continue;
+      this.addTree(46 * T + 8, r * T - 4, (r + 1) % 3, false, r % 2 === 0 ? 'pine' : 'oak');
+      if (r % 4 === 1) this.addMountainRock(45 * T + 12, r * T + 6, r % 3, false);
+      else this.addDenseBush(45 * T + 14, r * T + 10, r % 2, false);
     }
-    for (let c = 2; c <= 27; c += 3) {
+    // South border organic trees, bushes & mountain rocks flanking Beach road (cols 14..15)
+    for (let c = 1; c < this.cols - 1; c += 2) {
       if (c >= 13 && c <= 16) continue;
-      this.addTree(c * T, 18 * T + 8, c % 3);
+      this.addTree(c * T, 31 * T + 8, c % 3, false, c % 3 === 0 ? 'oak' : 'pine');
+      if (c % 4 === 1) this.addDenseBush(c * T + 6, 30 * T + 16, c % 2, false);
+      else if (c % 6 === 3) this.addMountainRock(c * T - 6, 31 * T + 2, c % 3, false);
+    }
+    // Park ornamental trees inside expanded East & South gardens
+    for (const [tc, tr] of [
+      [30, 5],
+      [36, 6],
+      [41, 6],
+      [6, 25],
+      [9, 28],
+      [27, 29],
+      [33, 28],
+      [42, 28],
+    ]) {
+      this.addTree(tc * T, tr * T, (tc + tr) % 3, false, (tc + tr) % 2 === 0 ? 'oak' : 'pine');
     }
     this.addRock(3 * T + 6, 16 * T + 16, 0);
 
     // Welcome NPCs (Bartolomeu, Dona Clara, Beatriz, Lucas & Helena) begin outdoors near their buildings
-    // and visibly walk into their doors (walkingToDoor -> inside) once their initial outdoor chat completes!
     this.syncSquareWelcomeNpcs(new Set());
+    // Populate 5 ambient Town Citizens strolling across Cinzaverde Square
+    this.populateSquareCitizens();
   }
 
   private getSquareWelcomeConfig(npcId: NpcId): {
@@ -1658,6 +1839,15 @@ export class GameMap {
 
     // Invisible Sleep prompt zone aligned right beside the painted bed
     this.bedZone = { x: 168, y: 184, radius: 64 };
+
+    // Invisible 36-Slot Chest prompt zones aligned to the upper-right and bottom-left painted chests
+    this.chestZones = [
+      { x: 474, y: 166, radius: 54 },
+      { x: 228, y: 266, radius: 52 },
+    ];
+
+    // Invisible Home Cooking Fireplace prompt zone aligned in front of the north-center fireplace
+    this.fireplaceZone = { x: 320, y: 158, radius: 58 };
 
     // Subtle animated hearth firelight over the painted fireplace
     this.lights.push({
@@ -2212,20 +2402,25 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.Grass);
 
-    // Soft wild-grass perimeter
+    // Soft wild-grass perimeter across expanded 48x34 hilltop churchyard
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
-        if (r < 3 || r > 17 || c < 3 || c > 26) {
+        if (r < 3 || r > 30 || c < 3 || c > 44) {
           this.setTile(c, r, TileType.GrassWild);
         }
       }
     }
 
     // Cobblestone churchyard courtyard & south entrance road back to Cinzaverde Square
-    this.fillRectTiles(13, 15, 4, 5, TileType.Cobblestone);
+    this.fillRectTiles(13, 15, 4, 19, TileType.Cobblestone);
     this.fillRectTiles(5, 8, 20, 8, TileType.Cobblestone);
     this.fillRectTiles(10, 6, 10, 3, TileType.Cobblestone);
-    this.fillRectTiles(24, 11, 3, 3, TileType.Cobblestone);
+    this.fillRectTiles(24, 11, 14, 3, TileType.Cobblestone);
+    // Serene eastern meditation garden & southern overlook walkways
+    this.fillRectTiles(34, 14, 3, 13, TileType.Cobblestone);
+    this.fillRectTiles(16, 24, 20, 2, TileType.Cobblestone);
+    // Quiet hilltop reflective pond in the eastern garden
+    this.fillRectTiles(38, 17, 5, 5, TileType.Water);
 
     // Boundaries leaving South exit (cols 13..16) open back to Square
     this.colliders.push(
@@ -2235,13 +2430,14 @@ export class GameMap {
       { x: 0, y: this.height, w: this.width, h: 16 },
       { x: 0, y: 0, w: this.width, h: 2 * T + 12 },
       { x: 0, y: 0, w: 2 * T + 8, h: this.height },
-      { x: 27 * T + 20, y: 0, w: 3 * T, h: this.height },
-      { x: 0, y: 18 * T + 8, w: 13 * T - 2, h: 2 * T },
-      { x: 17 * T + 2, y: 18 * T + 8, w: this.width, h: 2 * T }
+      { x: 45 * T + 12, y: 0, w: 3 * T, h: this.height },
+      { x: 0, y: 31 * T + 8, w: 13 * T - 2, h: 3 * T },
+      { x: 17 * T + 2, y: 31 * T + 8, w: this.width, h: 3 * T },
+      { x: 38 * T, y: 17 * T, w: 5 * T, h: 5 * T }
     );
     this.southExitZone = { x: 13 * T, y: this.height - 24, w: 4 * T, h: 24 };
 
-    // Ancient Stone Chapel (cols 10..19, rows 2..7)
+    // Ancient Stone Chapel (church.png — NO old rectangular bell-tower beside it!)
     const chapX = 10 * T;
     const chapY = 2 * T + 4;
     const chapW = 8 * T; // 256px
@@ -2299,20 +2495,6 @@ export class GameMap {
       }
     );
 
-    // Tall Stone Bell Tower right beside Chapel (cols 18..20, rows 1..6)
-    const bellX = 18 * T + 6;
-    const bellY = 1 * T + 8;
-    this.props.push({
-      id: 'bell-tower',
-      kind: 'bell-tower',
-      x: bellX,
-      y: bellY,
-      w: 84,
-      h: 172,
-      sortY: bellY + 166,
-    });
-    this.colliders.push({ x: bellX + 10, y: bellY + 112, w: 64, h: 52 });
-
     // Manuscript Lectern beside chapel arch for daily Wisdom/Arcane study
     const lecX = 9 * T - 6;
     const lecY = 7 * T + 10;
@@ -2328,12 +2510,15 @@ export class GameMap {
     this.colliders.push({ x: lecX + 6, y: lecY + 16, w: 20, h: 16 });
     this.chapelLecternZone = { x: lecX + 16, y: lecY + 26, radius: 50 };
 
-    // 4 Stone Benches in the churchyard — Farthest East bench (col 25, row 12) hides Card #08!
+    // Stone Benches in the churchyard — col 25, row 12 hides Card #08!
     const benches = [
       { col: 7, row: 11 },
       { col: 7, row: 14 },
       { col: 21, row: 14 },
-      { col: 25, row: 12 }, // Farthest stone bench -> Card #08!
+      { col: 25, row: 12 }, // Card #08 hides beneath this stone bench!
+      { col: 32, row: 10 },
+      { col: 24, row: 23 },
+      { col: 31, row: 23 },
     ];
     benches.forEach((b, i) => {
       const bx = b.col * T - 8;
@@ -2350,35 +2535,29 @@ export class GameMap {
       this.colliders.push({ x: bx + 4, y: by + 8, w: 44, h: 12 });
     });
 
-    // Lily Planters flanking the churchyard
-    const lilies = [
+    // Ornamental Flower Vases (vaso_flores.png) replacing the old square lily planters
+    const vases = [
       { col: 11, row: 8 },
       { col: 17, row: 8 },
       { col: 11, row: 14 },
       { col: 18, row: 14 },
+      { col: 12, row: 23 },
+      { col: 17, row: 23 },
+      { col: 33, row: 14 },
+      { col: 37, row: 14 },
     ];
-    lilies.forEach((l, i) => {
-      const lx = l.col * T;
-      const ly = l.row * T;
-      this.props.push({
-        id: `lily-planter-${i}`,
-        kind: 'lily-planter',
-        x: lx,
-        y: ly,
-        w: 32,
-        h: 26,
-        sortY: ly + 22,
-      });
-      this.colliders.push({ x: lx + 4, y: ly + 10, w: 24, h: 12 });
-    });
+    vases.forEach((v, i) => this.addFlowerVase(v.col * T, v.row * T, i, true));
 
-    // Iron Street Lamps
+    // Iron Street Lamps (poste_lampiao.png)
     this.addIronLamp(9, 10, 0);
     this.addIronLamp(20, 10, 1);
     this.addIronLamp(12, 16, 2);
     this.addIronLamp(17, 16, 3);
+    this.addIronLamp(12, 26, 4);
+    this.addIronLamp(17, 26, 5);
+    this.addIronLamp(33, 23, 6);
 
-    // Arthur Sombrio keeps quiet vigil in the churchyard (Padre Tenório, Beata Maria Helena & Irmã Lívia are inside the Church!)
+    // Arthur Sombrio keeps quiet vigil in the churchyard
     this.addNpcEntity(
       'npc-arthur',
       'arthur',
@@ -2396,26 +2575,42 @@ export class GameMap {
       }
     );
 
-    // Solid Victorian Stone Walls, Rocky Cliffs & Dense Pines sealing all non-road edges of Church Square
-    this.addBorderCliff(0, 1 * T + 14, 10 * T, 28, 1);
-    this.addBorderCliff(21 * T, 1 * T + 14, 9 * T, 28, 1);
-    this.addBorderStoneWall(2 * T - 4, 2 * T + 6, 22, 16 * T + 4, 1);
-    this.addBorderStoneWall(27 * T + 14, 2 * T + 6, 22, 16 * T + 4, 1);
-    this.addBorderStoneWall(2 * T - 4, 18 * T + 4, 11 * T + 2, 24, 1);
-    this.addBorderStoneWall(17 * T + 2, 18 * T + 4, 11 * T, 24, 1);
-
+    // Organic Natural Hilltop Borders (Mountain Rocks, Dense Bushes & Pines/Oaks — ZERO gray walls!)
+    for (let c = 0; c < this.cols; c += 3) {
+      if (c >= 9 && c <= 19) continue;
+      this.addMountainRock(c * T - 6, 1 * T + 4, c % 3, false);
+    }
     for (let c = 0; c < this.cols; c += 2) {
-      if (c >= 9 && c <= 21) continue;
-      this.addTree(c * T, 1 * T, c % 3);
+      if (c >= 9 && c <= 19) continue;
+      this.addTree(c * T, 1 * T, c % 3, false, c % 3 === 0 ? 'oak' : 'pine');
     }
-    for (const r of [4, 7, 10, 13, 16]) {
-      this.addTree(0 * T + 14, r * T, r % 3);
-      this.addTree(28 * T + 4, r * T, (r + 1) % 3);
+    for (let r = 3; r <= 30; r += 2) {
+      this.addTree(0 * T + 6, r * T, r % 3, false, r % 2 === 0 ? 'pine' : 'oak');
+      if (r % 4 === 1) this.addDenseBush(1 * T + 14, r * T + 8, r % 2, false);
+      this.addTree(45 * T + 16, r * T, (r + 1) % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+      if (r % 4 === 3) this.addMountainRock(44 * T + 14, r * T + 4, r % 3, false);
+      else this.addDenseBush(44 * T + 18, r * T + 10, r % 2, false);
     }
-    for (let c = 2; c <= 26; c += 3) {
+    for (let c = 2; c < this.cols - 2; c += 2) {
       if (c >= 12 && c <= 17) continue;
-      this.addTree(c * T, 18 * T + 8, c % 3);
+      this.addTree(c * T, 31 * T + 8, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
+      if (c % 4 === 0) this.addDenseBush(c * T + 6, 30 * T + 14, c % 2, false);
     }
+    // Serene garden trees inside expanded east & south lawns
+    for (const [tc, tr] of [
+      [28, 7],
+      [35, 7],
+      [41, 8],
+      [6, 20],
+      [9, 27],
+      [23, 28],
+      [39, 27],
+    ]) {
+      this.addTree(tc * T, tr * T, (tc + tr) % 3, false, (tc + tr) % 2 === 0 ? 'oak' : 'pine');
+    }
+
+    this.populateChurchAnimals();
+    this.populateChurchCitizens();
   }
 
   /**
@@ -2486,28 +2681,27 @@ export class GameMap {
       phase: 0.7,
     });
 
-    // Solid Victorian Stone Walls & Dense Oak/Pine Treeline sealing Gym Courtyard (leaving West road rows 9..11 open)
-    this.addBorderStoneWall(2 * T + 10, 3 * T - 4, 24 * T, 22, 1);
-    this.addBorderStoneWall(2 * T + 10, 17 * T - 2, 24 * T, 22, 1);
-    this.addBorderStoneWall(26 * T - 4, 3 * T + 8, 22, 14 * T, 1);
-    this.addBorderStoneWall(2 * T + 10, 3 * T + 10, 22, 5 * T + 20, 1);
-    this.addBorderStoneWall(2 * T + 10, 12 * T + 2, 22, 5 * T, 1);
+    // Organic Mountain Rocks, Dense Bushes & Oaks/Pines sealing Gym Courtyard (ZERO gray stone walls!)
     this.addGatePost(3, 8);
     this.addGatePost(3, 12);
-
+    for (let c = 2; c <= 26; c += 3) {
+      this.addMountainRock(c * T, 2 * T - 4, c % 3, false);
+      this.addDenseBush(c * T + 8, 16 * T + 20, c % 2, false);
+    }
     for (const c of [3, 6, 9, 20, 23, 26]) {
       this.addTree(c * T, 1 * T + 12, c % 3, false, c % 2 === 0 ? 'oak' : 'pine');
     }
     for (const r of [4, 7, 10, 13, 16]) {
       this.addTree(26 * T + 16, r * T, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+      this.addDenseBush(25 * T + 14, r * T + 10, r % 2, false);
     }
     for (const r of [4, 6, 13, 16]) {
       this.addTree(0 * T + 14, r * T, (r + 1) % 3, false, 'pine');
+      this.addDenseBush(2 * T + 2, r * T + 12, r % 2, false);
     }
     for (const c of [4, 8, 12, 16, 20, 24]) {
       this.addTree(c * T, 17 * T + 12, c % 3, false, c % 2 === 0 ? 'pine' : 'oak');
     }
-    // Mestre Bruto & Camila Ritmo now train inside the dedicated Gym interior!
   }
 
   /**
@@ -2521,20 +2715,22 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.GrassWild);
 
-    // Cobblestone road entering from Square (rows 0..3)
+    // Cobblestone road entering from Square (cols 13..16, rows 0..3)
     this.fillRectTiles(13, 0, 4, 4, TileType.Cobblestone);
-    // Golden textured beach sand sweeping smoothly from coastal grass down to the shore
-    this.fillRectTiles(2, 4, 26, 10, TileType.Sand);
-    // Detailed weathered timber boardwalk along the central & jetty piers (rows 11..13)
-    this.fillRectTiles(4, 11, 22, 3, TileType.WoodFloor);
-    // 3-depth-band misty coastal ocean water (rows 14..19)
-    this.fillRectTiles(0, 14, 30, 6, TileType.Water);
+    // Golden textured beach sand sweeping smoothly across expanded 48-col coast (cols 2..45, rows 4..13)
+    this.fillRectTiles(2, 4, 44, 10, TileType.Sand);
+    // Detailed weathered timber boardwalk along the central & expanded east shore (rows 11..13)
+    this.fillRectTiles(4, 11, 39, 3, TileType.WoodFloor);
+    // Wide 3-depth-band misty coastal ocean water filling rows 14..33 across full 48 columns
+    this.fillRectTiles(0, 14, this.cols, this.rows - 14, TileType.Water);
     // Main central fishing pier jetty (cols 12..17, rows 14..16)
     this.fillRectTiles(12, 14, 6, 3, TileType.WoodFloor);
     // Western fishing jetty (cols 5..7, rows 14..15)
     this.fillRectTiles(5, 14, 3, 2, TileType.WoodFloor);
     // Abandoned eastern jetty (cols 22..26, rows 14..15) — Card #09 hides at the east tip!
     this.fillRectTiles(22, 14, 5, 2, TileType.WoodFloor);
+    // Far-east Sunset Lookout Pier (cols 35..40, rows 14..17) leading to Mist Island Boat!
+    this.fillRectTiles(35, 14, 6, 4, TileType.WoodFloor);
 
     // Colliders leaving North exit (cols 13..16) open back to Square & allowing full pier walkability
     this.colliders.push(
@@ -2544,21 +2740,22 @@ export class GameMap {
       { x: 0, y: 0, w: 13 * T - 2, h: 3 * T + 12 },
       { x: 17 * T + 2, y: 0, w: this.width, h: 3 * T + 12 },
       { x: 0, y: 0, w: 3 * T, h: this.height },
-      { x: 27 * T, y: 0, w: 3 * T, h: this.height },
-      // Water edge colliders flanking the three jetties
-      { x: 0, y: 14 * T - 2, w: 5 * T, h: 6 * T },
-      { x: 5 * T, y: 16 * T - 4, w: 3 * T, h: 4 * T },
-      { x: 8 * T, y: 14 * T - 2, w: 4 * T, h: 6 * T },
-      { x: 12 * T, y: 17 * T - 4, w: 6 * T, h: 3 * T },
-      { x: 18 * T, y: 14 * T - 2, w: 4 * T, h: 6 * T },
-      { x: 22 * T, y: 16 * T - 4, w: 5 * T, h: 4 * T },
-      { x: 27 * T, y: 14 * T - 2, w: 3 * T, h: 6 * T }
+      { x: 45 * T, y: 0, w: 3 * T, h: this.height },
+      // Water edge colliders flanking the four jetties
+      { x: 0, y: 14 * T - 2, w: 5 * T, h: 20 * T },
+      { x: 5 * T, y: 16 * T - 4, w: 3 * T, h: 18 * T },
+      { x: 8 * T, y: 14 * T - 2, w: 4 * T, h: 20 * T },
+      { x: 12 * T, y: 17 * T - 4, w: 6 * T, h: 17 * T },
+      { x: 18 * T, y: 14 * T - 2, w: 4 * T, h: 20 * T },
+      { x: 22 * T, y: 16 * T - 4, w: 5 * T, h: 18 * T },
+      { x: 27 * T, y: 14 * T - 2, w: 8 * T, h: 20 * T },
+      { x: 35 * T, y: 18 * T - 4, w: 6 * T, h: 16 * T },
+      { x: 41 * T, y: 14 * T - 2, w: 7 * T, h: 20 * T }
     );
     this.northExitZone = { x: 13 * T, y: 0, w: 4 * T, h: 28 };
 
-    // Fishable pier edge zones (stand anywhere along the boardwalk / jetties facing water!)
+    // Fishable pier edge zones
     this.fishingZones.push(
-      // Main central jetty edge (includes Ghost Ship Card #10 shimmer water right in front)
       {
         x: 11 * T + 16,
         y: 15 * T,
@@ -2568,7 +2765,6 @@ export class GameMap {
         waterY: 17 * T + 22,
         isGhostShipSpot: true,
       },
-      // Western boardwalk & jetty
       {
         x: 3 * T,
         y: 12 * T + 12,
@@ -2577,14 +2773,21 @@ export class GameMap {
         waterX: 6 * T + 16,
         waterY: 16 * T + 24,
       },
-      // Eastern boardwalk & abandoned pier
       {
         x: 18 * T,
         y: 12 * T + 12,
-        w: 9 * T,
+        w: 10 * T,
         h: 4 * T,
         waterX: 24 * T,
         waterY: 16 * T + 24,
+      },
+      {
+        x: 34 * T,
+        y: 15 * T,
+        w: 8 * T,
+        h: 3 * T + 12,
+        waterX: 38 * T,
+        waterY: 18 * T + 24,
       }
     );
     this.ghostShipWaterSpot = { x: 15 * T, y: 17 * T + 22 };
@@ -2602,7 +2805,6 @@ export class GameMap {
       sortY: shY + 64,
     });
     this.colliders.push({ x: shX + 6, y: shY + 26, w: 100, h: 38 });
-    // Interactive front door into Cabana da Praia da Sofia
     this.doors.push({
       id: 'door-beach',
       targetMap: 'interior_beach',
@@ -2612,8 +2814,8 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_beach.names,
     });
 
-    // Pier wooden bollards along the boardwalk
-    for (const col of [4, 11, 18, 21, 26]) {
+    // Pier wooden bollards along the expanded boardwalk
+    for (const col of [4, 11, 18, 21, 26, 31, 34, 41]) {
       this.props.push({
         id: `pier-bollard-${col}`,
         kind: 'pier-bollard',
@@ -2625,9 +2827,9 @@ export class GameMap {
       });
     }
 
-    // Expansion Blockade #3: Mist Island Boat & Pier Signpost at the East Tip of Mist Pier
-    const boatX = 25 * T + 10;
-    const boatY = 14 * T + 2;
+    // Expansion Blockade #3: Mist Island Boat & Pier Signpost at the Far-East Lookout Pier
+    const boatX = 38 * T + 10;
+    const boatY = 16 * T + 2;
     const boatCol: Rect = { x: boatX + 10, y: boatY + 12, w: 54, h: 38 };
     this.props.push({
       id: 'blockade-mist-island',
@@ -2649,13 +2851,15 @@ export class GameMap {
       colliderRef: boatCol,
     });
 
-    // Coastal Iron Lamps
+    // Coastal Iron Lamps (poste_lampiao.png)
     this.addIronLamp(5, 10, 0);
     this.addIronLamp(12, 10, 1);
     this.addIronLamp(17, 10, 2);
     this.addIronLamp(24, 10, 3);
+    this.addIronLamp(33, 10, 4);
+    this.addIronLamp(41, 10, 5);
 
-    // Mateus das Docas tends the Mist Pier outside (Sofia tends her Beach Shack inside!)
+    // Mateus das Docas tends the Mist Pier outside
     this.addNpcEntity(
       'npc-mateus',
       'mateus',
@@ -2673,18 +2877,29 @@ export class GameMap {
       }
     );
 
-    // Coastal Rocky Cliffs & Dense Pines sealing North (flanking cols 13..16), West & East sides; ocean seals South!
-    this.addBorderCliff(0, 2 * T + 14, 13 * T - 2, 28, 0);
-    this.addBorderCliff(17 * T + 2, 2 * T + 14, 13 * T, 28, 0);
-    this.addBorderCliff(0, 3 * T + 12, 3 * T - 4, 10 * T + 18, 0);
-    this.addBorderCliff(27 * T + 4, 3 * T + 12, 3 * T - 4, 10 * T + 18, 0);
-    for (const c of [1, 3, 6, 9, 11, 18, 21, 24, 27]) {
+    // Organic Coastal Mountain Boulders, Bushes & Pines sealing North, West & East (ZERO gray walls!)
+    for (let c = 0; c < this.cols; c += 3) {
+      if (c >= 12 && c <= 17) continue;
+      this.addMountainRock(c * T - 4, 2 * T + 2, c % 3, false);
+    }
+    for (let c = 1; c < this.cols - 1; c += 3) {
+      if (c >= 12 && c <= 17) continue;
       this.addTree(c * T, 1 * T + 8, c % 3, false, 'pine');
+      if (c % 2 === 0) this.addDenseBush(c * T + 10, 3 * T + 6, c % 2, false);
     }
-    for (const r of [5, 8, 11]) {
-      this.addTree(0 * T + 10, r * T, r % 3, false, 'pine');
-      this.addTree(27 * T + 14, r * T, (r + 1) % 3, false, 'pine');
+    for (const r of [4, 7, 10, 12]) {
+      this.addMountainRock(0 * T + 6, r * T, r % 3, false);
+      this.addTree(1 * T + 8, r * T, r % 3, false, 'pine');
+      this.addMountainRock(45 * T + 2, r * T, (r + 1) % 3, false);
+      this.addTree(46 * T + 6, r * T, (r + 1) % 3, false, 'pine');
     }
+    // Scenic sand-dune rocks & bushes on the wide east beach
+    this.addRock(30 * T + 10, 6 * T + 8, 0, false);
+    this.addDenseBush(37 * T + 6, 5 * T + 14, 1, false);
+    this.addRock(41 * T + 4, 7 * T + 10, 1, false);
+
+    this.populateBeachAnimals();
+    this.populateBeachCitizens();
   }
 
   /**
@@ -2697,11 +2912,16 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.DarkForestFloor);
 
-    // Mossy forest trails & central Menhir clearing
-    this.fillRectTiles(13, 13, 4, 7, TileType.GrassWild);
+    // Mossy forest trails, central Menhir clearing & expanded 48x34 deep glades
+    this.fillRectTiles(13, 13, 4, 21, TileType.GrassWild);
     this.fillRectTiles(10, 6, 11, 8, TileType.Grass);
     this.fillRectTiles(4, 7, 7, 4, TileType.GrassWild);
-    this.fillRectTiles(20, 7, 6, 5, TileType.GrassWild);
+    this.fillRectTiles(20, 7, 22, 6, TileType.GrassWild);
+    this.fillRectTiles(24, 12, 18, 14, TileType.Grass);
+    this.fillRectTiles(6, 18, 18, 9, TileType.GrassWild);
+
+    // Shimmering forest brook meandering through the far east glade
+    this.fillRectTiles(39, 15, 5, 11, TileType.Water);
 
     // Mossy stone avenue heading North to the Sealed Ancient Gate (cols 13..16, rows 2..6)
     this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
@@ -2714,11 +2934,12 @@ export class GameMap {
       { x: 0, y: 0, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 0, w: this.width - (17 * T + 2), h: 3 * T },
       { x: 0, y: 0, w: 2 * T + 10, h: this.height },
-      { x: 27 * T + 14, y: 0, w: 3 * T, h: this.height },
-      { x: 0, y: 17 * T + 8, w: 13 * T - 2, h: 3 * T },
-      { x: 17 * T + 2, y: 17 * T + 8, w: this.width, h: 3 * T }
+      { x: 45 * T + 14, y: 0, w: 3 * T, h: this.height },
+      { x: 0, y: 31 * T + 4, w: 13 * T - 2, h: 3 * T },
+      { x: 17 * T + 2, y: 31 * T + 4, w: this.width, h: 3 * T },
+      { x: 39 * T, y: 15 * T, w: 5 * T, h: 11 * T }
     );
-    this.southExitZone = { x: 13 * T, y: 19 * T + 4, w: 4 * T, h: 28 };
+    this.southExitZone = { x: 13 * T, y: this.height - 28, w: 4 * T, h: 28 };
 
     // Expansion Blockade #2: Sealed Ancient Gate with Glowing Green Runes at Extreme North of Woods
     const gateX = 13 * T + 4;
@@ -2783,7 +3004,6 @@ export class GameMap {
     const ringRadius = 78;
     for (let i = 0; i < stoneCount; i++) {
       const ang = (Math.PI * 2 * i) / stoneCount;
-      // Leave slight south gap so player walks effortlessly into the circle
       if (i === 2) continue;
       const sx = Math.round(centerX + Math.cos(ang) * ringRadius - 14);
       const sy = Math.round(centerY + Math.sin(ang) * (ringRadius * 0.78) - 24);
@@ -2841,38 +3061,45 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_silas.names,
     });
 
-    // Reachable choppable Oaks & Mossy Pines inside Whispering Woods clearings (require Axe!)
+    // Reachable choppable Oaks & Mossy Pines across the expanded 48x34 Whispering Woods
     this.addTree(7 * T + 8, 5 * T + 14, 1, true, 'pine');
     this.addTree(6 * T + 12, 13 * T + 8, 0, true, 'oak');
     this.addTree(10 * T + 16, 15 * T + 2, 1, true, 'pine');
     this.addTree(17 * T + 10, 4 * T + 10, 0, true, 'oak');
     this.addTree(24 * T + 12, 9 * T + 16, 1, true, 'pine');
     this.addTree(22 * T + 18, 14 * T + 8, 0, true, 'oak');
+    this.addTree(29 * T + 8, 7 * T + 10, 1, true, 'pine');
+    this.addTree(34 * T + 10, 10 * T + 12, 0, true, 'oak');
+    this.addTree(27 * T + 12, 22 * T + 8, 1, true, 'pine');
+    this.addTree(9 * T + 10, 23 * T + 12, 0, true, 'oak');
+    this.addTree(33 * T + 14, 26 * T + 8, 1, true, 'pine');
 
-    // Solid Mossy Rocky Cliffs & Dense Ancient Pines sealing all sides of Whispering Woods (leaving South cols 13..16 open!)
-    this.addBorderCliff(0, 2 * T - 2, 13 * T - 4, 32, 0);
-    this.addBorderCliff(17 * T + 4, 2 * T - 2, 3 * T, 32, 0);
-    this.addBorderCliff(24 * T + 16, 2 * T - 2, 6 * T, 32, 0);
-    this.addBorderCliff(0, 17 * T + 4, 13 * T - 4, 32, 0);
-    this.addBorderCliff(17 * T + 4, 17 * T + 4, 13 * T, 32, 0);
-
-    for (let c = 1; c < 29; c += 2) {
+    // Organic Mountain Rocks, Dense Bushes & Ancient Pines sealing all edges (ZERO gray walls!)
+    for (let c = 1; c < this.cols - 1; c += 3) {
+      if ((c >= 12 && c <= 17) || (c >= 19 && c <= 24)) continue;
+      this.addMountainRock(c * T - 6, 1 * T + 10, c % 3, false);
+    }
+    for (let c = 1; c < this.cols - 1; c += 2) {
       if ((c >= 12 && c <= 17) || (c >= 19 && c <= 25)) continue;
       this.addTree(c * T, 1 * T + 4, c % 3, false, 'pine');
     }
-    for (let r = 3; r <= 17; r += 2) {
+    for (let r = 3; r <= 30; r += 2) {
       this.addTree(0 * T + 6, r * T, r % 3, false, 'pine');
       this.addTree(1 * T + 10, r * T + 12, (r + 1) % 3, false, 'oak');
-      this.addTree(27 * T + 16, r * T, (r + 1) % 3, false, 'pine');
-      this.addTree(28 * T + 12, r * T + 12, r % 3, false, 'oak');
+      if (r % 4 === 0) this.addDenseBush(2 * T, r * T + 10, r % 2, false);
+      this.addTree(45 * T + 16, r * T, (r + 1) % 3, false, 'pine');
+      this.addTree(46 * T + 12, r * T + 12, r % 3, false, 'oak');
+      if (r % 4 === 2) this.addMountainRock(44 * T + 12, r * T + 4, r % 3, false);
     }
-    for (let c = 1; c <= 28; c += 2) {
+    for (let c = 1; c < this.cols - 1; c += 2) {
       if (c >= 12 && c <= 17) continue;
-      this.addTree(c * T, 17 * T + 8, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
+      this.addTree(c * T, 31 * T + 6, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
+      if (c % 4 === 1) this.addDenseBush(c * T + 4, 30 * T + 12, c % 2, false);
     }
 
-    // Spawn daily forageable nodes
+    // Spawn daily forageable nodes & wildlife (Woodland Rabbits + Mist Deer)
     this.respawnWoodsForage();
+    this.populateWoodsAnimals();
   }
 
   public respawnWoodsForage(): void {
@@ -2882,12 +3109,15 @@ export class GameMap {
       { id: 'forage-hw-1', itemId: 'hardwood', x: 7 * T + 16, y: 12 * T + 16, collected: false },
       { id: 'forage-hw-2', itemId: 'hardwood', x: 22 * T + 16, y: 6 * T + 16, collected: false },
       { id: 'forage-hw-3', itemId: 'hardwood', x: 24 * T + 10, y: 13 * T + 16, collected: false },
+      { id: 'forage-hw-4', itemId: 'hardwood', x: 31 * T + 12, y: 20 * T + 16, collected: false },
       { id: 'forage-pm-1', itemId: 'phosphor_mushroom', x: 6 * T + 16, y: 6 * T + 18, collected: false },
       { id: 'forage-pm-2', itemId: 'phosphor_mushroom', x: 11 * T + 12, y: 14 * T + 10, collected: false },
       { id: 'forage-pm-3', itemId: 'phosphor_mushroom', x: 21 * T + 16, y: 10 * T + 16, collected: false },
+      { id: 'forage-pm-4', itemId: 'phosphor_mushroom', x: 36 * T + 10, y: 17 * T + 12, collected: false },
       { id: 'forage-rh-1', itemId: 'rare_herb', x: 9 * T + 20, y: 8 * T + 16, collected: false },
       { id: 'forage-rh-2', itemId: 'rare_herb', x: 19 * T + 22, y: 12 * T + 18, collected: false },
       { id: 'forage-rh-3', itemId: 'rare_herb', x: 25 * T + 8, y: 8 * T + 20, collected: false },
+      { id: 'forage-rh-4', itemId: 'rare_herb', x: 10 * T + 18, y: 25 * T + 14, collected: false },
     ];
   }
 
@@ -3179,6 +3409,907 @@ export class GameMap {
       shakeTimer: 0,
       colliderRef: col,
     });
+  }
+
+  private addMountainRock(x: number, y: number, variant = 0, solid = false): void {
+    let col: Rect | undefined;
+    if (solid) {
+      col = { x: x + 12, y: y + 28, w: 60, h: 32 };
+      this.colliders.push(col);
+    }
+    this.props.push({
+      id: `mrock-${x}-${y}-${this.props.length}`,
+      kind: 'mountain-rock',
+      x,
+      y,
+      w: 84,
+      h: 72,
+      sortY: y + 60,
+      variant,
+      colliderRef: col,
+    });
+  }
+
+  private addDenseBush(x: number, y: number, variant = 0, solid = false): void {
+    let col: Rect | undefined;
+    if (solid) {
+      col = { x: x + 8, y: y + 18, w: 40, h: 20 };
+      this.colliders.push(col);
+    }
+    this.props.push({
+      id: `dbush-${x}-${y}-${this.props.length}`,
+      kind: 'dense-bush',
+      x,
+      y,
+      w: 56,
+      h: 44,
+      sortY: y + 36,
+      variant,
+      colliderRef: col,
+    });
+  }
+
+  private addFlowerVase(x: number, y: number, variant = 0, solid = true): void {
+    let col: Rect | undefined;
+    if (solid) {
+      col = { x: x + 6, y: y + 14, w: 22, h: 14 };
+      this.colliders.push(col);
+    }
+    this.props.push({
+      id: `fvase-${x}-${y}-${this.props.length}`,
+      kind: 'flower-vase',
+      x,
+      y: y - 6,
+      w: 34,
+      h: 36,
+      sortY: y + 26,
+      variant,
+      colliderRef: col,
+    });
+  }
+
+  public getNearestChestZone(px: number, py: number): ZonePoint | null {
+    let best: ZonePoint | null = null;
+    let bestDist = Infinity;
+    for (const z of this.chestZones) {
+      const dist = Math.hypot(px - z.x, py - z.y);
+      if (dist <= z.radius && dist < bestDist) {
+        best = z;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Spawns 20 daily harvestable wild flowers across the 5 expanded 48x34 outdoor maps
+   * (4 on farm, 4 on square, 4 on church, 5 on woods, 3 on beach).
+   */
+  public respawnDailyFlowers(): void {
+    const T = this.tileSize;
+    const makeFlower = (
+      idx: number,
+      itemId: WildFlowerItemId,
+      col: number,
+      row: number
+    ): WildFlowerNode => {
+      const assetKey: AssetKey =
+        itemId === 'flower_lirio_bruma'
+          ? 'flowerLirioBruma'
+          : itemId === 'flower_dente_ouro'
+          ? 'flowerDenteOuro'
+          : itemId === 'flower_lavanda_cinza'
+          ? 'flowerLavandaCinza'
+          : 'flowerRosaNoturna';
+      return {
+        id: `flower-${this.id}-${idx}`,
+        itemId,
+        assetKey,
+        x: col * T + 16,
+        y: row * T + 16,
+        collected: false,
+        phase: idx * 1.13,
+      };
+    };
+
+    if (this.id === 'farm') {
+      this.flowerNodes = [
+        makeFlower(0, 'flower_dente_ouro', 9, 19),
+        makeFlower(1, 'flower_lirio_bruma', 17, 24),
+        makeFlower(2, 'flower_lavanda_cinza', 26, 23),
+        makeFlower(3, 'flower_rosa_noturna', 35, 7),
+      ];
+    } else if (this.id === 'square') {
+      this.flowerNodes = [
+        makeFlower(0, 'flower_lavanda_cinza', 8, 25),
+        makeFlower(1, 'flower_dente_ouro', 29, 7),
+        makeFlower(2, 'flower_lirio_bruma', 37, 19),
+        makeFlower(3, 'flower_rosa_noturna', 30, 28),
+      ];
+    } else if (this.id === 'church') {
+      this.flowerNodes = [
+        makeFlower(0, 'flower_lirio_bruma', 28, 10),
+        makeFlower(1, 'flower_lavanda_cinza', 36, 11),
+        makeFlower(2, 'flower_rosa_noturna', 8, 23),
+        makeFlower(3, 'flower_dente_ouro', 26, 27),
+      ];
+    } else if (this.id === 'woods') {
+      this.flowerNodes = [
+        makeFlower(0, 'flower_lirio_bruma', 7, 10),
+        makeFlower(1, 'flower_rosa_noturna', 18, 15),
+        makeFlower(2, 'flower_lavanda_cinza', 29, 13),
+        makeFlower(3, 'flower_dente_ouro', 11, 22),
+        makeFlower(4, 'flower_rosa_noturna', 34, 21),
+      ];
+    } else if (this.id === 'beach') {
+      this.flowerNodes = [
+        makeFlower(0, 'flower_dente_ouro', 22, 6),
+        makeFlower(1, 'flower_lirio_bruma', 32, 7),
+        makeFlower(2, 'flower_lavanda_cinza', 40, 8),
+      ];
+    } else {
+      this.flowerNodes = [];
+    }
+  }
+
+  public getNearestFlowerNode(px: number, py: number): WildFlowerNode | null {
+    let best: WildFlowerNode | null = null;
+    let bestDist = 42;
+    for (const node of this.flowerNodes) {
+      if (node.collected) continue;
+      const d = Math.hypot(px - node.x, py - node.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = node;
+      }
+    }
+    return best;
+  }
+
+  private createAnimal(
+    id: string,
+    species: AnimalSpecies,
+    role: AnimalRole,
+    assetKey: AssetKey,
+    names: Record<Language, string>,
+    x: number,
+    y: number,
+    bounds: { minX: number; maxX: number; minY: number; maxY: number },
+    opts?: {
+      speed?: number;
+      size?: number;
+      interactRadius?: number;
+      produceItemId?: ItemId;
+      altProduceItemId?: ItemId;
+    }
+  ): WorldAnimalEntity {
+    return {
+      id,
+      species,
+      role,
+      assetKey,
+      names,
+      x,
+      y,
+      homeX: x,
+      homeY: y,
+      bounds,
+      targetX: x,
+      targetY: y,
+      waitTimer: 1.0 + Math.random() * 2.2,
+      speed: opts?.speed ?? 24,
+      facingLeft: false,
+      isMoving: false,
+      animTime: Math.random() * 6,
+      size: opts?.size ?? 38,
+      interactRadius: opts?.interactRadius ?? 48,
+      produceItemId: opts?.produceItemId,
+      altProduceItemId: opts?.altProduceItemId,
+      pettedToday: false,
+      collectedToday: false,
+    };
+  }
+
+  private populateFarmAnimals(): void {
+    const T = this.tileSize;
+    const corralBounds = {
+      minX: 31 * T + 20,
+      maxX: 42 * T + 12,
+      minY: 14 * T + 24,
+      maxY: 24 * T + 10,
+    };
+    this.animals = [
+      // 2 Farm Pets roaming near the Protagonist's Farmhouse (+5 Energy/day each!)
+      this.createAnimal(
+        'animal-farm-cat',
+        'gato',
+        'pet',
+        'animalGatoFazenda',
+        { 'pt-BR': 'Gato da Fazenda', en: 'Farm Cat' },
+        12 * T + 12,
+        9 * T + 10,
+        { minX: 7 * T, maxX: 16 * T, minY: 8 * T + 10, maxY: 10 * T + 16 },
+        { speed: 26, size: 32, interactRadius: 46 }
+      ),
+      this.createAnimal(
+        'animal-farm-dog',
+        'cachorro',
+        'pet',
+        'animalCachorro',
+        { 'pt-BR': 'Cão Pastor', en: 'Farm Dog' },
+        15 * T + 10,
+        8 * T + 16,
+        { minX: 11 * T, maxX: 20 * T, minY: 8 * T + 6, maxY: 10 * T + 12 },
+        { speed: 32, size: 38, interactRadius: 48 }
+      ),
+      // Mountable Horse hitched beside the Corral Gate (+55% outdoor speed!)
+      this.createAnimal(
+        'animal-farm-horse',
+        'cavalo',
+        'mount',
+        'animalCavalo',
+        { 'pt-BR': 'Cavalo do Vale', en: 'Valley Horse' },
+        27 * T + 16,
+        14 * T + 16,
+        { minX: 26 * T, maxX: 29 * T, minY: 13 * T, maxY: 16 * T },
+        { speed: 18, size: 54, interactRadius: 56 }
+      ),
+      // 6 Productive Livestock Animals inside the spacious East Wooden Corral
+      this.createAnimal(
+        'animal-farm-chicken',
+        'galinha',
+        'livestock',
+        'animalGalinha',
+        { 'pt-BR': 'Galinha Caipira', en: 'Farm Hen' },
+        33 * T,
+        16 * T,
+        corralBounds,
+        { speed: 22, size: 30, produceItemId: 'animal_egg' }
+      ),
+      this.createAnimal(
+        'animal-farm-duck',
+        'pato',
+        'livestock',
+        'animalPato',
+        { 'pt-BR': 'Pato do Riacho', en: 'Brook Duck' },
+        36 * T,
+        16 * T + 12,
+        corralBounds,
+        {
+          speed: 22,
+          size: 32,
+          produceItemId: 'animal_duck_egg',
+          altProduceItemId: 'animal_duck_feather',
+        }
+      ),
+      this.createAnimal(
+        'animal-farm-cow',
+        'vaca',
+        'livestock',
+        'animalVaca',
+        { 'pt-BR': 'Vaca Malhada', en: 'Dairy Cow' },
+        39 * T,
+        18 * T,
+        corralBounds,
+        { speed: 16, size: 52, interactRadius: 54, produceItemId: 'animal_milk' }
+      ),
+      this.createAnimal(
+        'animal-farm-goat',
+        'cabra',
+        'livestock',
+        'animalCabra',
+        { 'pt-BR': 'Cabra Serrana', en: 'Hill Goat' },
+        34 * T,
+        21 * T,
+        corralBounds,
+        { speed: 20, size: 42, produceItemId: 'animal_goat_milk' }
+      ),
+      this.createAnimal(
+        'animal-farm-sheep',
+        'ovelha',
+        'livestock',
+        'animalOvelha',
+        { 'pt-BR': 'Ovelha da Bruma', en: 'Mist Sheep' },
+        38 * T,
+        22 * T,
+        corralBounds,
+        { speed: 18, size: 42, produceItemId: 'animal_wool' }
+      ),
+      this.createAnimal(
+        'animal-farm-pig',
+        'porco',
+        'livestock',
+        'animalPorco',
+        { 'pt-BR': 'Porco Trufeiro', en: 'Truffle Pig' },
+        41 * T,
+        22 * T + 10,
+        corralBounds,
+        { speed: 20, size: 42, produceItemId: 'animal_mist_truffle' }
+      ),
+      // Southern Meadow Crow
+      this.createAnimal(
+        'animal-farm-crow',
+        'corvo',
+        'wildlife',
+        'animalCorvo',
+        { 'pt-BR': 'Corvo da Bruma', en: 'Mist Crow' },
+        18 * T + 16,
+        27 * T + 10,
+        { minX: 12 * T, maxX: 25 * T, minY: 24 * T, maxY: 29 * T },
+        { speed: 30, size: 30 }
+      ),
+    ];
+  }
+
+  private populateChurchAnimals(): void {
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-church-crow-1',
+        'corvo',
+        'wildlife',
+        'animalCorvo',
+        { 'pt-BR': 'Corvo do Campanário', en: 'Belfry Crow' },
+        29 * T,
+        15 * T,
+        { minX: 25 * T, maxX: 35 * T, minY: 11 * T, maxY: 20 * T },
+        { speed: 28, size: 30 }
+      ),
+      this.createAnimal(
+        'animal-church-crow-2',
+        'corvo',
+        'wildlife',
+        'animalCorvo',
+        { 'pt-BR': 'Corvo do Adro', en: 'Courtyard Crow' },
+        9 * T,
+        20 * T,
+        { minX: 5 * T, maxX: 12 * T, minY: 17 * T, maxY: 26 * T },
+        { speed: 26, size: 30 }
+      ),
+    ];
+  }
+
+  private populateWoodsAnimals(): void {
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-woods-rabbit-1',
+        'coelho',
+        'wildlife',
+        'animalCoelhoBosque',
+        { 'pt-BR': 'Coelho do Bosque', en: 'Woodland Rabbit' },
+        27 * T,
+        16 * T,
+        { minX: 23 * T, maxX: 35 * T, minY: 12 * T, maxY: 22 * T },
+        { speed: 36, size: 30 }
+      ),
+      this.createAnimal(
+        'animal-woods-rabbit-2',
+        'coelho',
+        'wildlife',
+        'animalCoelhoBosque',
+        { 'pt-BR': 'Coelho Silvestre', en: 'Wild Rabbit' },
+        10 * T,
+        22 * T,
+        { minX: 6 * T, maxX: 18 * T, minY: 19 * T, maxY: 27 * T },
+        { speed: 34, size: 30 }
+      ),
+      this.createAnimal(
+        'animal-woods-deer',
+        'cervo',
+        'wildlife',
+        'animalCervoNevoa',
+        { 'pt-BR': 'Cervo da Névoa', en: 'Mist Deer' },
+        33 * T,
+        20 * T,
+        { minX: 27 * T, maxX: 38 * T, minY: 15 * T, maxY: 26 * T },
+        { speed: 26, size: 52, interactRadius: 56 }
+      ),
+    ];
+  }
+
+  private populateBeachAnimals(): void {
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-beach-gull-1',
+        'gaivota',
+        'wildlife',
+        'animalGaivota',
+        { 'pt-BR': 'Gaivota do Cais', en: 'Pier Seagull' },
+        28 * T,
+        8 * T,
+        { minX: 21 * T, maxX: 36 * T, minY: 5 * T, maxY: 10 * T },
+        { speed: 34, size: 32 }
+      ),
+      this.createAnimal(
+        'animal-beach-gull-2',
+        'gaivota',
+        'wildlife',
+        'animalGaivota',
+        { 'pt-BR': 'Gaivota Costeira', en: 'Coastal Seagull' },
+        39 * T,
+        9 * T,
+        { minX: 34 * T, maxX: 44 * T, minY: 6 * T, maxY: 11 * T },
+        { speed: 32, size: 32 }
+      ),
+    ];
+  }
+
+  public updateAnimals(dt: number, frozen = false): void {
+    for (const a of this.animals) {
+      if (a.mountedHidden) continue;
+      a.animTime += dt;
+      if (frozen) {
+        a.isMoving = false;
+        continue;
+      }
+
+      if (a.waitTimer > 0) {
+        a.waitTimer -= dt;
+        a.isMoving = false;
+        if (a.waitTimer <= 0) {
+          a.targetX = a.bounds.minX + Math.random() * Math.max(8, a.bounds.maxX - a.bounds.minX);
+          a.targetY = a.bounds.minY + Math.random() * Math.max(8, a.bounds.maxY - a.bounds.minY);
+        }
+        continue;
+      }
+
+      const dx = a.targetX - a.x;
+      const dy = a.targetY - a.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 4) {
+        a.isMoving = false;
+        a.waitTimer = 1.8 + Math.random() * 3.2;
+        continue;
+      }
+
+      const step = Math.min(dist, a.speed * dt);
+      a.x += (dx / dist) * step;
+      a.y += (dy / dist) * step;
+      a.isMoving = true;
+      if (Math.abs(dx) > 1.5) {
+        a.facingLeft = dx < 0;
+      }
+    }
+  }
+
+  public getNearestAnimal(px: number, py: number): WorldAnimalEntity | null {
+    let best: WorldAnimalEntity | null = null;
+    let bestDist = Infinity;
+    for (const a of this.animals) {
+      if (a.mountedHidden) continue;
+      const dist = Math.hypot(px - a.x, py - a.y);
+      if (dist <= a.interactRadius && dist < bestDist) {
+        best = a;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  public resetAnimalsDaily(): void {
+    for (const a of this.animals) {
+      a.pettedToday = false;
+      a.collectedToday = false;
+    }
+  }
+
+  private populateSquareCitizens(): void {
+    const T = this.tileSize;
+    this.citizens = [
+      {
+        id: 'citizen-sq-1',
+        names: { 'pt-BR': 'Aldo (Feirante)', en: 'Aldo (Market Vendor)' },
+        sheetKey: 'lucasSheet',
+        portraitNpcId: 'lucas',
+        tintHex: '#4E7A56',
+        x: 11 * T,
+        y: 12 * T,
+        dir: 'down',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 11 * T, y: 12 * T },
+          { x: 11 * T, y: 16 * T },
+          { x: 19 * T, y: 16 * T },
+          { x: 19 * T, y: 12 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 1.5,
+        patrolSpeed: 26,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'As flores silvestres da primavera estão deixando toda a Praça perfumada!',
+            en: 'Spring wildflowers are making the entire Square smell wonderful!',
+          },
+          {
+            'pt-BR': 'Ouvi dizer que os Nabos da Bruma da Fazenda Raiz-Funda voltaram a dar safra.',
+            en: 'I heard Mist-Turnips from Deep-Root Farm are back in harvest!',
+          },
+          {
+            'pt-BR': 'Se o tempo virar à noite, os lampiões novos da praça iluminam tudo.',
+            en: 'When night falls, the new square streetlamps light up the whole promenade.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-sq-2',
+        names: { 'pt-BR': 'Dona Nair (Costureira)', en: 'Mrs. Nair (Seamstress)' },
+        sheetKey: 'claraSheet',
+        portraitNpcId: 'clara',
+        tintHex: '#7A4F7D',
+        x: 10 * T,
+        y: 21 * T,
+        dir: 'right',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 8 * T, y: 21 * T },
+          { x: 22 * T, y: 21 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 2.2,
+        patrolSpeed: 24,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'O passeio do sul ficou ótimo para caminhar depois do café na padaria.',
+            en: 'The southern promenade is lovely for a stroll after bakery coffee.',
+          },
+          {
+            'pt-BR': 'Dizem que as 12 Cartas de Alistair ainda guardam segredos por todo o vale.',
+            en: "They say Alistair's 12 Cards still hide secrets across the whole valley.",
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-sq-3',
+        names: { 'pt-BR': 'Joaquim (Carteiro)', en: 'Joaquim (Postman)' },
+        sheetKey: 'rafaelSheet',
+        portraitNpcId: 'rafael',
+        tintHex: '#3B6488',
+        x: 31 * T,
+        y: 11 * T,
+        dir: 'left',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 26 * T, y: 11 * T },
+          { x: 40 * T, y: 11 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 1.4,
+        patrolSpeed: 30,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Correspondência em dia! Com a Ponte da Capital consertada, as encomendas voam.',
+            en: 'Mail on schedule! Once the Capital Bridge is fixed, parcels will fly in.',
+          },
+          {
+            'pt-BR': 'A névoa esmeralda hoje está leve — ótimo dia para visitar a Academia.',
+            en: 'The emerald mist is light today — great weather to visit the Gym.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-sq-4',
+        names: { 'pt-BR': 'Bia (Estudante)', en: 'Bia (Student)' },
+        sheetKey: 'beatrizSheet',
+        portraitNpcId: 'beatriz',
+        tintHex: '#B86A42',
+        x: 35 * T,
+        y: 21 * T,
+        dir: 'down',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 35 * T, y: 14 * T },
+          { x: 35 * T, y: 26 * T },
+          { x: 25 * T, y: 26 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 1.8,
+        patrolSpeed: 28,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Estou catalogando flores da névoa! O Lírio da Bruma faz um chá maravilhoso.',
+            en: 'I am cataloging mist flowers! Mist Lily makes a wonderful tea.',
+          },
+          {
+            'pt-BR': 'Você já viu o lago novo no parque ao sudeste da Praça?',
+            en: 'Have you seen the new park pond on the southeast side of the Square?',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-sq-5',
+        names: { 'pt-BR': 'Seu Otávio (Relojoeiro)', en: 'Mr. Otavio (Clockmaker)' },
+        sheetKey: 'bartolomeuSheet',
+        portraitNpcId: 'bartolomeu',
+        tintHex: '#5C6F52',
+        x: 15 * T,
+        y: 18 * T,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 15 * T, y: 18 * T },
+          { x: 15 * T, y: 27 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 2.5,
+        patrolSpeed: 22,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'A Torre do Relógio Torta nunca atrasa um segundo, mesmo com a bruma!',
+            en: 'The Crooked Clock Tower never misses a second, even in thick mist!',
+          },
+          {
+            'pt-BR': 'Sempre bom ver sangue novo trabalhando duro na Fazenda Raiz-Funda.',
+            en: 'Always heartening to see new energy thriving on Deep-Root Farm.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+    ];
+  }
+
+  private populateChurchCitizens(): void {
+    const T = this.tileSize;
+    this.citizens = [
+      {
+        id: 'citizen-ch-1',
+        names: { 'pt-BR': 'Dona Celeste (Coralista)', en: 'Mrs. Celeste (Choir)' },
+        sheetKey: 'mariaHelenaSheet',
+        portraitNpcId: 'maria_helena',
+        tintHex: '#4C6488',
+        x: 15 * T,
+        y: 17 * T,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 15 * T, y: 17 * T },
+          { x: 15 * T, y: 25 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 2.4,
+        patrolSpeed: 22,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'O silêncio do jardim da Igreja renova a alma de qualquer morador.',
+            en: 'The stillness of the Church garden restores every villager’s spirit.',
+          },
+          {
+            'pt-BR': 'Quando os vitrais acendem à noite, toda a colina fica dourada.',
+            en: 'When the stained glass glows at night, the whole hilltop turns golden.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-ch-2',
+        names: { 'pt-BR': 'Irmão Tomás (Jardineiro)', en: 'Brother Tomas (Gardener)' },
+        sheetKey: 'silasSheet',
+        portraitNpcId: 'silas',
+        tintHex: '#4E7652',
+        x: 29 * T,
+        y: 13 * T,
+        dir: 'right',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 25 * T, y: 13 * T },
+          { x: 35 * T, y: 13 * T },
+          { x: 35 * T, y: 24 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 2.0,
+        patrolSpeed: 24,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Plantei lavanda cinza nos vasos novos — os corvos até respeitam os canteiros!',
+            en: 'I planted ash lavender in the new vases — even the crows respect the beds!',
+          },
+          {
+            'pt-BR': 'Dizem que Alistair Vane meditava perto dos bancos de pedra ao entardecer.',
+            en: 'Folks say Alistair Vane used to meditate by the stone benches at dusk.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-ch-3',
+        names: { 'pt-BR': 'Clara-Luz (Peregrina)', en: 'Clara-Luz (Pilgrim)' },
+        sheetKey: 'liviaSheet',
+        portraitNpcId: 'livia',
+        tintHex: '#8C5B6E',
+        x: 22 * T,
+        y: 25 * T,
+        dir: 'left',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 18 * T, y: 25 * T },
+          { x: 32 * T, y: 25 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 2.1,
+        patrolSpeed: 23,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Vim de longe só para ouvir as histórias sobre a Lenda das 12 Cartas.',
+            en: 'I traveled from afar just to hear tales of the Legend of the 12 Cards.',
+          },
+          {
+            'pt-BR': 'O ar aqui em cima tem cheiro de chuva limpa e lírios da bruma.',
+            en: 'The air up here smells of clean rain and mist lilies.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+    ];
+  }
+
+  private populateBeachCitizens(): void {
+    const T = this.tileSize;
+    this.citizens = [
+      {
+        id: 'citizen-bc-1',
+        names: { 'pt-BR': 'Bento (Pescador)', en: 'Bento (Angler)' },
+        sheetKey: 'mateusSheet',
+        portraitNpcId: 'mateus',
+        tintHex: '#3D6D8A',
+        x: 20 * T,
+        y: 12 * T,
+        dir: 'right',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 18 * T, y: 12 * T },
+          { x: 32 * T, y: 12 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 2.3,
+        patrolSpeed: 24,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Um bom Ensopado de Peixe na lareira dá energia para atravessar o vale inteiro!',
+            en: 'A hearty Fish Stew on the fireplace gives energy to cross the whole valley!',
+          },
+          {
+            'pt-BR': 'Depois das 17h a maré baixa revela segredos lá no trapiche do leste.',
+            en: 'After 5 PM low tide reveals secrets out on the eastern jetty.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-bc-2',
+        names: { 'pt-BR': 'Marina (Veranista)', en: 'Marina (Beachgoer)' },
+        sheetKey: 'sofiaSheet',
+        portraitNpcId: 'sofia',
+        tintHex: '#C27A54',
+        x: 34 * T,
+        y: 9 * T,
+        dir: 'down',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 28 * T, y: 9 * T },
+          { x: 40 * T, y: 9 * T },
+        ],
+        patrolIndex: 1,
+        patrolWaitTimer: 2.0,
+        patrolSpeed: 25,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Adoro observar as gaivotas e ouvir as ondas batendo no cais novo.',
+            en: 'I love watching the seagulls and listening to waves lapping the new pier.',
+          },
+          {
+            'pt-BR': 'Dizem que um Navio Fantasma às vezes brilha nas águas calmas à noite...',
+            en: 'Rumors say a Ghost Ship sometimes shimmers out on the calm water at night...',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+    ];
+  }
+
+  public faceCitizenToward(c: TownCitizenEntity, px: number, py: number): void {
+    c.isMoving = false;
+    c.animFrame = 0;
+    c.animTimer = 0;
+    const dx = px - c.x;
+    const dy = py - c.y;
+    if (Math.hypot(dx, dy) > 2) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        c.dir = dx < 0 ? 'left' : 'right';
+      } else {
+        c.dir = dy < 0 ? 'up' : 'down';
+      }
+    }
+  }
+
+  public updateCitizens(dt: number, playerX: number, playerY: number, frozen = false): void {
+    for (const c of this.citizens) {
+      const distPlayer = Math.hypot(playerX - c.x, playerY - c.y);
+      if (distPlayer <= 66) {
+        this.faceCitizenToward(c, playerX, playerY);
+        continue;
+      }
+      if (frozen || c.patrolWaypoints.length < 2) {
+        c.isMoving = false;
+        c.animFrame = 0;
+        continue;
+      }
+      if (c.patrolWaitTimer > 0) {
+        c.patrolWaitTimer -= dt;
+        c.isMoving = false;
+        c.animFrame = 0;
+        continue;
+      }
+      const target = c.patrolWaypoints[c.patrolIndex % c.patrolWaypoints.length];
+      const dx = target.x - c.x;
+      const dy = target.y - c.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 4) {
+        c.patrolIndex = (c.patrolIndex + 1) % c.patrolWaypoints.length;
+        c.patrolWaitTimer = 1.6 + Math.random() * 2.2;
+        c.isMoving = false;
+        c.animFrame = 0;
+        continue;
+      }
+      const step = Math.min(dist, c.patrolSpeed * dt);
+      c.x += (dx / dist) * step;
+      c.y += (dy / dist) * step;
+      c.isMoving = true;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        c.dir = dx < 0 ? 'left' : 'right';
+      } else {
+        c.dir = dy < 0 ? 'up' : 'down';
+      }
+      c.animTimer += dt * 6.5;
+      c.animFrame = Math.floor(c.animTimer) % 4;
+    }
+  }
+
+  public getNearestCitizen(px: number, py: number): TownCitizenEntity | null {
+    let best: TownCitizenEntity | null = null;
+    let bestDist = Infinity;
+    for (const c of this.citizens) {
+      const dist = Math.hypot(px - c.x, py - c.y);
+      if (dist <= c.interactRadius && dist < bestDist) {
+        best = c;
+        bestDist = dist;
+      }
+    }
+    return best;
   }
 
   private addBorderStoneWall(x: number, y: number, w: number, h: number, variant = 0): void {

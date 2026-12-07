@@ -43,6 +43,10 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   gear_helmet_iron: 'gearHelmetIron',
   gear_armor_plate: 'gearArmorPlate',
   gear_boots_iron: 'gearBootsIron',
+  flower_lirio_bruma: 'flowerLirioBruma',
+  flower_dente_ouro: 'flowerDenteOuro',
+  flower_lavanda_cinza: 'flowerLavandaCinza',
+  flower_rosa_noturna: 'flowerRosaNoturna',
 };
 
 /**
@@ -618,6 +622,104 @@ export function HotbarItemIcon({
           <rect x="5" y="6" width="6" height="7" fill="#D9B45B" />
           <rect x="6" y="7" width="4" height="5" fill="#3FE0A0" />
           <rect x="7" y="8" width="2" height="3" fill="#A6FFE0" />
+        </svg>
+      );
+
+    case 'food_turnip_soup':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="2" width="1" height="2" fill="#EFE4CE" opacity="0.8" />
+          <rect x="9" y="1" width="1" height="3" fill="#EFE4CE" opacity="0.8" />
+          <rect x="3" y="6" width="10" height="2" fill="#E8A849" />
+          <rect x="4" y="6" width="8" height="2" fill="#FFF0B8" />
+          <rect x="6" y="6" width="2" height="1" fill="#3FE0A0" />
+          <rect x="2" y="8" width="12" height="4" fill="#5C4232" />
+          <rect x="3" y="9" width="10" height="3" fill="#755640" />
+          <rect x="4" y="12" width="8" height="2" fill="#3A281E" />
+        </svg>
+      );
+
+    case 'food_flower_tea':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="2" width="1" height="2" fill="#A6FFE0" opacity="0.8" />
+          <rect x="9" y="1" width="1" height="2" fill="#EFE4CE" opacity="0.7" />
+          <rect x="3" y="6" width="8" height="7" fill="#EFE4CE" />
+          <rect x="4" y="7" width="6" height="5" fill="#D9B45B" />
+          <rect x="4" y="6" width="6" height="2" fill="#3FE0A0" />
+          <rect x="11" y="7" width="2" height="4" fill="#EFE4CE" />
+          <rect x="11" y="8" width="1" height="2" fill="#241E1C" />
+          <rect x="2" y="13" width="11" height="1" fill="#808A99" />
+        </svg>
+      );
+
+    case 'food_fish_stew':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="1" width="1" height="3" fill="#EFE4CE" opacity="0.8" />
+          <rect x="10" y="2" width="1" height="2" fill="#3FE0A0" opacity="0.8" />
+          <rect x="3" y="6" width="10" height="2" fill="#A65238" />
+          <rect x="5" y="5" width="6" height="2" fill="#E8A849" />
+          <rect x="6" y="6" width="4" height="1" fill="#7FB2C4" />
+          <rect x="2" y="8" width="12" height="5" fill="#363D4A" />
+          <rect x="3" y="9" width="10" height="3" fill="#4E5869" />
+          <rect x="4" y="13" width="8" height="1" fill="#1B2A38" />
+        </svg>
+      );
+
+    case 'animal_egg':
+    case 'animal_duck_egg':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="3" width="4" height="2" fill={itemId === 'animal_duck_egg' ? '#CFE8DA' : '#EFE4CE'} />
+          <rect x="5" y="5" width="6" height="7" fill={itemId === 'animal_duck_egg' ? '#DCEFE4' : '#FFF4DE'} />
+          <rect x="6" y="12" width="4" height="2" fill={itemId === 'animal_duck_egg' ? '#9CC4B0' : '#D9C7A6'} />
+          <rect x="6" y="5" width="2" height="3" fill="#FFFFFF" opacity="0.7" />
+        </svg>
+      );
+
+    case 'animal_duck_feather':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="12" width="2" height="2" fill="#EFE4CE" />
+          <rect x="5" y="10" width="2" height="2" fill="#D9B45B" />
+          <rect x="6" y="7" width="4" height="4" fill="#3E6B48" />
+          <rect x="8" y="4" width="5" height="5" fill="#3FE0A0" />
+          <rect x="10" y="2" width="3" height="3" fill="#A6FFE0" />
+        </svg>
+      );
+
+    case 'animal_milk':
+    case 'animal_goat_milk':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="2" width="4" height="2" fill={itemId === 'animal_goat_milk' ? '#D9B45B' : '#9E2A2B'} />
+          <rect x="6" y="4" width="4" height="2" fill="#B8C4D4" />
+          <rect x="4" y="6" width="8" height="8" fill="#EFE4CE" />
+          <rect x="5" y="7" width="6" height="6" fill="#FFFFFF" />
+          <rect x="5" y="9" width="6" height="2" fill={itemId === 'animal_goat_milk' ? '#D9B45B' : '#7FB2C4'} />
+        </svg>
+      );
+
+    case 'animal_wool':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="8" fill="#EFE4CE" />
+          <rect x="3" y="6" width="10" height="5" fill="#FFF8EA" />
+          <rect x="5" y="3" width="6" height="10" fill="#EFE4CE" />
+          <rect x="5" y="6" width="2" height="2" fill="#D8CCB4" />
+          <rect x="9" y="8" width="2" height="2" fill="#D8CCB4" />
+        </svg>
+      );
+
+    case 'animal_mist_truffle':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="5" width="8" height="7" fill="#3A281E" />
+          <rect x="3" y="7" width="10" height="4" fill="#4A3528" />
+          <rect x="5" y="4" width="6" height="9" fill="#5C4232" />
+          <rect x="6" y="6" width="2" height="2" fill="#3FE0A0" />
+          <rect x="9" y="8" width="2" height="2" fill="#D9B45B" />
         </svg>
       );
 

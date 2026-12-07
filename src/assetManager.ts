@@ -8,6 +8,8 @@ export type AssetCategory =
   | 'interiors'
   | 'gear'
   | 'nature'
+  | 'flowers'
+  | 'animals'
   | 'ui'
   | 'xbox_store';
 
@@ -240,118 +242,118 @@ export const ASSET_MANIFEST = {
   playerMaleSheet: {
     path: '/assets/sprites/player_male_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   playerFemaleSheet: {
     path: '/assets/sprites/player_female_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   playerOtherSheet: {
     path: '/assets/sprites/player_other_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
 
-  // ===== 16 NPC 4x4 Spritesheets (256x256, 64x64 per frame) =====
+  // ===== 16 NPC 4x4 Spritesheets (512x512 HD, 128x128 per frame) =====
   gideonSheet: {
     path: '/assets/sprites/gideon_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   claraSheet: {
     path: '/assets/sprites/clara_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   helenaSheet: {
     path: '/assets/sprites/helena_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   silasSheet: {
     path: '/assets/sprites/silas_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   bartolomeuSheet: {
     path: '/assets/sprites/bartolomeu_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   liviaSheet: {
     path: '/assets/sprites/livia_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   mateusSheet: {
     path: '/assets/sprites/mateus_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   brunoSheet: {
     path: '/assets/sprites/bruno_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   tenorioSheet: {
     path: '/assets/sprites/tenorio_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   mariaHelenaSheet: {
     path: '/assets/sprites/maria_helena_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   brutoSheet: {
     path: '/assets/sprites/bruto_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   camilaSheet: {
     path: '/assets/sprites/camila_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   rafaelSheet: {
     path: '/assets/sprites/rafael_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   beatrizSheet: {
     path: '/assets/sprites/beatriz_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   lucasSheet: {
     path: '/assets/sprites/lucas_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
   sofiaSheet: {
     path: '/assets/sprites/sofia_sheet.png',
     category: 'sprites',
-    frameWidth: 64,
-    frameHeight: 64,
+    frameWidth: 128,
+    frameHeight: 128,
   },
 
   // ===== 4 Mine Enemies =====
@@ -683,7 +685,7 @@ export const ASSET_MANIFEST = {
     frameHeight: 64,
   },
 
-  // ===== 2 Detailed Nature Trees (128x160) =====
+  // ===== 6 Detailed Nature & Street Props =====
   natureTreeOak: {
     path: '/assets/nature/tree_oak.png',
     category: 'nature',
@@ -695,6 +697,136 @@ export const ASSET_MANIFEST = {
     category: 'nature',
     frameWidth: 128,
     frameHeight: 160,
+  },
+  natureRochedoMontanha: {
+    path: '/assets/nature/rochedo_montanha.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  natureArbustoDenso: {
+    path: '/assets/nature/arbusto_denso.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 96,
+  },
+  naturePosteLampiao: {
+    path: '/assets/nature/poste_lampiao.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 144,
+  },
+  natureVasoFlores: {
+    path: '/assets/nature/vaso_flores.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+
+  // ===== 4 Harvestable Wild Flowers (96x96) =====
+  flowerLirioBruma: {
+    path: '/assets/flowers/flor_lirio_bruma.png',
+    category: 'flowers',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  flowerDenteOuro: {
+    path: '/assets/flowers/flor_dente_ouro.png',
+    category: 'flowers',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  flowerLavandaCinza: {
+    path: '/assets/flowers/flor_lavanda_cinza.png',
+    category: 'flowers',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  flowerRosaNoturna: {
+    path: '/assets/flowers/flor_rosa_noturna.png',
+    category: 'flowers',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+
+  // ===== 13 Live Farm, Pet, Mount & Wildlife Animals (96x96) =====
+  animalGatoFazenda: {
+    path: '/assets/animals/gato_fazenda.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalCachorro: {
+    path: '/assets/animals/cachorro.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalCavalo: {
+    path: '/assets/animals/cavalo.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalGalinha: {
+    path: '/assets/animals/galinha.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalPato: {
+    path: '/assets/animals/pato.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalVaca: {
+    path: '/assets/animals/vaca.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalCabra: {
+    path: '/assets/animals/cabra.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalOvelha: {
+    path: '/assets/animals/ovelha.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalPorco: {
+    path: '/assets/animals/porco.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalCoelhoBosque: {
+    path: '/assets/animals/coelho_bosque.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalCervoNevoa: {
+    path: '/assets/animals/cervo_nevoa.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalGaivota: {
+    path: '/assets/animals/gaivota.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  animalCorvo: {
+    path: '/assets/animals/corvo.png',
+    category: 'animals',
+    frameWidth: 96,
+    frameHeight: 96,
   },
 
   // ===== 8 Dedicated 16:9 Pixel-Art Interior Scenes (640x360) =====

@@ -44,7 +44,15 @@ export type PauseOptionId =
   | 'export'
   | 'import'
   | 'language';
-export type LedgerTab = 'inventory' | 'character' | 'map' | 'cards' | 'relationships' | 'achievements';
+export type LedgerTab =
+  | 'inventory'
+  | 'character'
+  | 'map'
+  | 'cards'
+  | 'relationships'
+  | 'goals'
+  | 'achievements';
+export type ChestPaneFocus = 'bag' | 'chest';
 export type ShopTab = 'buy' | 'sell';
 export type CivicBoardTab = 'decrees' | 'works';
 export type SleepPromptFocus = 'yes' | 'no' | 'crib';
@@ -223,6 +231,19 @@ export interface GameSnapshot {
   worldMapOpen: boolean;
   worldMapUrl: string | null;
   unlockedExpansions: UnlockedExpansions;
+  // Stage 11B-1: 36-Slot House Chest, Fireplace Cooking, Mounted Horse, Flowers, Animals & Valley Goals
+  chestOpen: boolean;
+  chestSlots: InventorySlotSnapshot[];
+  chestFocusPane: ChestPaneFocus;
+  chestBagSelectedIndex: number;
+  chestBoxSelectedIndex: number;
+  cookingOpen: boolean;
+  cookingSelectedIndex: number;
+  isMountedOnHorse: boolean;
+  stewSpeedBuffMinutes: number;
+  totalFlowersHarvested: number;
+  totalAnimalProductsCollected: number;
+  totalAnimalsPetted: number;
 }
 
 /**
@@ -287,8 +308,12 @@ export const WORLD = {
   TILE_SIZE: 32,
   COLS: 30,
   ROWS: 20,
-  WIDTH: 30 * 32, // 960 px
+  WIDTH: 30 * 32, // 960 px (compact maps & interiors)
   HEIGHT: 20 * 32, // 640 px
+  EXPANDED_COLS: 48,
+  EXPANDED_ROWS: 34,
+  EXPANDED_WIDTH: 48 * 32, // 1536 px (Stardew-scale outdoor maps)
+  EXPANDED_HEIGHT: 34 * 32, // 1088 px
 } as const;
 
 export const PLAYER_CONFIG = {

@@ -32,6 +32,7 @@ export interface DialogueReward {
 export interface DialogueNode {
   id: string;
   speakerId: NpcId;
+  speakerNameOverride?: Record<Language, string>;
   expression: PortraitExpression;
   text: Record<Language, string>;
   choices?: DialogueChoice[];
@@ -43,6 +44,7 @@ export interface DialogueSnapshot {
   active: boolean;
   scriptId: string | null;
   speakerId: NpcId;
+  speakerNameOverride?: string;
   expression: PortraitExpression;
   fullText: string;
   visibleText: string;
@@ -1882,6 +1884,9 @@ export class DialogueManager {
       active: true,
       scriptId: this.scriptId,
       speakerId: node.speakerId,
+      speakerNameOverride: node.speakerNameOverride
+        ? node.speakerNameOverride[player.language]
+        : undefined,
       expression: node.expression,
       fullText,
       visibleText: fullText.slice(0, revealedCount),
@@ -1894,4 +1899,21 @@ export class DialogueManager {
       selectedChoiceIndex: this.selectedChoiceIndex,
     };
   }
+}
+
+export function buildCitizenDialogueNodes(
+  speakerId: NpcId,
+  names: Record<Language, string>,
+  line: Record<Language, string>
+): Record<string, DialogueNode> {
+  return {
+    citizen_line: {
+      id: 'citizen_line',
+      speakerId,
+      speakerNameOverride: names,
+      expression: 'happy',
+      text: line,
+      nextNodeId: null,
+    },
+  };
 }

@@ -228,6 +228,21 @@ export function LedgerBookModal({
             <button
               type="button"
               role="tab"
+              aria-selected={snapshot.ledgerTab === 'goals'}
+              onClick={() => onSelectTab('goals')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'goals'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.ledgerTabGoals}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
               aria-selected={snapshot.ledgerTab === 'achievements'}
               onClick={() => onSelectTab('achievements')}
               className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
@@ -1320,6 +1335,163 @@ export function LedgerBookModal({
             </div>
           </div>
         )}
+
+        {/* ================= VALLEY GOALS TAB ("METAS DO VALE") ================= */}
+        {snapshot.ledgerTab === 'goals' && (() => {
+          const civicTotal = ECONOMY_DATA.civicWorks.length + ECONOMY_DATA.decrees.length;
+          const civicDone = snapshot.completedWorkIds.length + snapshot.completedDecreeIds.length;
+          const cardsDone = snapshot.unlockedCardIds.length;
+          const maxFloorUnlocked = Math.max(1, ...snapshot.unlockedElevatorFloors, snapshot.mineFloor);
+          const animalGoalTarget = 12;
+          const animalProgress = Math.min(
+            animalGoalTarget,
+            snapshot.totalAnimalProductsCollected + snapshot.totalAnimalsPetted
+          );
+          const familyStepsDone =
+            (snapshot.relationships.spouseId ? 1 : 0) +
+            (snapshot.relationships.cribInstalled ? 1 : 0) +
+            (snapshot.relationships.hasChild ? 1 : 0);
+
+          const valleyGoals = [
+            {
+              id: 'civic',
+              title: lang === 'pt-BR' ? 'Obras Cívicas & Decretos de Cinzaverde' : 'Cinzaverde Civic Works & Decrees',
+              desc:
+                lang === 'pt-BR'
+                  ? 'Conclua as obras públicas da Prefeitura e entregue os decretos cívicos do vale.'
+                  : 'Complete Town Hall public works and fulfill Cinzaverde civic decrees.',
+              current: civicDone,
+              target: civicTotal,
+              unit: lang === 'pt-BR' ? 'obras/decretos' : 'works/decrees',
+              done: civicDone >= civicTotal,
+            },
+            {
+              id: 'cards',
+              title: lang === 'pt-BR' ? 'A Lenda das 12 Cartas de Alistair Vane' : "Legend of Alistair Vane's 12 Cards",
+              desc:
+                lang === 'pt-BR'
+                  ? 'Descubra todas as 12 Cartas rúnicas espalhadas pelo vale para despertar a Flor do Pacto Eterno.'
+                  : 'Discover all 12 runic Cards across the valley to awaken the Eternal Pact Flower.',
+              current: cardsDone,
+              target: 12,
+              unit: lang === 'pt-BR' ? 'cartas' : 'cards',
+              done: cardsDone >= 12,
+            },
+            {
+              id: 'catacombs',
+              title: lang === 'pt-BR' ? 'Andar 10 das Catacumbas Antigas' : 'Ancient Catacombs — Floor 10',
+              desc:
+                lang === 'pt-BR'
+                  ? 'Desça pelas Catacumbas abaixo do Celeiro, derrote os guardiões e destrave o Elevador até o Andar 10.'
+                  : 'Descend beneath the Barn, brave the guardians, and unlock the Elevator down to Floor 10.',
+              current: Math.min(10, maxFloorUnlocked),
+              target: 10,
+              unit: lang === 'pt-BR' ? 'andares' : 'floors',
+              done: snapshot.unlockedElevatorFloors.includes(10) || maxFloorUnlocked >= 10,
+            },
+            {
+              id: 'livestock',
+              title: lang === 'pt-BR' ? 'Criação de Animais & Botânica do Vale' : 'Farm Livestock & Valley Botany',
+              desc:
+                lang === 'pt-BR'
+                  ? `Cuide dos animais da fazenda, colha produtos no cercado e colete flores silvestres (${snapshot.totalFlowersHarvested} flores colhidas).`
+                  : `Care for your farm animals, gather corral produce, and harvest wildflowers (${snapshot.totalFlowersHarvested} flowers picked).`,
+              current: animalProgress,
+              target: animalGoalTarget,
+              unit: lang === 'pt-BR' ? 'cuidados' : 'care actions',
+              done: animalProgress >= animalGoalTarget,
+            },
+            {
+              id: 'family',
+              title: lang === 'pt-BR' ? 'Casamento & Nova Geração' : 'Marriage & New Generation',
+              desc:
+                lang === 'pt-BR'
+                  ? 'Construa um lar amoroso: case-se em Cinzaverde, instale o Berço de Madeira e celebre a Nova Geração.'
+                  : 'Build a warm home: marry in Cinzaverde, install the Wooden Crib, and welcome the New Generation.',
+              current: familyStepsDone,
+              target: 3,
+              unit: lang === 'pt-BR' ? 'etapas' : 'milestones',
+              done: snapshot.relationships.hasChild,
+            },
+          ];
+
+          const completedGoalsCount = valleyGoals.filter((g) => g.done).length;
+
+          return (
+            <div className="flex flex-col gap-2.5 flex-1 min-h-0 overflow-hidden">
+              <div className="bg-[#1D1816] border border-[#4A3528] px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-gothic font-bold text-sm text-[#D9B45B] truncate">
+                    {t.goalsTitle}
+                  </h3>
+                  <p className="font-ui text-[11px] text-[#EFE4CE]/75 truncate">
+                    {t.goalsSubtitle}
+                  </p>
+                </div>
+                <span className="font-pixel text-xs font-bold text-[#3FE0A0] tabular-nums shrink-0">
+                  {completedGoalsCount}/{valleyGoals.length}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2 overflow-y-auto pr-1 min-h-0">
+                {valleyGoals.map((goal) => {
+                  const pct = Math.max(0, Math.min(100, Math.round((goal.current / Math.max(1, goal.target)) * 100)));
+                  return (
+                    <div
+                      key={goal.id}
+                      className={`p-2.5 border flex flex-col gap-1.5 ${
+                        goal.done
+                          ? 'bg-[#1D2D24] border-[#3FE0A0]'
+                          : 'bg-[#1D1816] border-[#4A3528]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {goal.done ? (
+                            <CheckCircle2 className="w-4 h-4 text-[#3FE0A0] shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Sparkles className="w-4 h-4 text-[#D9B45B] shrink-0" aria-hidden="true" />
+                          )}
+                          <span className="font-gothic font-bold text-xs sm:text-sm text-[#EFE4CE] truncate">
+                            {goal.title}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-pixel text-[10px] px-1.5 py-0.5 border tabular-nums shrink-0 ${
+                            goal.done
+                              ? 'bg-[#1E3328] border-[#3FE0A0] text-[#3FE0A0]'
+                              : 'bg-[#241E1C] border-[#4A3528] text-[#D9B45B]'
+                          }`}
+                        >
+                          {goal.done ? t.goalsDoneTag : `${goal.current}/${goal.target} ${goal.unit}`}
+                        </span>
+                      </div>
+
+                      <p className="font-ui text-[11px] text-[#EFE4CE]/80 leading-snug">
+                        {goal.desc}
+                      </p>
+
+                      <svg
+                        viewBox="0 0 100 6"
+                        preserveAspectRatio="none"
+                        className="w-full h-1.5 block bg-[#141110] border border-[#4A3528]"
+                        aria-hidden="true"
+                      >
+                        <rect
+                          x="0"
+                          y="0"
+                          width={pct}
+                          height="6"
+                          fill={goal.done ? '#3FE0A0' : '#D9B45B'}
+                        />
+                      </svg>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Modal Footer with Dynamic Xbox / Keyboard Prompts */}
         <div className="pt-2 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">

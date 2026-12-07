@@ -56,7 +56,7 @@ export function DialogueBox({
   onHoverChoice,
 }: DialogueBoxProps) {
   const speakerDef = NPC_CATALOG[dialogue.speakerId];
-  const speakerName = speakerDef.names[language];
+  const speakerName = dialogue.speakerNameOverride ?? speakerDef.names[language];
   const showChoices = dialogue.isLineComplete && dialogue.choices.length > 0;
 
   return (
