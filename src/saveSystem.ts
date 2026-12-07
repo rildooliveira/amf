@@ -4,7 +4,13 @@ import type { CivicWorkId, CraftingStationId, DecreeId } from './data/economy';
 import type { FurnitureId, OutfitId } from './data/shops';
 import type { AttributeId, ProfessionId, SkillId } from './game/characterStats';
 import type { AchievementId } from './game/achievements';
-import type { InventorySlotSnapshot, Language, MapId } from './game/config';
+import type {
+  InventorySlotSnapshot,
+  Language,
+  MapId,
+  PlacedSprinkler,
+  ToolUpgradeLevels,
+} from './game/config';
 import type { EquipmentLoadout, UnlockedExpansions } from './equipment';
 import type { BackpackTier, CropId, FertilizerType, ItemId } from './game/farming';
 import type { FamilyMode, FamilyStatus, NpcId } from './relationships';
@@ -84,7 +90,10 @@ export interface SaveGameData {
     ownedOutfitIds: OutfitId[];
   };
   farmPlots: SavedFarmPlot[];
+  sprinklers?: PlacedSprinkler[];
   craftingStations: SavedCraftingStation[];
+  beehiveDays?: number;
+  toolLevels?: ToolUpgradeLevels;
   civic: {
     completedDecreeIds: DecreeId[];
     completedWorkIds: CivicWorkId[];

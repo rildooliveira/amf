@@ -2,6 +2,7 @@ import {
   Backpack,
   Check,
   Coins,
+  Hammer,
   Home,
   Shirt,
   ShoppingBag,
@@ -16,19 +17,31 @@ import {
   ShopOfferEntry,
   SHOPS_CATALOG,
 } from '../data/shops';
-import { GameSnapshot, ShopTab } from '../game/config';
+import { GameSnapshot, ShopTab, UpgradableToolId } from '../game/config';
 import {
   CROP_CATALOG,
   isSellableGoodsKind,
   ITEM_CATALOG,
   ItemKind,
 } from '../game/farming';
-import { formatGearBonusSummary, GEAR_STATS_CATALOG } from '../equipment';
+import {
+  formatGearBonusSummary,
+  GEAR_STATS_CATALOG,
+  getToolTierDef,
+  TOOL_UPGRADE_TIERS,
+} from '../equipment';
 import { TranslationDictionary } from '../game/i18n';
 import { NPC_CATALOG } from '../relationships';
 import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
 import { PortraitView } from './PortraitView';
+
+const UPGRADABLE_TOOLS: readonly UpgradableToolId[] = [
+  'hoe',
+  'watering_can',
+  'axe',
+  'iron_pickaxe',
+];
 
 interface ShopModalProps {
   snapshot: GameSnapshot;
@@ -38,6 +51,7 @@ interface ShopModalProps {
   onSelectIndex: (index: number) => void;
   onBuy: (index: number) => void;
   onSell: (listIndex: number, sellAll: boolean) => void;
+  onUpgradeTool?: (toolId: UpgradableToolId) => void;
 }
 
 function OutfitSwatchIcon({
@@ -80,10 +94,12 @@ export function ShopModal({
   onSelectIndex,
   onBuy,
   onSell,
+  onUpgradeTool,
 }: ShopModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
   const shopDef = SHOPS_CATALOG[snapshot.activeShopId];
+  const isForge = snapshot.activeShopId === 'forge';
   const keeperDef = NPC_CATALOG[shopDef.keeperNpcId];
 
   const sellableSlots = snapshot.inventorySlots.filter(
@@ -341,6 +357,23 @@ export function ShopModal({
                   </span>
                 </button>
 
+                {isForge && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={snapshot.shopTab === 'upgrades'}
+                    onClick={() => onSelectTab('upgrades')}
+                    className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      snapshot.shopTab === 'upgrades'
+                        ? 'bg-[#352B25] border-2 border-[#3FE0A0] text-[#3FE0A0]'
+                        : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#3FE0A0]/60'
+                    }`}
+                  >
+                    <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t.shopTabUpgrades}</span>
+                  </button>
+                )}
+
                 <ControlPromptBadge isXbox={isXbox} xboxButton="RB" keyboardKey="E" />
               </>
             )}
@@ -555,6 +588,175 @@ export function ShopModal({
               )}
             </div>
           </div>
+        ) : snapshot.shopTab === 'upgrades' && isForge ? (
+          /* ================= STAGE 11B-2: 5-LEVEL TOOL UPGRADES TAB ================= */
+          <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-1.5">
+              {UPGRADABLE_TOOLS.map((toolId, idx) => {
+                const def = ITEM_CATALOG[toolId];
+                const curLevel = snapshot.toolLevels[toolId] ?? 1;
+                const curTier = getToolTierDef(curLevel);
+                const nextTier = curLevel < 5 ? TOOL_UPGRADE_TIERS[curLevel] : null;
+                const isFocused = snapshot.shopSelectedIndex === idx;
+                const matCount = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
+                const canAfford =
+                  nextTier !== null &&
+                  snapshot.gold >= nextTier.costGold &&
+                  (!nextTier.materialId || matCount >= nextTier.materialQty);
+
+                return (
+                  <button
+                    key={toolId}
+                    type="button"
+                    onMouseEnter={() => onSelectIndex(idx)}
+                    onClick={() => {
+                      onSelectIndex(idx);
+                      onUpgradeTool?.(toolId);
+                    }}
+                    className={`cursor-pointer w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                      isFocused
+                        ? 'bg-[#382E28] border-2 border-[#3FE0A0] shadow-[inset_0_0_10px_rgba(63,224,160,0.22)]'
+                        : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center">
+                        <HotbarItemIcon itemId={toolId} className="w-7 h-7 pixel-canvas" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                          {def.names[lang]}
+                        </div>
+                        <div className="font-pixel text-[10px] mt-0.5 flex items-center gap-1.5">
+                          <span style={{ color: curTier.accentColor }}>
+                            Nv.{curLevel} {curTier.names[lang]}
+                          </span>
+                          {nextTier && (
+                            <span className="text-[#EFE4CE]/65">
+                              → Nv.{nextTier.level} {nextTier.names[lang]}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {nextTier ? (
+                      <span
+                        className={`font-pixel font-bold text-xs tabular-nums whitespace-nowrap ${
+                          canAfford ? 'text-[#3FE0A0]' : 'text-[#E87A7A]'
+                        }`}
+                      >
+                        {nextTier.costGold} {t.goldLabel}
+                      </span>
+                    ) : (
+                      <span className="font-pixel font-bold text-[10px] text-[#3FE0A0] whitespace-nowrap">
+                        MAX
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {(() => {
+              const focusToolId = UPGRADABLE_TOOLS[snapshot.shopSelectedIndex] ?? UPGRADABLE_TOOLS[0];
+              const def = ITEM_CATALOG[focusToolId];
+              const curLevel = snapshot.toolLevels[focusToolId] ?? 1;
+              const curTier = getToolTierDef(curLevel);
+              const nextTier = curLevel < 5 ? TOOL_UPGRADE_TIERS[curLevel] : null;
+              const isAreaTool = focusToolId === 'hoe' || focusToolId === 'watering_can';
+              const matDef = nextTier?.materialId ? ITEM_CATALOG[nextTier.materialId] : null;
+              const matOwned = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
+              const canUpgrade =
+                nextTier !== null &&
+                snapshot.gold >= nextTier.costGold &&
+                (!nextTier.materialId || matOwned >= nextTier.materialQty);
+
+              return (
+                <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#3FE0A0]/70 flex items-center justify-center">
+                        <HotbarItemIcon itemId={focusToolId} className="w-8 h-8 pixel-canvas" />
+                      </div>
+                      <div className="min-w-0">
+                        <div
+                          className="font-pixel text-[10px] font-bold mb-0.5"
+                          style={{ color: curTier.accentColor }}
+                        >
+                          {t.toolUpgradeCurrentLabel}: Nv.{curLevel} {curTier.names[lang]}
+                        </div>
+                        <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                          {def.names[lang]}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
+                      {isAreaTool ? curTier.areaSummary[lang] : curTier.strikeSummary[lang]}
+                    </p>
+
+                    {nextTier ? (
+                      <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-[11px]">
+                        <div className="text-[#3FE0A0] font-bold">
+                          {t.toolUpgradeNextLabel}: Nv.{nextTier.level} {nextTier.names[lang]}
+                        </div>
+                        <div className="text-[#EFE4CE]/85 font-ui text-xs">
+                          {isAreaTool ? nextTier.areaSummary[lang] : nextTier.strikeSummary[lang]}
+                        </div>
+                        <div className="pt-1 flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/70">{t.toolUpgradeCostLabel}</span>
+                          <span
+                            className={`font-bold tabular-nums ${
+                              snapshot.gold >= nextTier.costGold
+                                ? 'text-[#D9B45B]'
+                                : 'text-[#E87A7A]'
+                            }`}
+                          >
+                            {nextTier.costGold} {t.goldLabel}
+                          </span>
+                        </div>
+                        {matDef && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#EFE4CE]/75 truncate">{matDef.names[lang]}</span>
+                            <span
+                              className={`font-bold tabular-nums ${
+                                matOwned >= nextTier.materialQty
+                                  ? 'text-[#3FE0A0]'
+                                  : 'text-[#E87A7A]'
+                              }`}
+                            >
+                              {matOwned} / {nextTier.materialQty}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="pt-2 border-t border-[#4A3528]/80 font-pixel text-xs text-[#3FE0A0]">
+                        {t.toolUpgradeMaxBadge}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!canUpgrade}
+                    onClick={() => onUpgradeTool?.(focusToolId)}
+                    className={`w-full py-2 px-3 min-h-[40px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap ${
+                      canUpgrade
+                        ? 'parchment-cta cursor-pointer'
+                        : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                    }`}
+                  >
+                    {canUpgrade && (
+                      <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                    )}
+                    <span>{nextTier ? t.toolUpgradeButton : t.toolUpgradeMaxBadge}</span>
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
         ) : (
           /* ================= SELL HARVESTED CROPS TAB ================= */
           <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
@@ -689,7 +891,13 @@ export function ShopModal({
             )}
             <span className="inline-flex items-center gap-1">
               <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-              <span>{snapshot.shopTab === 'buy' ? t.shopBuyAction : t.shopSellOneAction}</span>
+              <span>
+                {snapshot.shopTab === 'buy'
+                  ? t.shopBuyAction
+                  : snapshot.shopTab === 'upgrades'
+                  ? t.toolUpgradeButton
+                  : t.shopSellOneAction}
+              </span>
             </span>
             {snapshot.shopTab === 'sell' && sellableSlots.length > 0 && (
               <span className="inline-flex items-center gap-1">

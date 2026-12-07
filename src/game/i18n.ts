@@ -523,6 +523,38 @@ export interface TranslationDictionary {
   goalsSubtitle: string;
   goalsDoneTag: string;
   goalsInProgressTag: string;
+  // Stage 11B-2: Automation, 4 Farm Tools, Dig Spots, 5-Level Tool Upgrades & Mines Arsenal
+  stationPromptFurnaceXbox: string;
+  stationPromptFurnaceKeyboard: string;
+  beehiveCollectPromptXbox: string;
+  beehiveCollectPromptKeyboard: string;
+  beehiveStatusPromptXbox: string;
+  beehiveStatusPromptKeyboard: string;
+  beehiveCollectedToast: string;
+  beehiveNotReadyToast: string;
+  sprinklerPlacedToast: string;
+  sprinklerBlockedToast: string;
+  sprinklerMorningToast: string;
+  scytheGrassCutToast: string;
+  scytheWheatSweepToast: string;
+  digSpotPromptXbox: string;
+  digSpotPromptKeyboard: string;
+  digSpotNeedShovelToast: string;
+  digSpotFoundToast: string;
+  animalFedHayToast: string;
+  shopTabUpgrades: string;
+  toolUpgradeButton: string;
+  toolUpgradeMaxBadge: string;
+  toolUpgradeSuccessToast: string;
+  toolUpgradeMissingToast: string;
+  toolUpgradeCurrentLabel: string;
+  toolUpgradeNextLabel: string;
+  toolUpgradeCostLabel: string;
+  bombPlacedToast: string;
+  bombOnlyMinesToast: string;
+  warHammerStunToast: string;
+  mistStaffCastToast: string;
+  magnetRingHudBadge: string;
 }
 
 export const DICTIONARY: Record<Language, TranslationDictionary> = {
@@ -1049,6 +1081,37 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     goalsSubtitle: 'Grandes objetivos de longo prazo da sua jornada em Raiz-Funda.',
     goalsDoneTag: 'Concluída',
     goalsInProgressTag: 'Em Progresso',
+    stationPromptFurnaceXbox: '[A] Fornalha de Fundição',
+    stationPromptFurnaceKeyboard: '[E] Fornalha de Fundição',
+    beehiveCollectPromptXbox: '[A] Coletar Mel da Colmeia',
+    beehiveCollectPromptKeyboard: '[E] Coletar Mel da Colmeia',
+    beehiveStatusPromptXbox: '[A] Inspecionar Colmeia',
+    beehiveStatusPromptKeyboard: '[E] Inspecionar Colmeia',
+    beehiveCollectedToast: 'Mel colhido da Colmeia!',
+    beehiveNotReadyToast: 'As abelhas ainda estão produzindo mel (pronto a cada 2 dias).',
+    sprinklerPlacedToast: 'Aspersor instalado na lavoura! Rega automática toda manhã.',
+    sprinklerBlockedToast: 'Posicione o Aspersor sobre um espaço livre da lavoura.',
+    sprinklerMorningToast: 'Aspersores regaram a lavoura automaticamente!',
+    scytheGrassCutToast: 'Feno colhido com a Foice (0 Energia)!',
+    scytheWheatSweepToast: 'Colheita em faixa 3×1 com a Foice!',
+    digSpotPromptXbox: '[X] Escavar Ponto (Pá)',
+    digSpotPromptKeyboard: '[Espaço] Escavar Ponto (Pá)',
+    digSpotNeedShovelToast: 'Equipe a Pá de Escavação para desenterrar este ponto!',
+    digSpotFoundToast: 'Desenterrado',
+    animalFedHayToast: 'Feno servido! O animal adorou!',
+    shopTabUpgrades: 'Melhorar Ferramentas',
+    toolUpgradeButton: 'Forjar Melhoria',
+    toolUpgradeMaxBadge: 'Nível Máximo (Nv. 5)',
+    toolUpgradeSuccessToast: 'Ferramenta melhorada na Forja!',
+    toolUpgradeMissingToast: 'Ouro ou barras/cristais insuficientes!',
+    toolUpgradeCurrentLabel: 'Atual',
+    toolUpgradeNextLabel: 'Próximo Nível',
+    toolUpgradeCostLabel: 'Custo da Forja',
+    bombPlacedToast: 'Bomba armada! Afaste-se (1,5s)!',
+    bombOnlyMinesToast: 'A Bomba das Minas só pode ser usada dentro das Catacumbas.',
+    warHammerStunToast: 'Onda de choque! Inimigo atordoado!',
+    mistStaffCastToast: 'Projétil da Bruma disparado!',
+    magnetRingHudBadge: 'Anel Ímã',
   },
   en: {
     gameTitle: 'Magical Farm Adventure',
@@ -1573,6 +1636,37 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     goalsSubtitle: 'Long-term milestones guiding your life at Deep-Root Farm.',
     goalsDoneTag: 'Completed',
     goalsInProgressTag: 'In Progress',
+    stationPromptFurnaceXbox: '[A] Smelting Furnace',
+    stationPromptFurnaceKeyboard: '[E] Smelting Furnace',
+    beehiveCollectPromptXbox: '[A] Collect Beehive Honey',
+    beehiveCollectPromptKeyboard: '[E] Collect Beehive Honey',
+    beehiveStatusPromptXbox: '[A] Inspect Beehive',
+    beehiveStatusPromptKeyboard: '[E] Inspect Beehive',
+    beehiveCollectedToast: 'Honey collected from Beehive!',
+    beehiveNotReadyToast: 'Bees are still crafting honey (ready every 2 days).',
+    sprinklerPlacedToast: 'Sprinkler placed! Auto-waters crops every morning.',
+    sprinklerBlockedToast: 'Place the Sprinkler on an open tile inside the farm plot.',
+    sprinklerMorningToast: 'Sprinklers automatically watered your crops!',
+    scytheGrassCutToast: 'Hay gathered with Scythe (0 Energy)!',
+    scytheWheatSweepToast: '3×1 Golden Wheat sweep with Scythe!',
+    digSpotPromptXbox: '[X] Dig Spot (Shovel)',
+    digSpotPromptKeyboard: '[Space] Dig Spot (Shovel)',
+    digSpotNeedShovelToast: 'Equip the Excavation Shovel to dig up this spot!',
+    digSpotFoundToast: 'Unearthed',
+    animalFedHayToast: 'Hay fed! Your animal is delighted!',
+    shopTabUpgrades: 'Upgrade Tools',
+    toolUpgradeButton: 'Forge Upgrade',
+    toolUpgradeMaxBadge: 'Max Level (Lv. 5)',
+    toolUpgradeSuccessToast: 'Tool upgraded at the Forge!',
+    toolUpgradeMissingToast: 'Not enough Gold or metal bars/crystals!',
+    toolUpgradeCurrentLabel: 'Current',
+    toolUpgradeNextLabel: 'Next Tier',
+    toolUpgradeCostLabel: 'Forge Cost',
+    bombPlacedToast: 'Bomb armed! Stand back (1.5s)!',
+    bombOnlyMinesToast: 'Mine Bombs can only be placed inside the Catacombs.',
+    warHammerStunToast: 'Shockwave! Enemy stunned!',
+    mistStaffCastToast: 'Mist Bolt cast!',
+    magnetRingHudBadge: 'Magnet Ring',
   },
 };
 

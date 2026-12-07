@@ -53,9 +53,28 @@ export type LedgerTab =
   | 'goals'
   | 'achievements';
 export type ChestPaneFocus = 'bag' | 'chest';
-export type ShopTab = 'buy' | 'sell';
+export type ShopTab = 'buy' | 'sell' | 'upgrades';
 export type CivicBoardTab = 'decrees' | 'works';
 export type SleepPromptFocus = 'yes' | 'no' | 'crib';
+
+export type UpgradableToolId = 'hoe' | 'watering_can' | 'axe' | 'iron_pickaxe';
+export type ToolLevel = 1 | 2 | 3 | 4 | 5;
+export type ToolUpgradeLevels = Record<UpgradableToolId, ToolLevel>;
+
+export const DEFAULT_TOOL_LEVELS: ToolUpgradeLevels = {
+  hoe: 1,
+  watering_can: 1,
+  axe: 1,
+  iron_pickaxe: 1,
+};
+
+export type SprinklerTier = 'basic' | 'quality' | 'mist';
+
+export interface PlacedSprinkler {
+  col: number;
+  row: number;
+  tier: SprinklerTier;
+}
 
 export type NpcMenuOptionId =
   | 'talk'
@@ -244,6 +263,12 @@ export interface GameSnapshot {
   totalFlowersHarvested: number;
   totalAnimalProductsCollected: number;
   totalAnimalsPetted: number;
+  // Stage 11B-2: Automation, 5-Tier Tool Upgrades & Expanded Arsenal
+  toolLevels: ToolUpgradeLevels;
+  beehiveReady: boolean;
+  beehiveMagical: boolean;
+  placedSprinklersCount: number;
+  hasMagnetRing: boolean;
 }
 
 /**

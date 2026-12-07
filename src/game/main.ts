@@ -72,7 +72,9 @@ import {
   EQUIP_SLOT_ORDER,
   EquipmentLoadout,
   getGearDef,
+  getToolTierDef,
   isEquippableGear,
+  TOOL_UPGRADE_TIERS,
   UnlockedExpansions,
 } from '../equipment';
 import {
@@ -120,6 +122,7 @@ import {
   ChestPaneFocus,
   CivicBoardTab,
   DaySummaryData,
+  DEFAULT_TOOL_LEVELS,
   Direction,
   GameSnapshot,
   GameState,
@@ -134,7 +137,11 @@ import {
   SCREEN,
   ShopTab,
   SleepPromptFocus,
+  SprinklerTier,
   TitleFocus,
+  ToolLevel,
+  ToolUpgradeLevels,
+  UpgradableToolId,
   WORLD,
 } from './config';
 import { CraftingSystem } from './crafting';
@@ -347,6 +354,12 @@ export class GameEngine {
   private elevatorSelectedIndex = 0;
   private eternalPactUnlocked = false;
   private fishingMouseHold = false;
+
+  // Stage 11B-2: Automation, Beehive, 5-Tier Forge Tool Upgrades & Charged Multi-Tile Farm Tools
+  private toolLevels: ToolUpgradeLevels = { ...DEFAULT_TOOL_LEVELS };
+  private beehiveDaysElapsed = 2; // Ready to harvest on Day 1 for instant feedback; replenishes every 2 days
+  private toolChargeActive = false;
+  private toolChargeTimer = 0;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -681,6 +694,11 @@ export class GameEngine {
       totalFlowersHarvested: this.totalFlowersHarvested,
       totalAnimalProductsCollected: this.totalAnimalProductsCollected,
       totalAnimalsPetted: this.totalAnimalsPetted,
+      toolLevels: { ...this.toolLevels },
+      beehiveReady: this.beehiveDaysElapsed >= 2,
+      beehiveMagical: this.isBeehiveMagical(),
+      placedSprinklersCount: this.farming.sprinklers.length,
+      hasMagnetRing: this.equipment.amulet === 'gear_magnet_ring',
     };
   }
 
@@ -804,6 +822,11 @@ export class GameEngine {
       snap.totalFlowersHarvested,
       snap.totalAnimalProductsCollected,
       snap.totalAnimalsPetted,
+      `${snap.toolLevels.hoe}-${snap.toolLevels.watering_can}-${snap.toolLevels.axe}-${snap.toolLevels.iron_pickaxe}`,
+      snap.beehiveReady ? '1' : '0',
+      snap.beehiveMagical ? '1' : '0',
+      snap.placedSprinklersCount,
+      snap.hasMagnetRing ? '1' : '0',
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1951,10 +1974,11 @@ export class GameEngine {
 
   public setShopTab(tab: ShopTab): void {
     if (tab === 'sell' && !SHOPS_CATALOG[this.activeShopId].supportsSellTab) return;
+    if (tab === 'upgrades' && this.activeShopId !== 'forge') return;
     if (this.shopTab === tab) return;
     this.shopTab = tab;
     this.shopSelectedIndex = 0;
-    this.playTone(tab === 'buy' ? 523.25 : 466.16, 0.05, 0.04);
+    this.playTone(tab === 'buy' ? 523.25 : tab === 'upgrades' ? 587.33 : 466.16, 0.05, 0.04);
     this.emitSnapshot(true);
   }
 
@@ -1999,9 +2023,46 @@ export class GameEngine {
   }
 
   private getShopListLength(): number {
+    if (this.shopTab === 'upgrades') return 4;
     return this.shopTab === 'buy'
       ? this.getActiveShopOffers().length
       : this.getSellableSlotIndices().length;
+  }
+
+  public upgradeTool(toolId: UpgradableToolId): void {
+    const curLevel = this.toolLevels[toolId];
+    if (curLevel >= 5) return;
+    const nextLevel = (curLevel + 1) as ToolLevel;
+    const nextTier = TOOL_UPGRADE_TIERS.find((t) => t.level === nextLevel);
+    if (!nextTier) return;
+
+    const lang = this.i18n.getLanguage();
+    if (this.farming.gold < nextTier.costGold) {
+      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+
+    if (nextTier.materialId && nextTier.materialQty > 0) {
+      const owned = this.farming.getItemCount(nextTier.materialId);
+      if (owned < nextTier.materialQty) {
+        this.pushToast(this.i18n.t('toolUpgradeMissingToast'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+      this.farming.consumeItemsById(nextTier.materialId, nextTier.materialQty);
+    }
+
+    this.farming.gold -= nextTier.costGold;
+    this.toolLevels[toolId] = nextLevel;
+    const toolName = ITEM_CATALOG[toolId].names[lang];
+    const tierName = nextTier.names[lang];
+    this.pushToast(
+      `${this.i18n.t('toolUpgradeSuccessToast')}: ${toolName} → ${tierName} (Nv.${nextLevel})!`,
+      'reward'
+    );
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
   }
 
   public buyShopEntry(index = this.shopSelectedIndex): void {
@@ -2713,6 +2774,7 @@ export class GameEngine {
         ? RELATIONSHIP_CONFIG.SPOUSE_MORNING_ENERGY_BONUS
         : 0;
     this.farming.simulateNextDay(this.civic.getDailyPassiveGold(), spouseBonus);
+    this.beehiveDaysElapsed += 1;
     this.relationships.resetDailyGifts();
     this.characterStats.resetDailyLimits();
     this.woodsMap.respawnWoodsForage();
@@ -2721,12 +2783,19 @@ export class GameEngine {
     this.churchMap.respawnDailyFlowers();
     this.woodsMap.respawnDailyFlowers();
     this.beachMap.respawnDailyFlowers();
+    this.farmMap.respawnDailyTallGrass();
+    this.woodsMap.respawnDailyTallGrass();
+    this.farmMap.respawnDailyDigSpots();
+    this.woodsMap.respawnDailyDigSpots();
+    this.beachMap.respawnDailyDigSpots();
     this.farmMap.resetAnimalsDaily();
     this.churchMap.resetAnimalsDaily();
     this.woodsMap.resetAnimalsDaily();
     this.beachMap.resetAnimalsDaily();
     this.dismountHorse(true);
     this.stewSpeedBuffMinutes = 0;
+    this.toolChargeActive = false;
+    this.toolChargeTimer = 0;
     this.mines.restoreFullHp();
     if (this.currentMap !== 'farm') {
       this.switchActiveMap('farm');
@@ -2734,6 +2803,9 @@ export class GameEngine {
     this.player.reset();
     this.energyWarningTimer = 0;
 
+    if (this.farming.sprinklers.length > 0) {
+      this.pushToast(this.i18n.t('sprinklerMorningToast'), 'reward');
+    }
     if (spouseBonus > 0) {
       this.pushToast(this.i18n.t('romanceMarriedMorningToast'), 'affinity');
     }
@@ -2777,6 +2849,9 @@ export class GameEngine {
         ownedOutfitIds: [...this.ownedOutfitIds],
       },
       farmPlots: this.farming.exportPlots(),
+      sprinklers: this.farming.exportSprinklers(),
+      beehiveDays: this.beehiveDaysElapsed,
+      toolLevels: { ...this.toolLevels },
       craftingStations: this.crafting.exportState(),
       civic: {
         completedDecreeIds: this.civic.getCompletedDecreeIds(),
@@ -2925,7 +3000,15 @@ export class GameEngine {
       inventorySlots: data.economy.inventorySlots,
       chestSlots: data.economy.chestSlots,
       plots: data.farmPlots ?? [],
+      sprinklers: data.sprinklers ?? [],
     });
+    this.toolLevels = {
+      ...DEFAULT_TOOL_LEVELS,
+      ...(data.toolLevels ?? {}),
+    };
+    this.beehiveDaysElapsed = typeof data.beehiveDays === 'number' ? data.beehiveDays : 2;
+    this.toolChargeActive = false;
+    this.toolChargeTimer = 0;
     this.ownedFurnitureIds = [...(data.economy.ownedFurnitureIds ?? [])];
     this.ownedOutfitIds =
       data.economy.ownedOutfitIds && data.economy.ownedOutfitIds.length > 0
@@ -3582,30 +3665,75 @@ export class GameEngine {
   }
 
   private performMineSwordAttack(): void {
-    const eqAttackBonus = this.getEquipmentBonuses().attack;
-    const outcome = this.mines.performSwordSwing(
-      this.player.x,
-      this.player.y,
-      this.player.facing,
-      this.characterStats.attributes.strength,
-      this.characterStats.attributes.dexterity,
-      this.characterStats.hasProfession('combat_fighter'),
-      this.characterStats.hasProfession('combat_scout'),
-      eqAttackBonus
-    );
+    const eqBonuses = this.getEquipmentBonuses();
+    const eqAttackBonus = eqBonuses.attack;
+    const equippedHotbarId = this.farming.getEquippedSlot().id;
+    const activeWeapon =
+      equippedHotbarId === 'gear_war_hammer' || equippedHotbarId === 'gear_mist_staff'
+        ? equippedHotbarId
+        : this.equipment.weapon;
+
+    // 1. Mist Staff (Cajado da Bruma): ranged emerald arcane bolt scaling with Wisdom
+    if (activeWeapon === 'gear_mist_staff') {
+      const fired = this.mines.fireMistStaff(
+        this.player.x,
+        this.player.y,
+        this.player.facing,
+        this.characterStats.attributes.wisdom,
+        eqAttackBonus,
+        this.characterStats.hasProfession('combat_fighter')
+      );
+      if (!fired) return;
+      this.player.triggerAction('rusty_sword');
+      this.farming.spawnBurst(this.player.x, this.player.y - 10, '#3FE0A0', '#A6FFE0', 7);
+      this.playTone(783.99, 0.06, 0.045);
+      setTimeout(() => this.playTone(1046.5, 0.07, 0.035), 40);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    // 2. War Hammer (Martelo de Guerra): heavy 360° stun shockwave
+    const isHammer = activeWeapon === 'gear_war_hammer';
+    const outcome = isHammer
+      ? this.mines.performWarHammerSwing(
+          this.player.x,
+          this.player.y,
+          this.player.facing,
+          this.characterStats.attributes.strength,
+          this.characterStats.attributes.dexterity,
+          this.characterStats.hasProfession('combat_fighter'),
+          this.characterStats.hasProfession('combat_scout'),
+          eqAttackBonus
+        )
+      : this.mines.performSwordSwing(
+          this.player.x,
+          this.player.y,
+          this.player.facing,
+          this.characterStats.attributes.strength,
+          this.characterStats.attributes.dexterity,
+          this.characterStats.hasProfession('combat_fighter'),
+          this.characterStats.hasProfession('combat_scout'),
+          eqAttackBonus
+        );
     if (!outcome) return;
 
     this.player.triggerAction('rusty_sword');
-    if (outcome.hitCount > 0) {
+    if (isHammer) {
+      this.renderer.triggerCameraShake(outcome.hitCount > 0 ? 4.4 : 2.2, 0.18);
+      this.farming.spawnBurst(this.player.x, this.player.y, '#E8A849', '#FFF0B8', 10);
+      if ((outcome.stunnedCount ?? 0) > 0) {
+        this.pushToast(this.i18n.t('warHammerStunToast'), 'reward');
+      }
+    } else if (outcome.hitCount > 0) {
       this.renderer.triggerCameraShake(outcome.critCount > 0 ? 3.5 : 2.0, 0.14);
     }
-    this.audio.playSword(outcome.hitCount > 0, outcome.critCount > 0);
+    this.audio.playSword(outcome.hitCount > 0, outcome.critCount > 0 || isHammer);
 
     const lang = this.i18n.getLanguage();
     for (const enemy of outcome.defeated) {
-      this.farming.addItemToInventory(enemy.dropItem, 1);
-      this.farming.gold += enemy.bonusGold;
-      this.farming.dailyGoldEarned += enemy.bonusGold;
+      // Spawn magnetic floor drops so the Magnet Ring visually pulls enemy loot too!
+      this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, 1, 0);
+      this.mines.spawnDrop(enemy.x + 6, enemy.y, null, 0, enemy.bonusGold);
       this.grantSkillXp('combat', enemy.xp);
       const dropName = ITEM_CATALOG[enemy.dropItem].names[lang];
       this.farming.spawnBurst(enemy.x, enemy.y, '#3FE0A0', '#D9B45B', 14);
@@ -3629,9 +3757,11 @@ export class GameEngine {
     const targetX = explicitX ?? this.player.x + offset.x;
     const targetY = explicitY ?? this.player.y + offset.y;
 
+    const pickLevel = this.toolLevels.iron_pickaxe;
+    const baseEnergy = Math.max(1, MINE_CONFIG.PICKAXE_ENERGY_BASE - Math.floor((pickLevel - 1) / 2));
     const energyCost = Math.max(
       1,
-      Math.round(MINE_CONFIG.PICKAXE_ENERGY_BASE * this.characterStats.getToolEnergyMultiplier())
+      Math.round(baseEnergy * this.characterStats.getToolEnergyMultiplier())
     );
     if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
       this.triggerEnergyWarning();
@@ -3643,7 +3773,8 @@ export class GameEngine {
       targetY,
       this.characterStats.attributes.strength,
       this.characterStats.hasProfession('mining_miner'),
-      this.characterStats.hasProfession('mining_geologist')
+      this.characterStats.hasProfession('mining_geologist'),
+      pickLevel
     );
     if (!res) {
       this.player.triggerAction('iron_pickaxe', targetX, targetY);
@@ -3821,6 +3952,12 @@ export class GameEngine {
 
     // 5. Clicking the Shipping Box beside the house (Farm)
     const box = this.map.shippingBoxZone;
+    const bz = this.map.beehiveZone;
+    if (bz && this.isNearBeehive() && Math.hypot(worldX - bz.x, worldY - bz.y) <= 32) {
+      this.interactBeehive();
+      return;
+    }
+
     if (box && this.isNearShippingBox() && Math.hypot(worldX - box.x, worldY - box.y) <= 28) {
       this.interactShippingBox();
       return;
@@ -3915,8 +4052,14 @@ export class GameEngine {
         this.player.facing = dy >= 0 ? 'south' : 'north';
       }
       const equipped = this.farming.getEquippedSlot();
+      if (equipped.id === 'mine_bomb') {
+        this.tryUseStage11B2Tool();
+        return;
+      }
       if (
         equipped.id === 'rusty_sword' ||
+        equipped.id === 'gear_war_hammer' ||
+        equipped.id === 'gear_mist_staff' ||
         (equipped.id !== 'iron_pickaxe' &&
           !(equipped.id && isEdibleItem(equipped.kind)) &&
           this.equipment.weapon !== null)
@@ -3960,19 +4103,22 @@ export class GameEngine {
       return;
     }
 
-    // 7. Outdoor choppable trees (Farm / Woods) & breakable rocks (Farm)
-    if (this.currentMap === 'farm' || this.currentMap === 'woods') {
-      if (this.tryChopOrMineOutdoor(worldX, worldY)) {
+    // 7. Outdoor Stage 11B-2 tools (Scythe, Milk Pail, Shears, Shovel, Hay, Sprinklers) & chop/mine
+    if (this.currentMap !== 'farm') {
+      if (this.tryUseStage11B2Tool()) {
         return;
       }
-    }
-
-    // 8. On Farm, click to use equipped tool/seed/fertilizer/food; elsewhere allow eating equipped food
-    if (this.currentMap !== 'farm') {
+      if (this.currentMap === 'woods' && this.tryChopOrMineOutdoor(worldX, worldY)) {
+        return;
+      }
       const slot = this.farming.inventory[this.farming.selectedSlot];
       if (slot?.id && isEdibleItem(slot.kind)) {
         this.eatSelectedInventoryItem(this.farming.selectedSlot);
       }
+      return;
+    }
+
+    if (this.tryChopOrMineOutdoor(worldX, worldY)) {
       return;
     }
 
@@ -3989,6 +4135,9 @@ export class GameEngine {
         this.player.facing = dx >= 0 ? 'east' : 'west';
       } else {
         this.player.facing = dy >= 0 ? 'south' : 'north';
+      }
+      if (this.tryUseStage11B2Tool(clickedCol, clickedRow)) {
+        return;
       }
       this.performUseItemOn(clickedCol, clickedRow);
     } else {
@@ -4026,9 +4175,11 @@ export class GameEngine {
         return true;
       }
 
+      const axeLevel = this.toolLevels.axe;
+      const axeBaseEnergy = Math.max(1, 4 - Math.floor((axeLevel - 1) / 2));
       const energyCost = Math.max(
         1,
-        Math.round(4 * this.characterStats.getToolEnergyMultiplier())
+        Math.round(axeBaseEnergy * this.characterStats.getToolEnergyMultiplier())
       );
       if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
         this.triggerEnergyWarning();
@@ -4038,7 +4189,7 @@ export class GameEngine {
       const str = this.characterStats.attributes.strength;
       const hitsRequired = str >= 6 ? 2 : str >= 3 ? 3 : 4;
       const currentHp = Math.min(tree.hp ?? hitsRequired, hitsRequired);
-      const nextHp = currentHp - 1;
+      const nextHp = currentHp - (1 + (axeLevel - 1));
       tree.hp = nextHp;
       tree.shakeTimer = 0.28;
 
@@ -4083,9 +4234,11 @@ export class GameEngine {
         return true;
       }
 
+      const pickLevel = this.toolLevels.iron_pickaxe;
+      const pickBaseEnergy = Math.max(1, 3 - Math.floor((pickLevel - 1) / 2));
       const energyCost = Math.max(
         1,
-        Math.round(3 * this.characterStats.getToolEnergyMultiplier())
+        Math.round(pickBaseEnergy * this.characterStats.getToolEnergyMultiplier())
       );
       if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
         this.triggerEnergyWarning();
@@ -4095,7 +4248,7 @@ export class GameEngine {
       const str = this.characterStats.attributes.strength;
       const hitsRequired = str >= 4 ? 1 : 2;
       const currentHp = Math.min(rock.hp ?? hitsRequired, hitsRequired);
-      const nextHp = currentHp - 1;
+      const nextHp = currentHp - (1 + (pickLevel - 1));
       rock.hp = nextHp;
       rock.shakeTimer = 0.24;
 
@@ -4256,6 +4409,378 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
+  // ================= STAGE 11B-2: BEEHIVE, SPRINKLERS, 4 NEW FARM TOOLS & CHARGED TOOLS =================
+
+  private isBeehiveMagical(): boolean {
+    return this.farmMap.hasUnharvestedFarmFlower() || this.farming.hasFloweringFarmCrop();
+  }
+
+  private isNearBeehive(): boolean {
+    const bz = this.map.beehiveZone;
+    if (!bz) return false;
+    return Math.hypot(this.player.x - bz.x, this.player.y - bz.y) <= bz.radius;
+  }
+
+  private interactBeehive(): void {
+    const bz = this.map.beehiveZone;
+    if (!bz) return;
+    const lang = this.i18n.getLanguage();
+    if (this.beehiveDaysElapsed < 2) {
+      this.pushToast(this.i18n.t('beehiveNotReadyToast'), 'affinity');
+      this.playTone(330, 0.06, 0.04);
+      return;
+    }
+    const isMagic = this.isBeehiveMagical();
+    const honeyId: ItemId = isMagic ? 'honey_mist' : 'honey_wild';
+    if (!this.farming.addItemToInventory(honeyId, 1)) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.08, 0.05);
+      return;
+    }
+    this.beehiveDaysElapsed = 0;
+    this.grantSkillXp('farming', 12);
+    const honeyName = ITEM_CATALOG[honeyId].names[lang];
+    this.farming.spawnBurst(bz.x, bz.y - 12, isMagic ? '#3FE0A0' : '#E8A849', '#FFF0B8', 14);
+    this.farming.spawnFloatingText(bz.x, bz.y - 26, `+1 ${honeyName}`, isMagic ? '#3FE0A0' : '#D9B45B');
+    this.pushToast(`${this.i18n.t('beehiveCollectedToast')}: +1 ${honeyName}`, 'reward');
+    this.playTone(659.25, 0.07, 0.05);
+    setTimeout(() => this.playTone(880, 0.09, 0.045), 65);
+    this.emitSnapshot(true);
+  }
+
+  private getActiveChargeHighlight(): {
+    tiles: Array<{ col: number; row: number }>;
+    tierColor: string;
+  } {
+    if (!this.toolChargeActive || this.toolChargeTimer < 0.35 || this.currentMap !== 'farm') {
+      return { tiles: [], tierColor: '#D9B45B' };
+    }
+    const equipped = this.farming.getEquippedSlot();
+    if (equipped.id !== 'hoe' && equipped.id !== 'watering_can') {
+      return { tiles: [], tierColor: '#D9B45B' };
+    }
+    const level = this.toolLevels[equipped.id];
+    if (level < 2) return { tiles: [], tierColor: '#D9B45B' };
+    const ahead = this.farming.getTargetTileAhead(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      this.map.cols,
+      this.map.rows
+    );
+    const tiles = this.farming.getAffectedTilesForTool(
+      ahead.col,
+      ahead.row,
+      this.player.facing,
+      level,
+      true,
+      this.map.cols,
+      this.map.rows
+    );
+    return {
+      tiles,
+      tierColor: getToolTierDef(level).accentColor,
+    };
+  }
+
+  private fireChargedFarmTool(): void {
+    const equipped = this.farming.getEquippedSlot();
+    if (equipped.id !== 'hoe' && equipped.id !== 'watering_can') return;
+    const level = this.toolLevels[equipped.id];
+    const ahead = this.farming.getTargetTileAhead(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      this.map.cols,
+      this.map.rows
+    );
+    const tiles = this.farming.getAffectedTilesForTool(
+      ahead.col,
+      ahead.row,
+      this.player.facing,
+      level,
+      true,
+      this.map.cols,
+      this.map.rows
+    );
+    const res = this.farming.useUpgradedToolOnTiles(
+      equipped.id,
+      tiles,
+      level,
+      this.characterStats.getToolEnergyMultiplier()
+    );
+    if (res.outOfEnergy) {
+      this.triggerEnergyWarning();
+      return;
+    }
+    const cx = ahead.col * WORLD.TILE_SIZE + 16;
+    const cy = ahead.row * WORLD.TILE_SIZE + 16;
+    this.player.triggerAction(equipped.id, cx, cy);
+    if (equipped.id === 'hoe') {
+      this.audio.playHoe();
+    } else {
+      this.audio.playWater();
+    }
+    if (res.performedCount > 0) {
+      this.grantSkillXp('farming', res.performedCount * 4);
+      this.renderer.triggerCameraShake(1.6, 0.11);
+      const tierDef = getToolTierDef(level);
+      this.farming.spawnFloatingText(
+        cx,
+        cy - 16,
+        `${tierDef.names[this.i18n.getLanguage()]} ×${res.performedCount}`,
+        tierDef.accentColor
+      );
+      this.emitSnapshot(true);
+    }
+  }
+
+  private tryUseStage11B2Tool(explicitCol?: number, explicitRow?: number): boolean {
+    const slotIdx = this.farming.selectedSlot;
+    const equipped = this.farming.inventory[slotIdx];
+    if (!equipped?.id) return false;
+    const itemId = equipped.id;
+    const lang = this.i18n.getLanguage();
+
+    // 1. Placeable Sprinklers (Farm only)
+    if (
+      itemId === 'sprinkler_basic' ||
+      itemId === 'sprinkler_quality' ||
+      itemId === 'sprinkler_mist'
+    ) {
+      if (this.currentMap !== 'farm') return true;
+      const ahead =
+        explicitCol !== undefined && explicitRow !== undefined
+          ? { col: explicitCol, row: explicitRow }
+          : this.farming.getTargetTileAhead(
+              this.player.x,
+              this.player.y,
+              this.player.facing,
+              this.map.cols,
+              this.map.rows
+            );
+      const tier: SprinklerTier =
+        itemId === 'sprinkler_mist'
+          ? 'mist'
+          : itemId === 'sprinkler_quality'
+          ? 'quality'
+          : 'basic';
+      const placed = this.farming.placeSprinkler(ahead.col, ahead.row, tier);
+      if (placed) {
+        this.farming.consumeOneFromSlot(slotIdx);
+        this.pushToast(this.i18n.t('sprinklerPlacedToast'), 'reward');
+        this.playTone(587.33, 0.07, 0.05);
+        setTimeout(() => this.playTone(783.99, 0.08, 0.045), 55);
+        this.emitSnapshot(true);
+      } else {
+        this.pushToast(this.i18n.t('sprinklerBlockedToast'), 'warning');
+        this.playTone(210, 0.08, 0.045);
+      }
+      return true;
+    }
+
+    // 2. Scythe (Foice): 0 Energy! Cuts wild tall grass for Hay + 3x1 sweep harvests mature Golden Wheat
+    if (itemId === 'scythe') {
+      const offset = {
+        north: { x: 0, y: -26 },
+        south: { x: 0, y: 24 },
+        east: { x: 26, y: 0 },
+        west: { x: -26, y: 0 },
+      }[this.player.facing];
+      const cx = this.player.x + offset.x;
+      const cy = this.player.y + offset.y;
+      this.player.triggerAction('rusty_sword', cx, cy);
+      this.audio.playSword(false, false);
+
+      // Cut wild tall grass tufts (Farm & Woods)
+      const cutTufts = this.map.cutTallGrassNear(cx, cy, 48);
+      if (cutTufts.length > 0) {
+        let collectedHay = 0;
+        for (const tuft of cutTufts) {
+          this.farming.spawnBurst(tuft.x, tuft.y, '#6EA057', '#D9B45B', 8);
+          if (this.farming.addItemToInventory('hay_bundle', 1)) {
+            collectedHay += 1;
+          }
+        }
+        if (collectedHay > 0) {
+          this.grantSkillXp('botany', collectedHay * 6);
+          const hayName = ITEM_CATALOG.hay_bundle.names[lang];
+          this.farming.spawnFloatingText(cx, cy - 16, `+${collectedHay} ${hayName}`, '#8AB864');
+          this.pushToast(`${this.i18n.t('scytheGrassCutToast')} (+${collectedHay})`, 'reward');
+        } else {
+          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        }
+      }
+
+      // 3x1 Wheat Sweep Harvest on Farm
+      if (this.currentMap === 'farm') {
+        const ahead = this.farming.getTargetTileAhead(
+          this.player.x,
+          this.player.y,
+          this.player.facing,
+          this.map.cols,
+          this.map.rows
+        );
+        const sweepOffsets =
+          this.player.facing === 'north' || this.player.facing === 'south'
+            ? [
+                { dc: -1, dr: 0 },
+                { dc: 0, dr: 0 },
+                { dc: 1, dr: 0 },
+              ]
+            : [
+                { dc: 0, dr: -1 },
+                { dc: 0, dr: 0 },
+                { dc: 0, dr: 1 },
+              ];
+        let wheatCount = 0;
+        for (const off of sweepOffsets) {
+          const tc = ahead.col + off.dc;
+          const tr = ahead.row + off.dr;
+          const tile = this.farming.getTile(tc, tr);
+          if (tile?.crop?.cropId === 'golden_wheat') {
+            const h = this.farming.harvestTile(tc, tr, lang);
+            if (h.harvested) {
+              wheatCount += 1;
+              this.grantSkillXp('farming', 12);
+            }
+          }
+        }
+        if (wheatCount > 0) {
+          this.pushToast(`${this.i18n.t('scytheWheatSweepToast')} (×${wheatCount})`, 'reward');
+          this.audio.playHarvest();
+        }
+      }
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    // 3. Milk Pail (Balde de Leite): milk nearby Cow or Goat with splash burst
+    if (itemId === 'milk_pail') {
+      const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
+      if (nearAnimal && (nearAnimal.species === 'vaca' || nearAnimal.species === 'cabra')) {
+        this.farming.spawnBurst(nearAnimal.x, nearAnimal.y - 10, '#EFE4CE', '#8AD8F5', 14);
+        this.audio.playWater();
+        this.interactWithAnimal(nearAnimal);
+      } else {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Aproxime-se de uma Vaca ou Cabra para ordenhar.'
+            : 'Approach a Cow or Goat to milk them.',
+          'warning'
+        );
+        this.playTone(230, 0.07, 0.04);
+      }
+      return true;
+    }
+
+    // 4. Shears (Tesoura de Tosa): shear nearby Sheep for Wool with wool-puff burst
+    if (itemId === 'shears') {
+      const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
+      if (nearAnimal && nearAnimal.species === 'ovelha') {
+        this.farming.spawnBurst(nearAnimal.x, nearAnimal.y - 12, '#FFF7DE', '#D9B45B', 14);
+        this.audio.playSword(false, false);
+        this.interactWithAnimal(nearAnimal);
+      } else {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Aproxime-se de uma Ovelha para tosquiar.'
+            : 'Approach a Sheep to shear wool.',
+          'warning'
+        );
+        this.playTone(230, 0.07, 0.04);
+      }
+      return true;
+    }
+
+    // 5. Hay Bundle (Fardo de Feno): feed any nearby farm animal to boost mood & restore +5 Energy
+    if (itemId === 'hay_bundle') {
+      const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
+      if (nearAnimal && nearAnimal.role !== 'wildlife') {
+        this.farming.consumeOneFromSlot(slotIdx);
+        this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 5);
+        this.farming.spawnBurst(nearAnimal.x, nearAnimal.y - 14, '#D9B45B', '#D65A6D', 12);
+        this.farming.spawnFloatingText(nearAnimal.x, nearAnimal.y - 34, '♥ +5 E', '#3FE0A0');
+        this.pushToast(this.i18n.t('animalFedHayToast'), 'affinity');
+        this.playTone(587.33, 0.06, 0.045);
+        this.emitSnapshot(true);
+        return true;
+      }
+      return false;
+    }
+
+    // 6. Shovel (Pá de Escavação): unearth daily Dig Spots (Farm, Woods, Beach)
+    if (itemId === 'shovel') {
+      const spot = this.map.getNearestDigSpot(this.player.x, this.player.y, 50);
+      this.player.triggerAction('hoe', spot ? spot.x : this.player.x, spot ? spot.y : this.player.y);
+      this.audio.playHoe();
+      if (!spot) {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Procure montes de terra revirada na Fazenda, Floresta ou Praia!'
+            : 'Look for upturned earth mounds on the Farm, Woods, or Beach!',
+          'warning'
+        );
+        return true;
+      }
+      spot.dug = true;
+      this.farming.spawnBurst(spot.x, spot.y, '#6B4834', '#D9B45B', 14);
+      this.grantSkillXp('mining', 15);
+      if (spot.lootKind === 'relic') {
+        const added = this.farming.addItemToInventory('ancient_relic', 1);
+        const name = ITEM_CATALOG.ancient_relic.names[lang];
+        if (added) {
+          this.farming.spawnFloatingText(spot.x, spot.y - 18, `+1 ${name}`, '#D9B45B');
+          this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +1 ${name}`, 'reward');
+        } else {
+          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        }
+      } else if (spot.lootKind === 'bait') {
+        const added = this.farming.addItemToInventory('bait_mist', 2);
+        const name = ITEM_CATALOG.bait_mist.names[lang];
+        if (added) {
+          this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#3FE0A0');
+          this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
+        }
+      } else if (spot.lootKind === 'ore') {
+        const oreId: ItemId = Math.random() < 0.6 ? 'copper_ore' : 'iron_ore';
+        const added = this.farming.addItemToInventory(oreId, 2);
+        const name = ITEM_CATALOG[oreId].names[lang];
+        if (added) {
+          this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#E8A849');
+          this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
+        }
+      } else {
+        this.farming.gold += 60;
+        this.farming.dailyGoldEarned += 60;
+        this.farming.spawnFloatingText(spot.x, spot.y - 18, '+60g', '#D9B45B');
+        this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +60 ${this.i18n.t('goldLabel')}`, 'reward');
+        this.audio.playCoins();
+      }
+      this.playTone(659.25, 0.07, 0.045);
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    // 7. Mine Bomb (Bomba de Mineração)
+    if (itemId === 'mine_bomb') {
+      if (this.currentMap !== 'mines') {
+        this.pushToast(this.i18n.t('bombOnlyMinesToast'), 'warning');
+        this.playTone(210, 0.08, 0.045);
+        return true;
+      }
+      if (this.mines.placeBomb(this.player.x, this.player.y)) {
+        this.farming.consumeOneFromSlot(slotIdx);
+        this.pushToast(this.i18n.t('bombPlacedToast'), 'warning');
+        this.playTone(340, 0.08, 0.05);
+        this.emitSnapshot(true);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
   private interactExpansionBlockade(blockade: ExpansionBlockadeZone): void {
     const message =
       blockade.key === 'capitalBridge'
@@ -4351,7 +4876,7 @@ export class GameEngine {
       return;
     }
 
-    // 4b. Crafting Stations near the Ancient Barn (Farm)
+    // 4b. Crafting Stations near the Ancient Barn (Farm: Mill, Oven, Alchemy, Furnace)
     const nearStation = this.map.getNearestCraftingStation(this.player.x, this.player.y);
     if (nearStation) {
       const stSnap = this.crafting.getStationSnapshot(nearStation.stationId);
@@ -4360,6 +4885,12 @@ export class GameEngine {
       } else {
         this.openCraftingStation(nearStation.stationId);
       }
+      return;
+    }
+
+    // 4c. Farm Beehive (Wild Honey / Mist Honey every 2 days)
+    if (this.isNearBeehive()) {
+      this.interactBeehive();
       return;
     }
 
@@ -4839,6 +5370,10 @@ export class GameEngine {
           text = isXbox
             ? this.i18n.t('stationPromptOvenXbox')
             : this.i18n.t('stationPromptOvenKeyboard');
+        } else if (nearStation.stationId === 'furnace') {
+          text = isXbox
+            ? this.i18n.t('stationPromptFurnaceXbox')
+            : this.i18n.t('stationPromptFurnaceKeyboard');
         } else {
           text = isXbox
             ? this.i18n.t('stationPromptAlchemyXbox')
@@ -4848,6 +5383,19 @@ export class GameEngine {
           x: nearStation.x,
           y: nearStation.y - 34,
           text,
+        };
+      } else if (this.map.beehiveZone && this.isNearBeehive()) {
+        const ready = this.beehiveDaysElapsed >= 2;
+        worldPrompt = {
+          x: this.map.beehiveZone.x,
+          y: this.map.beehiveZone.y - 34,
+          text: ready
+            ? isXbox
+              ? this.i18n.t('beehiveCollectPromptXbox')
+              : this.i18n.t('beehiveCollectPromptKeyboard')
+            : isXbox
+            ? this.i18n.t('beehiveStatusPromptXbox')
+            : this.i18n.t('beehiveStatusPromptKeyboard'),
         };
       } else if (this.map.shippingBoxZone && this.isNearShippingBox()) {
         worldPrompt = {
@@ -5109,6 +5657,8 @@ export class GameEngine {
       !this.cards.isUnlocked(10) &&
       (this.timeManager.isEveningFishWindow() || timeSnap.weekdayIndex === 6);
 
+    const chargeVis = this.getActiveChargeHighlight();
+
     this.renderer.render(
       this.gameState,
       this.map,
@@ -5129,7 +5679,14 @@ export class GameEngine {
       this.civic.isWorkCompleted('work_bakery_restoration'),
       this.currentMap === 'mines' ? this.mines.floorState : null,
       this.currentMap === 'mines' ? this.mines.activeSlash : null,
-      showGhostShipShimmer
+      showGhostShipShimmer,
+      {
+        beehiveReady: this.beehiveDaysElapsed >= 2,
+        beehiveMagical: this.isBeehiveMagical(),
+        chargeHighlightTiles: chargeVis.tiles,
+        chargeTierColor: chargeVis.tierColor,
+        hasMagnetRing: this.equipment.amulet === 'gear_magnet_ring',
+      }
     );
 
     this.emitSnapshot();
@@ -5240,13 +5797,18 @@ export class GameEngine {
       return;
     }
 
-    const canSell = SHOPS_CATALOG[this.activeShopId].supportsSellTab;
-    if (canSell && (jp.tabPrev || jp.hotbarPrev || jp.menuLeft)) {
-      this.setShopTab(this.shopTab === 'buy' ? 'sell' : 'buy');
+    const availableTabs: ShopTab[] = ['buy'];
+    if (SHOPS_CATALOG[this.activeShopId].supportsSellTab) availableTabs.push('sell');
+    if (this.activeShopId === 'forge') availableTabs.push('upgrades');
+
+    if (availableTabs.length > 1 && (jp.tabPrev || jp.hotbarPrev || jp.menuLeft)) {
+      const idx = availableTabs.indexOf(this.shopTab);
+      this.setShopTab(availableTabs[(idx - 1 + availableTabs.length) % availableTabs.length]);
       return;
     }
-    if (canSell && (jp.tabNext || jp.hotbarNext || jp.menuRight)) {
-      this.setShopTab(this.shopTab === 'buy' ? 'sell' : 'buy');
+    if (availableTabs.length > 1 && (jp.tabNext || jp.hotbarNext || jp.menuRight)) {
+      const idx = availableTabs.indexOf(this.shopTab);
+      this.setShopTab(availableTabs[(idx + 1) % availableTabs.length]);
       return;
     }
 
@@ -5262,6 +5824,12 @@ export class GameEngine {
     if (this.shopTab === 'buy') {
       if (jp.confirm) {
         this.buyShopEntry(this.shopSelectedIndex);
+      }
+    } else if (this.shopTab === 'upgrades') {
+      if (jp.confirm) {
+        const toolOrder: UpgradableToolId[] = ['hoe', 'watering_can', 'axe', 'iron_pickaxe'];
+        const toolId = toolOrder[this.shopSelectedIndex];
+        if (toolId) this.upgradeTool(toolId);
       }
     } else {
       if (jp.eatItem) {
@@ -5875,17 +6443,71 @@ export class GameEngine {
       }
     }
 
-    // 5c. Real-time Mines Enemies & Contact Damage (mitigated by Equipment DEF!)
+    // 5c. Real-time Mines Enemies, Bombs, Mist Staff Projectiles, Magnetic Drops & Contact Damage
     if (this.currentMap === 'mines') {
-      const mineTick = this.mines.update(dt, this.player.x, this.player.y, eqBonuses.defense);
+      const magnetRadius = this.equipment.amulet === 'gear_magnet_ring' ? 190 : 42;
+      const mineTick = this.mines.update(
+        dt,
+        this.player.x,
+        this.player.y,
+        eqBonuses.defense,
+        magnetRadius,
+        this.characterStats.hasProfession('mining_miner'),
+        this.characterStats.hasProfession('mining_geologist')
+      );
       if (mineTick.cameraShake > 0) {
         this.renderer.triggerCameraShake(
           mineTick.cameraShake,
-          mineTick.playerDamaged > 0 ? 0.22 : 0.14
+          mineTick.playerDamaged > 0 ? 0.22 : 0.18
         );
       }
       for (const stomp of mineTick.stompPoints) {
         this.farming.spawnBurst(stomp.x, stomp.y, '#7F8898', '#4A3528', 6);
+      }
+      for (const blast of mineTick.bombExplosions) {
+        this.farming.spawnBurst(blast.x, blast.y, '#E87A35', '#FFF0B8', 24);
+        this.farming.spawnBurst(blast.x, blast.y, '#7F8898', '#4A3528', 14);
+        this.audio.playPickaxe(true);
+        if (blast.miningXp > 0) {
+          this.grantSkillXp('mining', blast.miningXp);
+        }
+        if (blast.combatXp > 0) {
+          this.grantSkillXp('combat', blast.combatXp);
+        }
+        if (blast.revealedLadder) {
+          this.pushToast(this.i18n.t('minesLadderRevealedToast'), 'reward');
+          this.playTone(659.25, 0.08, 0.05);
+        }
+        if (blast.foundCard11) {
+          this.pushToast(this.i18n.t('minesCard11Toast'), 'reward');
+          this.collectCardPickup(11, blast.x, blast.y);
+        }
+      }
+      for (const ph of mineTick.projectileHits) {
+        this.farming.spawnBurst(ph.x, ph.y, '#3FE0A0', '#A6FFE0', ph.defeated ? 14 : 7);
+        this.audio.playSword(true, ph.defeated);
+        if (ph.defeated) {
+          this.grantSkillXp('combat', ph.xp);
+        }
+      }
+      if (mineTick.collectedDrops.length > 0) {
+        const lang = this.i18n.getLanguage();
+        for (const drop of mineTick.collectedDrops) {
+          if (drop.gold > 0) {
+            this.farming.gold += drop.gold;
+            this.farming.dailyGoldEarned += drop.gold;
+            this.farming.spawnFloatingText(this.player.x, this.player.y - 34, `+${drop.gold}g`, '#D9B45B');
+          }
+          if (drop.itemId && drop.qty > 0) {
+            const added = this.farming.addItemToInventory(drop.itemId, drop.qty);
+            if (added) {
+              const name = ITEM_CATALOG[drop.itemId].names[lang];
+              this.farming.spawnFloatingText(this.player.x, this.player.y - 24, `+${drop.qty} ${name}`, '#3FE0A0');
+            }
+          }
+        }
+        this.audio.playCoins();
+        this.emitSnapshot(true);
       }
       if (mineTick.playerDamaged > 0) {
         this.farming.spawnFloatingText(
@@ -5910,7 +6532,40 @@ export class GameEngine {
     const nearest = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
     this.nearNpcId = nearest ? nearest.id : null;
 
-    // 6. Use equipped tool/seed/food/rod/sword/pickaxe — OR give gift directly via [X] beside NPC!
+    // 5d. Hold-to-charge Upgraded Hoe & Watering Can (Lv 2-5) on Farm
+    const equippedNow = this.farming.getEquippedSlot();
+    const isUpgradedFarmTool =
+      this.currentMap === 'farm' &&
+      (equippedNow.id === 'hoe' || equippedNow.id === 'watering_can') &&
+      this.toolLevels[equippedNow.id] >= 2;
+
+    if (this.toolChargeActive) {
+      if (!isUpgradedFarmTool || !input.useItemHeld) {
+        const wasCharged = this.toolChargeTimer >= 0.35;
+        this.toolChargeActive = false;
+        this.toolChargeTimer = 0;
+        if (isUpgradedFarmTool) {
+          if (wasCharged) {
+            this.fireChargedFarmTool();
+          } else {
+            const ahead = this.farming.getTargetTileAhead(
+              this.player.x,
+              this.player.y,
+              this.player.facing,
+              this.map.cols,
+              this.map.rows
+            );
+            this.performUseItemOn(ahead.col, ahead.row);
+          }
+          return;
+        }
+      } else {
+        this.toolChargeTimer += dt;
+        return;
+      }
+    }
+
+    // 6. Use equipped tool/seed/food/rod/sword/pickaxe/bomb — OR give gift directly via [X] beside NPC!
     if (jp.useItem) {
       const giftItemId = this.getEquippedGiftableItem();
       const introDone = nearest
@@ -5932,8 +6587,14 @@ export class GameEngine {
 
       if (this.currentMap === 'mines') {
         const equipped = this.farming.getEquippedSlot();
+        if (equipped.id === 'mine_bomb') {
+          this.tryUseStage11B2Tool();
+          return;
+        }
         if (
           equipped.id === 'rusty_sword' ||
+          equipped.id === 'gear_war_hammer' ||
+          equipped.id === 'gear_mist_staff' ||
           (equipped.id !== 'iron_pickaxe' &&
             !(equipped.id && isEdibleItem(equipped.kind)) &&
             this.equipment.weapon !== null)
@@ -5958,7 +6619,15 @@ export class GameEngine {
           this.playTone(210, 0.08, 0.045);
         }
       } else if (this.currentMap === 'farm') {
+        if (this.tryUseStage11B2Tool()) {
+          return;
+        }
         if (this.tryChopOrMineOutdoor()) {
+          return;
+        }
+        if (isUpgradedFarmTool) {
+          this.toolChargeActive = true;
+          this.toolChargeTimer = 0;
           return;
         }
         const ahead = this.farming.getTargetTileAhead(
@@ -5970,6 +6639,9 @@ export class GameEngine {
         );
         this.performUseItemOn(ahead.col, ahead.row);
       } else if (this.currentMap === 'woods') {
+        if (this.tryUseStage11B2Tool()) {
+          return;
+        }
         if (this.tryChopOrMineOutdoor()) {
           return;
         }
@@ -5981,6 +6653,9 @@ export class GameEngine {
           this.eatSelectedInventoryItem(this.farming.selectedSlot);
         }
       } else {
+        if (this.tryUseStage11B2Tool()) {
+          return;
+        }
         const slot = this.farming.inventory[this.farming.selectedSlot];
         if (slot?.id && isEdibleItem(slot.kind)) {
           this.eatSelectedInventoryItem(this.farming.selectedSlot);

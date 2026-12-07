@@ -1,6 +1,14 @@
 import { AssetKey } from '../assetManager';
 import { ECONOMY_DATA } from '../data/economy';
-import { Direction, InventorySlotSnapshot, Language, WORLD } from './config';
+import {
+  Direction,
+  InventorySlotSnapshot,
+  Language,
+  PlacedSprinkler,
+  SprinklerTier,
+  ToolLevel,
+  WORLD,
+} from './config';
 
 export type CropId =
   | 'mist_turnip'
@@ -87,7 +95,29 @@ export type ItemId =
   | 'animal_milk'
   | 'animal_goat_milk'
   | 'animal_wool'
-  | 'animal_mist_truffle';
+  | 'animal_mist_truffle'
+  // Stage 11B-2: Automation, 4 Farm Tools, Smelting Bars, Honey, Animal Processing, Relics & Expanded Arsenal
+  | 'sprinkler_basic'
+  | 'sprinkler_quality'
+  | 'sprinkler_mist'
+  | 'scythe'
+  | 'milk_pail'
+  | 'shears'
+  | 'shovel'
+  | 'bar_copper'
+  | 'bar_iron'
+  | 'bar_gold'
+  | 'honey_wild'
+  | 'honey_mist'
+  | 'proc_mayonnaise'
+  | 'proc_artisan_cheese'
+  | 'proc_fine_fabric'
+  | 'hay_bundle'
+  | 'ancient_relic'
+  | 'mine_bomb'
+  | 'gear_magnet_ring'
+  | 'gear_war_hammer'
+  | 'gear_mist_staff';
 
 /** Backward-compatible alias used by icons/hotbar */
 export type HotbarItemId = ItemId;
@@ -901,6 +931,238 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 260,
     energyRestore: 45,
   },
+  // ===== Stage 11B-2: Sprinklers, 4 New Farm Tools, Bars, Honey, Processed Animal Goods, Relics & Arsenal =====
+  sprinkler_basic: {
+    id: 'sprinkler_basic',
+    kind: 'processed',
+    names: { 'pt-BR': 'Aspersor Básico', en: 'Basic Sprinkler' },
+    descriptions: {
+      'pt-BR': 'Coloque na lavoura com [X]/[Espaço]. Rega automaticamente os 4 blocos adjacentes (N/S/L/O) toda manhã!',
+      en: 'Place on the farm with [X]/[Space]. Automatically waters the 4 adjacent cardinal tiles every morning!',
+    },
+    sellPrice: 90,
+    energyRestore: null,
+  },
+  sprinkler_quality: {
+    id: 'sprinkler_quality',
+    kind: 'processed',
+    names: { 'pt-BR': 'Aspersor de Qualidade', en: 'Quality Sprinkler' },
+    descriptions: {
+      'pt-BR': 'Coloque na lavoura com [X]/[Espaço]. Rega automaticamente todos os 8 blocos ao redor (3×3) toda manhã!',
+      en: 'Place on the farm with [X]/[Space]. Automatically waters all 8 surrounding tiles (3×3) every morning!',
+    },
+    sellPrice: 210,
+    energyRestore: null,
+  },
+  sprinkler_mist: {
+    id: 'sprinkler_mist',
+    kind: 'processed',
+    names: { 'pt-BR': 'Aspersor da Bruma', en: 'Mist Sprinkler' },
+    descriptions: {
+      'pt-BR': 'Coloque na lavoura com [X]/[Espaço]. Rega automaticamente 24 blocos (5×5) com névoa esmeralda toda manhã!',
+      en: 'Place on the farm with [X]/[Space]. Automatically waters 24 tiles (5×5) in emerald mist every morning!',
+    },
+    sellPrice: 425,
+    energyRestore: null,
+  },
+  scythe: {
+    id: 'scythe',
+    kind: 'tool',
+    names: { 'pt-BR': 'Foice de Colheita', en: 'Harvest Scythe' },
+    descriptions: {
+      'pt-BR': 'Corta mato alto (0 Energia) coletando Feno para os animais e colhe Trigo Dourado maduro em faixa 3×1!',
+      en: 'Cuts tall grass (0 Energy) to gather Hay for livestock and sweeps mature Golden Wheat in a 3×1 arc!',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  milk_pail: {
+    id: 'milk_pail',
+    kind: 'tool',
+    names: { 'pt-BR': 'Balde de Ordenha', en: 'Milk Pail' },
+    descriptions: {
+      'pt-BR': 'Use perto de Vacas e Cabras na Fazenda para ordenhar Leite Fresco ou Leite de Cabra com precisão.',
+      en: 'Use beside Cows and Goats on the Farm to milk Fresh Milk or Goat Milk cleanly.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  shears: {
+    id: 'shears',
+    kind: 'tool',
+    names: { 'pt-BR': 'Tesoura de Tosa', en: 'Shearing Shears' },
+    descriptions: {
+      'pt-BR': 'Use perto das Ovelhas da Fazenda para tosar Lã Macia prontamente.',
+      en: 'Use beside Farm Sheep to shear Soft Wool cleanly.',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  shovel: {
+    id: 'shovel',
+    kind: 'tool',
+    names: { 'pt-BR': 'Pá de Escavação', en: 'Excavation Shovel' },
+    descriptions: {
+      'pt-BR': 'Escava Pontos de Terra Remexida na Fazenda, Bosque e Praia para desenterrar Relíquias Antigas, Iscas e Minérios!',
+      en: 'Digs upturned earth Dig Spots across Farm, Woods, and Beach to unearth Ancient Relics, Bait, and Ores!',
+    },
+    sellPrice: null,
+    energyRestore: null,
+  },
+  bar_copper: {
+    id: 'bar_copper',
+    kind: 'ore',
+    names: { 'pt-BR': 'Barra de Cobre', en: 'Copper Bar' },
+    descriptions: {
+      'pt-BR': 'Lingote refinado na Fornalha (3× Minério de Cobre). Usado para melhorar ferramentas (Nv. 2) e fazer Aspersores.',
+      en: 'Refined in the Furnace (3× Copper Ore). Used to upgrade tools (Lv. 2) and craft Sprinklers.',
+    },
+    sellPrice: 160,
+    energyRestore: null,
+  },
+  bar_iron: {
+    id: 'bar_iron',
+    kind: 'ore',
+    names: { 'pt-BR': 'Barra de Ferro', en: 'Iron Bar' },
+    descriptions: {
+      'pt-BR': 'Lingote resistente fundido na Fornalha (3× Minério de Ferro). Essencial para ferramentas Nv. 3 e Aspersores.',
+      en: 'Sturdy ingot smelted in the Furnace (3× Iron Ore). Essential for Lv. 3 tools and Sprinklers.',
+    },
+    sellPrice: 300,
+    energyRestore: null,
+  },
+  bar_gold: {
+    id: 'bar_gold',
+    kind: 'ore',
+    names: { 'pt-BR': 'Barra de Ouro', en: 'Gold Bar' },
+    descriptions: {
+      'pt-BR': 'Lingote reluzente fundido na Fornalha (3× Minério de Ouro). Usado em ferramentas Nv. 4 e Aspersores da Bruma.',
+      en: 'Gleaming ingot smelted in the Furnace (3× Gold Ore). Used for Lv. 4 tools and Mist Sprinklers.',
+    },
+    sellPrice: 550,
+    energyRestore: null,
+  },
+  honey_wild: {
+    id: 'honey_wild',
+    kind: 'food',
+    names: { 'pt-BR': 'Mel Silvestre', en: 'Wild Honey' },
+    descriptions: {
+      'pt-BR': 'Mel dourado produzido pela Colmeia da fazenda a cada 2 dias. Restaura +35 Energia e vale 140 moedas.',
+      en: 'Golden honey produced by the Farm Beehive every 2 days. Restores +35 Energy and sells for 140 gold.',
+    },
+    sellPrice: 140,
+    energyRestore: 35,
+  },
+  honey_mist: {
+    id: 'honey_mist',
+    kind: 'food',
+    names: { 'pt-BR': 'Mel Mágico da Bruma', en: 'Mist Magic Honey' },
+    descriptions: {
+      'pt-BR': 'Mel raro perfumado por flores próximas à Colmeia! Restaura +60 Energia e vale 280 moedas.',
+      en: 'Rare honey infused by blossoms near the Beehive! Restores +60 Energy and sells for 280 gold.',
+    },
+    sellPrice: 280,
+    energyRestore: 60,
+  },
+  proc_mayonnaise: {
+    id: 'proc_mayonnaise',
+    kind: 'food',
+    names: { 'pt-BR': 'Maionese Artesanal', en: 'Artisan Mayonnaise' },
+    descriptions: {
+      'pt-BR': 'Maionese cremosa batida a partir de Ovos Caipiras no Moinho. Restaura +45 Energia e vale 190 moedas.',
+      en: 'Creamy mayonnaise whipped from Farm Eggs at the Mill. Restores +45 Energy and sells for 190 gold.',
+    },
+    sellPrice: 190,
+    energyRestore: 45,
+  },
+  proc_artisan_cheese: {
+    id: 'proc_artisan_cheese',
+    kind: 'food',
+    names: { 'pt-BR': 'Queijo Artesanal', en: 'Artisan Cheese' },
+    descriptions: {
+      'pt-BR': 'Queijo curado no Forno Rústico com Leite Fresco ou de Cabra. Restaura +65 Energia e vale 260 moedas.',
+      en: 'Aged cheese crafted at the Rustic Oven from Milk or Goat Milk. Restores +65 Energy and sells for 260 gold.',
+    },
+    sellPrice: 260,
+    energyRestore: 65,
+  },
+  proc_fine_fabric: {
+    id: 'proc_fine_fabric',
+    kind: 'processed',
+    names: { 'pt-BR': 'Tecido Fino', en: 'Fine Fabric' },
+    descriptions: {
+      'pt-BR': 'Pano de lã nobre fiado no Moinho. Altíssimo valor comercial (340 moedas) e presente muito apreciado.',
+      en: 'Fine wool cloth spun at the Mill. High trade value (340 gold) and a prized gift.',
+    },
+    sellPrice: 340,
+    energyRestore: null,
+  },
+  hay_bundle: {
+    id: 'hay_bundle',
+    kind: 'forage',
+    names: { 'pt-BR': 'Feixe de Feno', en: 'Hay Bundle' },
+    descriptions: {
+      'pt-BR': 'Feno fresco cortado com a Foice. Alimente seus animais da fazenda para deixá-los felizes ou venda!',
+      en: 'Fresh hay cut with the Scythe. Feed to farm animals to cheer them up or sell for coins!',
+    },
+    sellPrice: 15,
+    energyRestore: null,
+  },
+  ancient_relic: {
+    id: 'ancient_relic',
+    kind: 'forage',
+    names: { 'pt-BR': 'Relíquia Antiga', en: 'Ancient Relic' },
+    descriptions: {
+      'pt-BR': 'Artefato histórico de Cinzaverde desenterrado com a Pá de Escavação. Vale 220 moedas!',
+      en: 'Historic Cinzaverde artifact unearthed with the Excavation Shovel. Worth 220 gold!',
+    },
+    sellPrice: 220,
+    energyRestore: null,
+  },
+  mine_bomb: {
+    id: 'mine_bomb',
+    kind: 'drop',
+    names: { 'pt-BR': 'Bomba das Minas', en: 'Mine Bomb' },
+    descriptions: {
+      'pt-BR': 'Use com [X]/[Espaço] nas Catacumbas! Explode após 1,5s em área 3×3 quebrando rochas e ferindo inimigos.',
+      en: 'Use with [X]/[Space] in the Catacombs! Detonates after 1.5s in a 3×3 blast breaking rocks and hurting foes.',
+    },
+    sellPrice: 60,
+    energyRestore: null,
+  },
+  gear_magnet_ring: {
+    id: 'gear_magnet_ring',
+    kind: 'gear',
+    names: { 'pt-BR': 'Anel Ímã', en: 'Magnet Ring' },
+    descriptions: {
+      'pt-BR': 'Slot Amuleto (+2 DEF, +15 HP, +3 Sorte/Sab.). Atrai minérios e itens à distância nas Minas e emite halo de luz!',
+      en: 'Amulet slot (+2 DEF, +15 HP, +3 Luck/Wis). Pulls dropped ores/items from afar in the Mines and emits a light halo!',
+    },
+    sellPrice: 225,
+    energyRestore: null,
+  },
+  gear_war_hammer: {
+    id: 'gear_war_hammer',
+    kind: 'gear',
+    names: { 'pt-BR': 'Martelo de Guerra', en: 'War Hammer' },
+    descriptions: {
+      'pt-BR': 'Slot Arma (+22 ATQ). Golpe pesado em onda de choque que atordoa Golens de Ardósia e Esqueletos por 1,5s!',
+      en: 'Weapon slot (+22 ATK). Heavy shockwave slam that stuns Slate Golems and Skeletons for 1.5s!',
+    },
+    sellPrice: 325,
+    energyRestore: null,
+  },
+  gear_mist_staff: {
+    id: 'gear_mist_staff',
+    kind: 'gear',
+    names: { 'pt-BR': 'Cajado da Bruma', en: 'Mist Staff' },
+    descriptions: {
+      'pt-BR': 'Slot Arma (+18 ATQ, +4 Sorte/Sab.). Dispara projéteis mágicos esmeralda à distância escalando com Sabedoria!',
+      en: 'Weapon slot (+18 ATK, +4 Luck/Wis). Fires emerald arcane bolts at range scaling with Wisdom!',
+    },
+    sellPrice: 550,
+    energyRestore: null,
+  },
 };
 
 export interface InventorySlot {
@@ -1016,6 +1278,8 @@ export class FarmingSystem {
   };
 
   public tiles: Map<string, ArableTileState> = new Map();
+  public sprinklers: PlacedSprinkler[] = [];
+  public sprinklerSprayTimer = 0;
   public floatingTexts: FloatingText[] = [];
   public particles: FarmParticle[] = [];
 
@@ -1066,7 +1330,7 @@ export class FarmingSystem {
       eternal_pact_flower: 0,
     };
 
-    // Starter Small Backpack (12 slots, 6x2 grid): Slots 0..5 correspond directly to the 6-slot Quick Hotbar
+    // Starter Small Backpack (12 slots, 6x2 grid): Slots 0..5 are Quick Hotbar; 6..9 include the 4 new farm tools
     this.inventory = [
       { index: 0, id: 'hoe', kind: 'tool', quantity: null },
       { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
@@ -1074,7 +1338,11 @@ export class FarmingSystem {
       { index: 3, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
       { index: 4, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
       { index: 5, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
-      { index: 6, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
+      { index: 6, id: 'scythe', kind: 'tool', quantity: null },
+      { index: 7, id: 'milk_pail', kind: 'tool', quantity: null },
+      { index: 8, id: 'shears', kind: 'tool', quantity: null },
+      { index: 9, id: 'shovel', kind: 'tool', quantity: null },
+      { index: 10, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
     ];
     const startSlots = BACKPACK_TIER_SLOTS[this.backpackTier];
     for (let i = this.inventory.length; i < startSlots; i++) {
@@ -1100,8 +1368,181 @@ export class FarmingSystem {
       }
     }
 
+    this.sprinklers = [];
+    this.sprinklerSprayTimer = 0;
     this.floatingTexts = [];
     this.particles = [];
+  }
+
+  public getSprinklerAt(col: number, row: number): PlacedSprinkler | null {
+    return this.sprinklers.find((s) => s.col === col && s.row === row) ?? null;
+  }
+
+  public placeSprinkler(col: number, row: number, tier: SprinklerTier): boolean {
+    if (this.getSprinklerAt(col, row)) return false;
+    this.sprinklers.push({ col, row, tier });
+    // Trigger an immediate brief watering preview & mist burst so the player sees it working right away!
+    this.applySingleSprinklerWatering({ col, row, tier });
+    this.sprinklerSprayTimer = Math.max(this.sprinklerSprayTimer, 3.2);
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+    this.spawnBurst(
+      cx,
+      cy,
+      tier === 'mist' ? '#3FE0A0' : '#6EC6E6',
+      tier === 'quality' ? '#E8A849' : '#A6FFE0',
+      12
+    );
+    return true;
+  }
+
+  public getSprinklerOffsets(tier: SprinklerTier): Array<{ dc: number; dr: number }> {
+    const out: Array<{ dc: number; dr: number }> = [];
+    if (tier === 'basic') {
+      out.push({ dc: 0, dr: -1 }, { dc: 0, dr: 1 }, { dc: -1, dr: 0 }, { dc: 1, dr: 0 });
+    } else if (tier === 'quality') {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dc === 0 && dr === 0) continue;
+          out.push({ dc, dr });
+        }
+      }
+    } else {
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          if (dc === 0 && dr === 0) continue;
+          out.push({ dc, dr });
+        }
+      }
+    }
+    return out;
+  }
+
+  private applySingleSprinklerWatering(sprinkler: PlacedSprinkler): number {
+    let wateredCount = 0;
+    for (const off of this.getSprinklerOffsets(sprinkler.tier)) {
+      const tile = this.getTile(sprinkler.col + off.dc, sprinkler.row + off.dr);
+      if (tile && tile.tilled) {
+        tile.watered = true;
+        wateredCount += 1;
+      }
+    }
+    return wateredCount;
+  }
+
+  public hasFloweringFarmCrop(): boolean {
+    for (const tile of this.tiles.values()) {
+      if (
+        tile.crop &&
+        tile.crop.stage >= 2 &&
+        (tile.crop.cropId === 'ash_fennel' ||
+          tile.crop.cropId === 'wall_strawberry' ||
+          tile.crop.cropId === 'eternal_pact_flower')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Computes the target tile list for upgraded Hoe / Watering Can when charged:
+   * - Lv 1: 1 tile
+   * - Lv 2 (Copper): 3 tiles in a forward line
+   * - Lv 3 (Iron): 5 tiles in a forward line
+   * - Lv 4 (Gold) & Lv 5 (Emerald Mist): 3×3 = 9 tiles centered 1 tile ahead
+   */
+  public getAffectedTilesForTool(
+    baseCol: number,
+    baseRow: number,
+    facing: Direction,
+    level: ToolLevel,
+    charged: boolean,
+    maxCols: number = WORLD.EXPANDED_COLS,
+    maxRows: number = WORLD.EXPANDED_ROWS
+  ): Array<{ col: number; row: number }> {
+    if (!charged || level <= 1) {
+      return [{ col: baseCol, row: baseRow }];
+    }
+    const result: Array<{ col: number; row: number }> = [];
+    const pushClamped = (c: number, r: number) => {
+      if (c >= 0 && c < maxCols && r >= 0 && r < maxRows) {
+        result.push({ col: c, row: r });
+      }
+    };
+
+    const dc = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
+    const dr = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
+
+    if (level === 2 || level === 3) {
+      const len = level === 2 ? 3 : 5;
+      for (let i = 0; i < len; i++) {
+        pushClamped(baseCol + dc * i, baseRow + dr * i);
+      }
+      return result;
+    }
+
+    // Level 4 & 5: 3×3 area centered 1 step forward from baseCol/baseRow
+    const centerC = baseCol + dc;
+    const centerR = baseRow + dr;
+    for (let r = centerR - 1; r <= centerR + 1; r++) {
+      for (let c = centerC - 1; c <= centerC + 1; c++) {
+        pushClamped(c, r);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Applies charged multi-tile Hoe or Watering Can across a list of coordinates.
+   */
+  public useUpgradedToolOnTiles(
+    toolId: 'hoe' | 'watering_can',
+    coords: Array<{ col: number; row: number }>,
+    level: ToolLevel,
+    toolEnergyMultiplier = 1
+  ): { performedCount: number; outOfEnergy: boolean } {
+    const baseCost = toolId === 'hoe' ? ENERGY_CONFIG.TILL_COST : ENERGY_CONFIG.WATER_COST;
+    // Level 5 Emerald Mist halves energy cost; Lv 3-4 give 20-35% savings
+    const levelMult = level === 5 ? 0.5 : level === 4 ? 0.65 : level === 3 ? 0.8 : 1;
+    // Charged multi-tile action costs ~1.5x single tile rather than 9x, rewarding upgrades!
+    const totalCost = Math.max(
+      1,
+      Math.round(baseCost * toolEnergyMultiplier * levelMult * (coords.length > 1 ? 1.4 : 1))
+    );
+
+    const eligible: ArableTileState[] = [];
+    for (const pt of coords) {
+      const tile = this.getTile(pt.col, pt.row);
+      if (!tile) continue;
+      if (toolId === 'hoe' && !tile.tilled && !this.getSprinklerAt(pt.col, pt.row)) {
+        eligible.push(tile);
+      } else if (toolId === 'watering_can' && tile.tilled && !tile.watered) {
+        eligible.push(tile);
+      }
+    }
+
+    if (eligible.length === 0) {
+      return { performedCount: 0, outOfEnergy: false };
+    }
+    if (this.energy <= 0 || this.energy < totalCost) {
+      return { performedCount: 0, outOfEnergy: true };
+    }
+
+    this.energy = Math.max(0, this.energy - totalCost);
+    for (const tile of eligible) {
+      const cx = tile.col * WORLD.TILE_SIZE + 16;
+      const cy = tile.row * WORLD.TILE_SIZE + 16;
+      if (toolId === 'hoe') {
+        tile.tilled = true;
+        tile.watered = false;
+        this.spawnBurst(cx, cy, '#4A3528', level >= 4 ? '#E8A849' : '#604534', 6);
+      } else {
+        tile.watered = true;
+        this.spawnBurst(cx, cy - 2, '#6EC6E6', level >= 5 ? '#3FE0A0' : '#A6FFE0', 7);
+      }
+    }
+    return { performedCount: eligible.length, outOfEnergy: false };
   }
 
   public key(col: number, row: number): string {
@@ -1801,6 +2242,14 @@ export class FarmingSystem {
       tile.watered = false;
     });
 
+    // Stage 11B-2: Morning Sprinkler Automation — water all covered tilled tiles & play droplet animation!
+    if (this.sprinklers.length > 0) {
+      for (const s of this.sprinklers) {
+        this.applySingleSprinklerWatering(s);
+      }
+      this.sprinklerSprayTimer = 8.0;
+    }
+
     return grownCount;
   }
 
@@ -1891,6 +2340,10 @@ export class FarmingSystem {
     return out;
   }
 
+  public exportSprinklers(): PlacedSprinkler[] {
+    return this.sprinklers.map((s) => ({ ...s }));
+  }
+
   public restoreState(data: {
     gold: number;
     day: number;
@@ -1901,6 +2354,7 @@ export class FarmingSystem {
     backpackUpgraded: boolean;
     inventorySlots: InventorySlotSnapshot[];
     chestSlots?: InventorySlotSnapshot[];
+    sprinklers?: PlacedSprinkler[];
     plots: Array<{
       col: number;
       row: number;
@@ -1987,9 +2441,41 @@ export class FarmingSystem {
         existing.crop = null;
       }
     }
+    if (Array.isArray(data.sprinklers)) {
+      this.sprinklers = data.sprinklers
+        .filter(
+          (s) =>
+            typeof s.col === 'number' &&
+            typeof s.row === 'number' &&
+            (s.tier === 'basic' || s.tier === 'quality' || s.tier === 'mist')
+        )
+        .map((s) => ({ col: s.col, row: s.row, tier: s.tier }));
+    }
   }
 
   public updateEffects(dt: number): void {
+    if (this.sprinklerSprayTimer > 0) {
+      this.sprinklerSprayTimer = Math.max(0, this.sprinklerSprayTimer - dt);
+      // Emit gentle morning water droplet spray from every placed sprinkler
+      if (this.sprinklers.length > 0 && Math.random() < dt * 14) {
+        const s = this.sprinklers[Math.floor(Math.random() * this.sprinklers.length)];
+        const cx = s.col * WORLD.TILE_SIZE + 16;
+        const cy = s.row * WORLD.TILE_SIZE + 14;
+        const angle = Math.random() * Math.PI * 2;
+        const spd = s.tier === 'mist' ? 42 : s.tier === 'quality' ? 30 : 22;
+        this.particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd - 20,
+          color: s.tier === 'mist' ? '#3FE0A0' : '#7FD8F5',
+          size: 2,
+          life: 0.45,
+          maxLife: 0.45,
+        });
+      }
+    }
+
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
       ft.y -= 16 * dt;

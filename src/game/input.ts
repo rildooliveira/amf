@@ -8,6 +8,7 @@ export interface InputState {
   isSprinting: boolean;
   radialHeld: boolean;
   fishingHold: boolean;
+  useItemHeld: boolean;
   activeMode: InputMode;
   isGamepadConnected: boolean;
   justPressed: {
@@ -117,6 +118,7 @@ export class InputManager {
     isSprinting: false,
     radialHeld: false,
     fishingHold: false,
+    useItemHeld: false,
     activeMode: 'keyboard',
     isGamepadConnected: false,
     justPressed: {
@@ -384,6 +386,7 @@ export class InputManager {
     const kbSprint = this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight');
     const kbRadialHeld = this.keysDown.has('KeyQ');
     const kbFishingHold = this.keysDown.has('Space');
+    const kbUseItemHeld = this.keysDown.has('Space') || this.keysDown.has('KeyX');
 
     // 2. Gamepad (Xbox standard layout) polling
     const pad = this.getActiveGamepad();
@@ -396,6 +399,7 @@ export class InputManager {
     let gpSprint = false;
     let gpRadialHeld = false;
     let gpFishingHold = false;
+    let gpUseItemHeld = false;
 
     if (pad) {
       const B = GAMEPAD_CONFIG.BUTTONS;
@@ -462,6 +466,7 @@ export class InputManager {
       const menuPressed = this.isButtonPressed(pad, B.MENU);
 
       gpFishingHold = aPressed;
+      gpUseItemHeld = xPressed;
       if (aPressed && !this.prevGamepad.a) {
         jp.confirm = true;
         jp.harvestOrInteract = true;
@@ -596,6 +601,7 @@ export class InputManager {
     this.state.isSprinting = kbSprint || gpSprint;
     this.state.radialHeld = radialHeld;
     this.state.fishingHold = kbFishingHold || gpFishingHold;
+    this.state.useItemHeld = kbUseItemHeld || gpUseItemHeld;
     this.state.activeMode = this.activeMode;
     this.state.isGamepadConnected = this.isGamepadConnected;
 

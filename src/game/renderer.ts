@@ -14,14 +14,17 @@ import {
   Direction,
   GameState,
   PALETTE,
+  PlacedSprinkler,
   SCREEN,
   WORLD,
 } from './config';
 import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem } from './farming';
 import {
+  DigSpotNode,
   ForageNode,
   GameMap,
   NpcEntity,
+  TallGrassNode,
   TileType,
   TownCitizenEntity,
   WildFlowerNode,
@@ -29,9 +32,12 @@ import {
   WorldProp,
 } from './map';
 import {
+  ActiveMineBomb,
+  MineDropEntity,
   MineEnemyEntity,
   MineFloorState,
   MineRockEntity,
+  MistProjectileEntity,
   SwordSlashEffect,
 } from './mines';
 import { Player } from './player';
@@ -75,6 +81,8 @@ export class Renderer {
   private fogBands: FogBand[] = [];
   private fireflies: Firefly[] = [];
   private currentRenderIsIndoor = false;
+  private currentBeehiveReady = false;
+  private currentBeehiveMagical = false;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -934,7 +942,14 @@ export class Renderer {
     bakeryRestored = false,
     mineFloorState: MineFloorState | null = null,
     activeSlash: SwordSlashEffect | null = null,
-    showGhostShipShimmer = false
+    showGhostShipShimmer = false,
+    stage11b2?: {
+      beehiveReady: boolean;
+      beehiveMagical: boolean;
+      chargeHighlightTiles: Array<{ col: number; row: number }>;
+      chargeTierColor: string;
+      hasMagnetRing: boolean;
+    }
   ): void {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
@@ -945,6 +960,8 @@ export class Renderer {
 
     const isIndoor = isInteriorMap(map.id);
     this.currentRenderIsIndoor = isIndoor;
+    this.currentBeehiveReady = stage11b2?.beehiveReady ?? false;
+    this.currentBeehiveMagical = stage11b2?.beehiveMagical ?? false;
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -985,22 +1002,32 @@ export class Renderer {
       this.drawFarmRiverAnimation(ctx, map, time);
       this.drawTilledPlots(ctx, farming);
 
-      // 4. Target tile highlight (subtle dotted #D9B45B 32x32 outline ahead of player)
+      // 4. Target tile highlight (subtle dotted #D9B45B 32x32 outline ahead of player, or multi-tile charge area)
       if (gameState === 'PLAYING') {
-        const target = farming.getTargetTileAhead(
-          player.x,
-          player.y,
-          player.facing,
-          map.cols,
-          map.rows
-        );
-        this.drawTargetTileHighlight(
-          ctx,
-          target.col,
-          target.row,
-          farming.isArable(target.col, target.row),
-          time
-        );
+        const chargeTiles = stage11b2?.chargeHighlightTiles;
+        if (chargeTiles && chargeTiles.length > 0) {
+          this.drawChargeTileHighlights(
+            ctx,
+            chargeTiles,
+            stage11b2?.chargeTierColor ?? '#D9B45B',
+            time
+          );
+        } else {
+          const target = farming.getTargetTileAhead(
+            player.x,
+            player.y,
+            player.facing,
+            map.cols,
+            map.rows
+          );
+          this.drawTargetTileHighlight(
+            ctx,
+            target.col,
+            target.row,
+            farming.isArable(target.col, target.row),
+            time
+          );
+        }
       }
 
       // 5. Ground-level animated runic spill in front of the Ancient Barn door (#3FE0A0)
@@ -1016,6 +1043,22 @@ export class Renderer {
       this.drawMineFloorGroundFeatures(ctx, mineFloorState, time);
     } else if (map.id === 'interior_church' && !interiorBgImg) {
       this.drawChurchFloorLightBeams(ctx, time);
+    }
+
+    // 5b. Daily upturned-earth Dig Spots (Farm, Woods, Beach) drawn flat on the ground
+    if (!isIndoor && !isMines && map.digSpots.length > 0) {
+      for (const spot of map.digSpots) {
+        if (spot.dug) continue;
+        if (
+          spot.x < this.camX - 32 ||
+          spot.x > this.camX + SCREEN.WIDTH + 32 ||
+          spot.y < this.camY - 32 ||
+          spot.y > this.camY + SCREEN.HEIGHT + 32
+        ) {
+          continue;
+        }
+        this.drawDigSpot(ctx, spot, time);
+      }
     }
 
     // 6. Player footstep dust, grass splashes & tool impact particles
@@ -1091,6 +1134,43 @@ export class Renderer {
           draw: () => this.drawPlantedCrop(ctx, tile, time),
         });
       });
+
+      // Placed Farm Automation Sprinklers (Y-sorted on their tile with morning water spray ring)
+      for (const sp of farming.sprinklers) {
+        const sx = sp.col * WORLD.TILE_SIZE;
+        const sy = sp.row * WORLD.TILE_SIZE;
+        if (
+          sx + 32 < this.camX - 24 ||
+          sx > this.camX + SCREEN.WIDTH + 24 ||
+          sy + 32 < this.camY - 24 ||
+          sy > this.camY + SCREEN.HEIGHT + 24
+        ) {
+          continue;
+        }
+        renderItems.push({
+          sortY: sy + 22,
+          draw: () => this.drawPlacedSprinkler(ctx, sp, farming.sprinklerSprayTimer, time),
+        });
+      }
+    }
+
+    // Scythe-cuttable Wild Tall Grass Tufts (Farm & Whispering Woods)
+    if (!isIndoor && !isMines && map.tallGrassNodes.length > 0) {
+      for (const tuft of map.tallGrassNodes) {
+        if (tuft.cut) continue;
+        if (
+          tuft.x < this.camX - 32 ||
+          tuft.x > this.camX + SCREEN.WIDTH + 32 ||
+          tuft.y < this.camY - 32 ||
+          tuft.y > this.camY + SCREEN.HEIGHT + 32
+        ) {
+          continue;
+        }
+        renderItems.push({
+          sortY: tuft.y + 8,
+          draw: () => this.drawTallGrassTuft(ctx, tuft, time),
+        });
+      }
     }
 
     // Whispering Woods daily forageables (Hardwood, Phosphor Mushroom, Rare Herb)
@@ -1176,6 +1256,18 @@ export class Renderer {
           draw: () => this.drawMineEnemy(ctx, enemy, time),
         });
       }
+      for (const bomb of mineFloorState.bombs) {
+        renderItems.push({
+          sortY: bomb.y + 10,
+          draw: () => this.drawMineBomb(ctx, bomb, time),
+        });
+      }
+      for (const drop of mineFloorState.drops) {
+        renderItems.push({
+          sortY: drop.y + 6,
+          draw: () => this.drawMineDrop(ctx, drop, time),
+        });
+      }
     }
 
     // Collectible Legend Cards visible on current map / time / proximity
@@ -1213,9 +1305,14 @@ export class Renderer {
       item.draw();
     }
 
-    // 7b. Active real-time sword slash arc in the Mines
+    // 7b. Active real-time sword slash / war-hammer shockwave & Mist Staff projectiles in the Mines
     if (isMines && activeSlash && activeSlash.timer > 0) {
       this.drawSwordSlashArc(ctx, activeSlash);
+    }
+    if (isMines && mineFloorState && mineFloorState.projectiles.length > 0) {
+      for (const proj of mineFloorState.projectiles) {
+        this.drawMistProjectile(ctx, proj, time);
+      }
     }
 
     // 8. Farm action particles (soil clods, water droplets, harvest sparkles)
@@ -1245,7 +1342,16 @@ export class Renderer {
     ctx.restore();
 
     // 11. Dynamic Cozy-Gothic Time-of-Day Lighting Layer (Morning -> Afternoon -> Twilight -> Night cutouts)
-    this.drawDynamicLighting(ctx, map, player, cards, timeSnap, gameState, time);
+    this.drawDynamicLighting(
+      ctx,
+      map,
+      player,
+      cards,
+      timeSnap,
+      gameState,
+      time,
+      stage11b2?.hasMagnetRing ?? false
+    );
 
     // 12. World-space prompts & floating texts drawn crisply ABOVE lighting so always legible
     ctx.save();
@@ -1998,6 +2104,12 @@ export class Renderer {
         break;
       case 'station-alchemy':
         this.drawAlchemyBench(ctx, prop.x, prop.y, time, stationMap.get('alchemy'));
+        break;
+      case 'station-furnace':
+        this.drawSmeltingFurnace(ctx, prop.x, prop.y, time, stationMap.get('furnace'));
+        break;
+      case 'beehive':
+        this.drawBeehive(ctx, prop.x, prop.y, time);
         break;
       case 'helena-forge':
         this.drawHelenaForge(ctx, prop.x, prop.y, time);
@@ -5860,7 +5972,8 @@ export class Renderer {
     cards: CardCollectionSystem,
     timeSnap: TimeSnapshot,
     gameState: GameState,
-    time: number
+    time: number,
+    hasMagnetRing = false
   ): void {
     const interiorDef = getInteriorDefinition(map.id);
     const isIndoor = interiorDef !== null;
@@ -5970,12 +6083,25 @@ export class Renderer {
     // Protagonist's personal lantern (automatically lit from 18:30 onwards or inside the Mines)
     if (gameState === 'PLAYING' && (timeSnap.lanternActive || isMines)) {
       const pulse = 0.91 + 0.06 * Math.sin(time * 3.4) + 0.03 * Math.sin(time * 8.6);
+      const ringBonus = hasMagnetRing ? 28 : 0;
       activeLights.push({
         sx: player.x - this.camX,
         sy: player.y - 18 - this.camY,
-        radius: (isMines ? 114 : 98) * pulse,
+        radius: ((isMines ? 114 : 98) + ringBonus) * pulse,
         color: 'lamp',
         intensity: 0.95 * pulse,
+      });
+    }
+
+    // Magnet Ring passive soft emerald-golden night aura around protagonist
+    if (gameState === 'PLAYING' && hasMagnetRing && (minutes >= 17 * 60 || isMines)) {
+      const ringPulse = 0.85 + 0.15 * Math.sin(time * 4.2);
+      activeLights.push({
+        sx: player.x - this.camX,
+        sy: player.y - 14 - this.camY,
+        radius: 78 * ringPulse,
+        color: 'rune',
+        intensity: 0.65 * ringPulse,
       });
     }
 
@@ -6856,6 +6982,19 @@ export class Renderer {
       ctx.fillRect(cx - 12, barY, 24, 4);
       ctx.fillStyle = '#9E2A2B';
       ctx.fillRect(cx - 11, barY + 1, Math.round(22 * hpRatio), 2);
+
+      // Orbiting golden Stun Stars when stunned by the War Hammer
+      if (enemy.stunTimer > 0) {
+        for (let s = 0; s < 3; s++) {
+          const ang = time * 6.5 + (s * Math.PI * 2) / 3;
+          const sx = Math.round(cx + Math.cos(ang) * 11);
+          const sy = Math.round(barY - 5 + Math.sin(ang) * 3.2);
+          ctx.fillStyle = '#FFF0B8';
+          ctx.fillRect(sx - 1, sy - 1, 3, 3);
+          ctx.fillStyle = '#E8A849';
+          ctx.fillRect(sx, sy, 1, 1);
+        }
+      }
       return;
     }
 
@@ -6918,6 +7057,16 @@ export class Renderer {
     ctx.fillRect(cx - 11, cy - 24, 22, 4);
     ctx.fillStyle = '#9E2A2B';
     ctx.fillRect(cx - 10, cy - 23, Math.round(20 * hpRatio), 2);
+
+    if (enemy.stunTimer > 0) {
+      for (let s = 0; s < 3; s++) {
+        const ang = time * 6.5 + (s * Math.PI * 2) / 3;
+        const sx = Math.round(cx + Math.cos(ang) * 10);
+        const sy = Math.round(cy - 29 + Math.sin(ang) * 3);
+        ctx.fillStyle = '#FFF0B8';
+        ctx.fillRect(sx - 1, sy - 1, 3, 3);
+      }
+    }
   }
 
   private drawSwordSlashArc(
@@ -6937,6 +7086,25 @@ export class Renderer {
 
     ctx.save();
     ctx.translate(Math.round(slash.x), Math.round(slash.y - 10));
+
+    if (slash.style === 'hammer') {
+      // Heavy War Hammer 360-degree golden-amber stun shockwave ring
+      const radius = 16 + progress * 44;
+      ctx.strokeStyle = `rgba(232, 168, 73, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 4, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 240, 184, ${(alpha * 0.75).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 4, radius * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     ctx.strokeStyle = slash.isCrit
       ? `rgba(232, 168, 73, ${alpha.toFixed(2)})`
       : `rgba(255, 240, 184, ${alpha.toFixed(2)})`;
@@ -6950,6 +7118,379 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(0, 0, 31, angle - 0.8 + progress * 0.35, angle + 0.8 + progress * 0.35);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawMineBomb(
+    ctx: CanvasRenderingContext2D,
+    bomb: ActiveMineBomb,
+    time: number
+  ): void {
+    const cx = Math.round(bomb.x);
+    const cy = Math.round(bomb.y);
+    const urgency = 1 - Math.max(0, bomb.timer / bomb.maxTimer);
+    const blink = Math.sin(time * (10 + urgency * 28)) > 0;
+
+    // Subtle blast radius preview ring intensifying before detonation
+    ctx.save();
+    ctx.strokeStyle = blink
+      ? `rgba(232, 122, 68, ${(0.28 + urgency * 0.55).toFixed(2)})`
+      : `rgba(217, 180, 91, ${(0.18 + urgency * 0.25).toFixed(2)})`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, bomb.radius * (0.65 + urgency * 0.35), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(15, 22, 32, 0.55)';
+    ctx.fillRect(cx - 8, cy + 5, 16, 4);
+
+    const bombImg = this.assets.getImage('gearBomba');
+    const scale = 1 + urgency * 0.18 * (blink ? 1 : -0.35);
+    if (bombImg) {
+      const size = Math.round(26 * scale);
+      if (blink && urgency > 0.55) {
+        ctx.filter = 'brightness(1.75)';
+      }
+      AssetManager.drawCrisp(
+        ctx,
+        bombImg,
+        0,
+        0,
+        bombImg.naturalWidth,
+        bombImg.naturalHeight,
+        Math.round(cx - size * 0.5),
+        Math.round(cy - size + 6),
+        size,
+        size
+      );
+      ctx.filter = 'none';
+    } else {
+      ctx.fillStyle = blink ? '#D9534F' : '#2A2F3A';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 2, 8 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Fuse spark dancing above the bomb
+    const sx = cx + Math.round(Math.sin(time * 32) * 3);
+    const sy = cy - 16 + Math.round(Math.cos(time * 28) * 2);
+    ctx.fillStyle = blink ? '#FFF0B8' : '#E87A35';
+    ctx.fillRect(sx - 2, sy - 2, 4, 4);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(sx - 1, sy - 1, 2, 2);
+    ctx.restore();
+  }
+
+  private drawMistProjectile(
+    ctx: CanvasRenderingContext2D,
+    proj: MistProjectileEntity,
+    time: number
+  ): void {
+    const cx = Math.round(proj.x);
+    const cy = Math.round(proj.y - 8);
+    const pulse = 0.8 + 0.2 * Math.sin(time * 24);
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 13 * pulse);
+    grad.addColorStop(0, 'rgba(166, 255, 224, 0.95)');
+    grad.addColorStop(0.5, 'rgba(63, 224, 160, 0.6)');
+    grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 14, cy - 14, 28, 28);
+
+    // Core bolt + brief tail
+    ctx.fillStyle = '#A6FFE0';
+    ctx.fillRect(cx - 3, cy - 3, 6, 6);
+    ctx.fillStyle = '#3FE0A0';
+    ctx.fillRect(Math.round(cx - proj.vx * 0.025) - 2, Math.round(cy - proj.vy * 0.025) - 2, 4, 4);
+    ctx.restore();
+  }
+
+  private drawMineDrop(
+    ctx: CanvasRenderingContext2D,
+    drop: MineDropEntity,
+    time: number
+  ): void {
+    const cx = Math.round(drop.x);
+    const bob = Math.sin(time * 5.2 + drop.id) * 2.5;
+    const cy = Math.round(drop.y - 4 + bob);
+
+    ctx.fillStyle = 'rgba(15, 22, 32, 0.45)';
+    ctx.fillRect(cx - 4, Math.round(drop.y + 3), 8, 2);
+
+    const color =
+      drop.gold > 0
+        ? '#D9B45B'
+        : drop.itemId === 'emerald_crystal'
+        ? '#3FE0A0'
+        : drop.itemId === 'gold_ore'
+        ? '#E8A849'
+        : drop.itemId === 'iron_ore'
+        ? '#B8C4D4'
+        : drop.itemId === 'copper_ore'
+        ? '#C87246'
+        : '#7FB2C4';
+
+    ctx.fillStyle = color;
+    ctx.fillRect(cx - 4, cy - 4, 8, 8);
+    ctx.fillStyle = '#FFF7DE';
+    ctx.fillRect(cx - 2, cy - 3, 3, 2);
+  }
+
+  // ================= STAGE 11B-2: AUTOMATION MACHINES, TALL GRASS, DIG SPOTS & CHARGE HIGHLIGHT =================
+
+  private drawSmeltingFurnace(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    station?: CraftingStationSnapshot
+  ): void {
+    const busy = station?.status === 'processing';
+    const cx = x + 20;
+    const furnaceImg = this.assets.getImage('machineFornalha');
+
+    if (furnaceImg) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.38)';
+      ctx.fillRect(x + 2, y + 32, 38, 3);
+      AssetManager.drawCrisp(
+        ctx,
+        furnaceImg,
+        0,
+        0,
+        furnaceImg.naturalWidth,
+        furnaceImg.naturalHeight,
+        Math.round(x - 6),
+        Math.round(y - 18),
+        52,
+        52
+      );
+      if (busy) {
+        const flicker = 0.65 + 0.35 * Math.sin(time * 14);
+        ctx.save();
+        const grad = ctx.createRadialGradient(cx, y + 18, 2, cx, y + 18, 22);
+        grad.addColorStop(0, `rgba(232, 122, 53, ${(0.55 * flicker).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(232, 122, 53, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(cx - 22, y - 4, 44, 44);
+        ctx.restore();
+
+        // Rising warm embers from chimney
+        for (let i = 0; i < 3; i++) {
+          const phase = (time * 1.3 + i * 0.33) % 1;
+          const ex = Math.round(cx + Math.sin(time * 5 + i * 2) * 3);
+          const ey = Math.round(y - 14 - phase * 16);
+          ctx.fillStyle = `rgba(255, 200, 110, ${(0.85 * (1 - phase)).toFixed(2)})`;
+          ctx.fillRect(ex, ey, 2, 2);
+        }
+      }
+      this.drawStationStatusOverlay(ctx, cx, y - 10, time, station);
+      return;
+    }
+
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 4, y + 4, 32, 28);
+    ctx.fillStyle = busy ? '#E87A35' : '#2C2522';
+    ctx.fillRect(x + 12, y + 18, 16, 12);
+    this.drawStationStatusOverlay(ctx, cx, y - 4, time, station);
+  }
+
+  private drawBeehive(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const cx = x + 18;
+    const hiveImg = this.assets.getImage('machineColmeia');
+
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+    ctx.fillRect(x + 3, y + 32, 30, 3);
+
+    if (hiveImg) {
+      AssetManager.drawCrisp(
+        ctx,
+        hiveImg,
+        0,
+        0,
+        hiveImg.naturalWidth,
+        hiveImg.naturalHeight,
+        Math.round(x - 6),
+        Math.round(y - 16),
+        48,
+        48
+      );
+    } else {
+      ctx.fillStyle = PALETTE.woodMid;
+      ctx.fillRect(x + 6, y + 4, 24, 28);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(x + 8, y + 10, 20, 4);
+      ctx.fillRect(x + 8, y + 18, 20, 4);
+    }
+
+    // Two tiny golden honeybees gently orbiting the hive
+    for (let i = 0; i < 2; i++) {
+      const ang = time * (2.8 + i * 0.9) + i * Math.PI;
+      const bx = Math.round(cx + Math.cos(ang) * (14 + i * 4));
+      const by = Math.round(y + 4 + Math.sin(ang * 1.5) * 6);
+      ctx.fillStyle = '#E8A849';
+      ctx.fillRect(bx, by, 2, 2);
+      ctx.fillStyle = '#1D1816';
+      ctx.fillRect(bx + 1, by, 1, 2);
+    }
+
+    // Glowing Honey-Ready badge floating above the hive
+    if (this.currentBeehiveReady) {
+      const bob = Math.round(Math.sin(time * 4.2) * 2);
+      const badgeColor = this.currentBeehiveMagical ? '#3FE0A0' : '#E8A849';
+      const by = Math.round(y - 18 + bob);
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(cx - 7, by - 7, 14, 13);
+      ctx.strokeStyle = badgeColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 6.5, by - 6.5, 13, 12);
+      ctx.fillStyle = badgeColor;
+      ctx.fillRect(cx - 3, by - 3, 6, 6);
+      ctx.fillStyle = '#FFF7DE';
+      ctx.fillRect(cx - 2, by - 2, 2, 2);
+    }
+  }
+
+  private drawPlacedSprinkler(
+    ctx: CanvasRenderingContext2D,
+    sp: PlacedSprinkler,
+    sprayTimer: number,
+    time: number
+  ): void {
+    const cx = sp.col * WORLD.TILE_SIZE + 16;
+    const cy = sp.row * WORLD.TILE_SIZE + 16;
+    const accent =
+      sp.tier === 'mist' ? '#3FE0A0' : sp.tier === 'quality' ? '#E8A849' : '#6EC6E6';
+
+    // Subtle tier base plate ring
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.35)';
+    ctx.fillRect(cx - 10, cy + 5, 20, 4);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 9.5, cy + 1.5, 19, 7);
+
+    const img = this.assets.getImage('machineAspersor');
+    if (img) {
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        cx - 14,
+        cy - 18,
+        28,
+        28
+      );
+    } else {
+      ctx.fillStyle = PALETTE.stoneLight;
+      ctx.fillRect(cx - 6, cy - 6, 12, 12);
+      ctx.fillStyle = accent;
+      ctx.fillRect(cx - 3, cy - 9, 6, 5);
+    }
+
+    // Animated morning droplet spray jets when newly woken
+    if (sprayTimer > 0) {
+      const spread = sp.tier === 'mist' ? 38 : sp.tier === 'quality' ? 28 : 22;
+      const dirs = 8;
+      ctx.save();
+      for (let i = 0; i < dirs; i++) {
+        const ang = (i * Math.PI * 2) / dirs + time * 4.5;
+        const r = ((time * 36 + i * 7) % spread) + 4;
+        const dx = Math.round(cx + Math.cos(ang) * r);
+        const dy = Math.round(cy - 4 + Math.sin(ang) * r * 0.72);
+        ctx.fillStyle = sp.tier === 'mist' ? '#A6FFE0' : '#8AD8F5';
+        ctx.fillRect(dx, dy, 2, 2);
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawTallGrassTuft(
+    ctx: CanvasRenderingContext2D,
+    node: TallGrassNode,
+    time: number
+  ): void {
+    const cx = Math.round(node.x);
+    const cy = Math.round(node.y);
+    const sway = Math.round(Math.sin(time * 2.4 + node.seed * 0.7) * 1.5);
+    const variant = Math.abs(Math.floor(node.seed)) % 3;
+
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.28)';
+    ctx.fillRect(cx - 9, cy + 5, 18, 3);
+
+    const cDark = variant === 1 ? '#294933' : '#2D5236';
+    const cMid = variant === 1 ? '#3F6E47' : '#467B4C';
+    const cTip = variant === 2 ? '#8AB864' : '#6EA057';
+
+    // Clustered swaying grass blades
+    const blades = [-7, -4, -1, 2, 5, 7];
+    for (let i = 0; i < blades.length; i++) {
+      const bx = cx + blades[i];
+      const h = 9 + ((i + variant) % 3) * 3;
+      ctx.fillStyle = i % 2 === 0 ? cDark : cMid;
+      ctx.fillRect(bx, cy + 5 - h, 2, h);
+      ctx.fillStyle = cTip;
+      ctx.fillRect(bx + sway, cy + 4 - h, 2, 3);
+    }
+  }
+
+  private drawDigSpot(
+    ctx: CanvasRenderingContext2D,
+    spot: DigSpotNode,
+    time: number
+  ): void {
+    const cx = Math.round(spot.x);
+    const cy = Math.round(spot.y);
+    const wiggle = Math.round(Math.sin(time * 4.5 + spot.phase) * 1.2);
+
+    // Upturned dark earth mound
+    ctx.fillStyle = '#3B281E';
+    ctx.fillRect(cx - 9, cy - 2, 18, 7);
+    ctx.fillStyle = '#5A3E2D';
+    ctx.fillRect(cx - 7, cy - 4, 14, 5);
+
+    // 3 classic swaying artifact stems
+    ctx.fillStyle = '#241711';
+    ctx.fillRect(cx - 5 + wiggle, cy - 10, 2, 7);
+    ctx.fillRect(cx - 1 - wiggle, cy - 12, 2, 9);
+    ctx.fillRect(cx + 3 + wiggle, cy - 9, 2, 6);
+
+    // Subtle golden relic glint
+    const glint = Math.sin(time * 3.8 + spot.phase * 1.9);
+    if (glint > 0.55) {
+      ctx.fillStyle = '#FFF0B8';
+      ctx.fillRect(cx - 1, cy - 7, 2, 2);
+    }
+  }
+
+  private drawChargeTileHighlights(
+    ctx: CanvasRenderingContext2D,
+    tiles: Array<{ col: number; row: number }>,
+    tierColor: string,
+    time: number
+  ): void {
+    const pulse = 0.7 + 0.3 * Math.sin(time * 8.5);
+    ctx.save();
+    for (const tile of tiles) {
+      const x = tile.col * WORLD.TILE_SIZE;
+      const y = tile.row * WORLD.TILE_SIZE;
+      ctx.globalAlpha = 0.24 * pulse;
+      ctx.fillStyle = tierColor;
+      ctx.fillRect(x + 2, y + 2, WORLD.TILE_SIZE - 4, WORLD.TILE_SIZE - 4);
+      ctx.globalAlpha = 0.92 * pulse;
+      ctx.strokeStyle = tierColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, WORLD.TILE_SIZE - 4, WORLD.TILE_SIZE - 4);
+    }
     ctx.restore();
   }
 

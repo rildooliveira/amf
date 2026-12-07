@@ -10,6 +10,7 @@ export type AssetCategory =
   | 'nature'
   | 'flowers'
   | 'animals'
+  | 'machines'
   | 'ui'
   | 'xbox_store';
 
@@ -498,6 +499,51 @@ export const ASSET_MANIFEST = {
     path: '/assets/ui/world_map.jpg',
     category: 'ui',
   },
+  // Stage 11B-2: 4 New Farm & Exploration Tools
+  uiFoice: {
+    path: '/assets/ui/foice.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiBaldeLeite: {
+    path: '/assets/ui/balde_leite.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiTesouraTosa: {
+    path: '/assets/ui/tesoura_tosa.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  uiPaEscavacao: {
+    path: '/assets/ui/pa_escavacao.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+
+  // ===== Stage 11B-2: 3 Farm Automation & Processing Machines =====
+  machineAspersor: {
+    path: '/assets/machines/aspersor.png',
+    category: 'machines',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  machineFornalha: {
+    path: '/assets/machines/fornalha.png',
+    category: 'machines',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  machineColmeia: {
+    path: '/assets/machines/colmeia.png',
+    category: 'machines',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== 14 Closed Exterior Buildings =====
   buildingFarmhouse: {
@@ -680,6 +726,31 @@ export const ASSET_MANIFEST = {
   },
   gearSwordMist: {
     path: '/assets/gear/sword_mist.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  // Stage 11B-2: Expanded Mines Arsenal
+  gearBomba: {
+    path: '/assets/gear/bomba.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  gearAnelIma: {
+    path: '/assets/gear/anel_ima.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  gearMarteloGuerra: {
+    path: '/assets/gear/martelo_guerra.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  gearCajadoBruma: {
+    path: '/assets/gear/cajado_bruma.png',
     category: 'gear',
     frameWidth: 64,
     frameHeight: 64,
