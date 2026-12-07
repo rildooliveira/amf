@@ -70,7 +70,24 @@ export type ItemId =
   | 'gear_helmet_iron'
   | 'gear_armor_plate'
   | 'gear_boots_iron'
-  | 'gear_amulet_mist';
+  | 'gear_amulet_mist'
+  // Stage 11B-1: 4 Wild Harvestable Flowers
+  | 'flower_lirio_bruma'
+  | 'flower_dente_ouro'
+  | 'flower_lavanda_cinza'
+  | 'flower_rosa_noturna'
+  // Stage 11B-1: 3 Fireplace Home Cooking Dishes
+  | 'food_turnip_soup'
+  | 'food_flower_tea'
+  | 'food_fish_stew'
+  // Stage 11B-1: 7 Farm Livestock Products
+  | 'animal_egg'
+  | 'animal_duck_egg'
+  | 'animal_duck_feather'
+  | 'animal_milk'
+  | 'animal_goat_milk'
+  | 'animal_wool'
+  | 'animal_mist_truffle';
 
 /** Backward-compatible alias used by icons/hotbar */
 export type HotbarItemId = ItemId;
@@ -162,6 +179,7 @@ export const BACKPACK_TIER_SLOTS: Record<BackpackTier, number> = {
 
 export const INVENTORY_SIZE = 12;
 export const HOTBAR_SIZE = 6;
+export const CHEST_SIZE = 36;
 
 export const CROP_CATALOG: Record<CropId, CropDefinition> = {
   mist_turnip: {
@@ -726,6 +744,163 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 210,
     energyRestore: null,
   },
+  // ===== Stage 11B-1: 4 Harvestable Wild Flowers =====
+  flower_lirio_bruma: {
+    id: 'flower_lirio_bruma',
+    kind: 'forage',
+    names: { 'pt-BR': 'Lírio da Bruma', en: 'Mist Lily' },
+    descriptions: {
+      'pt-BR': 'Flor luminosa que brota na umidade do vale. Vendável, presenteável e usada na Lareira ou Alquimia.',
+      en: 'Luminous blossom thriving in valley mist. Sellable, giftable, and used at the Fireplace or Alchemy Bench.',
+    },
+    sellPrice: 35,
+    energyRestore: 12,
+  },
+  flower_dente_ouro: {
+    id: 'flower_dente_ouro',
+    kind: 'forage',
+    names: { 'pt-BR': 'Dente-de-Ouro', en: 'Golden Dandelion' },
+    descriptions: {
+      'pt-BR': 'Flor silvestre dourada com aroma adocicado. Ótima para chás na Lareira, alquimia e presentes.',
+      en: 'Sweet-scented golden wildflower. Wonderful for Fireplace tea, alchemy, and heartfelt gifts.',
+    },
+    sellPrice: 30,
+    energyRestore: 10,
+  },
+  flower_lavanda_cinza: {
+    id: 'flower_lavanda_cinza',
+    kind: 'forage',
+    names: { 'pt-BR': 'Lavanda Cinza', en: 'Ash Lavender' },
+    descriptions: {
+      'pt-BR': 'Ramo aromático de pétalas lilases calmantes. Muito apreciada para chás aromáticos e presentes.',
+      en: 'Soothing lilac-petaled sprig prized across Cinzaverde for calming teas and thoughtful gifts.',
+    },
+    sellPrice: 45,
+    energyRestore: 14,
+  },
+  flower_rosa_noturna: {
+    id: 'flower_rosa_noturna',
+    kind: 'forage',
+    names: { 'pt-BR': 'Rosa Noturna', en: 'Night Rose' },
+    descriptions: {
+      'pt-BR': 'Rosa rara de pétalas aveludadas que exala perfume ao entardecer. Muito valiosa em chás, alquimia e romance.',
+      en: 'Rare velvety rose fragrant at twilight. Prized for teas, alchemy, and romantic gifts.',
+    },
+    sellPrice: 65,
+    energyRestore: 18,
+  },
+  // ===== Stage 11B-1: 3 Fireplace Home Cooking Dishes =====
+  food_turnip_soup: {
+    id: 'food_turnip_soup',
+    kind: 'food',
+    names: { 'pt-BR': 'Sopa de Nabo', en: 'Turnip Soup' },
+    descriptions: {
+      'pt-BR': 'Caldo fumegante cozido na lareira com Nabos da Bruma. Restaura +60 de Energia.',
+      en: 'Steaming hearth-simmered Mist-Turnip broth. Restores +60 Energy.',
+    },
+    sellPrice: 140,
+    energyRestore: 60,
+  },
+  food_flower_tea: {
+    id: 'food_flower_tea',
+    kind: 'food',
+    names: { 'pt-BR': 'Chá de Flores', en: 'Flower Tea' },
+    descriptions: {
+      'pt-BR': 'Infusão aromática de Erva-Doce e flores silvestres do vale. Restaura +55 de Energia.',
+      en: 'Fragrant infusion of Ash-Fennel and wild valley blossoms. Restores +55 Energy.',
+    },
+    sellPrice: 130,
+    energyRestore: 55,
+  },
+  food_fish_stew: {
+    id: 'food_fish_stew',
+    kind: 'food',
+    names: { 'pt-BR': 'Ensopado de Peixe', en: 'Fish Stew' },
+    descriptions: {
+      'pt-BR': 'Prato robusto de peixe fresco e nabo na panela de ferro. Restaura +95 de Energia e concede +10% velocidade temporária!',
+      en: 'Hearty iron-pot stew of fresh fish and turnip. Restores +95 Energy and grants +10% movement speed temporarily!',
+    },
+    sellPrice: 210,
+    energyRestore: 95,
+  },
+  // ===== Stage 11B-1: 7 Farm Animal Products =====
+  animal_egg: {
+    id: 'animal_egg',
+    kind: 'forage',
+    names: { 'pt-BR': 'Ovo Caipira', en: 'Farm Egg' },
+    descriptions: {
+      'pt-BR': 'Ovo fresco colhido das galinhas da Fazenda Raiz-Funda. Restaura +20 de Energia.',
+      en: 'Fresh egg gathered from Deep-Root Farm hens. Restores +20 Energy.',
+    },
+    sellPrice: 45,
+    energyRestore: 20,
+  },
+  animal_duck_egg: {
+    id: 'animal_duck_egg',
+    kind: 'forage',
+    names: { 'pt-BR': 'Ovo de Pato', en: 'Duck Egg' },
+    descriptions: {
+      'pt-BR': 'Ovo cremoso de pato muito procurado na padaria e culinária. Restaura +25 de Energia.',
+      en: 'Rich, creamy duck egg sought after by bakers. Restores +25 Energy.',
+    },
+    sellPrice: 65,
+    energyRestore: 25,
+  },
+  animal_duck_feather: {
+    id: 'animal_duck_feather',
+    kind: 'processed',
+    names: { 'pt-BR': 'Pena de Pato', en: 'Duck Feather' },
+    descriptions: {
+      'pt-BR': 'Pena macia iridescente solta pelos patos do cercado. Presente raro e valioso.',
+      en: 'Soft iridescent feather shed by farm ducks. A rare and valued gift.',
+    },
+    sellPrice: 95,
+    energyRestore: null,
+  },
+  animal_milk: {
+    id: 'animal_milk',
+    kind: 'forage',
+    names: { 'pt-BR': 'Leite Fresco', en: 'Fresh Milk' },
+    descriptions: {
+      'pt-BR': 'Leite puro e adocicado ordenhado das vacas da fazenda. Restaura +32 de Energia.',
+      en: 'Sweet, pure milk from the farm cows. Restores +32 Energy.',
+    },
+    sellPrice: 85,
+    energyRestore: 32,
+  },
+  animal_goat_milk: {
+    id: 'animal_goat_milk',
+    kind: 'forage',
+    names: { 'pt-BR': 'Leite de Cabra', en: 'Goat Milk' },
+    descriptions: {
+      'pt-BR': 'Leite encorpado e nutritivo muito valorizado em Cinzaverde. Restaura +40 de Energia.',
+      en: 'Rich, nourishing goat milk prized across Cinzaverde. Restores +40 Energy.',
+    },
+    sellPrice: 115,
+    energyRestore: 40,
+  },
+  animal_wool: {
+    id: 'animal_wool',
+    kind: 'processed',
+    names: { 'pt-BR': 'Lã Macia', en: 'Soft Wool' },
+    descriptions: {
+      'pt-BR': 'Velo espesso e quente das ovelhas do cercado. Muito procurado pela Alfaiataria.',
+      en: 'Thick, warm fleece from the pasture sheep. Highly sought by the Tailor Shop.',
+    },
+    sellPrice: 135,
+    energyRestore: null,
+  },
+  animal_mist_truffle: {
+    id: 'animal_mist_truffle',
+    kind: 'forage',
+    names: { 'pt-BR': 'Trufa da Névoa', en: 'Mist Truffle' },
+    descriptions: {
+      'pt-BR': 'Iguaria subterrânea raríssima desenterrada pelo porco perto do cercado! Vale 260 ouros.',
+      en: 'Extremely rare subterranean delicacy rooted up by the farm pig! Worth 260 gold.',
+    },
+    sellPrice: 260,
+    energyRestore: 45,
+  },
 };
 
 export interface InventorySlot {
@@ -816,6 +991,8 @@ export const ARABLE_BOUNDS = {
 export class FarmingSystem {
   /** Expandable Backpack inventory: Small (12 slots) -> Medium (24 slots) -> Large Explorer (36 slots); slots 0..5 are the Quick Hotbar */
   public inventory: InventorySlot[] = [];
+  /** Persistent 36-slot Farmhouse Storage Chest */
+  public chest: InventorySlot[] = [];
   public backpackTier: BackpackTier = 1;
   public backpackUpgraded = false;
   public selectedSlot = 0;
@@ -904,6 +1081,11 @@ export class FarmingSystem {
       this.inventory.push({ index: i, id: null, kind: null, quantity: null });
     }
 
+    this.chest = [];
+    for (let i = 0; i < CHEST_SIZE; i++) {
+      this.chest.push({ index: i, id: null, kind: null, quantity: null });
+    }
+
     this.tiles.clear();
     for (let r = ARABLE_BOUNDS.MIN_ROW; r <= ARABLE_BOUNDS.MAX_ROW; r++) {
       for (let c = ARABLE_BOUNDS.MIN_COL; c <= ARABLE_BOUNDS.MAX_COL; c++) {
@@ -945,6 +1127,81 @@ export class FarmingSystem {
 
   public getInventorySnapshots(): InventorySlotSnapshot[] {
     return this.inventory.map((s) => ({ ...s }));
+  }
+
+  public getChestSnapshots(): InventorySlotSnapshot[] {
+    return this.chest.map((s) => ({ ...s }));
+  }
+
+  /**
+   * Moves an entire stack (or tool) from the player's Backpack slot into the 36-slot House Chest.
+   */
+  public transferBagToChest(bagIndex: number): boolean {
+    const src = this.inventory[bagIndex];
+    if (!src || !src.id) return false;
+    const def = ITEM_CATALOG[src.id];
+    if (!def) return false;
+
+    // Stackable items try to merge into an existing chest stack first
+    if (src.quantity !== null) {
+      const existing = this.chest.find((s) => s.id === src.id && s.quantity !== null);
+      if (existing && existing.quantity !== null) {
+        existing.quantity += src.quantity;
+        src.id = null;
+        src.kind = null;
+        src.cropId = undefined;
+        src.quantity = null;
+        return true;
+      }
+    }
+
+    const empty = this.chest.find((s) => s.id === null);
+    if (!empty) return false;
+    empty.id = src.id;
+    empty.kind = src.kind;
+    empty.cropId = src.cropId;
+    empty.quantity = src.quantity;
+
+    src.id = null;
+    src.kind = null;
+    src.cropId = undefined;
+    src.quantity = null;
+    return true;
+  }
+
+  /**
+   * Moves an entire stack (or tool) from the 36-slot House Chest back into the player's Backpack.
+   */
+  public transferChestToBag(chestIndex: number): boolean {
+    const src = this.chest[chestIndex];
+    if (!src || !src.id) return false;
+    const def = ITEM_CATALOG[src.id];
+    if (!def) return false;
+
+    if (src.quantity !== null) {
+      const existing = this.inventory.find((s) => s.id === src.id && s.quantity !== null);
+      if (existing && existing.quantity !== null) {
+        existing.quantity += src.quantity;
+        src.id = null;
+        src.kind = null;
+        src.cropId = undefined;
+        src.quantity = null;
+        return true;
+      }
+    }
+
+    const empty = this.inventory.find((s) => s.id === null);
+    if (!empty) return false;
+    empty.id = src.id;
+    empty.kind = src.kind;
+    empty.cropId = src.cropId;
+    empty.quantity = src.quantity;
+
+    src.id = null;
+    src.kind = null;
+    src.cropId = undefined;
+    src.quantity = null;
+    return true;
   }
 
   public getEquippedSlot(): InventorySlot {
@@ -1310,7 +1567,9 @@ export class FarmingSystem {
   public getTargetTileAhead(
     playerX: number,
     playerY: number,
-    facing: Direction
+    facing: Direction,
+    maxCols: number = WORLD.EXPANDED_COLS,
+    maxRows: number = WORLD.EXPANDED_ROWS
   ): { col: number; row: number } {
     const baseCol = Math.floor(playerX / WORLD.TILE_SIZE);
     const baseRow = Math.floor((playerY - 6) / WORLD.TILE_SIZE);
@@ -1323,8 +1582,8 @@ export class FarmingSystem {
     else if (facing === 'east') dc = 1;
 
     return {
-      col: Math.max(0, Math.min(WORLD.COLS - 1, baseCol + dc)),
-      row: Math.max(0, Math.min(WORLD.ROWS - 1, baseRow + dr)),
+      col: Math.max(0, Math.min(maxCols - 1, baseCol + dc)),
+      row: Math.max(0, Math.min(maxRows - 1, baseRow + dr)),
     };
   }
 
@@ -1641,6 +1900,7 @@ export class FarmingSystem {
     backpackTier?: BackpackTier;
     backpackUpgraded: boolean;
     inventorySlots: InventorySlotSnapshot[];
+    chestSlots?: InventorySlotSnapshot[];
     plots: Array<{
       col: number;
       row: number;
@@ -1684,6 +1944,24 @@ export class FarmingSystem {
         });
       } else {
         this.inventory.push({ index: i, id: null, kind: null, quantity: null });
+      }
+    }
+
+    this.chest = [];
+    const savedChest = data.chestSlots ?? [];
+    for (let i = 0; i < CHEST_SIZE; i++) {
+      const saved = savedChest[i];
+      if (saved && saved.id && ITEM_CATALOG[saved.id]) {
+        const def = ITEM_CATALOG[saved.id];
+        this.chest.push({
+          index: i,
+          id: def.id,
+          kind: def.kind,
+          cropId: def.cropId,
+          quantity: def.kind === 'tool' ? null : saved.quantity ?? 1,
+        });
+      } else {
+        this.chest.push({ index: i, id: null, kind: null, quantity: null });
       }
     }
 

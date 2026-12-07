@@ -79,6 +79,7 @@ export interface SaveGameData {
     backpackTier?: BackpackTier;
     backpackUpgraded: boolean;
     inventorySlots: InventorySlotSnapshot[];
+    chestSlots?: InventorySlotSnapshot[];
     ownedFurnitureIds: FurnitureId[];
     ownedOutfitIds: OutfitId[];
   };
@@ -117,6 +118,9 @@ export interface SaveGameData {
     eternalPactUnlocked: boolean;
     unlockedExpansions?: UnlockedExpansions;
     enteredBuildingNpcs?: NpcId[];
+    totalFlowersHarvested?: number;
+    totalAnimalProductsCollected?: number;
+    totalAnimalsPetted?: number;
   };
   equipment?: EquipmentLoadout;
   settings?: {

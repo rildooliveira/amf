@@ -37,6 +37,7 @@ export interface InputState {
     // Stage 08A/08B: Debug shortcuts ([F2] +200 Affinity, [F3] +Skill XP)
     debugAddAffinity: boolean;
     debugAddSkillXp: boolean;
+    dismountHorse: boolean;
   };
 }
 
@@ -83,6 +84,7 @@ export class InputManager {
     tabNext: false,
     debugAddAffinity: false,
     debugAddSkillXp: false,
+    dismountHorse: false,
   };
 
   private prevGamepad: PrevGamepadButtons = {
@@ -141,6 +143,7 @@ export class InputManager {
       radialReleased: false,
       debugAddAffinity: false,
       debugAddSkillXp: false,
+      dismountHorse: false,
     },
   };
 
@@ -264,6 +267,8 @@ export class InputManager {
     } else if (code === 'KeyX') {
       this.queuedActions.useItem = true;
       this.queuedActions.eatItem = true;
+    } else if (code === 'KeyF') {
+      this.queuedActions.dismountHorse = true;
     } else if (code === 'Escape') {
       this.queuedActions.cancel = true;
     } else if (code === 'Digit1' || code === 'Numpad1') {
@@ -336,6 +341,7 @@ export class InputManager {
     jp.radialReleased = false;
     jp.debugAddAffinity = this.queuedActions.debugAddAffinity;
     jp.debugAddSkillXp = this.queuedActions.debugAddSkillXp;
+    jp.dismountHorse = this.queuedActions.dismountHorse;
 
     this.queuedActions.confirm = false;
     this.queuedActions.cancel = false;
@@ -359,6 +365,7 @@ export class InputManager {
     this.queuedActions.tabNext = false;
     this.queuedActions.debugAddAffinity = false;
     this.queuedActions.debugAddSkillXp = false;
+    this.queuedActions.dismountHorse = false;
 
     // 1. Keyboard directional movement & held keys
     let kbX = 0;

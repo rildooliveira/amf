@@ -164,12 +164,24 @@ export function CharacterCreatorModal({
 
       if (customSheet) {
         const row = PREVIEW_DIR_ROW[facing];
+        const frameW = Math.floor(customSheet.width / 4);
+        const frameH = Math.floor(customSheet.height / 4);
         const drawW = Math.round(192 * bodyScaleX);
         const drawH = Math.round(192 * bodyScaleY);
         const drawX = Math.round(96 - drawW * 0.5);
         const drawY = Math.round(178 - drawH);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(customSheet, animFrame * 64, row * 64, 64, 64, drawX, drawY, drawW, drawH);
+        ctx.drawImage(
+          customSheet,
+          animFrame * frameW,
+          row * frameH,
+          frameW,
+          frameH,
+          drawX,
+          drawY,
+          drawW,
+          drawH
+        );
       } else {
         drawLayeredPlayerSprite(ctx, 96, 166, facing, true, animFrame, elapsed, appearance, 4);
       }

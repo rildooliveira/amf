@@ -27,9 +27,15 @@ import {
   getStationDef,
 } from '../data/economy';
 import {
+  canCookFireplaceRecipe,
+  consumeFireplaceIngredients,
+  FIREPLACE_RECIPES,
+} from '../data/fireplaceRecipes';
+import {
   buildBarnScene03Nodes,
   buildBartolomeuBark,
   buildChurchOrGymNpcBark,
+  buildCitizenDialogueNodes,
   buildClaraBark,
   buildDatingScene,
   buildFamilyQuestScene,
@@ -111,6 +117,7 @@ import {
 } from './characterStats';
 import { CivicSystem } from './civic';
 import {
+  ChestPaneFocus,
   CivicBoardTab,
   DaySummaryData,
   Direction,
@@ -132,6 +139,7 @@ import {
 } from './config';
 import { CraftingSystem } from './crafting';
 import {
+  CHEST_SIZE,
   FarmingSystem,
   HOTBAR_SIZE,
   isEdibleItem,
@@ -143,7 +151,14 @@ import {
 import { FISH_SPECIES, FishingMinigameSystem } from './fishing';
 import { I18nManager } from './i18n';
 import { InputManager } from './input';
-import { ExpansionBlockadeZone, GameMap, NpcEntity } from './map';
+import {
+  ExpansionBlockadeZone,
+  GameMap,
+  NpcEntity,
+  TownCitizenEntity,
+  WildFlowerNode,
+  WorldAnimalEntity,
+} from './map';
 import { MINE_CONFIG, MinesSystem } from './mines';
 import { Player } from './player';
 import { Renderer } from './renderer';
@@ -164,6 +179,7 @@ const LEDGER_TABS_ORDER: LedgerTab[] = [
   'cards',
   'relationships',
   'achievements',
+  'goals',
 ];
 
 const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
@@ -238,6 +254,18 @@ export class GameEngine {
   private characterEquipSelectedIndex = 0;
   private worldMapOpen = false;
   private unlockedExpansions: UnlockedExpansions = { ...DEFAULT_UNLOCKED_EXPANSIONS };
+
+  // Stage 11B-1: 36-Slot House Chest, Fireplace Cooking, Speed Buff & Valley Goals Counters
+  private chestOpen = false;
+  private chestFocusPane: ChestPaneFocus = 'bag';
+  private chestBagSelectedIndex = 0;
+  private chestBoxSelectedIndex = 0;
+  private cookingOpen = false;
+  private cookingSelectedIndex = 0;
+  private stewSpeedBuffMinutes = 0;
+  private totalFlowersHarvested = 0;
+  private totalAnimalProductsCollected = 0;
+  private totalAnimalsPetted = 0;
 
   private radialOpen = false;
   private radialHoveredIndex = 0;
@@ -641,6 +669,18 @@ export class GameEngine {
       worldMapOpen: this.worldMapOpen,
       worldMapUrl: this.assets.getImageUrl('uiWorldMap'),
       unlockedExpansions: { ...this.unlockedExpansions },
+      chestOpen: this.chestOpen,
+      chestSlots: this.farming.getChestSnapshots(),
+      chestFocusPane: this.chestFocusPane,
+      chestBagSelectedIndex: this.chestBagSelectedIndex,
+      chestBoxSelectedIndex: this.chestBoxSelectedIndex,
+      cookingOpen: this.cookingOpen,
+      cookingSelectedIndex: this.cookingSelectedIndex,
+      isMountedOnHorse: this.player.isMountedOnHorse,
+      stewSpeedBuffMinutes: Math.ceil(this.stewSpeedBuffMinutes),
+      totalFlowersHarvested: this.totalFlowersHarvested,
+      totalAnimalProductsCollected: this.totalAnimalProductsCollected,
+      totalAnimalsPetted: this.totalAnimalsPetted,
     };
   }
 
@@ -752,6 +792,18 @@ export class GameEngine {
       snap.worldMapOpen ? '1' : '0',
       snap.worldMapUrl ? '1' : '0',
       `${snap.unlockedExpansions.capitalBridge ? 1 : 0}${snap.unlockedExpansions.sanctuaryGate ? 1 : 0}${snap.unlockedExpansions.mistIsland ? 1 : 0}`,
+      snap.chestOpen ? '1' : '0',
+      snap.chestFocusPane,
+      snap.chestBagSelectedIndex,
+      snap.chestBoxSelectedIndex,
+      snap.chestSlots.map((s) => `${s.id ?? '-'}:${s.quantity ?? '-'}`).join(','),
+      snap.cookingOpen ? '1' : '0',
+      snap.cookingSelectedIndex,
+      snap.isMountedOnHorse ? '1' : '0',
+      snap.stewSpeedBuffMinutes,
+      snap.totalFlowersHarvested,
+      snap.totalAnimalProductsCollected,
+      snap.totalAnimalsPetted,
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -788,6 +840,8 @@ export class GameEngine {
     return (
       this.pauseOpen ||
       this.worldMapOpen ||
+      this.chestOpen ||
+      this.cookingOpen ||
       this.elevatorModalOpen ||
       this.fishing.isActive() ||
       this.dialogue.isActive() ||
@@ -912,6 +966,10 @@ export class GameEngine {
   private enterBuildingDoor(door: BuildingDoorZone): void {
     const def = getInteriorDefinition(door.targetMap);
     if (!def) return;
+    if (this.player.isMountedOnHorse) {
+      this.dismountHorse(true);
+      this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
+    }
     this.audio.playDoorOpen();
     this.beginMapTransition(def.id, def.spawnX, def.spawnY, 'north', 8.0, false);
   }
@@ -2302,6 +2360,9 @@ export class GameEngine {
   private advanceCraftingByClockDelta(beforeMinutes: number, afterMinutes: number): void {
     const delta = afterMinutes - beforeMinutes;
     if (delta <= 0) return;
+    if (this.stewSpeedBuffMinutes > 0) {
+      this.stewSpeedBuffMinutes = Math.max(0, this.stewSpeedBuffMinutes - delta);
+    }
     const newlyReady = this.crafting.advanceMinutes(delta);
     if (newlyReady.length > 0) {
       const lang = this.i18n.getLanguage();
@@ -2430,6 +2491,7 @@ export class GameEngine {
   }
 
   public eatSelectedInventoryItem(index = this.inventorySelectedIndex): void {
+    const eatenItemId = this.farming.inventory[index]?.id ?? null;
     const hasHerbalist = this.characterStats.hasProfession('botany_herbalist');
     const needsHp = this.mines.hp < this.mines.maxHp;
     const res = this.farming.eatFromSlot(index, hasHerbalist, needsHp);
@@ -2444,6 +2506,10 @@ export class GameEngine {
         `+${res.restored} ${label}${hpSuffix}`,
         '#3FE0A0'
       );
+      if (eatenItemId === 'food_fish_stew') {
+        this.stewSpeedBuffMinutes = 180;
+        this.pushToast(this.i18n.t('fireplaceSpeedBuffTag'), 'reward');
+      }
       this.playTone(587.33, 0.07, 0.05);
       setTimeout(() => this.playTone(739.99, 0.08, 0.045), 60);
       this.emitSnapshot(true);
@@ -2623,6 +2689,8 @@ export class GameEngine {
     if (this.sleepFadePhase !== 'none') return;
     this.sleepPromptOpen = false;
     this.ledgerOpen = false;
+    this.chestOpen = false;
+    this.cookingOpen = false;
     this.shopOpen = false;
     this.craftingOpenStation = null;
     this.civicBoardOpen = false;
@@ -2648,6 +2716,17 @@ export class GameEngine {
     this.relationships.resetDailyGifts();
     this.characterStats.resetDailyLimits();
     this.woodsMap.respawnWoodsForage();
+    this.farmMap.respawnDailyFlowers();
+    this.squareMap.respawnDailyFlowers();
+    this.churchMap.respawnDailyFlowers();
+    this.woodsMap.respawnDailyFlowers();
+    this.beachMap.respawnDailyFlowers();
+    this.farmMap.resetAnimalsDaily();
+    this.churchMap.resetAnimalsDaily();
+    this.woodsMap.resetAnimalsDaily();
+    this.beachMap.resetAnimalsDaily();
+    this.dismountHorse(true);
+    this.stewSpeedBuffMinutes = 0;
     this.mines.restoreFullHp();
     if (this.currentMap !== 'farm') {
       this.switchActiveMap('farm');
@@ -2693,6 +2772,7 @@ export class GameEngine {
         backpackTier: this.farming.backpackTier,
         backpackUpgraded: this.farming.backpackUpgraded,
         inventorySlots: this.farming.getInventorySnapshots(),
+        chestSlots: this.farming.getChestSnapshots(),
         ownedFurnitureIds: [...this.ownedFurnitureIds],
         ownedOutfitIds: [...this.ownedOutfitIds],
       },
@@ -2742,6 +2822,9 @@ export class GameEngine {
         eternalPactUnlocked: this.eternalPactUnlocked,
         unlockedExpansions: { ...this.unlockedExpansions },
         enteredBuildingNpcs: Array.from(this.enteredBuildingNpcs),
+        totalFlowersHarvested: this.totalFlowersHarvested,
+        totalAnimalProductsCollected: this.totalAnimalProductsCollected,
+        totalAnimalsPetted: this.totalAnimalsPetted,
       },
       equipment: { ...this.equipment },
       settings: {
@@ -2840,6 +2923,7 @@ export class GameEngine {
       backpackTier: data.economy.backpackTier,
       backpackUpgraded: data.economy.backpackUpgraded,
       inventorySlots: data.economy.inventorySlots,
+      chestSlots: data.economy.chestSlots,
       plots: data.farmPlots ?? [],
     });
     this.ownedFurnitureIds = [...(data.economy.ownedFurnitureIds ?? [])];
@@ -2881,6 +2965,9 @@ export class GameEngine {
     this.syncAllWelcomeNpcLocations();
     this.scene03Completed = Boolean(data.progression.scene03Completed);
     this.eternalPactUnlocked = Boolean(data.progression.eternalPactUnlocked);
+    this.totalFlowersHarvested = data.progression.totalFlowersHarvested ?? 0;
+    this.totalAnimalProductsCollected = data.progression.totalAnimalProductsCollected ?? 0;
+    this.totalAnimalsPetted = data.progression.totalAnimalsPetted ?? 0;
     this.unlockedExpansions = {
       ...DEFAULT_UNLOCKED_EXPANSIONS,
       ...(data.progression.unlockedExpansions ?? {}),
@@ -2900,6 +2987,8 @@ export class GameEngine {
 
     this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
     this.woodsMap.respawnWoodsForage();
+    this.dismountHorse(true);
+    this.stewSpeedBuffMinutes = 0;
 
     const safeMap: MapId =
       isValidMapId(data.currentMap) && data.currentMap !== 'mines' ? data.currentMap : 'farm';
@@ -2922,6 +3011,8 @@ export class GameEngine {
     this.gameState = 'PLAYING';
     this.pauseOpen = false;
     this.worldMapOpen = false;
+    this.chestOpen = false;
+    this.cookingOpen = false;
     this.ledgerOpen = false;
     this.shopOpen = false;
     this.craftingOpenStation = null;
@@ -3097,6 +3188,10 @@ export class GameEngine {
   }
 
   public enterMineFloor(floor: number): void {
+    if (this.player.isMountedOnHorse) {
+      this.dismountHorse(true);
+      this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
+    }
     const totalDays = this.timeManager.exportState().totalDaysElapsed;
     const res = this.mines.enterFloor(
       floor,
@@ -3112,6 +3207,347 @@ export class GameEngine {
       );
     }
     this.beginMapTransition('mines', 14.5 * WORLD.TILE_SIZE, 5.2 * WORLD.TILE_SIZE, 'south');
+  }
+
+  // ================= STAGE 11B-1: HOUSE CHEST, FIREPLACE COOKING, HORSE, ANIMALS, FLOWERS & CITIZENS =================
+
+  private isNearFireplace(): boolean {
+    const fp = this.map.fireplaceZone;
+    if (!fp) return false;
+    return Math.hypot(this.player.x - fp.x, this.player.y - fp.y) <= fp.radius;
+  }
+
+  public openHouseChest(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.chestOpen = true;
+    this.chestFocusPane = 'bag';
+    this.chestBagSelectedIndex = 0;
+    this.chestBoxSelectedIndex = 0;
+    this.radialOpen = false;
+    this.audio.playDoorOpen();
+    this.emitSnapshot(true);
+  }
+
+  public closeHouseChest(): void {
+    if (!this.chestOpen) return;
+    this.chestOpen = false;
+    this.audio.playDoorClose();
+    this.emitSnapshot(true);
+  }
+
+  public setChestPane(pane: ChestPaneFocus): void {
+    if (this.chestFocusPane === pane) return;
+    this.chestFocusPane = pane;
+    this.playTone(pane === 'bag' ? 480 : 540, 0.045, 0.035);
+    this.emitSnapshot();
+  }
+
+  public selectChestBagSlot(index: number): void {
+    const total = this.farming.inventory.length;
+    const clamped = Math.max(0, Math.min(total - 1, index));
+    this.chestFocusPane = 'bag';
+    if (clamped === this.chestBagSelectedIndex) {
+      this.emitSnapshot();
+      return;
+    }
+    this.chestBagSelectedIndex = clamped;
+    this.playTone(430 + clamped * 8, 0.035, 0.028);
+    this.emitSnapshot();
+  }
+
+  public selectChestBoxSlot(index: number): void {
+    const clamped = Math.max(0, Math.min(CHEST_SIZE - 1, index));
+    this.chestFocusPane = 'chest';
+    if (clamped === this.chestBoxSelectedIndex) {
+      this.emitSnapshot();
+      return;
+    }
+    this.chestBoxSelectedIndex = clamped;
+    this.playTone(470 + clamped * 6, 0.035, 0.028);
+    this.emitSnapshot();
+  }
+
+  public transferBagToChest(bagIndex = this.chestBagSelectedIndex): void {
+    const hadItem = Boolean(this.farming.inventory[bagIndex]?.id);
+    const moved = this.farming.transferBagToChest(bagIndex);
+    if (moved) {
+      this.playTone(587.33, 0.055, 0.045);
+      this.emitSnapshot(true);
+    } else if (hadItem) {
+      this.pushToast(this.i18n.t('houseChestFullToast'), 'warning');
+      this.playTone(210, 0.08, 0.05);
+    }
+  }
+
+  public transferChestToBag(chestIndex = this.chestBoxSelectedIndex): void {
+    const hadItem = Boolean(this.farming.chest[chestIndex]?.id);
+    const moved = this.farming.transferChestToBag(chestIndex);
+    if (moved) {
+      this.playTone(659.25, 0.055, 0.045);
+      this.emitSnapshot(true);
+    } else if (hadItem) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.08, 0.05);
+    }
+  }
+
+  private updateHouseChestModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel || jp.start || jp.toggleLedger) {
+      this.closeHouseChest();
+      return;
+    }
+    if (jp.tabPrev || jp.tabNext) {
+      this.setChestPane(this.chestFocusPane === 'bag' ? 'chest' : 'bag');
+      return;
+    }
+
+    const cols = 6;
+    if (this.chestFocusPane === 'bag') {
+      const total = this.farming.inventory.length;
+      if (jp.menuRight) {
+        if ((this.chestBagSelectedIndex + 1) % cols === 0) {
+          this.setChestPane('chest');
+        } else {
+          this.selectChestBagSlot((this.chestBagSelectedIndex + 1) % total);
+        }
+      } else if (jp.menuLeft) {
+        this.selectChestBagSlot((this.chestBagSelectedIndex - 1 + total) % total);
+      } else if (jp.menuDown) {
+        this.selectChestBagSlot((this.chestBagSelectedIndex + cols) % total);
+      } else if (jp.menuUp) {
+        this.selectChestBagSlot((this.chestBagSelectedIndex - cols + total) % total);
+      }
+      if (jp.confirm || jp.harvestOrInteract) {
+        this.transferBagToChest(this.chestBagSelectedIndex);
+      }
+    } else {
+      const total = CHEST_SIZE;
+      if (jp.menuLeft) {
+        if (this.chestBoxSelectedIndex % cols === 0) {
+          this.setChestPane('bag');
+        } else {
+          this.selectChestBoxSlot((this.chestBoxSelectedIndex - 1 + total) % total);
+        }
+      } else if (jp.menuRight) {
+        this.selectChestBoxSlot((this.chestBoxSelectedIndex + 1) % total);
+      } else if (jp.menuDown) {
+        this.selectChestBoxSlot((this.chestBoxSelectedIndex + cols) % total);
+      } else if (jp.menuUp) {
+        this.selectChestBoxSlot((this.chestBoxSelectedIndex - cols + total) % total);
+      }
+      if (jp.confirm || jp.harvestOrInteract) {
+        this.transferChestToBag(this.chestBoxSelectedIndex);
+      }
+    }
+  }
+
+  public openFireplaceCooking(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.cookingOpen = true;
+    this.cookingSelectedIndex = 0;
+    this.radialOpen = false;
+    this.playTone(523.25, 0.06, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeFireplaceCooking(): void {
+    if (!this.cookingOpen) return;
+    this.cookingOpen = false;
+    this.playTone(392, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public selectCookingRecipe(index: number): void {
+    const total = FIREPLACE_RECIPES.length;
+    const clamped = ((index % total) + total) % total;
+    if (clamped === this.cookingSelectedIndex) return;
+    this.cookingSelectedIndex = clamped;
+    this.playTone(460 + clamped * 36, 0.04, 0.032);
+    this.emitSnapshot();
+  }
+
+  public cookFireplaceRecipe(index = this.cookingSelectedIndex): void {
+    const recipe = FIREPLACE_RECIPES[index];
+    if (!recipe) return;
+    this.cookingSelectedIndex = index;
+
+    if (!canCookFireplaceRecipe(this.farming, recipe)) {
+      this.pushToast(this.i18n.t('fireplaceMissingToast'), 'warning');
+      this.playTone(210, 0.08, 0.05);
+      return;
+    }
+
+    // Verify space before consuming ingredients
+    const hasSpace = this.farming.inventory.some(
+      (s) => s.id === null || s.id === recipe.outputItemId
+    );
+    if (!hasSpace) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.08, 0.05);
+      return;
+    }
+
+    consumeFireplaceIngredients(this.farming, recipe);
+    this.farming.addItemToInventory(recipe.outputItemId, 1);
+    const lang = this.i18n.getLanguage();
+    this.pushToast(`${this.i18n.t('fireplaceCookedToast')}: ${recipe.names[lang]}`, 'reward');
+    this.grantSkillXp('farming', 24);
+    this.playTone(587.33, 0.07, 0.05);
+    setTimeout(() => this.playTone(783.99, 0.09, 0.045), 65);
+    this.emitSnapshot(true);
+  }
+
+  private updateFireplaceCookingModal(input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.cancel || jp.start) {
+      this.closeFireplaceCooking();
+      return;
+    }
+    if (jp.menuDown || jp.menuRight) {
+      this.selectCookingRecipe(this.cookingSelectedIndex + 1);
+    } else if (jp.menuUp || jp.menuLeft) {
+      this.selectCookingRecipe(this.cookingSelectedIndex - 1);
+    }
+    if (jp.confirm || jp.harvestOrInteract) {
+      this.cookFireplaceRecipe(this.cookingSelectedIndex);
+    }
+  }
+
+  public dismountHorse(silent = false): void {
+    if (!this.player.isMountedOnHorse) return;
+    this.player.isMountedOnHorse = false;
+    const horse = this.farmMap.animals.find((a) => a.role === 'mount');
+    if (horse) {
+      horse.mountedHidden = false;
+      if (this.currentMap === 'farm') {
+        horse.x = Math.max(horse.bounds.minX, Math.min(horse.bounds.maxX, this.player.x + 28));
+        horse.y = Math.max(horse.bounds.minY, Math.min(horse.bounds.maxY, this.player.y));
+      } else {
+        horse.x = horse.homeX;
+        horse.y = horse.homeY;
+      }
+      horse.targetX = horse.x;
+      horse.targetY = horse.y;
+    }
+    if (!silent) {
+      this.pushToast(this.i18n.t('horseDismountedToast'), 'reward');
+      this.playTone(392, 0.07, 0.045);
+      this.emitSnapshot(true);
+    }
+  }
+
+  private harvestWildFlower(fl: WildFlowerNode): void {
+    const hasGatherer = this.characterStats.hasProfession('botany_gatherer');
+    const qty = hasGatherer && Math.random() < 0.3 ? 2 : 1;
+    const added = this.farming.addItemToInventory(fl.itemId, qty);
+    if (!added) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.08, 0.05);
+      return;
+    }
+    fl.collected = true;
+    this.totalFlowersHarvested += 1;
+    const lang = this.i18n.getLanguage();
+    const itemName = ITEM_CATALOG[fl.itemId].names[lang];
+    this.farming.spawnBurst(fl.x, fl.y - 8, '#D9B45B', '#3FE0A0', 10);
+    this.farming.spawnFloatingText(fl.x, fl.y - 20, `+${qty} ${itemName}`, '#3FE0A0');
+    this.pushToast(`${itemName} · ${this.i18n.t('flowerPickedToast')}`, 'reward');
+    this.grantSkillXp('botany', 12);
+    this.playTone(622.25, 0.06, 0.045);
+    setTimeout(() => this.playTone(830.61, 0.08, 0.04), 55);
+    this.emitSnapshot(true);
+  }
+
+  private interactWithAnimal(animal: WorldAnimalEntity): void {
+    const lang = this.i18n.getLanguage();
+    const animalName = animal.names[lang];
+
+    if (animal.role === 'mount') {
+      if (isInteriorMap(this.currentMap) || this.currentMap === 'mines') {
+        this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'warning');
+        return;
+      }
+      this.player.isMountedOnHorse = true;
+      animal.mountedHidden = true;
+      this.farming.spawnBurst(this.player.x, this.player.y - 12, '#D9B45B', '#EFE4CE', 10);
+      this.pushToast(this.i18n.t('horseMountedToast'), 'reward');
+      this.playTone(523.25, 0.07, 0.05);
+      setTimeout(() => this.playTone(659.25, 0.09, 0.045), 60);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (animal.role === 'pet') {
+      if (animal.pettedToday) {
+        this.farming.spawnFloatingText(animal.x, animal.y - 32, '♥', '#D65A6D');
+        this.pushToast(`${animalName}: ${this.i18n.t('petAlreadyPettedToast')}`, 'affinity');
+        this.playTone(493.88, 0.05, 0.035);
+        return;
+      }
+      animal.pettedToday = true;
+      this.totalAnimalsPetted += 1;
+      this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 5);
+      this.farming.spawnBurst(animal.x, animal.y - 16, '#D65A6D', '#EFE4CE', 10);
+      this.farming.spawnFloatingText(animal.x, animal.y - 34, '♥ +5', '#3FE0A0');
+      this.pushToast(`${animalName} · ${this.i18n.t('petEnergizedToast')}`, 'affinity');
+      this.playTone(587.33, 0.06, 0.045);
+      setTimeout(() => this.playTone(783.99, 0.08, 0.04), 60);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (animal.role === 'livestock') {
+      if (animal.collectedToday) {
+        this.farming.spawnFloatingText(animal.x, animal.y - 32, '♥', '#D9B45B');
+        this.pushToast(`${animalName}: ${this.i18n.t('animalAlreadyCollectedToast')}`, 'affinity');
+        this.playTone(440, 0.05, 0.035);
+        return;
+      }
+      const produceId =
+        animal.altProduceItemId && (this.timeManager.exportState().day % 2 === 0)
+          ? animal.altProduceItemId
+          : animal.produceItemId;
+      if (!produceId) return;
+      const added = this.farming.addItemToInventory(produceId, 1);
+      if (!added) {
+        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        this.playTone(210, 0.08, 0.05);
+        return;
+      }
+      animal.collectedToday = true;
+      animal.pettedToday = true;
+      this.totalAnimalProductsCollected += 1;
+      this.totalAnimalsPetted += 1;
+      const itemName = ITEM_CATALOG[produceId].names[lang];
+      this.farming.spawnBurst(animal.x, animal.y - 16, '#D9B45B', '#3FE0A0', 12);
+      this.farming.spawnFloatingText(animal.x, animal.y - 34, `+1 ${itemName}`, '#D9B45B');
+      this.pushToast(`${animalName} · ${this.i18n.t('animalCollectedToast')}: +1 ${itemName}`, 'reward');
+      this.grantSkillXp('farming', 14);
+      this.playTone(587.33, 0.07, 0.05);
+      setTimeout(() => this.playTone(880, 0.09, 0.04), 65);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    // Wildlife reaction (Coelho, Cervo, Gaivota, Corvo)
+    const wildReaction =
+      lang === 'pt-BR'
+        ? `${animalName} observa você curiosamente e salta pela bruma.`
+        : `${animalName} watches you curiously and hops through the mist.`;
+    this.farming.spawnFloatingText(animal.x, animal.y - 32, '✦', '#3FE0A0');
+    this.pushToast(wildReaction, 'affinity');
+    this.playTone(698.46, 0.05, 0.035);
+  }
+
+  private interactWithCitizen(citizen: TownCitizenEntity): void {
+    this.map.faceCitizenToward(citizen, this.player.x, this.player.y);
+    const line = citizen.lines[citizen.nextLineIndex % citizen.lines.length];
+    citizen.nextLineIndex = (citizen.nextLineIndex + 1) % citizen.lines.length;
+    const nodes = buildCitizenDialogueNodes(citizen.portraitNpcId, citizen.names, line);
+    this.dialogue.start('citizen_chat', nodes, 'citizen_line', this.getDialogueCallbacks());
+    this.playTone(523.25, 0.055, 0.04);
+    this.emitSnapshot(true);
   }
 
   public openElevatorModal(): void {
@@ -3343,6 +3779,20 @@ export class GameEngine {
       return;
     }
 
+    // 3f. Clicking Farmhouse Storage Chest -> 36-Slot House Chest Modal
+    const nearChest = this.map.getNearestChestZone(this.player.x, this.player.y);
+    if (nearChest && Math.hypot(worldX - nearChest.x, worldY - nearChest.y) <= 48) {
+      this.openHouseChest();
+      return;
+    }
+
+    // 3g. Clicking Farmhouse Fireplace -> Home Cooking Modal
+    const fireplace = this.map.fireplaceZone;
+    if (fireplace && this.isNearFireplace() && Math.hypot(worldX - fireplace.x, worldY - fireplace.y) <= 54) {
+      this.openFireplaceCooking();
+      return;
+    }
+
     // 4. Clicking Notice Board in Cinzaverde Square (Civic Decrees & Works Board)
     const board = this.map.noticeBoardZone;
     if (
@@ -3493,6 +3943,23 @@ export class GameEngine {
       return;
     }
 
+    // 6f. Clicking Harvestable Wild Flower, Live Animal, or Ambient Town Citizen
+    const nearFlowerClick = this.map.getNearestFlowerNode(this.player.x, this.player.y);
+    if (nearFlowerClick && Math.hypot(worldX - nearFlowerClick.x, worldY - nearFlowerClick.y) <= 34) {
+      this.harvestWildFlower(nearFlowerClick);
+      return;
+    }
+    const nearAnimalClick = this.map.getNearestAnimal(this.player.x, this.player.y);
+    if (nearAnimalClick && Math.hypot(worldX - nearAnimalClick.x, worldY - (nearAnimalClick.y - 16)) <= 44) {
+      this.interactWithAnimal(nearAnimalClick);
+      return;
+    }
+    const nearCitizenClick = this.map.getNearestCitizen(this.player.x, this.player.y);
+    if (nearCitizenClick && Math.hypot(worldX - nearCitizenClick.x, worldY - (nearCitizenClick.y - 22)) <= 36) {
+      this.interactWithCitizen(nearCitizenClick);
+      return;
+    }
+
     // 7. Outdoor choppable trees (Farm / Woods) & breakable rocks (Farm)
     if (this.currentMap === 'farm' || this.currentMap === 'woods') {
       if (this.tryChopOrMineOutdoor(worldX, worldY)) {
@@ -3528,7 +3995,9 @@ export class GameEngine {
       const ahead = this.farming.getTargetTileAhead(
         this.player.x,
         this.player.y,
-        this.player.facing
+        this.player.facing,
+        this.map.cols,
+        this.map.rows
       );
       this.performUseItemOn(ahead.col, ahead.row);
     }
@@ -3864,6 +4333,18 @@ export class GameEngine {
       return;
     }
 
+    // 3f. Farmhouse Storage Chest (36 Slots)
+    if (this.map.getNearestChestZone(this.player.x, this.player.y)) {
+      this.openHouseChest();
+      return;
+    }
+
+    // 3g. Farmhouse Fireplace Home Cooking
+    if (this.isNearFireplace()) {
+      this.openFireplaceCooking();
+      return;
+    }
+
     // 4. Town Hall Notice Board — Civic Decrees & Works (Cinzaverde Square)
     if (this.isNearNoticeBoard()) {
       this.openCivicBoard();
@@ -3945,13 +4426,32 @@ export class GameEngine {
       }
     }
 
+    // 6e. Harvestable Wild Flowers, 13 Live Animals & 10 Ambient Town Citizens
+    const nearFlower = this.map.getNearestFlowerNode(this.player.x, this.player.y);
+    if (nearFlower) {
+      this.harvestWildFlower(nearFlower);
+      return;
+    }
+    const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
+    if (nearAnimal) {
+      this.interactWithAnimal(nearAnimal);
+      return;
+    }
+    const nearCitizen = this.map.getNearestCitizen(this.player.x, this.player.y);
+    if (nearCitizen) {
+      this.interactWithCitizen(nearCitizen);
+      return;
+    }
+
     // 7. Harvest Mature (Stage 4) crop on the tile ahead (Farm only) — 0 Energy cost
     if (this.currentMap !== 'farm') return;
 
     const ahead = this.farming.getTargetTileAhead(
       this.player.x,
       this.player.y,
-      this.player.facing
+      this.player.facing,
+      this.map.cols,
+      this.map.rows
     );
     let result = this.farming.harvestTile(ahead.col, ahead.row, this.i18n.getLanguage());
     if (!result.harvested && !result.inventoryFull) {
@@ -4108,6 +4608,10 @@ export class GameEngine {
       this.updateCivicBoardModal(input);
     } else if (this.npcActionMenu !== null) {
       this.updateNpcActionMenu(input);
+    } else if (this.chestOpen) {
+      this.updateHouseChestModal(input);
+    } else if (this.cookingOpen) {
+      this.updateFireplaceCookingModal(input);
     } else if (this.worldMapOpen) {
       if (
         input.justPressed.cancel ||
@@ -4122,6 +4626,7 @@ export class GameEngine {
       this.updatePlaying(dt, input);
     }
 
+    const worldFrozen = this.gameState !== 'PLAYING' || this.isAnyModalBlocking();
     this.farming.updateEffects(dt);
     this.map.updatePropShakes(dt);
     this.map.updateNpcs(
@@ -4129,9 +4634,11 @@ export class GameEngine {
       this.player.x,
       this.player.y,
       this.currentMap,
-      this.gameState !== 'PLAYING' || this.isAnyModalBlocking(),
+      worldFrozen,
       (npcId, targetInterior) => this.handleNpcEnteredDoor(npcId, targetInterior)
     );
+    this.map.updateAnimals(dt, worldFrozen);
+    this.map.updateCitizens(dt, this.player.x, this.player.y, worldFrozen);
     this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime, dt);
 
     const timeSnap = this.timeManager.getSnapshot();
@@ -4292,6 +4799,23 @@ export class GameEngine {
             ? this.i18n.t('sleepBedPromptXbox')
             : this.i18n.t('sleepBedPromptKeyboard'),
         };
+      } else if (this.map.getNearestChestZone(this.player.x, this.player.y)) {
+        const chest = this.map.getNearestChestZone(this.player.x, this.player.y)!;
+        worldPrompt = {
+          x: chest.x,
+          y: chest.y - 30,
+          text: isXbox
+            ? this.i18n.t('houseChestPromptXbox')
+            : this.i18n.t('houseChestPromptKeyboard'),
+        };
+      } else if (this.map.fireplaceZone && this.isNearFireplace()) {
+        worldPrompt = {
+          x: this.map.fireplaceZone.x,
+          y: this.map.fireplaceZone.y - 38,
+          text: isXbox
+            ? this.i18n.t('fireplacePromptXbox')
+            : this.i18n.t('fireplacePromptKeyboard'),
+        };
       } else if (this.map.noticeBoardZone && this.isNearNoticeBoard()) {
         worldPrompt = {
           x: this.map.noticeBoardZone.x,
@@ -4430,20 +4954,67 @@ export class GameEngine {
           };
         }
       }
+      if (!worldPrompt && !nearNpcPrompt) {
+        const lang = this.i18n.getLanguage();
+        const keyBtn = isXbox ? '[A]' : '[E]';
+        const nearFlower = this.map.getNearestFlowerNode(this.player.x, this.player.y);
+        const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
+        const nearCitizen = this.map.getNearestCitizen(this.player.x, this.player.y);
+        if (nearFlower) {
+          const flName = ITEM_CATALOG[nearFlower.itemId].names[lang];
+          worldPrompt = {
+            x: nearFlower.x,
+            y: nearFlower.y - 26,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Colher' : 'Pick'} ${flName}`,
+          };
+        } else if (nearAnimal) {
+          let animText: string;
+          if (nearAnimal.role === 'mount') {
+            animText = isXbox
+              ? this.i18n.t('horseMountPromptXbox')
+              : this.i18n.t('horseMountPromptKeyboard');
+          } else if (nearAnimal.role === 'pet') {
+            animText = `${keyBtn} ${lang === 'pt-BR' ? 'Fazer carinho' : 'Pet'} (${nearAnimal.names[lang]})`;
+          } else if (nearAnimal.role === 'livestock') {
+            animText = `${keyBtn} ${
+              nearAnimal.collectedToday
+                ? lang === 'pt-BR'
+                  ? 'Acariciar'
+                  : 'Pet'
+                : lang === 'pt-BR'
+                ? 'Coletar'
+                : 'Collect'
+            } (${nearAnimal.names[lang]})`;
+          } else {
+            animText = `${keyBtn} ${nearAnimal.names[lang]}`;
+          }
+          worldPrompt = {
+            x: nearAnimal.x,
+            y: nearAnimal.y - nearAnimal.size * 0.72,
+            text: animText,
+          };
+        } else if (nearCitizen) {
+          worldPrompt = {
+            x: nearCitizen.x,
+            y: nearCitizen.y - 44,
+            text: `${keyBtn} ${nearCitizen.names[lang]}`,
+          };
+        }
+      }
     }
 
-    // Directional transition sign cues across all 6 connected maps
+    // Directional transition sign cues across all connected maps (supports expanded 48x34 edges)
     let exitSignPrompt: { x: number; y: number; text: string } | null = null;
     if (canShowWorldPrompts) {
       const T = WORLD.TILE_SIZE;
       if (
         this.currentMap === 'farm' &&
-        this.player.x >= 25 * T &&
+        this.player.x >= this.map.width - 5 * T &&
         this.player.y >= 8.5 * T &&
         this.player.y <= 13.5 * T
       ) {
         exitSignPrompt = {
-          x: 28 * T + 8,
+          x: this.map.width - 2 * T,
           y: 10 * T - 4,
           text: this.i18n.t('exitToSquarePrompt'),
         };
@@ -4458,10 +5029,10 @@ export class GameEngine {
           y: 2 * T,
           text: this.i18n.t('exitToWoodsPrompt'),
         };
-      } else if (this.currentMap === 'woods' && this.player.y >= 16 * T) {
+      } else if (this.currentMap === 'woods' && this.player.y >= this.map.height - 4 * T) {
         exitSignPrompt = {
           x: 15 * T,
-          y: 18.2 * T,
+          y: this.map.height - 1.8 * T,
           text: this.i18n.t('exitFromWoodsToFarmPrompt'),
         };
       } else if (isInteriorMap(this.currentMap) && this.map.exitMatZone && !worldPrompt) {
@@ -4487,30 +5058,30 @@ export class GameEngine {
             text: this.i18n.t('exitToChurchPrompt'),
           };
         } else if (
-          this.player.x >= 25 * T &&
+          this.player.x >= this.map.width - 5 * T &&
           this.player.y >= 8.5 * T &&
           this.player.y <= 13.5 * T
         ) {
           exitSignPrompt = {
-            x: 27.5 * T,
+            x: this.map.width - 2.4 * T,
             y: 10 * T - 4,
             text: this.i18n.t('exitToGymPrompt'),
           };
         } else if (
-          this.player.y >= 16 * T &&
+          this.player.y >= this.map.height - 4 * T &&
           this.player.x >= 12.5 * T &&
           this.player.x <= 17.5 * T
         ) {
           exitSignPrompt = {
             x: 15 * T,
-            y: 18.2 * T,
+            y: this.map.height - 1.8 * T,
             text: this.i18n.t('exitToBeachPrompt'),
           };
         }
-      } else if (this.currentMap === 'church' && this.player.y >= 16 * T) {
+      } else if (this.currentMap === 'church' && this.player.y >= this.map.height - 4 * T) {
         exitSignPrompt = {
           x: 15 * T,
-          y: 18.2 * T,
+          y: this.map.height - 1.8 * T,
           text: this.i18n.t('exitToSquareSouthPrompt'),
         };
       } else if (this.currentMap === 'gym' && this.player.x <= 5 * T) {
@@ -4522,7 +5093,7 @@ export class GameEngine {
       } else if (this.currentMap === 'beach' && this.player.y <= 4 * T) {
         exitSignPrompt = {
           x: 15 * T,
-          y: 1.6 * T,
+          y: 1.5 * T,
           text: this.i18n.t('exitToSquareNorthPrompt'),
         };
       }
@@ -5172,6 +5743,15 @@ export class GameEngine {
       return;
     }
 
+    // 2a. Dismount Horse ([F] Keyboard or [B] Xbox while riding outdoors)
+    if (
+      this.player.isMountedOnHorse &&
+      (jp.dismountHorse || (jp.cancel && input.activeMode === 'gamepad'))
+    ) {
+      this.dismountHorse(false);
+      return;
+    }
+
     // 2b. Pause Menu ([Menu/Start] Xbox or [Esc] Keyboard)
     if (jp.start || jp.cancel) {
       this.togglePause(true);
@@ -5199,17 +5779,25 @@ export class GameEngine {
       this.playTone(460 + this.farming.selectedSlot * 24, 0.04, 0.032);
     }
 
-    // 5. Player movement & collisions (scaled by Endurance attribute + Equipped Boots speed bonus!)
+    // 5. Player movement & collisions (Endurance + Boots + Horse +55% outdoors + Fish Stew +10%)
     const eqBonuses = this.getEquipmentBonuses();
+    const horseMult =
+      this.player.isMountedOnHorse && !isInteriorMap(this.currentMap) && this.currentMap !== 'mines'
+        ? 1.55
+        : 1;
+    const stewMult = this.stewSpeedBuffMinutes > 0 ? 1.1 : 1;
     this.player.update(
       dt,
       input,
       this.map.colliders,
-      this.characterStats.getMoveSpeedMultiplier() * (1 + eqBonuses.speedBonusPct / 100),
+      this.characterStats.getMoveSpeedMultiplier() *
+        (1 + eqBonuses.speedBonusPct / 100) *
+        horseMult *
+        stewMult,
       this.map.getSurfaceAt(this.player.x, this.player.y)
     );
 
-    // 5b. Check Map Transition Triggers across all connected maps
+    // 5b. Check Map Transition Triggers across all connected maps (expanded 48x34 aware)
     const T = WORLD.TILE_SIZE;
     if (this.currentMap === 'farm') {
       if (this.map.eastExitZone) {
@@ -5222,7 +5810,7 @@ export class GameEngine {
       if (this.map.northExitZone) {
         const nz = this.map.northExitZone;
         if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-          this.beginMapTransition('woods', 15 * T, 17.5 * T, 'north');
+          this.beginMapTransition('woods', 15 * T, this.woodsMap.height - 2.4 * T, 'north');
           return;
         }
       }
@@ -5242,14 +5830,14 @@ export class GameEngine {
       if (this.map.westExitZone) {
         const wz = this.map.westExitZone;
         if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
-          this.beginMapTransition('farm', 27.5 * T, 11 * T, 'west');
+          this.beginMapTransition('farm', this.farmMap.width - 2.4 * T, 11 * T, 'west');
           return;
         }
       }
       if (this.map.northExitZone) {
         const nz = this.map.northExitZone;
         if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-          this.beginMapTransition('church', 15 * T, 17.4 * T, 'north');
+          this.beginMapTransition('church', 15 * T, this.churchMap.height - 2.4 * T, 'north');
           return;
         }
       }
@@ -5270,19 +5858,19 @@ export class GameEngine {
     } else if (this.currentMap === 'church' && this.map.southExitZone) {
       const sz = this.map.southExitZone;
       if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-        this.beginMapTransition('square', 12 * T, 2.2 * T, 'south');
+        this.beginMapTransition('square', 12 * T, 2.4 * T, 'south');
         return;
       }
     } else if (this.currentMap === 'gym' && this.map.westExitZone) {
       const wz = this.map.westExitZone;
       if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
-        this.beginMapTransition('square', 27.4 * T, 11 * T, 'west');
+        this.beginMapTransition('square', this.squareMap.width - 2.4 * T, 11 * T, 'west');
         return;
       }
     } else if (this.currentMap === 'beach' && this.map.northExitZone) {
       const nz = this.map.northExitZone;
       if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-        this.beginMapTransition('square', 15 * T, 17.4 * T, 'north');
+        this.beginMapTransition('square', 15 * T, this.squareMap.height - 2.4 * T, 'north');
         return;
       }
     }
@@ -5376,7 +5964,9 @@ export class GameEngine {
         const ahead = this.farming.getTargetTileAhead(
           this.player.x,
           this.player.y,
-          this.player.facing
+          this.player.facing,
+          this.map.cols,
+          this.map.rows
         );
         this.performUseItemOn(ahead.col, ahead.row);
       } else if (this.currentMap === 'woods') {

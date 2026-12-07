@@ -487,6 +487,42 @@ export interface TranslationDictionary {
   blockadeBoatPromptXbox: string;
   blockadeBoatPromptKeyboard: string;
   blockadeBoatMessage: string;
+  // Stage 11B-1: Chest, Fireplace Cooking, Horse, Pets, Livestock, Flowers & Valley Goals
+  houseChestPromptXbox: string;
+  houseChestPromptKeyboard: string;
+  houseChestTitle: string;
+  houseChestSubtitle: string;
+  houseChestBagHeading: string;
+  houseChestBoxHeading: string;
+  houseChestTransferAction: string;
+  houseChestSwitchPane: string;
+  houseChestFullToast: string;
+  fireplacePromptXbox: string;
+  fireplacePromptKeyboard: string;
+  fireplaceTitle: string;
+  fireplaceSubtitle: string;
+  fireplaceCookButton: string;
+  fireplaceCookedToast: string;
+  fireplaceMissingToast: string;
+  fireplaceSpeedBuffTag: string;
+  stewSpeedBuffHudBadge: string;
+  horseMountPromptXbox: string;
+  horseMountPromptKeyboard: string;
+  horseMountedHudBadge: string;
+  horseDismountButton: string;
+  horseMountedToast: string;
+  horseDismountedToast: string;
+  horseNoIndoorsToast: string;
+  petEnergizedToast: string;
+  petAlreadyPettedToast: string;
+  animalCollectedToast: string;
+  animalAlreadyCollectedToast: string;
+  flowerPickedToast: string;
+  ledgerTabGoals: string;
+  goalsTitle: string;
+  goalsSubtitle: string;
+  goalsDoneTag: string;
+  goalsInProgressTag: string;
 }
 
 export const DICTIONARY: Record<Language, TranslationDictionary> = {
@@ -706,7 +742,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     creatorRowSkinTone: 'Tom de Pele',
     creatorRowHairStyle: 'Estilo de Cabelo',
     creatorRowOutfitColor: 'Cor do Traje Inicial',
-    creatorRowHairColor: 'Cor do Cabelo',
+    creatorRowHairColor: 'Cor do Chapéu / Cabelo',
     creatorPreviewTitle: 'Prévia 3×',
     creatorPreviewHint: 'Rotação automática',
     creatorConfirmButton: 'Iniciar Jornada',
@@ -978,6 +1014,41 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     blockadeBoatPromptKeyboard: '[E] Ler Placa do Cais',
     blockadeBoatMessage:
       'A névoa densa impede a travessia para a Ilha da Névoa por enquanto...',
+    houseChestPromptXbox: '[A] Abrir Baú (36 Slots)',
+    houseChestPromptKeyboard: '[E] Abrir Baú (36 Slots)',
+    houseChestTitle: 'Baú da Fazenda (36 Slots)',
+    houseChestSubtitle: 'Guarde colheitas, flores, minérios e itens raros com segurança.',
+    houseChestBagHeading: 'Mochila',
+    houseChestBoxHeading: 'Baú da Casa (36)',
+    houseChestTransferAction: 'Guardar / Retirar',
+    houseChestSwitchPane: 'Trocar Painel',
+    houseChestFullToast: 'Sem espaço disponível para transferir este item!',
+    fireplacePromptXbox: '[A] Cozinhar na Lareira',
+    fireplacePromptKeyboard: '[E] Cozinhar na Lareira',
+    fireplaceTitle: 'Culinária Caseira na Lareira',
+    fireplaceSubtitle: 'Prepare caldos, chás e ensopados quentes sobre as brasas.',
+    fireplaceCookButton: 'Cozinhar',
+    fireplaceCookedToast: 'Prato preparado na lareira',
+    fireplaceMissingToast: 'Ingredientes insuficientes na mochila.',
+    fireplaceSpeedBuffTag: '+10% Velocidade temporária',
+    stewSpeedBuffHudBadge: '+10% Vel.',
+    horseMountPromptXbox: '[A] Montar no Cavalo (+55% Vel.)',
+    horseMountPromptKeyboard: '[E] Montar no Cavalo (+55% Vel.)',
+    horseMountedHudBadge: 'Montado (+55% Vel.)',
+    horseDismountButton: '[F] Desmontar',
+    horseMountedToast: 'Você montou no cavalo! (+55% velocidade externa)',
+    horseDismountedToast: 'Você desmontou do cavalo.',
+    horseNoIndoorsToast: 'Você deixou o cavalo descansando lá fora.',
+    petEnergizedToast: 'Carinho retribuído! +5 Energia',
+    petAlreadyPettedToast: 'Seu bichinho já está feliz hoje!',
+    animalCollectedToast: 'Coletado com carinho',
+    animalAlreadyCollectedToast: 'Já cuidado e coletado hoje!',
+    flowerPickedToast: 'Flor colhida (+12 XP Botânica)',
+    ledgerTabGoals: 'Metas do Vale',
+    goalsTitle: 'Metas do Vale de Cinzaverde',
+    goalsSubtitle: 'Grandes objetivos de longo prazo da sua jornada em Raiz-Funda.',
+    goalsDoneTag: 'Concluída',
+    goalsInProgressTag: 'Em Progresso',
   },
   en: {
     gameTitle: 'Magical Farm Adventure',
@@ -1195,7 +1266,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     creatorRowSkinTone: 'Skin Tone',
     creatorRowHairStyle: 'Hair Style',
     creatorRowOutfitColor: 'Starting Outfit Color',
-    creatorRowHairColor: 'Hair Color',
+    creatorRowHairColor: 'Hat / Hair Color',
     creatorPreviewTitle: '3× Preview',
     creatorPreviewHint: 'Auto-rotating',
     creatorConfirmButton: 'Start Journey',
@@ -1467,6 +1538,41 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     blockadeBoatPromptKeyboard: '[E] Read Pier Sign',
     blockadeBoatMessage:
       'Dense fog prevents crossing to the Island of Mist for now...',
+    houseChestPromptXbox: '[A] Open Chest (36 Slots)',
+    houseChestPromptKeyboard: '[E] Open Chest (36 Slots)',
+    houseChestTitle: 'Farmhouse Storage Chest (36 Slots)',
+    houseChestSubtitle: 'Safely store harvests, flowers, ores, and rare treasures.',
+    houseChestBagHeading: 'Backpack',
+    houseChestBoxHeading: 'House Chest (36)',
+    houseChestTransferAction: 'Store / Withdraw',
+    houseChestSwitchPane: 'Switch Pane',
+    houseChestFullToast: 'No free space to transfer this item!',
+    fireplacePromptXbox: '[A] Cook at Fireplace',
+    fireplacePromptKeyboard: '[E] Cook at Fireplace',
+    fireplaceTitle: 'Hearth Home Cooking',
+    fireplaceSubtitle: 'Simmer warm soups, floral teas, and hearty stews over the embers.',
+    fireplaceCookButton: 'Cook',
+    fireplaceCookedToast: 'Prepared at the fireplace',
+    fireplaceMissingToast: 'Missing ingredients in your backpack.',
+    fireplaceSpeedBuffTag: '+10% Temporary Speed',
+    stewSpeedBuffHudBadge: '+10% Spd',
+    horseMountPromptXbox: '[A] Mount Horse (+55% Spd)',
+    horseMountPromptKeyboard: '[E] Mount Horse (+55% Spd)',
+    horseMountedHudBadge: 'Mounted (+55% Spd)',
+    horseDismountButton: '[F] Dismount',
+    horseMountedToast: 'You mounted your horse! (+55% outdoor speed)',
+    horseDismountedToast: 'You dismounted your horse.',
+    horseNoIndoorsToast: 'Your horse waits peacefully outside.',
+    petEnergizedToast: 'Happy pet! +5 Energy',
+    petAlreadyPettedToast: 'Your pet is already happy today!',
+    animalCollectedToast: 'Collected with care',
+    animalAlreadyCollectedToast: 'Already cared for today!',
+    flowerPickedToast: 'Flower picked (+12 Botany XP)',
+    ledgerTabGoals: 'Valley Goals',
+    goalsTitle: 'Cinzaverde Valley Goals',
+    goalsSubtitle: 'Long-term milestones guiding your life at Deep-Root Farm.',
+    goalsDoneTag: 'Completed',
+    goalsInProgressTag: 'In Progress',
   },
 };
 

@@ -1,7 +1,12 @@
 import { AssetKey, AssetManager } from '../assetManager';
 import { drawLayeredPlayerSprite } from '../characterCreator';
 import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
-import { getBodyScaleX, getBodyScaleY, getCustomizedPlayerSheet } from '../playerCustomizer';
+import {
+  getBodyScaleX,
+  getBodyScaleY,
+  getCustomizedPlayerSheet,
+  getTintedCitizenSheet,
+} from '../playerCustomizer';
 import { TimeSnapshot } from '../time';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
@@ -13,7 +18,16 @@ import {
   WORLD,
 } from './config';
 import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem } from './farming';
-import { ForageNode, GameMap, NpcEntity, TileType, WorldProp } from './map';
+import {
+  ForageNode,
+  GameMap,
+  NpcEntity,
+  TileType,
+  TownCitizenEntity,
+  WildFlowerNode,
+  WorldAnimalEntity,
+  WorldProp,
+} from './map';
 import {
   MineEnemyEntity,
   MineFloorState,
@@ -60,6 +74,7 @@ export class Renderer {
 
   private fogBands: FogBand[] = [];
   private fireflies: Firefly[] = [];
+  private currentRenderIsIndoor = false;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -138,6 +153,7 @@ export class Renderer {
 
   public rebakeGround(map: GameMap): void {
     this.bakeStaticGround(map);
+    this.initAtmosphere(map);
   }
 
   private bakeStaticGround(map: GameMap): void {
@@ -928,6 +944,7 @@ export class Renderer {
     const isTwilightOrNight = isEveningWindow;
 
     const isIndoor = isInteriorMap(map.id);
+    this.currentRenderIsIndoor = isIndoor;
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -963,14 +980,20 @@ export class Renderer {
     ctx.save();
     ctx.translate(-this.camX, -this.camY);
 
-    // 3. Dynamic tilled / watered soil tiles (Deep-Root Farm only)
+    // 3. Dynamic tilled / watered soil tiles & animated rivers/brooks
     if (isFarm) {
       this.drawFarmRiverAnimation(ctx, map, time);
       this.drawTilledPlots(ctx, farming);
 
       // 4. Target tile highlight (subtle dotted #D9B45B 32x32 outline ahead of player)
       if (gameState === 'PLAYING') {
-        const target = farming.getTargetTileAhead(player.x, player.y, player.facing);
+        const target = farming.getTargetTileAhead(
+          player.x,
+          player.y,
+          player.facing,
+          map.cols,
+          map.rows
+        );
         this.drawTargetTileHighlight(
           ctx,
           target.col,
@@ -983,14 +1006,15 @@ export class Renderer {
       // 5. Ground-level animated runic spill in front of the Ancient Barn door (#3FE0A0)
       this.drawBarnGroundGlow(ctx, time);
     } else if (map.id === 'square') {
-      // Subtle damp cobblestone puddle sheen in Cinzaverde Square
+      this.drawFarmRiverAnimation(ctx, map, time);
       this.drawSquareDampSheen(ctx, time);
+    } else if (map.id === 'church' || map.id === 'woods') {
+      this.drawFarmRiverAnimation(ctx, map, time);
     } else if (map.id === 'beach') {
       this.drawBeachWaterAnimation(ctx, map, time, showGhostShipShimmer);
     } else if (isMines && mineFloorState) {
       this.drawMineFloorGroundFeatures(ctx, mineFloorState, time);
     } else if (map.id === 'interior_church' && !interiorBgImg) {
-      // Fallback stained-glass beams only when pixel-art JPG has not loaded yet
       this.drawChurchFloorLightBeams(ctx, time);
     }
 
@@ -1078,6 +1102,56 @@ export class Renderer {
           draw: () => this.drawForageNode(ctx, node, time),
         });
       }
+    }
+
+    // Harvestable Wild Flowers (15-20 daily across expanded outdoor maps)
+    for (const fl of map.flowerNodes) {
+      if (fl.collected) continue;
+      if (
+        fl.x < this.camX - 36 ||
+        fl.x > this.camX + SCREEN.WIDTH + 36 ||
+        fl.y < this.camY - 36 ||
+        fl.y > this.camY + SCREEN.HEIGHT + 36
+      ) {
+        continue;
+      }
+      renderItems.push({
+        sortY: fl.y + 6,
+        draw: () => this.drawWildFlower(ctx, fl, time),
+      });
+    }
+
+    // All 13 Live Animals (Farm Pets, Mountable Horse, 6 Corral Livestock & Wildlife)
+    for (const animal of map.animals) {
+      if (animal.mountedHidden) continue;
+      if (
+        animal.x < this.camX - 64 ||
+        animal.x > this.camX + SCREEN.WIDTH + 64 ||
+        animal.y < this.camY - 64 ||
+        animal.y > this.camY + SCREEN.HEIGHT + 64
+      ) {
+        continue;
+      }
+      renderItems.push({
+        sortY: animal.y,
+        draw: () => this.drawWorldAnimal(ctx, animal, time),
+      });
+    }
+
+    // 10 Ambient Town Citizens strolling Square, Church & Beach (512x512 tinted HD sheets)
+    for (const citizen of map.citizens) {
+      if (
+        citizen.x < this.camX - 64 ||
+        citizen.x > this.camX + SCREEN.WIDTH + 64 ||
+        citizen.y < this.camY - 64 ||
+        citizen.y > this.camY + SCREEN.HEIGHT + 64
+      ) {
+        continue;
+      }
+      renderItems.push({
+        sortY: citizen.y,
+        draw: () => this.drawTownCitizen(ctx, citizen),
+      });
     }
 
     // Municipal Catacombs live rocks, vault chest, and enemies
@@ -2141,6 +2215,15 @@ export class Renderer {
       case 'border-cliff':
         this.drawBorderCliff(ctx, prop.x, prop.y, prop.w, prop.h, prop.variant ?? 0);
         break;
+      case 'mountain-rock':
+        this.drawMountainRock(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'dense-bush':
+        this.drawDenseBush(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'flower-vase':
+        this.drawFlowerVase(ctx, prop.x, prop.y, prop.w, prop.h);
+        break;
     }
   }
 
@@ -2636,9 +2719,9 @@ export class Renderer {
   }
 
   /**
-   * Renders an NPC strictly upright using their real 4x4 256x256 spritesheet
-   * (64x64 per frame: row 0=down, 1=left, 2=right, 3=up) drawn at 48x48 with crisp pixels
-   * and a fixed elliptical ground shadow. Falls back cleanly to single-frame PNG if needed.
+   * Renders an NPC strictly upright using their real 4x4 512x512 HD spritesheet
+   * (dynamic frameW = width/4, frameH = height/4: row 0=down, 1=left, 2=right, 3=up)
+   * drawn at 58x58 outdoors and 74x74 inside interiors, anchored at feet center.
    */
   private drawNpcSheetSprite(
     ctx: CanvasRenderingContext2D,
@@ -2651,26 +2734,41 @@ export class Renderer {
     npc?: NpcEntity
   ): boolean {
     const sheetImg = this.assets.getImage(sheetKey);
-    if (sheetImg) {
+    const drawSize = this.currentRenderIsIndoor ? 74 : 58;
+    if (sheetImg && sheetImg.naturalWidth > 0) {
       const footX = Math.round(x + 18);
       const footY = Math.round(y + 47);
 
-      // Clean fixed elliptical shadow under the NPC's feet
+      // Clean fixed elliptical shadow under the NPC's feet scaled proportionally
+      const shadowRx = this.currentRenderIsIndoor ? 15 : 12.5;
+      const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
       ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
 
       const dir = npc?.dir ?? 'down';
       const row = dir === 'left' ? 1 : dir === 'right' ? 2 : dir === 'up' ? 3 : 0;
       const frame = npc?.isMoving ? npc.animFrame % 4 : 0;
+      const frameW = Math.floor(sheetImg.naturalWidth / 4);
+      const frameH = Math.floor(sheetImg.naturalHeight / 4);
 
-      const drawX = Math.round(footX - 24);
-      const drawY = Math.round(footY - 46);
+      const drawX = Math.round(footX - drawSize * 0.5);
+      const drawY = Math.round(footY - drawSize + 3);
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheetImg, frame * 64, row * 64, 64, 64, drawX, drawY, 48, 48);
+      ctx.drawImage(
+        sheetImg,
+        frame * frameW,
+        row * frameH,
+        frameW,
+        frameH,
+        drawX,
+        drawY,
+        drawSize,
+        drawSize
+      );
       ctx.restore();
       return true;
     }
@@ -3045,6 +3143,39 @@ export class Renderer {
     time: number,
     lit: boolean
   ): void {
+    const lampImg = this.assets.getImage('naturePosteLampiao');
+    if (lampImg && lampImg.naturalWidth > 0) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(x + 16, y + 44, 10, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (lit) {
+        const pulse = 0.24 + 0.08 * Math.sin(time * 4.2 + x * 0.1);
+        const grad = ctx.createRadialGradient(x + 16, y + 8, 2, x + 16, y + 8, 26);
+        grad.addColorStop(0, `rgba(255, 224, 130, ${(pulse * 2.2).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x + 16, y + 8, 26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      AssetManager.drawCrisp(
+        ctx,
+        lampImg,
+        0,
+        0,
+        lampImg.naturalWidth,
+        lampImg.naturalHeight,
+        Math.round(x - 1),
+        Math.round(y - 6),
+        34,
+        52
+      );
+      return;
+    }
+
     // Ground shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 9, y + 42, 14, 6);
@@ -5380,18 +5511,57 @@ export class Renderer {
       this.drawPlayerActionTool(ctx, player, footX, footY);
     }
 
-    if (sheetImg) {
+    const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
+    const gallopBob = isMounted && player.isMoving ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
+
+    if (isMounted) {
+      const horseImg = this.assets.getImage('animalCavalo');
+      if (horseImg && horseImg.naturalWidth > 0) {
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
+        ctx.beginPath();
+        ctx.ellipse(footX, footY + 1, 20, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(footX, footY + gallopBob);
+        if (player.facing === 'west') {
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(
+          horseImg,
+          0,
+          0,
+          horseImg.naturalWidth,
+          horseImg.naturalHeight,
+          -30,
+          -52,
+          60,
+          56
+        );
+        ctx.restore();
+      }
+    }
+
+    if (sheetImg && sheetImg.naturalWidth > 0) {
       const customSheet = getCustomizedPlayerSheet(sheetImg, player.appearance);
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
       const bodyScaleY = getBodyScaleY(player.appearance.bodyType);
+      const baseSize = this.currentRenderIsIndoor ? 74 : 58;
+      const frameW = Math.floor(customSheet.width / 4);
+      const frameH = Math.floor(customSheet.height / 4);
 
-      // Clean fixed elliptical ground shadow under protagonist's feet scaled by bodyType
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
-      ctx.beginPath();
-      ctx.ellipse(footX, footY, 11 * bodyScaleX, 3.8, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (!isMounted) {
+        // Clean fixed elliptical ground shadow under protagonist's feet scaled by bodyType & room size
+        const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
+        const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // Map cardinal facing direction to exact 4x4 spritesheet row (64x64 px per frame)
+      // Map cardinal facing direction to exact 4x4 spritesheet row (128x128 px per frame on 512x512 HD)
       const row =
         player.facing === 'west'
           ? 1
@@ -5400,17 +5570,28 @@ export class Renderer {
           : player.facing === 'north'
           ? 3
           : 0; // 'south'
-      const col = player.isMoving ? player.animFrame % 4 : 0;
+      const col = player.isMoving && !isMounted ? player.animFrame % 4 : 0;
 
       // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
-      const drawW = Math.round(48 * bodyScaleX);
-      const drawH = Math.round(48 * bodyScaleY);
+      const drawW = Math.round(baseSize * bodyScaleX);
+      const drawH = Math.round(baseSize * bodyScaleY);
+      const riderLiftY = isMounted ? 14 - gallopBob : 0;
       const drawX = Math.round(footX - drawW * 0.5);
-      const drawY = Math.round(footY - drawH + 2);
+      const drawY = Math.round(footY - drawH + 3 - riderLiftY);
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(customSheet, col * 64, row * 64, 64, 64, drawX, drawY, drawW, drawH);
+      ctx.drawImage(
+        customSheet,
+        col * frameW,
+        row * frameH,
+        frameW,
+        frameH,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
       ctx.restore();
     } else {
       const staticKey: AssetKey =
@@ -6110,10 +6291,10 @@ export class Renderer {
       ctx.fillRect(sx + ((c * 7) % 24) + 3, fy + 5, 3, 1);
     }
 
-    // 2. Sturdy weathered timber pilings supporting the three jetties in the water
-    const pilingCols = [5, 7, 12, 14, 15, 17, 22, 24, 26];
+    // 2. Sturdy weathered timber pilings supporting the four jetties in the water
+    const pilingCols = [5, 7, 12, 14, 15, 17, 22, 24, 26, 35, 37, 40];
     for (const pc of pilingCols) {
-      const py = pc >= 12 && pc <= 17 ? 17 * T : 16 * T;
+      const py = pc >= 35 ? 18 * T : pc >= 12 && pc <= 17 ? 17 * T : 16 * T;
       const px = pc * T + 10;
       ctx.fillStyle = '#2A201A';
       ctx.fillRect(px, py - 2, 10, 14);
@@ -7797,5 +7978,277 @@ export class Renderer {
       ctx.fillRect(gx, y + 2, 6, 2);
     }
   }
+
+  /**
+   * Organic pixel-art mountain boulder/crag (`rochedo_montanha.png`) used to form natural map borders.
+   */
+  private drawMountainRock(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    const img = this.assets.getImage('natureRochedoMontanha');
+    if (img) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.44, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(x - 4),
+        Math.round(y - 8),
+        Math.round(w + 8),
+        Math.round(h + 8)
+      );
+      return;
+    }
+    this.drawBorderCliff(ctx, x, y, w, h, 0);
+  }
+
+  /**
+   * Lush wild hedge bush (`arbusto_denso.png`) framing organic meadow and forest edges.
+   */
+  private drawDenseBush(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    const img = this.assets.getImage('natureArbustoDenso');
+    if (img) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h - 3, w * 0.42, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(x - 4),
+        Math.round(y - 6),
+        Math.round(w + 8),
+        Math.round(h + 6)
+      );
+      return;
+    }
+    this.drawHedgeWall(ctx, x, y);
+  }
+
+  /**
+   * Rustic decorative ceramic/stone flower urn (`vaso_flores.png`) replacing square planters.
+   */
+  private drawFlowerVase(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    const img = this.assets.getImage('natureVasoFlores');
+    if (img) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, y + h - 2, w * 0.34, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(x - 4),
+        Math.round(y - 8),
+        Math.round(w + 8),
+        Math.round(h + 8)
+      );
+      return;
+    }
+    this.drawFennelPlanter(ctx, x, y, 0);
+  }
+
+  /**
+   * Harvestable wild valley flower (4 unique 96x96 pixel-art PNGs) swaying gently with a faint botanical glint.
+   */
+  private drawWildFlower(
+    ctx: CanvasRenderingContext2D,
+    fl: WildFlowerNode,
+    time: number
+  ): void {
+    const cx = Math.round(fl.x);
+    const cy = Math.round(fl.y);
+    const sway = Math.round(Math.sin(time * 2.2 + fl.phase) * 1.2);
+    const img = this.assets.getImage(fl.assetKey);
+
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 2, 9, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (img) {
+      const size = 28;
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(cx - size * 0.5 + sway),
+        Math.round(cy - size + 5),
+        size,
+        size
+      );
+    } else {
+      ctx.fillStyle = PALETTE.grass;
+      ctx.fillRect(cx - 2, cy - 10, 4, 10);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(cx - 4 + sway, cy - 15, 8, 6);
+    }
+
+    // Gentle twinkling sparkle so wild flowers read cleanly as interactive harvestables
+    const glint = Math.sin(time * 3.1 + fl.phase * 1.7);
+    if (glint > 0.62) {
+      ctx.fillStyle = '#EFE4CE';
+      ctx.fillRect(cx + 6 + sway, cy - 18, 2, 2);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(cx + 7 + sway, cy - 20, 1, 6);
+      ctx.fillRect(cx + 4 + sway, cy - 17, 7, 1);
+    }
+  }
+
+  /**
+   * Renders any of the 13 live valley animals (Farm Pets, Mountable Horse, 6 Corral Livestock, 4 Wildlife)
+   * with grounded shadow, horizontal flip, subtle walking hop, and daily-ready heart/sparkle cue.
+   */
+  private drawWorldAnimal(
+    ctx: CanvasRenderingContext2D,
+    animal: WorldAnimalEntity,
+    time: number
+  ): void {
+    const footX = Math.round(animal.x);
+    const footY = Math.round(animal.y);
+    const img = this.assets.getImage(animal.assetKey);
+    const hop = animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.5 : 0;
+    const isFlyingBird = animal.species === 'gaivota' || animal.species === 'corvo';
+    const bob = isFlyingBird ? Math.sin(time * 3.6 + animal.homeX) * 1.4 : 0;
+
+    // Grounded elliptical shadow
+    const shadowRx = Math.max(9, Math.round(animal.size * 0.28));
+    const shadowRy = Math.max(3, Math.round(animal.size * 0.095));
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (img) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(footX, Math.round(footY - hop + bob));
+      if (animal.facingLeft) {
+        ctx.scale(-1, 1);
+      }
+      const drawW = animal.size;
+      const drawH = animal.size;
+      ctx.drawImage(
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(-drawW * 0.5),
+        Math.round(-drawH + 6),
+        drawW,
+        drawH
+      );
+      ctx.restore();
+    } else {
+      ctx.fillStyle = PALETTE.uiText;
+      ctx.fillRect(footX - 10, Math.round(footY - 22 - hop), 20, 18);
+    }
+
+    // Subtle visual cue when livestock has daily produce ready OR farm pet hasn't been petted yet today
+    const pulse = 0.6 + 0.4 * Math.sin(time * 4.2 + animal.homeY);
+    if (animal.role === 'livestock' && !animal.collectedToday && pulse > 0.72) {
+      const iy = Math.round(footY - animal.size + 4 - hop);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(footX - 1, iy - 4, 2, 6);
+      ctx.fillRect(footX - 3, iy - 2, 6, 2);
+      ctx.fillStyle = '#FFF7D6';
+      ctx.fillRect(footX - 1, iy - 2, 2, 2);
+    } else if (animal.role === 'pet' && !animal.pettedToday && pulse > 0.8) {
+      const iy = Math.round(footY - animal.size + 4 - hop);
+      ctx.fillStyle = '#D65A6D';
+      ctx.fillRect(footX - 3, iy - 3, 2, 2);
+      ctx.fillRect(footX + 1, iy - 3, 2, 2);
+      ctx.fillRect(footX - 3, iy - 1, 6, 2);
+      ctx.fillRect(footX - 1, iy + 1, 2, 1);
+    }
+  }
+
+  /**
+   * Renders one of the 10 ambient Town Citizens strolling Square, Church & Beach
+   * using their 512x512 HD spritesheet with a subtle cached clothing tint at 58x58 outdoors.
+   */
+  private drawTownCitizen(
+    ctx: CanvasRenderingContext2D,
+    citizen: TownCitizenEntity
+  ): void {
+    const baseImg = this.assets.getImage(citizen.sheetKey);
+    if (!baseImg || baseImg.naturalWidth <= 0) return;
+
+    const tintedCanvas = getTintedCitizenSheet(baseImg, citizen.tintHex);
+    const drawSize = this.currentRenderIsIndoor ? 74 : 58;
+    const footX = Math.round(citizen.x);
+    const footY = Math.round(citizen.y);
+
+    // Grounded elliptical shadow under citizen's feet
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.44)';
+    ctx.beginPath();
+    ctx.ellipse(footX, footY, 12.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const row =
+      citizen.dir === 'left'
+        ? 1
+        : citizen.dir === 'right'
+        ? 2
+        : citizen.dir === 'up'
+        ? 3
+        : 0;
+    const frame = citizen.isMoving ? citizen.animFrame % 4 : 0;
+    const frameW = Math.floor(tintedCanvas.width / 4);
+    const frameH = Math.floor(tintedCanvas.height / 4);
+
+    const drawX = Math.round(footX - drawSize * 0.5);
+    const drawY = Math.round(footY - drawSize + 3);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      tintedCanvas,
+      frame * frameW,
+      row * frameH,
+      frameW,
+      frameH,
+      drawX,
+      drawY,
+      drawSize,
+      drawSize
+    );
+    ctx.restore();
+  }
 }
+
 

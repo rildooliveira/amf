@@ -50,6 +50,7 @@ export class Player {
 
   public dustParticles: DustParticle[] = [];
   public appearance: PlayerAppearance = { ...DEFAULT_APPEARANCE };
+  public isMountedOnHorse = false;
 
   private lastFootstepCount = 0;
   private waterDropCooldown = 0;
@@ -65,6 +66,7 @@ export class Player {
     this.facing = 'south';
     this.isMoving = false;
     this.isSprinting = false;
+    this.isMountedOnHorse = false;
     this.animTime = 0;
     this.animFrame = 0;
     this.walkTimer = 0;

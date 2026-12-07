@@ -4,6 +4,7 @@ import {
   Baby,
   Backpack,
   Compass,
+  Flame,
   Gamepad2,
   Heart,
   Keyboard,
@@ -32,8 +33,10 @@ import { DynamicControlLegend } from './components/ControlPrompts';
 import { CraftingModal } from './components/CraftingModal';
 import { DialogueBox } from './components/DialogueBox';
 import { ElevatorModal } from './components/ElevatorModal';
+import { FireplaceCookingModal } from './components/FireplaceCookingModal';
 import { FishingModal } from './components/FishingModal';
 import { HotbarItemIcon } from './components/HotbarIcons';
+import { HouseChestModal } from './components/HouseChestModal';
 import { LedgerBookModal } from './components/LedgerBookModal';
 import { NpcActionMenu } from './components/NpcActionMenu';
 import { PauseMenuModal } from './components/PauseMenuModal';
@@ -45,7 +48,7 @@ import { getAchievementDef } from './game/achievements';
 import { LEGEND_CARDS_CATALOG } from './game/cards';
 import { SKILL_ORDER } from './game/characterStats';
 import { GameSnapshot, InventorySlotSnapshot, SCREEN } from './game/config';
-import { CROP_CATALOG, ENERGY_CONFIG, ITEM_CATALOG } from './game/farming';
+import { CHEST_SIZE, CROP_CATALOG, ENERGY_CONFIG, ITEM_CATALOG } from './game/farming';
 import { DICTIONARY } from './game/i18n';
 import { GameEngine } from './game/main';
 import { NPC_CATALOG, NpcId } from './relationships';
@@ -258,6 +261,23 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   worldMapOpen: false,
   worldMapUrl: null,
   unlockedExpansions: { ...DEFAULT_UNLOCKED_EXPANSIONS },
+  chestOpen: false,
+  chestSlots: Array.from({ length: CHEST_SIZE }, (_, i) => ({
+    index: i,
+    id: null,
+    kind: null,
+    quantity: null,
+  })),
+  chestFocusPane: 'bag',
+  chestBagSelectedIndex: 0,
+  chestBoxSelectedIndex: 0,
+  cookingOpen: false,
+  cookingSelectedIndex: 0,
+  isMountedOnHorse: false,
+  stewSpeedBuffMinutes: 0,
+  totalFlowersHarvested: 0,
+  totalAnimalProductsCollected: 0,
+  totalAnimalsPetted: 0,
 };
 
 export default function App() {
@@ -356,6 +376,8 @@ export default function App() {
     snapshot.dialogue !== null ||
     snapshot.ledgerOpen ||
     snapshot.worldMapOpen ||
+    snapshot.chestOpen ||
+    snapshot.cookingOpen ||
     snapshot.shopOpen ||
     snapshot.craftingOpenStation !== null ||
     snapshot.civicBoardOpen ||
@@ -875,9 +897,30 @@ export default function App() {
                     })()}
                   </div>
 
-                  {/* Debug shortcuts ([T] +2h & [F2] +200 Affinity when Safe Area / Debug Mode is toggled) */}
+                  {/* Active Gameplay Buff Badges (Mounted Horse + Fish Stew Speed Buff) + Debug Shortcuts */}
                   {!anyBlockingModal && (
                     <div className="flex flex-col items-end gap-1">
+                      {snapshot.isMountedOnHorse && (
+                        <button
+                          type="button"
+                          onClick={() => engineRef.current?.dismountHorse()}
+                          className="parchment-button cursor-pointer px-2.5 py-1 border border-[#D9B45B] font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#D9B45B] hover:text-[#EFE4CE] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        >
+                          <span>{t.horseMountedHudBadge}</span>
+                          <span className="text-[#EFE4CE]/85">· {t.horseDismountButton}</span>
+                        </button>
+                      )}
+
+                      {snapshot.stewSpeedBuffMinutes > 0 && (
+                        <div className="parchment-frame px-2.5 py-1 border border-[#3FE0A0]/80 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#3FE0A0] flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <Flame className="w-3 h-3 text-[#E8A849]" aria-hidden="true" />
+                          <span>{t.stewSpeedBuffHudBadge}</span>
+                          <span className="text-[#EFE4CE]/75 tabular-nums">
+                            ({snapshot.stewSpeedBuffMinutes}m)
+                          </span>
+                        </div>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => engineRef.current?.debugAdvanceTime()}
@@ -1216,6 +1259,40 @@ export default function App() {
                   snapshot={snapshot}
                   t={t}
                   onClose={() => engineRef.current?.closeWorldMap()}
+                />
+              )}
+
+              {/* ================= FARMHOUSE 36-SLOT STORAGE CHEST MODAL ================= */}
+              {snapshot.chestOpen && (
+                <HouseChestModal
+                  bagSlots={snapshot.inventorySlots}
+                  chestSlots={snapshot.chestSlots}
+                  focusPane={snapshot.chestFocusPane}
+                  bagSelectedIndex={snapshot.chestBagSelectedIndex}
+                  chestSelectedIndex={snapshot.chestBoxSelectedIndex}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onClose={() => engineRef.current?.closeHouseChest()}
+                  onSelectPane={(pane) => engineRef.current?.setChestPane(pane)}
+                  onSelectBagSlot={(idx) => engineRef.current?.selectChestBagSlot(idx)}
+                  onSelectChestSlot={(idx) => engineRef.current?.selectChestBoxSlot(idx)}
+                  onTransferFromBag={(idx) => engineRef.current?.transferBagToChest(idx)}
+                  onTransferFromChest={(idx) => engineRef.current?.transferChestToBag(idx)}
+                />
+              )}
+
+              {/* ================= FARMHOUSE FIREPLACE HOME COOKING MODAL ================= */}
+              {snapshot.cookingOpen && (
+                <FireplaceCookingModal
+                  inventorySlots={snapshot.inventorySlots}
+                  selectedIndex={snapshot.cookingSelectedIndex}
+                  language={snapshot.language}
+                  isXbox={isXbox}
+                  t={t}
+                  onSelectIndex={(idx) => engineRef.current?.selectCookingRecipe(idx)}
+                  onCook={(idx) => engineRef.current?.cookFireplaceRecipe(idx)}
+                  onClose={() => engineRef.current?.closeFireplaceCooking()}
                 />
               )}
 

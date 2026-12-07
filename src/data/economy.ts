@@ -260,6 +260,20 @@ export const ECONOMY_DATA: EconomyDatabase = {
         benefactor: -5,
       },
     },
+    {
+      id: 'recipe_floral_bio',
+      stationId: 'alchemy',
+      outputItemId: 'fert_organic_bio',
+      outputQuantity: 2,
+      ingredients: [
+        { itemId: 'flower_lirio_bruma', quantity: 1 },
+        { itemId: 'flower_dente_ouro', quantity: 1 },
+      ],
+      durationMinutes: 90,
+      reputationEffect: {
+        benefactor: 3,
+      },
+    },
   ],
   decrees: [
     {
