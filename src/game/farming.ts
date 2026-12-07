@@ -152,7 +152,15 @@ export const ENERGY_CONFIG = {
   HARVEST_COST: 0,
 } as const;
 
-export const INVENTORY_SIZE = 24;
+export type BackpackTier = 1 | 2 | 3;
+
+export const BACKPACK_TIER_SLOTS: Record<BackpackTier, number> = {
+  1: 12,
+  2: 24,
+  3: 36,
+};
+
+export const INVENTORY_SIZE = 12;
 export const HOTBAR_SIZE = 6;
 
 export const CROP_CATALOG: Record<CropId, CropDefinition> = {
@@ -657,8 +665,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'gear',
     names: { 'pt-BR': 'Espada de Ferro', en: 'Iron Sword' },
     descriptions: {
-      'pt-BR': 'Lâmina temperada por Helena Ferro-Frio (+12 ATQ nas Catacumbas). Equipe no Livro-Caixa.',
-      en: 'Tempered blade forged by Helena Cold-Iron (+12 ATK in the Catacombs). Equip from the Ledger.',
+      'pt-BR': 'Lâmina temperada por Helena Ferro-Frio (+12 ATQ nas Catacumbas). Equipe na Mochila.',
+      en: 'Tempered blade forged by Helena Cold-Iron (+12 ATK in the Catacombs). Equip from your Backpack.',
     },
     sellPrice: 150,
     energyRestore: null,
@@ -806,8 +814,9 @@ export const ARABLE_BOUNDS = {
 } as const;
 
 export class FarmingSystem {
-  /** Unified 12-slot (expandable to 18-slot) inventory; slots 0..5 correspond directly to the 6-slot Quick Hotbar */
+  /** Expandable Backpack inventory: Small (12 slots) -> Medium (24 slots) -> Large Explorer (36 slots); slots 0..5 are the Quick Hotbar */
   public inventory: InventorySlot[] = [];
+  public backpackTier: BackpackTier = 1;
   public backpackUpgraded = false;
   public selectedSlot = 0;
 
@@ -837,10 +846,19 @@ export class FarmingSystem {
     this.reset();
   }
 
-  public expandBackpack(): boolean {
-    if (this.backpackUpgraded) return false;
-    this.backpackUpgraded = true;
-    this.addMaxEnergy(20);
+  public expandBackpack(targetTier: 2 | 3 = 2): boolean {
+    if (this.backpackTier >= targetTier) return false;
+    this.backpackTier = targetTier;
+    this.backpackUpgraded = targetTier >= 2;
+    const targetSlots = BACKPACK_TIER_SLOTS[targetTier];
+    while (this.inventory.length < targetSlots) {
+      this.inventory.push({
+        index: this.inventory.length,
+        id: null,
+        kind: null,
+        quantity: null,
+      });
+    }
     return true;
   }
 
@@ -852,6 +870,7 @@ export class FarmingSystem {
 
   public reset(): void {
     this.selectedSlot = 0;
+    this.backpackTier = 1;
     this.backpackUpgraded = false;
     this.gold = 100;
     this.day = 1;
@@ -870,7 +889,7 @@ export class FarmingSystem {
       eternal_pact_flower: 0,
     };
 
-    // 24-slot Inventory (6x4 grid): Slots 0..5 correspond directly to the 6-slot Quick Hotbar
+    // Starter Small Backpack (12 slots, 6x2 grid): Slots 0..5 correspond directly to the 6-slot Quick Hotbar
     this.inventory = [
       { index: 0, id: 'hoe', kind: 'tool', quantity: null },
       { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
@@ -880,7 +899,8 @@ export class FarmingSystem {
       { index: 5, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
       { index: 6, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
     ];
-    for (let i = this.inventory.length; i < INVENTORY_SIZE; i++) {
+    const startSlots = BACKPACK_TIER_SLOTS[this.backpackTier];
+    for (let i = this.inventory.length; i < startSlots; i++) {
       this.inventory.push({ index: i, id: null, kind: null, quantity: null });
     }
 
@@ -1618,6 +1638,7 @@ export class FarmingSystem {
     energy: number;
     maxEnergy: number;
     selectedSlot: number;
+    backpackTier?: BackpackTier;
     backpackUpgraded: boolean;
     inventorySlots: InventorySlotSnapshot[];
     plots: Array<{
@@ -1639,11 +1660,16 @@ export class FarmingSystem {
     this.energy = Math.max(0, Math.min(this.maxEnergy, Math.round(data.energy)));
     this.selectedSlot = Math.max(0, Math.min(HOTBAR_SIZE - 1, data.selectedSlot));
 
-    if (data.backpackUpgraded) {
-      this.backpackUpgraded = true;
-    }
+    const inferredTier: BackpackTier =
+      data.backpackTier === 1 || data.backpackTier === 2 || data.backpackTier === 3
+        ? data.backpackTier
+        : data.backpackUpgraded
+        ? 2
+        : 1;
+    this.backpackTier = inferredTier;
+    this.backpackUpgraded = inferredTier >= 2;
 
-    const slotCount = INVENTORY_SIZE;
+    const slotCount = BACKPACK_TIER_SLOTS[this.backpackTier];
     this.inventory = [];
     for (let i = 0; i < slotCount; i++) {
       const saved = data.inventorySlots[i];

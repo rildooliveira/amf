@@ -30,7 +30,7 @@ import {
   resolveDisplayName,
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
-import { getBodyScaleX, getCustomizedPlayerSheet } from '../playerCustomizer';
+import { getBodyScaleX, getBodyScaleY, getCustomizedPlayerSheet } from '../playerCustomizer';
 import { ControlPromptBadge } from './ControlPrompts';
 
 interface CharacterCreatorModalProps {
@@ -133,6 +133,7 @@ export function CharacterCreatorModal({
         ? getCustomizedPlayerSheet(baseSheet, appearance)
         : null;
     const bodyScaleX = getBodyScaleX(appearance.bodyType);
+    const bodyScaleY = getBodyScaleY(appearance.bodyType);
 
     let rafId = 0;
     const startTs = performance.now();
@@ -158,15 +159,17 @@ export function CharacterCreatorModal({
 
       ctx.fillStyle = 'rgba(20, 30, 42, 0.52)';
       ctx.beginPath();
-      ctx.ellipse(96, 166, Math.round(36 * bodyScaleX), 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(96, 166, Math.round(34 * bodyScaleX), 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (customSheet) {
         const row = PREVIEW_DIR_ROW[facing];
         const drawW = Math.round(192 * bodyScaleX);
+        const drawH = Math.round(192 * bodyScaleY);
         const drawX = Math.round(96 - drawW * 0.5);
+        const drawY = Math.round(178 - drawH);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(customSheet, animFrame * 64, row * 64, 64, 64, drawX, -14, drawW, 192);
+        ctx.drawImage(customSheet, animFrame * 64, row * 64, 64, 64, drawX, drawY, drawW, drawH);
       } else {
         drawLayeredPlayerSprite(ctx, 96, 166, facing, true, animFrame, elapsed, appearance, 4);
       }

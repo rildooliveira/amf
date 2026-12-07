@@ -71,11 +71,18 @@ function clampByte(v: number): number {
 }
 
 /**
- * Subtle horizontal body proportion multiplier while keeping sprite height and feet centered.
+ * Distinct horizontal & vertical body proportion multipliers anchored at the feet.
+ * Esguio = 0.84x / 1.03y, Padrão = 1.00x / 1.00y, Robusto = 1.20x / 0.98y.
  */
 export function getBodyScaleX(bodyType: BodyTypeId): number {
-  if (bodyType === 'slim') return 0.9;
-  if (bodyType === 'sturdy') return 1.12;
+  if (bodyType === 'slim') return 0.84;
+  if (bodyType === 'sturdy') return 1.2;
+  return 1.0;
+}
+
+export function getBodyScaleY(bodyType: BodyTypeId): number {
+  if (bodyType === 'slim') return 1.03;
+  if (bodyType === 'sturdy') return 0.98;
   return 1.0;
 }
 
@@ -129,13 +136,8 @@ export function buildCustomizedPlayerSheet(
         const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
         // A) Skin Tone detection (warm facial & hand tones with moderate saturation)
-        const isSkin =
-          r > 135 &&
-          r > g + 12 &&
-          g > b + 8 &&
-          sat < 145 &&
-          localY >= 8 &&
-          localY <= 44;
+        const isWarmSkinTone = r > 135 && r > g + 12 && g > b + 8;
+        const isSkin = isWarmSkinTone && sat < 145 && localY >= 8 && localY <= 44;
 
         if (isSkin) {
           if (skinTarget) {
@@ -154,10 +156,12 @@ export function buildCustomizedPlayerSheet(
           continue;
         }
 
-        // B) Clean Hair Color palette swap strictly on existing hair pixels in upper head (localY 2..26)
-        const isHeadHairRegion = localY >= 2 && localY <= 26;
+        // B) Clean Hair Color palette swap STRICTLY on top of the head (localY 2..15)
+        // NEVER touches neck, collar, or shoulders (localY > 15), and excludes skin tones
+        const isHeadHairRegion = localY >= 2 && localY <= 15;
         const isHairPixel =
           isHeadHairRegion &&
+          !isWarmSkinTone &&
           lum >= 0.11 &&
           lum <= 0.78 &&
           r >= b - 10 &&

@@ -46,6 +46,7 @@ export interface ShopOfferEntry {
   itemId?: ItemId;
   furnitureId?: FurnitureId;
   outfitId?: OutfitId;
+  backpackTierTarget?: 2 | 3;
   names?: Record<Language, string>;
   descriptions?: Record<Language, string>;
 }
@@ -198,18 +199,33 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: 'South-Wind General Store',
     },
     subtitles: {
-      'pt-BR': 'Lucas Vento-Sul · Sementes, Biofertilizante e Mochila Reforçada (+20 Energia Máx).',
-      en: 'Lucas South-Wind · Seeds, Bio-Fertilizer, and Reinforced Pack (+20 Max Energy).',
+      'pt-BR': 'Lucas Vento-Sul · Sementes, Biofertilizante e Mochilas de Maior Capacidade (24 e 36 slots).',
+      en: 'Lucas South-Wind · Seeds, Bio-Fertilizer, and Larger Capacity Backpacks (24 & 36 slots).',
     },
     offers: [
       {
-        offerId: 'upgrade_backpack_18',
+        offerId: 'upgrade_backpack_24',
         kind: 'backpack_upgrade',
-        price: 350,
-        names: { 'pt-BR': 'Mochila de Expedição (+20 Energia)', en: 'Expedition Pack (+20 Energy)' },
+        backpackTierTarget: 2,
+        price: 500,
+        names: { 'pt-BR': 'Mochila Média (24 slots)', en: 'Medium Backpack (24 slots)' },
         descriptions: {
-          'pt-BR': 'Alças ergonômicas de couro para sua Mochila de 24 slots, concedendo +20 de Energia Máxima.',
-          en: 'Ergonomic leather straps for your 24-slot bag, granting +20 Max Energy permanently.',
+          'pt-BR': 'Expande imediatamente sua Mochila de 12 para 24 espaços de inventário (grade 6x4).',
+          en: 'Immediately expands your Backpack from 12 to 24 inventory slots (6x4 grid).',
+        },
+      },
+      {
+        offerId: 'upgrade_backpack_36',
+        kind: 'backpack_upgrade',
+        backpackTierTarget: 3,
+        price: 1500,
+        names: {
+          'pt-BR': 'Mochila Grande de Explorador (36 slots)',
+          en: 'Large Explorer Backpack (36 slots)',
+        },
+        descriptions: {
+          'pt-BR': 'Mochila expedicionária de couro reforçado que amplia seu inventário para 36 espaços (grade 6x6).',
+          en: 'Reinforced expedition leather pack expanding your inventory to 36 full slots (6x6 grid).',
         },
       },
       { offerId: 'gen_axe', kind: 'item', itemId: 'axe', price: 85 },

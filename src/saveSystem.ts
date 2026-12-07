@@ -6,7 +6,7 @@ import type { AttributeId, ProfessionId, SkillId } from './game/characterStats';
 import type { AchievementId } from './game/achievements';
 import type { InventorySlotSnapshot, Language, MapId } from './game/config';
 import type { EquipmentLoadout, UnlockedExpansions } from './equipment';
-import type { CropId, FertilizerType, ItemId } from './game/farming';
+import type { BackpackTier, CropId, FertilizerType, ItemId } from './game/farming';
 import type { FamilyMode, FamilyStatus, NpcId } from './relationships';
 import type { SeasonId } from './time';
 
@@ -76,6 +76,7 @@ export interface SaveGameData {
     maxEnergy: number;
     hp: number;
     selectedSlot: number;
+    backpackTier?: BackpackTier;
     backpackUpgraded: boolean;
     inventorySlots: InventorySlotSnapshot[];
     ownedFurnitureIds: FurnitureId[];

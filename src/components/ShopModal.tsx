@@ -142,13 +142,15 @@ export function ShopModal({
 
   const getOfferMeta = (offer: ShopOfferEntry) => {
     if (offer.kind === 'backpack_upgrade') {
+      const targetTier = offer.backpackTierTarget ?? 2;
+      const owned = snapshot.backpackTier >= targetTier;
       return {
         title: offer.names?.[lang] ?? t.shopBackpackUpgradedBadge,
         description: offer.descriptions?.[lang] ?? '',
         category: t.shopBackpackUpgradedBadge,
-        alreadyOwned: snapshot.backpackUpgraded,
+        alreadyOwned: owned,
         isEquipped: false,
-        badge: snapshot.backpackUpgraded ? t.shopBackpackUpgradedBadge : null,
+        badge: owned ? t.shopBackpackUpgradedBadge : null,
       };
     }
     if (offer.kind === 'furniture' && offer.furnitureId) {

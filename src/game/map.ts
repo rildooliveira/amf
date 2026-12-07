@@ -135,7 +135,10 @@ export type PropKind =
   // Expansion Blockade Props (Capital Bridge, Sanctuary Gate, Mist Island Boat)
   | 'blockade-bridge'
   | 'blockade-gate'
-  | 'blockade-boat';
+  | 'blockade-boat'
+  // Natural Solid Perimeter Borders (Victorian/Rustic Stone Walls & Rocky Cliffs)
+  | 'border-stone-wall'
+  | 'border-cliff';
 
 export interface WorldProp {
   id: string;
@@ -747,13 +750,26 @@ export class GameMap {
       phase: 0.9,
     });
 
-    // 9. Wooden perimeter fences with open East Gate (col 27, rows 10..11) and North Woods Trail (cols 19..21)
-    for (let r = 3; r <= 17; r++) this.addVerticalFence(1, r);
-    for (let c = 1; c <= 27; c++) this.addHorizontalFence(c, 18);
-    for (let c = 15; c <= 18; c++) this.addHorizontalFence(c, 3);
-    for (let c = 22; c <= 27; c++) this.addHorizontalFence(c, 3);
-    for (let r = 4; r <= 8; r++) this.addVerticalFence(27, r);
-    for (let r = 13; r <= 17; r++) this.addVerticalFence(27, r);
+    // 9. Natural Solid Farm Borders:
+    // - Animated flowing river along South edge (rows 18..19) & lower-West edge (cols 0..1, rows 8..19)
+    // - Rustic stone retaining wall along East edge (leaving rows 10..11 East road to Square open)
+    // - Dense pine/oak forest & rocky ridge along North edge (leaving cols 19..21 North trail to Woods open)
+    this.fillRectTiles(0, 18, this.cols, 2, TileType.Water);
+    this.fillRectTiles(0, 8, 2, 12, TileType.Water);
+    // Solid river water colliders matching the exact river banks (zero invisible grass walls!)
+    this.colliders.push(
+      { x: 0, y: 18 * T - 2, w: this.width, h: 2 * T + 4 },
+      { x: 0, y: 8 * T - 2, w: 2 * T - 2, h: 10 * T + 4 }
+    );
+
+    // Upper-west rustic stone wall + trees between Barn & river headwaters (rows 3..7)
+    this.addBorderStoneWall(1 * T + 4, 3 * T + 4, 18, 5 * T - 6, 0);
+    // North rustic stone wall flanking the North Woods Trail (cols 15..18 and 22..27)
+    this.addBorderStoneWall(15 * T, 3 * T - 2, 3 * T + 18, 20, 0);
+    this.addBorderStoneWall(22 * T + 14, 3 * T - 2, 5 * T + 18, 20, 0);
+    // East rustic stone wall flanking the East Square Road (rows 3..8 and 13..17)
+    this.addBorderStoneWall(27 * T + 8, 3 * T + 12, 20, 5 * T + 20, 0);
+    this.addBorderStoneWall(27 * T + 8, 12 * T + 28, 20, 5 * T + 4, 0);
 
     // Stage 08C: Cobblestone / forest trail north to Whispering Woods (cols 19..21, rows 0..8)
     this.fillRectTiles(19, 0, 3, 8, TileType.Cobblestone);
@@ -781,18 +797,20 @@ export class GameMap {
     this.addTree(3 * T + 6, 13 * T + 4, 0, true, 'oak');
     this.addTree(6 * T + 14, 15 * T + 18, 1, true, 'pine');
 
-    // 10. Northern Dark Forest Border & perimeter pines (leaving cols 19..21 open for Whispering Woods!)
+    // 10. Dense Northern Forest & Cliff Border (leaving ONLY cols 19..21 open for Whispering Woods!)
+    this.addBorderCliff(0, 2 * T - 6, 18 * T + 26, 26, 0);
+    this.addBorderCliff(22 * T + 6, 2 * T - 6, 8 * T, 26, 0);
     for (let c = 0; c < this.cols; c += 2) {
       if (c >= 18 && c <= 22) continue;
-      this.addTree(c * T + ((c % 4) * 3 - 4), 0 * T + 4, c % 3);
+      this.addTree(c * T + ((c % 4) * 3 - 4), 0 * T + 4, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
     }
     for (let c = 1; c < this.cols; c += 2) {
       if (c >= 18 && c <= 22) continue;
-      this.addTree(c * T + ((c % 3) * 4 - 6), 1 * T + 6, (c + 1) % 3);
+      this.addTree(c * T + ((c % 3) * 4 - 6), 1 * T + 6, (c + 1) % 3, false, 'pine');
     }
     const foreTreeCols = [0, 1, 14, 16, 24, 26, 28, 29];
     for (const c of foreTreeCols) {
-      this.addTree(c * T + 2, 2 * T + 2, (c * 2) % 3);
+      this.addTree(c * T + 2, 2 * T + 2, (c * 2) % 3, false, c % 2 === 0 ? 'pine' : 'oak');
     }
     this.colliders.push(
       {
@@ -809,12 +827,17 @@ export class GameMap {
       }
     );
 
-    const westEdgeRows = [4, 7, 10, 13, 16, 19];
-    for (const r of westEdgeRows) this.addTree(-8, r * T - 8, r % 3);
-    const eastEdgeRows = [4, 6, 8, 13, 15, 17, 19];
-    for (const r of eastEdgeRows) this.addTree(28 * T + 18, r * T - 6, (r + 1) % 3);
-    const southEdgeCols = [2, 5, 23, 26];
-    for (const c of southEdgeCols) this.addTree(c * T, 19 * T + 4, c % 3);
+    // Dense flanking trees behind the West river & East stone wall
+    for (const r of [3, 5, 7, 10, 13, 16]) {
+      this.addTree(-8, r * T - 6, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+    }
+    for (const r of [4, 6, 8, 13, 15, 17]) {
+      this.addTree(28 * T + 14, r * T - 6, (r + 1) % 3, false, r % 2 === 0 ? 'pine' : 'oak');
+    }
+    // Riverbank boulders along the south river
+    this.addRock(4 * T + 8, 17 * T + 18, 0, false);
+    this.addRock(13 * T + 4, 17 * T + 20, 1, false);
+    this.addRock(22 * T + 10, 17 * T + 18, 0, false);
   }
 
   /**
@@ -1252,7 +1275,21 @@ export class GameMap {
       colliderRef: brCol,
     });
 
-    // 10. Framing Cozy-Gothic Pines leaving North (cols 11..12), East Gym (rows 10..11), East Bridge (rows 15..16), and South (cols 14..15) open
+    // 10. Solid Victorian Stone Walls, Rocky Cliffs & Framing Pines sealing all non-road edges
+    // North cliff ridge flanking Church avenue (cols 11..12)
+    this.addBorderCliff(0, 1 * T + 14, 11 * T - 2, 28, 1);
+    this.addBorderCliff(13 * T + 2, 1 * T + 14, this.width - (13 * T + 2), 28, 1);
+    // South Victorian low stone wall flanking Beach avenue (cols 14..15)
+    this.addBorderStoneWall(0, 18 * T + 4, 14 * T - 2, 24, 1);
+    this.addBorderStoneWall(16 * T + 2, 18 * T + 4, this.width - (16 * T + 2), 24, 1);
+    // East Victorian stone wall flanking Gym avenue (rows 10..11) & Capital Bridge (rows 15..16)
+    this.addBorderStoneWall(28 * T + 4, 2 * T + 6, 22, 7 * T + 24, 1);
+    this.addBorderStoneWall(28 * T + 4, 12 * T + 4, 22, 2 * T + 24, 1);
+    this.addBorderStoneWall(28 * T + 4, 17 * T + 2, 22, 2 * T, 1);
+    // West Victorian stone wall flanking Farm road (rows 10..11)
+    this.addBorderStoneWall(0 * T + 16, 2 * T + 8, 22, 7 * T + 20, 1);
+    this.addBorderStoneWall(0 * T + 16, 12 * T + 6, 22, 6 * T + 4, 1);
+
     for (let c = 0; c < this.cols; c += 2) {
       if (c >= 10 && c <= 13) continue;
       this.addTree(c * T + ((c % 3) * 3 - 4), 0 * T + 2, c % 3);
@@ -1268,9 +1305,64 @@ export class GameMap {
     }
     for (let c = 2; c <= 27; c += 3) {
       if (c >= 13 && c <= 16) continue;
-      this.addTree(c * T, 18 * T + 4, c % 3);
+      this.addTree(c * T, 18 * T + 8, c % 3);
     }
     this.addRock(3 * T + 6, 16 * T + 16, 0);
+
+    // Bartolomeu & Dona Clara greet the player physically in the Square ONLY before Scene 02 completes;
+    // once Scene 02 finishes, setScene02OutdoorNpcs(false) moves them strictly indoors!
+    this.setScene02OutdoorNpcs(true);
+  }
+
+  /**
+   * Controls whether Bartolomeu & Dona Clara stand outdoors in Cinzaverde Square for Scene 02.
+   * As soon as Scene 02 completes (or on loading a save with scene02Completed=true),
+   * their outdoor Square sprites are removed so they reside strictly inside Town Hall & Bakery.
+   */
+  public setScene02OutdoorNpcs(visible: boolean): void {
+    if (this.id !== 'square') return;
+    const T = this.tileSize;
+    const outdoorIds = ['npc-bartolomeu-sq', 'npc-clara-sq'];
+    const existing = this.npcs.filter((n) => outdoorIds.includes(n.id));
+
+    if (!visible) {
+      if (existing.length === 0) return;
+      for (const npc of existing) {
+        this.props = this.props.filter((p) => p.id !== npc.id);
+        if (npc.colliderRef) {
+          const cIdx = this.colliders.indexOf(npc.colliderRef);
+          if (cIdx !== -1) this.colliders.splice(cIdx, 1);
+        }
+      }
+      this.npcs = this.npcs.filter((n) => !outdoorIds.includes(n.id));
+      return;
+    }
+
+    if (existing.length === 2) return;
+    if (!this.npcs.some((n) => n.id === 'npc-bartolomeu-sq')) {
+      this.addNpcEntity(
+        'npc-bartolomeu-sq',
+        'bartolomeu',
+        'bartolomeu',
+        'npcBartolomeuName',
+        'npcBartolomeuTitle',
+        7 * T + 8,
+        10 * T + 10,
+        { interactRadius: 56 }
+      );
+    }
+    if (!this.npcs.some((n) => n.id === 'npc-clara-sq')) {
+      this.addNpcEntity(
+        'npc-clara-sq',
+        'clara',
+        'clara',
+        'npcClaraName',
+        'npcClaraTitle',
+        9 * T + 12,
+        11 * T + 10,
+        { interactRadius: 56 }
+      );
+    }
   }
 
   private addNpcEntity(
@@ -2832,18 +2924,25 @@ export class GameMap {
       }
     );
 
-    // Framing Pines around Churchyard
+    // Solid Victorian Stone Walls, Rocky Cliffs & Dense Pines sealing all non-road edges of Church Square
+    this.addBorderCliff(0, 1 * T + 14, 10 * T, 28, 1);
+    this.addBorderCliff(21 * T, 1 * T + 14, 9 * T, 28, 1);
+    this.addBorderStoneWall(2 * T - 4, 2 * T + 6, 22, 16 * T + 4, 1);
+    this.addBorderStoneWall(27 * T + 14, 2 * T + 6, 22, 16 * T + 4, 1);
+    this.addBorderStoneWall(2 * T - 4, 18 * T + 4, 11 * T + 2, 24, 1);
+    this.addBorderStoneWall(17 * T + 2, 18 * T + 4, 11 * T, 24, 1);
+
     for (let c = 0; c < this.cols; c += 2) {
       if (c >= 9 && c <= 21) continue;
       this.addTree(c * T, 1 * T, c % 3);
     }
     for (const r of [4, 7, 10, 13, 16]) {
-      this.addTree(1 * T - 6, r * T, r % 3);
-      this.addTree(27 * T + 12, r * T, (r + 1) % 3);
+      this.addTree(0 * T + 14, r * T, r % 3);
+      this.addTree(28 * T + 4, r * T, (r + 1) % 3);
     }
     for (let c = 2; c <= 26; c += 3) {
       if (c >= 12 && c <= 17) continue;
-      this.addTree(c * T, 18 * T + 4, c % 3);
+      this.addTree(c * T, 18 * T + 8, c % 3);
     }
   }
 
@@ -2915,15 +3014,26 @@ export class GameMap {
       phase: 0.7,
     });
 
-    // Framing Oak & Pine trees around the gym courtyard
+    // Solid Victorian Stone Walls & Dense Oak/Pine Treeline sealing Gym Courtyard (leaving West road rows 9..11 open)
+    this.addBorderStoneWall(2 * T + 10, 3 * T - 4, 24 * T, 22, 1);
+    this.addBorderStoneWall(2 * T + 10, 17 * T - 2, 24 * T, 22, 1);
+    this.addBorderStoneWall(26 * T - 4, 3 * T + 8, 22, 14 * T, 1);
+    this.addBorderStoneWall(2 * T + 10, 3 * T + 10, 22, 5 * T + 20, 1);
+    this.addBorderStoneWall(2 * T + 10, 12 * T + 2, 22, 5 * T, 1);
+    this.addGatePost(3, 8);
+    this.addGatePost(3, 12);
+
     for (const c of [3, 6, 9, 20, 23, 26]) {
       this.addTree(c * T, 1 * T + 12, c % 3, false, c % 2 === 0 ? 'oak' : 'pine');
     }
-    for (const r of [5, 13, 16]) {
-      this.addTree(25 * T + 18, r * T, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+    for (const r of [4, 7, 10, 13, 16]) {
+      this.addTree(26 * T + 16, r * T, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
     }
-    for (const c of [4, 8, 14, 20, 24]) {
-      this.addTree(c * T, 17 * T + 8, c % 3, false, c % 2 === 0 ? 'pine' : 'oak');
+    for (const r of [4, 6, 13, 16]) {
+      this.addTree(0 * T + 14, r * T, (r + 1) % 3, false, 'pine');
+    }
+    for (const c of [4, 8, 12, 16, 20, 24]) {
+      this.addTree(c * T, 17 * T + 12, c % 3, false, c % 2 === 0 ? 'pine' : 'oak');
     }
     // Mestre Bruto & Camila Ritmo now train inside the dedicated Gym interior!
   }
@@ -3091,9 +3201,17 @@ export class GameMap {
       }
     );
 
-    // Coastal Pines along upper edges
-    for (const c of [1, 3, 6, 9, 19, 22, 25, 28]) {
-      this.addTree(c * T, 1 * T + 8, c % 3);
+    // Coastal Rocky Cliffs & Dense Pines sealing North (flanking cols 13..16), West & East sides; ocean seals South!
+    this.addBorderCliff(0, 2 * T + 14, 13 * T - 2, 28, 0);
+    this.addBorderCliff(17 * T + 2, 2 * T + 14, 13 * T, 28, 0);
+    this.addBorderCliff(0, 3 * T + 12, 3 * T - 4, 10 * T + 18, 0);
+    this.addBorderCliff(27 * T + 4, 3 * T + 12, 3 * T - 4, 10 * T + 18, 0);
+    for (const c of [1, 3, 6, 9, 11, 18, 21, 24, 27]) {
+      this.addTree(c * T, 1 * T + 8, c % 3, false, 'pine');
+    }
+    for (const r of [5, 8, 11]) {
+      this.addTree(0 * T + 10, r * T, r % 3, false, 'pine');
+      this.addTree(27 * T + 14, r * T, (r + 1) % 3, false, 'pine');
     }
   }
 
@@ -3259,17 +3377,26 @@ export class GameMap {
     this.addTree(24 * T + 12, 9 * T + 16, 1, true, 'pine');
     this.addTree(22 * T + 18, 14 * T + 8, 0, true, 'oak');
 
-    // Dense perimeter pines (leaving North Sanctuary Gate cols 13..16 and Silas Dispensary cols 19..25 open!)
+    // Solid Mossy Rocky Cliffs & Dense Ancient Pines sealing all sides of Whispering Woods (leaving South cols 13..16 open!)
+    this.addBorderCliff(0, 2 * T - 2, 13 * T - 4, 32, 0);
+    this.addBorderCliff(17 * T + 4, 2 * T - 2, 3 * T, 32, 0);
+    this.addBorderCliff(24 * T + 16, 2 * T - 2, 6 * T, 32, 0);
+    this.addBorderCliff(0, 17 * T + 4, 13 * T - 4, 32, 0);
+    this.addBorderCliff(17 * T + 4, 17 * T + 4, 13 * T, 32, 0);
+
     for (let c = 1; c < 29; c += 2) {
       if ((c >= 12 && c <= 17) || (c >= 19 && c <= 25)) continue;
       this.addTree(c * T, 1 * T + 4, c % 3, false, 'pine');
     }
-    for (let r = 4; r <= 16; r += 3) {
-      this.addTree(0 * T + 8, r * T, r % 3, false, 'pine');
-      this.addTree(27 * T + 22, r * T, (r + 1) % 3, false, 'pine');
+    for (let r = 3; r <= 17; r += 2) {
+      this.addTree(0 * T + 6, r * T, r % 3, false, 'pine');
+      this.addTree(1 * T + 10, r * T + 12, (r + 1) % 3, false, 'oak');
+      this.addTree(27 * T + 16, r * T, (r + 1) % 3, false, 'pine');
+      this.addTree(28 * T + 12, r * T + 12, r % 3, false, 'oak');
     }
-    for (const c of [3, 6, 9, 19, 22, 25]) {
-      this.addTree(c * T, 17 * T + 4, c % 3, false, 'pine');
+    for (let c = 1; c <= 28; c += 2) {
+      if (c >= 12 && c <= 17) continue;
+      this.addTree(c * T, 17 * T + 8, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
     }
 
     // Spawn daily forageable nodes
@@ -3578,6 +3705,38 @@ export class GameMap {
       maxHp: choppable ? 4 : undefined,
       stump: false,
       shakeTimer: 0,
+      colliderRef: col,
+    });
+  }
+
+  private addBorderStoneWall(x: number, y: number, w: number, h: number, variant = 0): void {
+    const col: Rect = { x, y: y + 2, w, h: Math.max(8, h - 4) };
+    this.colliders.push(col);
+    this.props.push({
+      id: `border-stone-wall-${x}-${y}-${this.props.length}`,
+      kind: 'border-stone-wall',
+      x,
+      y,
+      w,
+      h,
+      sortY: y + h - 2,
+      variant,
+      colliderRef: col,
+    });
+  }
+
+  private addBorderCliff(x: number, y: number, w: number, h: number, variant = 0): void {
+    const col: Rect = { x, y: y + 4, w, h: Math.max(10, h - 4) };
+    this.colliders.push(col);
+    this.props.push({
+      id: `border-cliff-${x}-${y}-${this.props.length}`,
+      kind: 'border-cliff',
+      x,
+      y,
+      w,
+      h,
+      sortY: y + h - 2,
+      variant,
       colliderRef: col,
     });
   }

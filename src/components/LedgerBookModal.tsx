@@ -2,7 +2,6 @@ import {
   Award,
   Baby,
   Backpack,
-  BookOpen,
   CheckCircle2,
   Compass,
   Dumbbell,
@@ -130,7 +129,7 @@ export function LedgerBookModal({
         {/* Header Bar: Title + 3-Tab Switcher ([LB / RB]) + Close */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4A3528] pb-2">
           <div className="flex items-center gap-2 min-w-0">
-            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-[#D9B45B] shrink-0" aria-hidden="true" />
+            <Backpack className="w-4 h-4 sm:w-5 sm:h-5 text-[#D9B45B] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h2 className="font-gothic font-bold text-[#EFE4CE] text-[clamp(0.9rem,1.55vw,1.2rem)] leading-tight truncate">
                 {t.ledgerTitle}
@@ -257,10 +256,31 @@ export function LedgerBookModal({
           </div>
         </div>
 
-        {/* ================= TAB 1: 24-SLOT INVENTORY (6x4 GRID) ================= */}
+        {/* ================= TAB 1: BACKPACK INVENTORY (12 / 24 / 36 SLOTS) ================= */}
         {snapshot.ledgerTab === 'inventory' && (
           <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
-            <div className="grid grid-cols-6 gap-1.5 content-start">
+            <div className="flex flex-col gap-1.5 min-h-0">
+              <div className="flex items-center justify-between gap-2 bg-[#1D1816] border border-[#4A3528] px-2.5 py-1">
+                <span className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B]">
+                  {snapshot.backpackTier === 3
+                    ? lang === 'pt-BR'
+                      ? 'Mochila Grande (36 espaços)'
+                      : 'Large Explorer Backpack (36 slots)'
+                    : snapshot.backpackTier === 2
+                    ? lang === 'pt-BR'
+                      ? 'Mochila Média (24 espaços)'
+                      : 'Medium Backpack (24 slots)'
+                    : lang === 'pt-BR'
+                    ? 'Mochila Pequena (12 espaços)'
+                    : 'Small Backpack (12 slots)'}
+                </span>
+                {snapshot.backpackTier < 3 && (
+                  <span className="font-ui text-[10px] text-[#EFE4CE]/65 truncate">
+                    {lang === 'pt-BR' ? 'Expanda na Loja do Lucas' : "Upgrade at Lucas's Store"}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-6 gap-1.5 content-start overflow-y-auto pr-0.5 max-h-[252px] sm:max-h-[300px]">
               {snapshot.inventorySlots.map((slot, idx) => {
                 const isFocused = snapshot.inventorySelectedIndex === idx;
                 const isInHotbar = idx < HOTBAR_SIZE;
@@ -326,6 +346,7 @@ export function LedgerBookModal({
                   </button>
                 );
               })}
+              </div>
             </div>
 
             <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-2.5">

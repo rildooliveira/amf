@@ -495,8 +495,8 @@ export function buildGideonBark(params: {
           expression: 'happy',
           text: {
             'pt-BR':
-              'Três ou mais das 12 Cartas já seladas no seu Livro-Caixa, {name}? Até os lampiões da Praça Central devem estar cochichando sobre {art} {heir} de Alistair!',
-            en: "Three or more of the 12 Cards already tucked in your Ledger, {name}? Even the street lamps in Cinzaverde Square must be whispering about Alistair's {heir}!",
+              'Três ou mais das 12 Cartas já guardadas na sua Mochila, {name}? Até os lampiões da Praça Central devem estar cochichando sobre {art} {heir} de Alistair!',
+            en: "Three or more of the 12 Cards already tucked in your Backpack, {name}? Even the street lamps in Cinzaverde Square must be whispering about Alistair's {heir}!",
           },
           nextNodeId: null,
         },
@@ -510,8 +510,8 @@ export function buildGideonBark(params: {
           expression: 'sarcastic',
           text: {
             'pt-BR':
-              'Duas das Cartas de Alistair no seu Livro-Caixa, {name}?! Ora, e eu achando que você só sabia segurar enxada... Experimente procurar nos cantos escondidos da Praça Central também.',
-            en: "Two of Alistair's Cards tucked in your Ledger already, {name}?! And here I thought you could barely hold a hoe... Try checking the hidden corners of Cinzaverde Square as well.",
+              'Duas das Cartas de Alistair na sua Mochila, {name}?! Ora, e eu achando que você só sabia segurar enxada... Experimente procurar nos cantos escondidos da Praça Central também.',
+            en: "Two of Alistair's Cards tucked in your Backpack already, {name}?! And here I thought you could barely hold a hoe... Try checking the hidden corners of Cinzaverde Square as well.",
           },
           nextNodeId: null,
         },
@@ -1447,8 +1447,8 @@ export function buildFamilyStartScene(
         expression: 'happy',
         text: {
           'pt-BR':
-            'Que bênção, {name}! Acompanhem a contagem de 14 dias na aba Relações do Livro-Caixa. Cada noite de sono aproxima esse dia inesquecível!',
-          en: 'What a blessing, {name}! Track the 14-day countdown in the Relationships tab of your Ledger. Every night’s rest brings that unforgettable day closer!',
+            'Que bênção, {name}! Acompanhem a contagem de 14 dias na aba Relações da Mochila. Cada noite de sono aproxima esse dia inesquecível!',
+          en: 'What a blessing, {name}! Track the 14-day countdown in the Relationships tab of your Backpack. Every night’s rest brings that unforgettable day closer!',
         },
         nextNodeId: null,
       },
@@ -1473,8 +1473,8 @@ export function buildFamilyStartScene(
       expression: 'happy',
       text: {
         'pt-BR':
-          'Ai, que notícia mais linda em toda Cinzaverde, {dear} {name}!! Acompanhem a evolução dia a dia na aba Relações do Livro-Caixa — estarei tricotando sapatinhos até o Dia 14!',
-        en: 'Oh, what joyous news across all of Cinzaverde, {dear} {name}!! Track the progress day by day in your Ledger’s Relationships tab—I’ll be knitting booties until Day 14!',
+          'Ai, que notícia mais linda em toda Cinzaverde, {dear} {name}!! Acompanhem a evolução dia a dia na aba Relações da Mochila — estarei tricotando sapatinhos até o Dia 14!',
+        en: 'Oh, what joyous news across all of Cinzaverde, {dear} {name}!! Track the progress day by day in your Backpack’s Relationships tab—I’ll be knitting booties until Day 14!',
       },
       nextNodeId: null,
     },

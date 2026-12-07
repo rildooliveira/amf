@@ -448,6 +448,7 @@ export class GameEngine {
           this.relationships.markMet('gideon');
         } else if (scriptId === 'square_scene_02') {
           this.scene02Completed = true;
+          this.squareMap.setScene02OutdoorNpcs(false);
           this.relationships.markMet('bartolomeu');
           this.relationships.markMet('clara');
         } else if (scriptId === 'barn_scene_03') {
@@ -551,6 +552,7 @@ export class GameEngine {
       selectedSlot: this.farming.selectedSlot,
       hotbarSlots,
       inventorySlots,
+      backpackTier: this.farming.backpackTier,
       backpackUpgraded: this.farming.backpackUpgraded,
       unlockedCardIds: this.cards.getUnlockedIds(),
       recentCardBannerId: this.recentCardBannerId,
@@ -674,6 +676,7 @@ export class GameEngine {
       snap.shippedGoldToday,
       snap.day,
       snap.selectedSlot,
+      snap.backpackTier,
       snap.backpackUpgraded ? '1' : '0',
       invKey,
       snap.unlockedCardIds.join(','),
@@ -963,8 +966,10 @@ export class GameEngine {
       if (this.fadeAlpha <= 0) {
         this.fadeAlpha = 0;
         this.mapFadePhase = 'none';
-        // Auto-trigger Scene 02 on very first arrival in Praça Central de Cinzaverde!
+        // Auto-trigger Scene 02 on very first arrival in Praça Central de Cinzaverde
+        // ONLY while physically on square and both outdoor intro NPCs are present!
         if (this.currentMap === 'square' && !this.scene02Completed) {
+          this.squareMap.setScene02OutdoorNpcs(true);
           this.startSquareScene02();
         }
         this.emitSnapshot(true);
@@ -1192,6 +1197,7 @@ export class GameEngine {
     this.fadeAlpha = 0;
     this.syncEquipmentStats();
     this.applyAllExpansionUnlocks();
+    this.squareMap.setScene02OutdoorNpcs(!this.scene02Completed);
     if (this.currentMap !== 'farm') {
       this.switchActiveMap('farm');
     }
@@ -1224,6 +1230,13 @@ export class GameEngine {
   }
 
   public startSquareScene02(): void {
+    // Strict room-separation check: Scene 02 can only run on Praça Central when both NPCs are outdoors there
+    if (this.currentMap !== 'square' || this.scene02Completed) return;
+    const hasOutdoorCast =
+      this.map.npcs.some((n) => n.npcId === 'bartolomeu' && n.mapId === 'square') &&
+      this.map.npcs.some((n) => n.npcId === 'clara' && n.mapId === 'square');
+    if (!hasOutdoorCast) return;
+
     this.relationships.markMet('bartolomeu');
     this.relationships.markMet('clara');
     this.ledgerOpen = false;
@@ -1858,15 +1871,21 @@ export class GameEngine {
     const finalPrice = Math.round(offer.price * (1 - discountRate));
 
     if (offer.kind === 'backpack_upgrade') {
-      if (this.farming.backpackUpgraded) return;
+      const targetTier = offer.backpackTierTarget ?? 2;
+      if (this.farming.backpackTier >= targetTier) return;
       if (this.farming.gold < finalPrice) {
         this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
         this.playTone(190, 0.1, 0.055);
         return;
       }
       this.farming.gold -= finalPrice;
-      this.farming.expandBackpack();
-      this.pushToast(this.i18n.t('shopBackpackUpgradedToast'), 'reward');
+      this.farming.expandBackpack(targetTier);
+      const slotsNow = this.farming.inventory.length;
+      const toastMsg =
+        lang === 'pt-BR'
+          ? `Mochila expandida para ${slotsNow} espaços!`
+          : `Backpack expanded to ${slotsNow} slots!`;
+      this.pushToast(toastMsg, 'reward');
       this.playCardDiscoveryChime();
       this.emitSnapshot(true);
       return;
@@ -2587,6 +2606,7 @@ export class GameEngine {
         maxEnergy: this.farming.maxEnergy,
         hp: this.mines.hp,
         selectedSlot: this.farming.selectedSlot,
+        backpackTier: this.farming.backpackTier,
         backpackUpgraded: this.farming.backpackUpgraded,
         inventorySlots: this.farming.getInventorySnapshots(),
         ownedFurnitureIds: [...this.ownedFurnitureIds],
@@ -2732,6 +2752,7 @@ export class GameEngine {
       energy: data.economy.energy,
       maxEnergy: data.economy.maxEnergy,
       selectedSlot: data.economy.selectedSlot,
+      backpackTier: data.economy.backpackTier,
       backpackUpgraded: data.economy.backpackUpgraded,
       inventorySlots: data.economy.inventorySlots,
       plots: data.farmPlots ?? [],
@@ -2762,6 +2783,7 @@ export class GameEngine {
 
     this.prologueCompleted = Boolean(data.progression.prologueCompleted);
     this.scene02Completed = Boolean(data.progression.scene02Completed);
+    this.squareMap.setScene02OutdoorNpcs(!this.scene02Completed);
     this.scene03Completed = Boolean(data.progression.scene03Completed);
     this.eternalPactUnlocked = Boolean(data.progression.eternalPactUnlocked);
     this.unlockedExpansions = {

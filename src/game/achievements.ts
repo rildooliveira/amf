@@ -39,8 +39,8 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
       en: 'Keeper of the Twelve Cards',
     },
     descriptions: {
-      'pt-BR': 'Reúna todas as 12 Cartas lendárias de Alistair Vane no Livro-Caixa.',
-      en: "Gather all 12 of Alistair Vane's legendary Cards in your Ledger Book.",
+      'pt-BR': 'Reúna todas as 12 Cartas lendárias de Alistair Vane na sua Mochila.',
+      en: "Gather all 12 of Alistair Vane's legendary Cards in your Backpack.",
     },
   },
   {

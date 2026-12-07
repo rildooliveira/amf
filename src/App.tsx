@@ -2,7 +2,7 @@ import { MouseEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Baby,
-  BookOpen,
+  Backpack,
   Compass,
   Gamepad2,
   Heart,
@@ -57,7 +57,7 @@ const INITIAL_INVENTORY: InventorySlotSnapshot[] = [
   { index: 3, id: 'iron_pickaxe', kind: 'tool', quantity: null },
   { index: 4, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
   { index: 5, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
-  ...Array.from({ length: 18 }, (_, i) => ({
+  ...Array.from({ length: 6 }, (_, i) => ({
     index: i + 6,
     id: null,
     kind: null,
@@ -104,6 +104,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   selectedSlot: 0,
   hotbarSlots: INITIAL_INVENTORY.slice(0, 6),
   inventorySlots: INITIAL_INVENTORY,
+  backpackTier: 1,
   backpackUpgraded: false,
   unlockedCardIds: [],
   recentCardBannerId: null,
@@ -619,7 +620,7 @@ export default function App() {
                         onClick={() => engineRef.current?.toggleLedger(true, 'inventory')}
                         className="cursor-pointer inline-flex items-center gap-1 text-[#D9B45B] hover:text-[#EFE4CE] transition-colors shrink-0"
                       >
-                        <BookOpen className="w-3 h-3" aria-hidden="true" />
+                        <Backpack className="w-3 h-3" aria-hidden="true" />
                         <span>{t.ledgerHudLabel}</span>
                       </button>
 

@@ -7,7 +7,7 @@ import type { NpcId, RelationshipsSnapshot } from '../relationships';
 import type { DayPhase, SeasonId } from '../time';
 import type { AchievementBannerState, AchievementId } from './achievements';
 import type { CharacterStatsSnapshot } from './characterStats';
-import type { CropId, ItemId, ItemKind } from './farming';
+import type { BackpackTier, CropId, ItemId, ItemKind } from './farming';
 import type { FishingMinigameSnapshot } from './fishing';
 import type {
   ComputedEquipmentBonuses,
@@ -137,6 +137,7 @@ export interface GameSnapshot {
   selectedSlot: number;
   hotbarSlots: InventorySlotSnapshot[];
   inventorySlots: InventorySlotSnapshot[];
+  backpackTier: BackpackTier;
   backpackUpgraded: boolean;
   unlockedCardIds: number[];
   recentCardBannerId: number | null;

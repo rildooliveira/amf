@@ -582,7 +582,7 @@ export const ASSET_MANIFEST = {
     frameHeight: 192,
   },
 
-  // ===== 4 Interior Furniture PNGs =====
+  // ===== 12 Interior & Farm Furniture PNGs =====
   furnitureBed: {
     path: '/assets/furniture/bed.png',
     category: 'furniture',
@@ -603,6 +603,54 @@ export const ASSET_MANIFEST = {
   },
   furnitureShopCounter: {
     path: '/assets/furniture/shop_counter.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureMoinho: {
+    path: '/assets/furniture/moinho.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureForno: {
+    path: '/assets/furniture/forno.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureMesaAlquimica: {
+    path: '/assets/furniture/mesa_alquimica.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureCaixaEmbarque: {
+    path: '/assets/furniture/caixa_embarque.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureManequim: {
+    path: '/assets/furniture/manequim.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureEstanteTecidos: {
+    path: '/assets/furniture/estante_tecidos.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureEspelhoChao: {
+    path: '/assets/furniture/espelho_chao.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  furnitureRackHalteres: {
+    path: '/assets/furniture/rack_halteres.png',
     category: 'furniture',
     frameWidth: 128,
     frameHeight: 128,
