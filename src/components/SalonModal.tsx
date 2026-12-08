@@ -32,10 +32,10 @@ interface SalonModalProps {
 }
 
 const HAIR_STRIP_URLS: Record<Exclude<HairStyleId, 'bald'>, string> = {
-  short: '/assets/hair/hair_short.png',
-  long: '/assets/hair/hair_long.png',
-  curly: '/assets/hair/hair_curly.png',
-  bun: '/assets/hair/hair_bun.png',
+  short: '/assets/sprites/player/hair_short_4dir.png',
+  long: '/assets/sprites/player/hair_long_4dir.png',
+  curly: '/assets/sprites/player/hair_curly_4dir.png',
+  bun: '/assets/sprites/player/hair_bun_4dir.png',
 };
 
 const DIR_ROW: Record<Direction, number> = {

@@ -22,7 +22,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { getLoadedAssetUrl } from '../assetManager';
 import { ECONOMY_DATA } from '../data/economy';
+import { PLUSHIE_CATALOG } from '../data/plushies';
 import { OUTFIT_CATALOG, OutfitId } from '../data/shops';
 import {
   EQUIP_SLOT_ORDER,
@@ -207,6 +209,23 @@ export function LedgerBookModal({
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
                 {t.cardsHudLabel} ({snapshot.unlockedCardIds.length}/12)
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'plushies'}
+              onClick={() => onSelectTab('plushies')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'plushies'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Gift className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {lang === 'pt-BR' ? 'Pelúcias' : 'Plushies'} ({snapshot.unlockedPlushieIds.length}/20)
               </span>
             </button>
 
@@ -1492,6 +1511,79 @@ export function LedgerBookModal({
             </div>
           );
         })()}
+
+        {/* ================= TAB: ÁLBUM DE PELÚCIAS (20 COLECIONÁVEIS DA GARRA) ================= */}
+        {snapshot.ledgerTab === 'plushies' && (
+          <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1D1816] border border-[#4A3528] px-3 py-2">
+              <div>
+                <h3 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
+                  {lang === 'pt-BR'
+                    ? `Álbum de Pelúcias de Cinzaverde (${snapshot.unlockedPlushieIds.length}/20)`
+                    : `Cinzaverde Plushie Album (${snapshot.unlockedPlushieIds.length}/20)`}
+                </h3>
+                <p className="font-pixel text-[10px] text-[#EFE4CE]/75">
+                  {lang === 'pt-BR'
+                    ? 'Ganhe na Garra de Esferas (1g) no Fliperama! Decore sua Casa com [X]/[E] ou presenteie qualquer morador (+90 Afinidade)!'
+                    : 'Win from the Capsule Claw (1g) at the Arcade! Place inside your Farmhouse with [X]/[E] or gift any villager (+90 Affinity)!'}
+                </p>
+              </div>
+              {snapshot.unlockedPlushieIds.length >= 20 && (
+                <span className="px-2.5 py-1 bg-[#162C25] border border-[#3FE0A0] font-pixel text-[10px] text-[#3FE0A0]">
+                  ★ {lang === 'pt-BR' ? 'Mestre da Garra Completo!' : 'Claw Master Complete!'}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
+              {PLUSHIE_CATALOG.map((plush) => {
+                const unlocked = snapshot.unlockedPlushieIds.includes(plush.id);
+                const imgUrl =
+                  getLoadedAssetUrl(plush.assetKey) ?? `/assets/items/plushies/${plush.id}.png`;
+                const placedCount = snapshot.placedHousePlushies.filter(
+                  (p) => p.itemId === plush.id
+                ).length;
+
+                return (
+                  <div
+                    key={plush.id}
+                    className={`p-2 border flex flex-col items-center text-center gap-1.5 ${
+                      unlocked
+                        ? 'bg-[#241E1C] border-[#D9B45B]/80'
+                        : 'bg-[#171312] border-[#3A2B22] opacity-80'
+                    }`}
+                  >
+                    <div className="relative w-14 h-14 flex items-center justify-center bg-[#151110] border border-[#4A3528]/70">
+                      {unlocked ? (
+                        <img
+                          src={imgUrl}
+                          alt={plush.names[lang]}
+                          className="w-12 h-12 object-contain pixel-canvas"
+                        />
+                      ) : (
+                        <Lock className="w-5 h-5 text-[#EFE4CE]/30" aria-hidden="true" />
+                      )}
+                      <span className="absolute top-0.5 left-1 font-pixel text-[8px] text-[#EFE4CE]/55">
+                        #{String(plush.number).padStart(2, '0')}
+                      </span>
+                      {placedCount > 0 && (
+                        <span className="absolute bottom-0.5 right-0.5 px-1 bg-[#162C25] border border-[#3FE0A0] font-pixel text-[7px] text-[#3FE0A0]">
+                          🏠{placedCount}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-gothic font-bold text-[11px] leading-tight text-[#EFE4CE] line-clamp-2">
+                      {unlocked ? plush.names[lang] : '???'}
+                    </div>
+                    <div className="font-pixel text-[8px] text-[#D9B45B]/75">
+                      {String(plush.rollMin).padStart(2, '0')}–{String(plush.rollMax).padStart(2, '0')} (5%)
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Modal Footer with Dynamic Xbox / Keyboard Prompts */}
         <div className="pt-2 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">

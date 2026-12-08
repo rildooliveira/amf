@@ -43,12 +43,14 @@ import {
   buildChurchOrGymNpcBark,
   buildCitizenDialogueNodes,
   buildClaraBark,
+  buildClinicFaintWakeDialogue,
   buildCryptLoreDialogue,
   buildDatingScene,
   buildFamilyQuestScene,
   buildFamilyStartScene,
   buildGideonBark,
   buildGiftReactionDialogue,
+  buildHenriqueBark,
   buildMariaCardHintDialogue,
   buildMariaTaskDialogue,
   buildPrologueScene01,
@@ -64,6 +66,12 @@ import {
   getPortraitAssetKey,
   RomanceNpcId,
 } from '../dialogue';
+import {
+  getPlushieDef,
+  isPlushieItemId,
+  PLUSHIE_CATALOG,
+  PlushieItemId,
+} from '../data/plushies';
 import {
   ARCADE_PRIZE_CATALOG,
   FURNITURE_CATALOG,
@@ -145,6 +153,7 @@ import {
   NpcActionMenuState,
   NpcMenuOptionId,
   PauseOptionId,
+  PlacedHousePlushie,
   SCREEN,
   ShopTab,
   SleepPromptFocus,
@@ -196,6 +205,7 @@ const LEDGER_TABS_ORDER: LedgerTab[] = [
   'character',
   'map',
   'cards',
+  'plushies',
   'relationships',
   'achievements',
   'goals',
@@ -209,6 +219,7 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
   sofia: 'beach',
   helena: 'forge',
   valentin: 'atelier',
+  henrique: 'clinic',
 };
 
 const PAUSE_OPTIONS: readonly PauseOptionId[] = [
@@ -305,6 +316,13 @@ export class GameEngine {
   private sleepFadePhase: SleepFadePhase = 'none';
   private fadeAlpha = 0;
   private pendingExhausted = false;
+  private pendingClinicFaint = false;
+  private faintHoldTimer = 0;
+  private faintOverlayMessage: string | null = null;
+  private pendingClinicWakeDialogue: {
+    attendant: 'henrique' | 'joselia';
+    feePaid: number;
+  } | null = null;
   private daySummary: DaySummaryData | null = null;
 
   // Stage 05: Prologue, dynamic NPC barks & discreet affinity/reputation toasts
@@ -328,6 +346,8 @@ export class GameEngine {
     arthur: 0,
     valentin: 0,
     samira: 0,
+    henrique: 0,
+    joselia: 0,
   };
   private toasts: ActiveToast[] = [];
   private nextToastId = 1;
@@ -386,6 +406,10 @@ export class GameEngine {
   private salonCharismaBuffActive = false;
   private arcadeTickets = 0;
   private activeMinigame: ActiveMinigameId | null = null;
+  private unlockedPlushieIds = new Set<PlushieItemId>();
+  private placedHousePlushies: PlacedHousePlushie[] = [];
+  private nextPlacedPlushieId = 1;
+  private arcadeHighScores: Record<string, number> = {};
   private restoredTombstoneIds = new Set<string>();
   private adoptedAnimals: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'> = [];
   private charismaBuffMinutes = 0;
@@ -635,6 +659,12 @@ export class GameEngine {
         samira:
           this.assets.getImageUrl('samiraNeutral') ??
           this.assets.getImageUrl('beatrizNeutral'),
+        henrique:
+          this.assets.getImageUrl('henriqueNeutral') ??
+          this.assets.getImageUrl('silasNeutral'),
+        joselia:
+          this.assets.getImageUrl('joseliaNeutral') ??
+          this.assets.getImageUrl('claraNeutral'),
       },
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
@@ -751,6 +781,10 @@ export class GameEngine {
       coffeeSpeedBuffMinutes: Math.ceil(this.coffeeSpeedBuffMinutes),
       greenhousePlotsCount: this.farming.getGreenhousePlantedCount(),
       waterfallDateDoneToday: this.waterfallDateDoneToday,
+      unlockedPlushieIds: Array.from(this.unlockedPlushieIds),
+      placedHousePlushies: this.placedHousePlushies.map((p) => ({ ...p })),
+      arcadeHighScores: { ...this.arcadeHighScores },
+      faintOverlayMessage: this.faintOverlayMessage,
     };
   }
 
@@ -890,6 +924,12 @@ export class GameEngine {
       snap.coffeeSpeedBuffMinutes,
       snap.greenhousePlotsCount,
       snap.waterfallDateDoneToday ? '1' : '0',
+      snap.unlockedPlushieIds.join(','),
+      snap.placedHousePlushies.map((p) => `${p.id}:${p.itemId}`).join(','),
+      Object.entries(snap.arcadeHighScores)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(','),
+      snap.faintOverlayMessage ?? '',
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1533,6 +1573,9 @@ export class GameEngine {
     } else if (npcId === 'samira') {
       const nodes = buildSamiraBark(this.barkCounters.samira++);
       this.dialogue.start('samira_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'henrique') {
+      const nodes = buildHenriqueBark(this.barkCounters.henrique++);
+      this.dialogue.start('henrique_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else {
       const nodes = buildRomanceNpcBark(npcId as RomanceNpcId, {
         barkCounter: this.barkCounters[npcId]++,
@@ -2889,20 +2932,31 @@ export class GameEngine {
     this.chestOpen = false;
     this.cookingOpen = false;
     this.shopOpen = false;
+    this.salonOpen = false;
+    this.activeMinigame = null;
+    this.worldMapOpen = false;
+    this.pauseOpen = false;
+    this.elevatorModalOpen = false;
+    this.fishing.cancel();
     this.craftingOpenStation = null;
     this.civicBoardOpen = false;
     this.npcActionMenu = null;
     this.radialOpen = false;
     this.cardLoreModalId = null;
     this.pendingExhausted = exhausted;
+    this.pendingClinicFaint = exhausted;
+    this.faintHoldTimer = 0;
+    this.faintOverlayMessage = exhausted
+      ? this.i18n.getLanguage() === 'pt-BR'
+        ? 'Você desmaiou de exaustão...'
+        : 'You collapsed from exhaustion...'
+      : null;
     this.sleepFadePhase = 'fading_out';
-    this.playTone(330, 0.14, 0.045);
-    this.emitSnapshot();
+    this.playTone(exhausted ? 220 : 330, exhausted ? 0.22 : 0.14, 0.045);
+    this.emitSnapshot(true);
   }
 
-  public wakeUpNextDay(): void {
-    if (this.sleepFadePhase !== 'summary') return;
-
+  private advanceWorldDaySystems(): number {
     this.timeManager.advanceDay();
     this.crafting.completeAllOvernight();
     const spouseBonus =
@@ -2949,11 +3003,52 @@ export class GameEngine {
     this.toolChargeActive = false;
     this.toolChargeTimer = 0;
     this.mines.restoreFullHp();
+    this.energyWarningTimer = 0;
+    return spouseBonus;
+  }
+
+  private wakeUpInClinicAfterFaint(): void {
+    const familyRes = this.relationships.advanceFamilyDay();
+    if (familyRes.milestone === 'born') {
+      this.pendingChildArrival = true;
+      this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, true);
+    }
+
+    this.advanceWorldDaySystems();
+
+    // Wake up with 60% energy and proportional medical fee (10% gold, min 15g, max 150g, never negative)
+    this.farming.energy = Math.max(1, Math.round(this.farming.maxEnergy * 0.6));
+    const rawFee = Math.min(150, Math.max(15, Math.round(this.farming.gold * 0.1)));
+    const feePaid = Math.min(this.farming.gold, rawFee);
+    this.farming.gold = Math.max(0, this.farming.gold - feePaid);
+
+    // Transport protagonist next to the clinic bed inside Cinzaverde Medical Clinic
+    this.switchActiveMap('interior_clinic');
+    this.player.x = 458;
+    this.player.y = 224;
+    this.player.facing = 'west';
+
+    const attendant: 'henrique' | 'joselia' = Math.random() < 0.5 ? 'henrique' : 'joselia';
+    this.pendingClinicWakeDialogue = { attendant, feePaid };
+    this.pendingClinicFaint = false;
+    this.pendingExhausted = false;
+    this.faintOverlayMessage = null;
+    this.daySummary = null;
+    this.sleepFadePhase = 'fading_in';
+    this.saveGameNow(true);
+    this.playTone(440, 0.08, 0.045);
+    setTimeout(() => this.playTone(554.37, 0.11, 0.04), 75);
+    this.emitSnapshot(true);
+  }
+
+  public wakeUpNextDay(): void {
+    if (this.sleepFadePhase !== 'summary') return;
+
+    const spouseBonus = this.advanceWorldDaySystems();
     if (this.currentMap !== 'farm') {
       this.switchActiveMap('farm');
     }
     this.player.reset();
-    this.energyWarningTimer = 0;
 
     if (this.farming.sprinklers.length + this.farming.greenhouseSprinklers.length > 0) {
       this.pushToast(this.i18n.t('sprinklerMorningToast'), 'reward');
@@ -3059,6 +3154,9 @@ export class GameEngine {
         waterfallDateDoneToday: this.waterfallDateDoneToday,
         arcadeTickets: this.arcadeTickets,
         salonCharismaBuffActive: this.salonCharismaBuffActive,
+        unlockedPlushieIds: Array.from(this.unlockedPlushieIds),
+        placedHousePlushies: this.placedHousePlushies.map((p) => ({ ...p })),
+        arcadeHighScores: { ...this.arcadeHighScores },
       },
       equipment: { ...this.equipment },
       settings: {
@@ -3173,6 +3271,14 @@ export class GameEngine {
     this.arcadeTickets =
       typeof data.progression.arcadeTickets === 'number' ? data.progression.arcadeTickets : 0;
     this.salonCharismaBuffActive = Boolean(data.progression.salonCharismaBuffActive);
+    this.unlockedPlushieIds = new Set(data.progression.unlockedPlushieIds ?? []);
+    this.placedHousePlushies = Array.isArray(data.progression.placedHousePlushies)
+      ? data.progression.placedHousePlushies.map((p) => ({ ...p }))
+      : [];
+    this.arcadeHighScores = { ...(data.progression.arcadeHighScores ?? {}) };
+    this.pendingClinicFaint = false;
+    this.faintOverlayMessage = null;
+    this.pendingClinicWakeDialogue = null;
     this.stagecoachBonusDoneToday = false;
     this.toolLevels = {
       ...DEFAULT_TOOL_LEVELS,
@@ -3682,22 +3788,120 @@ export class GameEngine {
     }
   }
 
+  private findMountHorseAcrossMaps(): { map: GameMap; horse: WorldAnimalEntity } | null {
+    const outdoorMaps: GameMap[] = [
+      this.farmMap,
+      this.squareMap,
+      this.churchMap,
+      this.gymMap,
+      this.beachMap,
+      this.woodsMap,
+      this.graveyardMap,
+      this.quarryMap,
+      this.waterfallMap,
+    ];
+    for (const m of outdoorMaps) {
+      const found = m.animals.find((a) => a.role === 'mount');
+      if (found) return { map: m, horse: found };
+    }
+    return null;
+  }
+
+  private isPlayerSpotFree(x: number, y: number, targetMap: GameMap): boolean {
+    const r = 11;
+    if (x < 32 || y < 32 || x > targetMap.width - 32 || y > targetMap.height - 32) {
+      return false;
+    }
+    for (const c of targetMap.colliders) {
+      if (x + r > c.x && x - r < c.x + c.w && y + r > c.y && y - r < c.y + c.h) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   public dismountHorse(silent = false): void {
     if (!this.player.isMountedOnHorse) return;
     this.player.isMountedOnHorse = false;
-    const horse = this.farmMap.animals.find((a) => a.role === 'mount');
-    if (horse) {
+
+    const located = this.findMountHorseAcrossMaps();
+    if (located) {
+      const { map: sourceMap, horse } = located;
       horse.mountedHidden = false;
-      if (this.currentMap === 'farm') {
-        horse.x = Math.max(horse.bounds.minX, Math.min(horse.bounds.maxX, this.player.x + 28));
-        horse.y = Math.max(horse.bounds.minY, Math.min(horse.bounds.maxY, this.player.y));
+      horse.dir =
+        this.player.facing === 'south'
+          ? 'down'
+          : this.player.facing === 'north'
+          ? 'up'
+          : this.player.facing === 'west'
+          ? 'left'
+          : 'right';
+      horse.facingLeft = this.player.facing === 'west';
+
+      const isOutdoors = !isInteriorMap(this.currentMap) && this.currentMap !== 'mines';
+      if (isOutdoors) {
+        // Keep horse persistent right on the current outdoor map — NEVER delete it!
+        if (sourceMap !== this.map) {
+          const idx = sourceMap.animals.indexOf(horse);
+          if (idx >= 0) sourceMap.animals.splice(idx, 1);
+          if (!this.map.animals.includes(horse)) {
+            this.map.animals.push(horse);
+          }
+        }
+        const hx = Math.max(48, Math.min(this.map.width - 48, this.player.x));
+        const hy = Math.max(48, Math.min(this.map.height - 48, this.player.y));
+        horse.x = hx;
+        horse.y = hy;
+        horse.homeX = hx;
+        horse.homeY = hy;
+        horse.bounds = {
+          minX: Math.max(40, hx - 120),
+          maxX: Math.min(this.map.width - 40, hx + 120),
+          minY: Math.max(40, hy - 120),
+          maxY: Math.min(this.map.height - 40, hy + 120),
+        };
+        horse.targetX = hx;
+        horse.targetY = hy;
+        horse.waitTimer = 3.2;
+
+        // Position protagonist cleanly on a free adjacent non-colliding tile
+        if (!silent) {
+          const offsets: Array<[number, number]> = [
+            [36, 0],
+            [-36, 0],
+            [0, 36],
+            [0, -36],
+            [32, 32],
+            [-32, 32],
+            [32, -32],
+            [-32, -32],
+          ];
+          for (const [dx, dy] of offsets) {
+            const tx = hx + dx;
+            const ty = hy + dy;
+            if (this.isPlayerSpotFree(tx, ty, this.map)) {
+              this.player.x = tx;
+              this.player.y = ty;
+              break;
+            }
+          }
+        }
       } else {
+        // Silent dismount indoors or overnight: safely return horse to the farm pasture
+        if (sourceMap !== this.farmMap) {
+          const idx = sourceMap.animals.indexOf(horse);
+          if (idx >= 0) sourceMap.animals.splice(idx, 1);
+          if (!this.farmMap.animals.includes(horse)) {
+            this.farmMap.animals.push(horse);
+          }
+        }
         horse.x = horse.homeX;
         horse.y = horse.homeY;
+        horse.targetX = horse.x;
+        horse.targetY = horse.y;
       }
-      horse.targetX = horse.x;
-      horse.targetY = horse.y;
     }
+
     if (!silent) {
       this.pushToast(this.i18n.t('horseDismountedToast'), 'reward');
       this.playTone(392, 0.07, 0.045);
@@ -5296,6 +5500,24 @@ export class GameEngine {
       return;
     }
 
+    // 6g. Farmhouse Plushie Decoration: Pick up nearby placed plushie or place equipped plushie
+    if (this.currentMap === 'house') {
+      const nearPlushie = this.getNearestPlacedHousePlushie();
+      if (nearPlushie) {
+        this.pickupPlacedHousePlushie(nearPlushie);
+        return;
+      }
+      if (this.tryPlaceEquippedPlushieInHouse()) {
+        return;
+      }
+    }
+
+    // 6h. Dismount horse cleanly with [E] / [A] when no interactive object/NPC is targeted
+    if (this.player.isMountedOnHorse) {
+      this.dismountHorse(false);
+      return;
+    }
+
     // 7. Harvest Mature (Stage 4) crop on the tile ahead (Farm & Glass Greenhouse) — 0 Energy cost
     const inGreenhouse = this.currentMap === 'interior_greenhouse';
     if (this.currentMap !== 'farm' && !inGreenhouse) {
@@ -5479,6 +5701,127 @@ export class GameEngine {
     }
     this.audio.playCoins();
     this.pushToast(reward.summaryToast, 'reward');
+    this.emitSnapshot(true);
+  }
+
+  public recordArcadeScore(gameId: string, score: number): void {
+    const clean = Math.max(0, Math.floor(score));
+    const prev = this.arcadeHighScores[gameId] ?? 0;
+    if (clean > prev) {
+      this.arcadeHighScores[gameId] = clean;
+      this.emitSnapshot(true);
+    }
+  }
+
+  public grantPlushie(
+    plushieId: PlushieItemId,
+    rollNumber: number
+  ): {
+    addedToBag: boolean;
+    isNew: boolean;
+    totalUnlocked: number;
+    unlockedAchievement: boolean;
+  } {
+    const lang = this.i18n.getLanguage();
+    const def = getPlushieDef(plushieId);
+    const isNew = !this.unlockedPlushieIds.has(plushieId);
+    this.unlockedPlushieIds.add(plushieId);
+    const addedToBag = this.farming.addItemToInventory(plushieId, 1);
+    const totalUnlocked = this.unlockedPlushieIds.size;
+
+    let unlockedAchievement = false;
+    if (totalUnlocked >= PLUSHIE_CATALOG.length && !this.achievements.isUnlocked('claw_master')) {
+      this.unlockAchievement('claw_master');
+      unlockedAchievement = true;
+    }
+
+    this.playCardDiscoveryChime();
+    if (addedToBag) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `Esfera #${String(rollNumber).padStart(2, '0')}: ${def.names['pt-BR']}! (${totalUnlocked}/20)`
+          : `Capsule #${String(rollNumber).padStart(2, '0')}: ${def.names.en}! (${totalUnlocked}/20)`,
+        'reward'
+      );
+    } else {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `${def.names['pt-BR']} registrado no Álbum (${totalUnlocked}/20), mas a Mochila estava cheia!`
+          : `${def.names.en} logged in Album (${totalUnlocked}/20), but Backpack was full!`,
+        'warning'
+      );
+    }
+    this.emitSnapshot(true);
+    return { addedToBag, isNew, totalUnlocked, unlockedAchievement };
+  }
+
+  private getNearestPlacedHousePlushie(): PlacedHousePlushie | null {
+    if (this.currentMap !== 'house' || this.placedHousePlushies.length === 0) return null;
+    let best: PlacedHousePlushie | null = null;
+    let bestDist = 44;
+    for (const p of this.placedHousePlushies) {
+      const d = Math.hypot(this.player.x - p.x, this.player.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  private tryPlaceEquippedPlushieInHouse(): boolean {
+    if (this.currentMap !== 'house') return false;
+    const slotIdx = this.farming.selectedSlot;
+    const slot = this.farming.inventory[slotIdx];
+    if (!slot?.id || !isPlushieItemId(slot.id)) return false;
+
+    const plushieId = slot.id;
+    const def = getPlushieDef(plushieId);
+    const lang = this.i18n.getLanguage();
+    const dx =
+      this.player.facing === 'east' ? 30 : this.player.facing === 'west' ? -30 : 0;
+    const dy =
+      this.player.facing === 'south' ? 28 : this.player.facing === 'north' ? -24 : 8;
+    const px = Math.max(150, Math.min(556, Math.round(this.player.x + dx)));
+    const py = Math.max(166, Math.min(314, Math.round(this.player.y + dy)));
+
+    this.farming.consumeOneFromSlot(slotIdx);
+    this.placedHousePlushies.push({
+      id: `plush_${Date.now()}_${this.nextPlacedPlushieId++}`,
+      itemId: plushieId,
+      x: px,
+      y: py,
+    });
+    this.farming.spawnBurst(px, py - 10, '#F5CC58', '#3FE0A0', 12);
+    this.playTone(659.25, 0.07, 0.045);
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `${def.names['pt-BR']} decorando a sua casa!`
+        : `Placed ${def.names.en} in your farmhouse!`,
+      'reward'
+    );
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private pickupPlacedHousePlushie(placed: PlacedHousePlushie): void {
+    const lang = this.i18n.getLanguage();
+    const def = getPlushieDef(placed.itemId);
+    const added = this.farming.addItemToInventory(placed.itemId, 1);
+    if (!added) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.08, 0.045);
+      return;
+    }
+    this.placedHousePlushies = this.placedHousePlushies.filter((p) => p.id !== placed.id);
+    this.farming.spawnBurst(placed.x, placed.y - 10, '#D9B45B', '#EFE4CE', 10);
+    this.playTone(587.33, 0.06, 0.045);
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Recolheu ${def.names['pt-BR']} para a mochila!`
+        : `Picked up ${def.names.en} into your backpack!`,
+      'affinity'
+    );
     this.emitSnapshot(true);
   }
 
@@ -5753,6 +6096,22 @@ export class GameEngine {
     }
     if (checkZone(this.map.arcadeSnakeZone)) {
       this.openMinigame('arcade_snake');
+      return true;
+    }
+    if (checkZone(this.map.arcadeBreakoutZone)) {
+      this.openMinigame('arcade_breakout');
+      return true;
+    }
+    if (checkZone(this.map.arcadeFishingZone)) {
+      this.openMinigame('arcade_fishing');
+      return true;
+    }
+    if (checkZone(this.map.arcadeRacingZone)) {
+      this.openMinigame('arcade_racing');
+      return true;
+    }
+    if (checkZone(this.map.arcadeMemoryZone)) {
+      this.openMinigame('arcade_memory');
       return true;
     }
     if (checkZone(this.map.arcadeClawZone)) {
@@ -6382,6 +6741,38 @@ export class GameEngine {
               ? this.i18n.t('arcadeSnakePromptXbox')
               : this.i18n.t('arcadeSnakePromptKeyboard'),
           };
+        } else if (inZone(this.map.arcadeBreakoutZone) && this.map.arcadeBreakoutZone) {
+          worldPrompt = {
+            x: this.map.arcadeBreakoutZone.x,
+            y: this.map.arcadeBreakoutZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadeBreakoutPromptXbox')
+              : this.i18n.t('arcadeBreakoutPromptKeyboard'),
+          };
+        } else if (inZone(this.map.arcadeFishingZone) && this.map.arcadeFishingZone) {
+          worldPrompt = {
+            x: this.map.arcadeFishingZone.x,
+            y: this.map.arcadeFishingZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadeFishingPromptXbox')
+              : this.i18n.t('arcadeFishingPromptKeyboard'),
+          };
+        } else if (inZone(this.map.arcadeRacingZone) && this.map.arcadeRacingZone) {
+          worldPrompt = {
+            x: this.map.arcadeRacingZone.x,
+            y: this.map.arcadeRacingZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadeRacingPromptXbox')
+              : this.i18n.t('arcadeRacingPromptKeyboard'),
+          };
+        } else if (inZone(this.map.arcadeMemoryZone) && this.map.arcadeMemoryZone) {
+          worldPrompt = {
+            x: this.map.arcadeMemoryZone.x,
+            y: this.map.arcadeMemoryZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadeMemoryPromptXbox')
+              : this.i18n.t('arcadeMemoryPromptKeyboard'),
+          };
         } else if (inZone(this.map.arcadeClawZone) && this.map.arcadeClawZone) {
           worldPrompt = {
             x: this.map.arcadeClawZone.x,
@@ -6554,6 +6945,24 @@ export class GameEngine {
               x: nearTree.x + 22,
               y: nearTree.sortY - 40,
               text: `${actionBtn} ${lang === 'pt-BR' ? 'Cortar Árvore' : 'Chop Tree'}`,
+            };
+          }
+        } else if (this.currentMap === 'house') {
+          const nearPlush = this.getNearestPlacedHousePlushie();
+          const eqSlot = this.farming.getEquippedSlot();
+          if (nearPlush) {
+            const def = getPlushieDef(nearPlush.itemId);
+            worldPrompt = {
+              x: nearPlush.x,
+              y: nearPlush.y - 26,
+              text: `${keyBtn} ${lang === 'pt-BR' ? 'Recolher' : 'Pick up'} ${def.names[lang]}`,
+            };
+          } else if (eqSlot.id && isPlushieItemId(eqSlot.id)) {
+            const def = getPlushieDef(eqSlot.id);
+            worldPrompt = {
+              x: this.player.x,
+              y: this.player.y - 52,
+              text: `${actionBtn} ${lang === 'pt-BR' ? 'Colocar' : 'Place'} ${def.names[lang]}`,
             };
           }
         }
@@ -6761,6 +7170,7 @@ export class GameEngine {
         chargeTierColor: chargeVis.tierColor,
         hasMagnetRing: this.equipment.amulet === 'gear_magnet_ring',
         equippedArmorId: this.equipment.armor,
+        placedHousePlushies: this.placedHousePlushies,
       }
     );
 
@@ -7221,6 +7631,15 @@ export class GameEngine {
     if (this.sleepFadePhase === 'fading_out') {
       this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * FADE_SPEED);
       if (this.fadeAlpha >= 1) {
+        if (this.pendingClinicFaint) {
+          this.faintHoldTimer += dt;
+          if (this.faintHoldTimer >= 1.15) {
+            this.faintHoldTimer = 0;
+            this.wakeUpInClinicAfterFaint();
+          }
+          return;
+        }
+
         const snap = this.timeManager.getSnapshot();
         const familyRes = this.relationships.advanceFamilyDay();
         let familyMilestoneNote: string | null = null;
@@ -7255,7 +7674,14 @@ export class GameEngine {
       if (this.fadeAlpha <= 0) {
         this.fadeAlpha = 0;
         this.sleepFadePhase = 'none';
-        if (this.pendingChildArrival && this.relationships.spouseId) {
+        if (this.pendingClinicWakeDialogue) {
+          const { attendant, feePaid } = this.pendingClinicWakeDialogue;
+          this.pendingClinicWakeDialogue = null;
+          this.relationships.markMet(attendant);
+          const nodes = buildClinicFaintWakeDialogue(attendant, feePaid);
+          this.dialogue.start('clinic_faint_wake', nodes, 'wake_1', this.getDialogueCallbacks());
+          this.emitSnapshot(true);
+        } else if (this.pendingChildArrival && this.relationships.spouseId) {
           this.pendingChildArrival = false;
           this.dialogue.start(
             'family_quest_new_generation',
@@ -7793,6 +8219,9 @@ export class GameEngine {
           this.eatSelectedInventoryItem(this.farming.selectedSlot);
         }
       } else {
+        if (this.tryPlaceEquippedPlushieInHouse()) {
+          return;
+        }
         if (this.tryUseStage11B2Tool()) {
           return;
         }

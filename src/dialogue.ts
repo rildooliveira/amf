@@ -106,6 +106,10 @@ export function getPortraitAssetKey(
       return 'valentinNeutral';
     case 'samira':
       return 'samiraNeutral';
+    case 'henrique':
+      return 'henriqueNeutral';
+    case 'joselia':
+      return 'joseliaNeutral';
     default:
       return null;
   }
@@ -904,6 +908,21 @@ export function buildGiftReactionDialogue(
             'Magnifique, {name}!! Que cores, que perfume! Você acaba de inspirar minha próxima obra-prima no Ateliê Pincel & Seda!',
           en: 'Magnifique, {name}!! Such color, such grace! You just inspired my next masterpiece at Brush & Silk Atelier!',
         },
+        samira: {
+          'pt-BR':
+            'Ai, meu amorzinho, que babado!! Isso é simplesmente estupendo, {name}! Você sabe mesmo como fazer o Salão Brilho da Bruma reluzir!',
+          en: 'Oh, my darling, what a fabulous surprise!! This is simply stupendous, {name}! You truly know how to make Mist Glow Salon sparkle!',
+        },
+        henrique: {
+          'pt-BR':
+            'Que gentileza admirável, {name}! Um presente assim renova o ânimo de qualquer médico após um plantão longo na Clínica.',
+          en: 'What a thoughtful gesture, {name}! A gift like this lifts any physician’s spirits after a long shift at the Clinic.',
+        },
+        joselia: {
+          'pt-BR':
+            'Nossa, {name}, você lembrou de mim com algo tão especial?! Meu coração até acelerou — olha que eu sei medir batimento, hein! Obrigada de verdade!',
+          en: 'Oh my goodness, {name}, you brought me something this special?! My pulse actually raced — and trust me, as a nurse I know! Thank you so much!',
+        },
       };
       return {
         gift: {
@@ -993,7 +1012,8 @@ export type RomanceNpcId =
   | 'beatriz'
   | 'sofia'
   | 'arthur'
-  | 'valentin';
+  | 'valentin'
+  | 'joselia';
 
 /**
  * Dynamic bilingual barks for all 10 Romanceable Townsfolk across Cinzaverde.
@@ -1274,6 +1294,24 @@ export function buildRomanceNpcBark(
           'pt-BR':
             'A luz esmeralda da bruma sobre Cinzaverde é impossível de copiar com tintas comuns... mas seu rosto aqui no meu ateliê deixa qualquer tela mais viva, {name}.',
           en: 'The emerald glow of Ashgreen mist is impossible to mix with ordinary pigment... yet seeing you in my atelier brings every canvas to life, {name}.',
+        },
+      },
+    ],
+    joselia: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Oi, {name}! Sou a Enfermeira Josélia. Eu e o Dr. Henrique mantemos a Clínica de Cinzaverde sempre pronta — mas prefiro mil vezes ver você por aqui só para bater papo e tomar um chá!',
+          en: 'Hi, {name}! I am Nurse Josélia. Dr. Henrique and I keep Cinzaverde Clinic ready at all hours — though I much prefer seeing you drop by just to chat over warm tea!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Promete para mim que vai dormir antes da meia-noite, {name}? Se trabalhar até desmaiar, vou ter que te puxar a orelha... e cuidar de você com todo carinho!',
+          en: 'Promise me you will get to bed before midnight, {name}? If you work until you faint, I will have to scold you... while taking very good care of you!',
         },
       },
     ],
@@ -2020,23 +2058,23 @@ export function buildSamiraBark(barkCounter: number): Record<string, DialogueNod
   const lines: Array<Record<Language, string>> = [
     {
       'pt-BR':
-        'Bem-vindo(a) ao Brilho da Bruma, meu bem! Troquei o trânsito da capital por esse cantinho e nunca fui tão feliz. Senta numa das cadeiras que a gente vai deixar esse visual radiante!',
-      en: 'Welcome to Mist Glow, darling! I traded the capital traffic for this cozy corner and I have never been happier. Take a seat in any chair and let us get your look shining!',
+        'Chegou quem faltava, meu amorzinho! Bem-vindo(a) ao Brilho da Bruma! Senta numa dessas cadeiras de veludo que hoje a gente vai deixar esse visual estupendo — aqui ninguém sai sem brilhar!',
+      en: 'Look who finally walked in, my darling! Welcome to Mist Glow! Hop into one of these velvet chairs because today we are making your look stupendous — nobody leaves here without shining!',
     },
     {
       'pt-BR':
-        'Cuidar da terra cansa o corpo, {name}, mas um bom corte e uma hidratação com ervas do vale renovam até a alma. Se quiser mudar o penteado ou fazer o Visual Renovado, as quatro cadeiras estão livres!',
-      en: 'Tending the land works your hands hard, {name}, yet a fresh trim and an herbal valley treatment lift your whole spirit. Whenever you want a new cut or a Fresh Look boost, any of our four chairs is yours!',
+        'Ai, {name}, é o maior babado esse teu talento na Fazenda Raiz-Funda! Mas escuta a Samira: uma hidratação com ervas do vale e um corte novo levantam a autoestima lá nas nuvens. Arrasa, meu bem!',
+      en: 'Oh, {name}, your talent over at Deep-Root Farm is the talk of the whole valley! Listen to Samira: an herbal valley treatment and a crisp new cut lift your confidence sky-high. Own it, sweetheart!',
     },
     {
       'pt-BR':
-        'Na cidade grande todo mundo vivia correndo sem olhar no espelho com carinho. Aqui em Cinzaverde o tempo passa no ritmo certo — dá para tomar um chá, conversar e sair de cabeça erguida.',
-      en: 'Back in the big city everyone rushed past without ever smiling at their reflection. Here in Cinzaverde time moves at just the right pace — time for tea, warm conversation, and walking out proud.',
+        'Troquei o caos da capital pela brisa de Cinzaverde para abrir esse salão dos sonhos, meu amorzinho, e foi a decisão mais estupenda da minha vida! Quer testar uma cor nova ou fazer o Visual Renovado?',
+      en: 'I traded the chaos of the capital for the breeze of Cinzaverde to open my dream salon, darling, and it was the most stupendous choice of my life! Ready to try a new shade or a Fresh Look boost?',
     },
     {
       'pt-BR':
-        'Você fica um charme com esse cuidado todo, {name}! Passa aqui sempre que quiser experimentar uma cor nova ou ganhar confiança antes de negociar na Praça.',
-      en: 'You carry yourself with real poise, {name}! Stop by anytime you feel like trying a new shade or picking up a boost of confidence before bargaining on the Square.',
+        'Olha essa postura, {name} — arrasa, meu bem! Quando quiser chegar chegando na Praça ou na Taberna, passa no meu espelho porque aqui ninguém sai sem brilhar!',
+      en: 'Look at that poise, {name} — work it, sweetheart! Anytime you want to make an entrance on the Square or at the Tavern, swing by my mirror because nobody leaves here without shining!',
     },
   ];
   const chosen = lines[barkCounter % lines.length];
@@ -2046,6 +2084,103 @@ export function buildSamiraBark(barkCounter: number): Record<string, DialogueNod
       speakerId: 'samira',
       expression: 'happy',
       text: chosen,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildHenriqueBark(barkCounter: number): Record<string, DialogueNode> {
+  const lines: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        'Saudações, {name}. Sou o Dr. Henrique Calmo. Cuido da saúde dos moradores aqui na Clínica de Cinzaverde. Se precisar de Tônicos Energéticos ou Elixires de Vigor, basta pedir no balcão.',
+      en: 'Greetings, {name}. I am Dr. Henrique Calmo. I look after the health of everyone here at Cinzaverde Clinic. Whenever you need Energy Tonics or Vigor Elixirs, just ask at the counter.',
+    },
+    {
+      'pt-BR':
+        'Lembre-se de respeitar os limites do corpo, {name}. Se permanecer fora de casa até 00:00, a exaustão pode derrubá-lo — e eu e a Enfermeira Josélia teremos de resgatá-lo para a Clínica.',
+      en: 'Remember to respect your body’s limits, {name}. Staying out past 00:00 can cause complete exhaustion — and Nurse Josélia and I will have to carry you back to the Clinic.',
+    },
+    {
+      'pt-BR':
+        'Uma boa noite de sono na sua cama restaura 100% do seu fôlego. Mas para longas expedições nas Catacumbas, leve sempre um Elixir de Vigor Pleno na mochila!',
+      en: 'A full night’s sleep in your own bed restores 100% of your stamina. For deep runs in the Catacombs, though, always pack a Full Vigor Elixir!',
+    },
+  ];
+  const chosen = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'henrique',
+      expression: 'neutral',
+      text: chosen,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildClinicFaintWakeDialogue(
+  attendant: 'henrique' | 'joselia',
+  feePaid: number
+): Record<string, DialogueNode> {
+  if (attendant === 'joselia') {
+    return {
+      wake_1: {
+        id: 'wake_1',
+        speakerId: 'joselia',
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Ufa, você finalmente acordou, {name}! Encontramos você desmaiado de cansaço quando o relógio bateu 00:00 e trouxemos correndo para a Clínica Médica.',
+          en: 'Phew, you are finally awake, {name}! We found you collapsed from exhaustion right when the clock struck 00:00 and hurried you to the Medical Clinic.',
+        },
+        nextNodeId: 'wake_2',
+      },
+      wake_2: {
+        id: 'wake_2',
+        speakerId: 'joselia',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            feePaid > 0
+              ? `Cuidamos do seu repouso até as 06:00 (60% de energia recuperada) e cobramos apenas a taxa médica simbólica de ${feePaid} ouros. Promete dormir na sua cama hoje à noite, {name}?`
+              : 'Cuidamos do seu repouso até as 06:00 (60% de energia recuperada) e hoje não cobramos nada pelo atendimento. Promete dormir na sua cama hoje à noite, {name}?',
+          en:
+            feePaid > 0
+              ? `We cared for you until 06:00 (60% energy restored) and charged a modest medical fee of ${feePaid} gold. Promise me you will sleep in your bed tonight, {name}?`
+              : 'We cared for you until 06:00 (60% energy restored) and waived the clinic fee today. Promise me you will sleep in your bed tonight, {name}?',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    wake_1: {
+      id: 'wake_1',
+      speakerId: 'henrique',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Bom dia, {name}... que susto nos deu ontem à meia-noite! Você desmaiou de exaustão em pleno vale e trouxemos você para um dos leitos da Clínica.',
+        en: 'Good morning, {name}... you gave us quite a scare at midnight! You collapsed from exhaustion out in the valley, so we brought you to a bed here at the Clinic.',
+      },
+      nextNodeId: 'wake_2',
+    },
+    wake_2: {
+      id: 'wake_2',
+      speakerId: 'henrique',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          feePaid > 0
+            ? `Já são 06:00 e você recuperou 60% da sua energia. A taxa de atendimento médico ficou em ${feePaid} ouros. Descanse melhor esta noite e leve um Tônico se precisar!`
+            : 'Já são 06:00 e você recuperou 60% da sua energia. Hoje dispensamos a taxa médica para que possa se reerguer. Cuide bem da sua saúde!',
+        en:
+          feePaid > 0
+            ? `It is 06:00 now and you have recovered 60% of your energy. The medical care fee came to ${feePaid} gold. Get proper rest tonight and pick up a Tonic if needed!`
+            : 'It is 06:00 now and you have recovered 60% of your energy. We waived the medical fee today so you can get back on your feet. Please take care of your health!',
+      },
       nextNodeId: null,
     },
   };

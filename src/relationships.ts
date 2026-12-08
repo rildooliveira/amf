@@ -1,4 +1,5 @@
 import type { GenderId } from './characterCreator';
+import { isPlushieItemId } from './data/plushies';
 import { Language } from './game/config';
 import type { ItemId } from './game/farming';
 
@@ -20,7 +21,9 @@ export type NpcId =
   | 'sofia'
   | 'arthur'
   | 'valentin'
-  | 'samira';
+  | 'samira'
+  | 'henrique'
+  | 'joselia';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -94,6 +97,7 @@ export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = [
   'sofia',
   'arthur',
   'valentin',
+  'joselia',
 ];
 
 export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
@@ -363,8 +367,38 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Drag queen radiante, acolhedora e espirituosa que trocou a correria da capital pela paz de Cinzaverde para realizar o sonho de abrir seu próprio salão. Adora flores aromáticas e mel silvestre.',
-      en: 'Joyful, graceful, warm-hearted drag queen who traded the rush of the capital for the calm of Cinzaverde to fulfill her dream of opening her own salon. Loves fragrant flowers and wild honey.',
+        'Drag queen radiante, acolhedora e espirituosa que trocou a correria da capital pela paz de Cinzaverde para realizar o sonho de abrir seu próprio salão. Adora flores aromáticas, mel silvestre e pelúcias fofas!',
+      en: 'Joyful, graceful, warm-hearted drag queen who traded the rush of the capital for the calm of Cinzaverde to fulfill her dream of opening her own salon. Loves fragrant flowers, wild honey, and cute plushies!',
+    },
+  },
+  henrique: {
+    id: 'henrique',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Dr. Henrique Calmo', en: 'Dr. Henrique Calmo' },
+    roles: {
+      'pt-BR': 'Médico Chefe · Clínica Médica de Cinzaverde',
+      en: 'Chief Physician · Cinzaverde Medical Clinic',
+    },
+    bio: {
+      'pt-BR':
+        'Médico sereno e dedicado que cuida de toda Cinzaverde na Clínica da Praça Central. Prepara tônicos energéticos e atende quem trabalha além da meia-noite.',
+      en: 'Calm, devoted physician caring for all of Cinzaverde at the Central Square Clinic. Prepares restorative tonics and treats anyone who collapses past midnight.',
+    },
+  },
+  joselia: {
+    id: 'joselia',
+    gender: 'female',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Enfermeira Josélia', en: 'Nurse Josélia' },
+    roles: {
+      'pt-BR': 'Enfermeira Chefe · Clínica Médica de Cinzaverde',
+      en: 'Head Nurse · Cinzaverde Medical Clinic',
+    },
+    bio: {
+      'pt-BR':
+        'Atenciosa, bem-humorada e de sorriso contagiante, Josélia mantém a Clínica sempre organizada e cuida dos pacientes com chá quentinho e carinho. Adora flores, frutas silvestres e pelúcias.',
+      en: 'Caring, witty, and bright-smiling, Josélia keeps the Clinic spotless and nurses patients back to strength with warm tea and kindness. Loves flowers, wild berries, and plushies.',
     },
   },
 };
@@ -381,6 +415,41 @@ export function evaluateGiftPreference(
   npcId: NpcId,
   itemId: ItemId
 ): { tier: GiftReactionTier; affinityDelta: number } {
+  // Collectible Arcade Plushies are universally adored by every resident of Cinzaverde!
+  if (isPlushieItemId(itemId)) {
+    return { tier: 'love', affinityDelta: 90 };
+  }
+
+  if (npcId === 'henrique') {
+    if (itemId === 'food_flower_tea' || itemId === 'rare_herb' || itemId === 'flower_lavanda_cinza') {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'crop_ash_fennel' || itemId === 'honey_wild' || itemId === 'forage_apple') {
+      return { tier: 'like', affinityDelta: 45 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'joselia') {
+    if (
+      itemId === 'flower_rosa_noturna' ||
+      itemId === 'flower_lirio_bruma' ||
+      itemId === 'forage_wild_berries' ||
+      itemId === 'food_strawberry_jam'
+    ) {
+      return { tier: 'love', affinityDelta: 90 };
+    }
+    if (
+      itemId === 'food_flower_tea' ||
+      itemId === 'food_clara_bread' ||
+      itemId === 'forage_apple' ||
+      itemId === 'flower_dente_ouro'
+    ) {
+      return { tier: 'like', affinityDelta: 50 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
   if (npcId === 'clara') {
     if (itemId === 'food_clara_bread' || itemId === 'food_strawberry_jam') {
       return { tier: 'love', affinityDelta: 80 };
@@ -593,6 +662,8 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     arthur: value,
     valentin: value,
     samira: value,
+    henrique: value,
+    joselia: value,
   };
 }
 

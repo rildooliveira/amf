@@ -1,6 +1,7 @@
 import type { AudioSettings } from '../audio';
 import type { CreatorRowId, PlayerAppearance } from '../characterCreator';
 import type { CivicWorkId, CraftingStationId, DecreeId } from '../data/economy';
+import type { PlushieItemId } from '../data/plushies';
 import type { FurnitureId, OutfitId, ShopId } from '../data/shops';
 import type { DialogueSnapshot } from '../dialogue';
 import type { NpcId, RelationshipsSnapshot } from '../relationships';
@@ -33,13 +34,18 @@ export type InteriorMapId =
   | 'interior_greenhouse'
   | 'interior_atelier'
   | 'interior_salon'
-  | 'interior_arcade';
+  | 'interior_arcade'
+  | 'interior_clinic';
 export type ActiveMinigameId =
   | 'tavern_darts'
   | 'tavern_pool'
   | 'tavern_poker'
-  | 'arcade_shooter'
   | 'arcade_snake'
+  | 'arcade_shooter'
+  | 'arcade_breakout'
+  | 'arcade_fishing'
+  | 'arcade_racing'
+  | 'arcade_memory'
   | 'arcade_claw'
   | 'arcade_prizes'
   | null;
@@ -74,6 +80,7 @@ export type LedgerTab =
   | 'character'
   | 'map'
   | 'cards'
+  | 'plushies'
   | 'relationships'
   | 'goals'
   | 'achievements';
@@ -99,6 +106,13 @@ export interface PlacedSprinkler {
   col: number;
   row: number;
   tier: SprinklerTier;
+}
+
+export interface PlacedHousePlushie {
+  id: string;
+  itemId: PlushieItemId;
+  x: number;
+  y: number;
 }
 
 export type NpcMenuOptionId =
@@ -306,6 +320,11 @@ export interface GameSnapshot {
   coffeeSpeedBuffMinutes: number;
   greenhousePlotsCount: number;
   waterfallDateDoneToday: boolean;
+  // Stage 2B: Arcade 2.0 (6 games + 20 Claw Plushies), Plushie Album, House Placement & Clinic Midnight Faint
+  unlockedPlushieIds: PlushieItemId[];
+  placedHousePlushies: PlacedHousePlushie[];
+  arcadeHighScores: Record<string, number>;
+  faintOverlayMessage: string | null;
 }
 
 /**

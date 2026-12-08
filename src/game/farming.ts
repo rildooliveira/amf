@@ -1,5 +1,6 @@
 import { AssetKey } from '../assetManager';
 import { ECONOMY_DATA } from '../data/economy';
+import { PLUSHIE_CATALOG, type PlushieItemId } from '../data/plushies';
 import {
   Direction,
   InventorySlotSnapshot,
@@ -29,7 +30,8 @@ export type ItemKind =
   | 'forage'
   | 'ore'
   | 'drop'
-  | 'gear';
+  | 'gear'
+  | 'plushie';
 
 export type FertilizerType = 'none' | 'organic' | 'corrosive';
 
@@ -129,7 +131,11 @@ export type ItemId =
   // Stage 2A: Harvestable Berry Bushes & Fruit Trees
   | 'forage_wild_berries'
   | 'forage_pinecone'
-  | 'forage_apple';
+  | 'forage_apple'
+  // Stage 2B: Medical Clinic Tonics & 20 Claw Machine Collectible Plushies
+  | 'tonic_energy_clinic'
+  | 'elixir_vigor_clinic'
+  | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
 export type HotbarItemId = ItemId;
@@ -154,7 +160,8 @@ export function isGiftableItem(kind: ItemKind | null): boolean {
     kind === 'processed' ||
     kind === 'fish' ||
     kind === 'forage' ||
-    kind === 'ore'
+    kind === 'ore' ||
+    kind === 'plushie'
   );
 }
 
@@ -172,7 +179,8 @@ export function isSellableGoodsKind(kind: ItemKind | null): boolean {
     kind === 'forage' ||
     kind === 'ore' ||
     kind === 'drop' ||
-    kind === 'gear'
+    kind === 'gear' ||
+    kind === 'plushie'
   );
 }
 
@@ -1285,6 +1293,44 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 36,
     energyRestore: 26,
   },
+  tonic_energy_clinic: {
+    id: 'tonic_energy_clinic',
+    kind: 'food',
+    names: { 'pt-BR': 'Tônico Energético da Clínica', en: 'Clinic Energy Tonic' },
+    descriptions: {
+      'pt-BR': 'Fórmula revigorante preparada pelo Dr. Henrique Calmo. Restaura +65 de Energia na hora!',
+      en: 'Restorative formula prepared by Dr. Henrique Calmo. Instantly restores +65 Energy!',
+    },
+    sellPrice: 45,
+    energyRestore: 65,
+  },
+  elixir_vigor_clinic: {
+    id: 'elixir_vigor_clinic',
+    kind: 'food',
+    names: { 'pt-BR': 'Elixir de Vigor Pleno', en: 'Full Vigor Elixir' },
+    descriptions: {
+      'pt-BR': 'Elixir médico concentrado da Clínica de Cinzaverde. Restaura +140 de Energia e cura a exaustão!',
+      en: 'Concentrated medical elixir from Cinzaverde Clinic. Restores +140 Energy and banishes fatigue!',
+    },
+    sellPrice: 110,
+    energyRestore: 140,
+  },
+  ...(Object.fromEntries(
+    PLUSHIE_CATALOG.map((p) => [
+      p.id,
+      {
+        id: p.id,
+        kind: 'plushie' as const,
+        names: p.names,
+        descriptions: {
+          'pt-BR': `${p.descriptions['pt-BR']} Decore o interior da sua Casa com [X]/[E] ou dê de presente a qualquer morador (grande bônus de amizade!).`,
+          en: `${p.descriptions.en} Place inside your Farmhouse with [X]/[E] or gift to any villager for a huge friendship bonus!`,
+        },
+        sellPrice: 80,
+        energyRestore: null,
+      },
+    ])
+  ) as Record<PlushieItemId, ItemDefinition>),
 };
 
 export interface InventorySlot {

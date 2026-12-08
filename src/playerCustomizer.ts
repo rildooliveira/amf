@@ -298,29 +298,30 @@ export function buildCustomizedPlayerSheet(
       hCtx.drawImage(hairStripImg, 0, 0, stripW, stripH);
       hCtx.globalCompositeOperation = 'source-over';
 
-      // Composite tinted hair proportionally fitted to the bald head on every 4x4 frame
+      // Composite tinted 4-direction hair cleanly over crown & nape on every 4x4 frame
+      // (Col 0 = Down, Col 1 = Left, Col 2 = Right, Col 3 = Up/Back — full coverage with zero bald nape)
       const fitMap: Record<
         Exclude<HairStyleId, 'bald'>,
-        { wRatio: number; hRatio: number; topRatio: number }
+        { wRatio: number; hRatio: number; topRatio: number; backExtraH: number }
       > = {
-        short: { wRatio: 0.34, hRatio: 0.28, topRatio: -0.015 },
-        long: { wRatio: 0.38, hRatio: 0.4, topRatio: -0.008 },
-        curly: { wRatio: 0.38, hRatio: 0.34, topRatio: -0.018 },
-        bun: { wRatio: 0.34, hRatio: 0.33, topRatio: -0.048 },
+        short: { wRatio: 0.42, hRatio: 0.36, topRatio: -0.025, backExtraH: 0.03 },
+        long: { wRatio: 0.44, hRatio: 0.47, topRatio: -0.02, backExtraH: 0.04 },
+        curly: { wRatio: 0.44, hRatio: 0.39, topRatio: -0.028, backExtraH: 0.03 },
+        bun: { wRatio: 0.41, hRatio: 0.39, topRatio: -0.055, backExtraH: 0.03 },
       };
       const fit = fitMap[config.hairStyle] ?? fitMap.short;
       const hairDrawW = Math.round(frameW * fit.wRatio);
-      const hairDrawH = Math.round(frameH * fit.hRatio);
       const offsetX = Math.round((frameW - hairDrawW) * 0.5);
       const offsetY = Math.round(frameH * fit.topRatio);
 
       ctx.imageSmoothingEnabled = false;
       for (let fr = 0; fr < 4; fr++) {
         const sx = fr * hairFrameW;
+        const hairDrawH = Math.round(frameH * (fit.hRatio + (fr === 3 ? fit.backExtraH : 0)));
         // Subtle horizontal nudge on side profiles to align crown cleanly over forehead/nape
         const sideNudgeX = fr === 1 ? -1 : fr === 2 ? 1 : 0;
         for (let fc = 0; fc < 4; fc++) {
-          const walkBobY = fc === 1 || fc === 3 ? -1 : 0;
+          const walkBobY = fc === 1 || fc === 3 ? -2 : 0;
           ctx.drawImage(
             hairCanvas,
             sx,

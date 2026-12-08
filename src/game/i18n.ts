@@ -315,6 +315,10 @@ export interface TranslationDictionary {
   npcValentinTitle: string;
   npcSamiraName: string;
   npcSamiraTitle: string;
+  npcHenriqueName: string;
+  npcHenriqueTitle: string;
+  npcJoseliaName: string;
+  npcJoseliaTitle: string;
   salonChairPromptXbox: string;
   salonChairPromptKeyboard: string;
   salonCharismaBuffHudBadge: string;
@@ -328,6 +332,14 @@ export interface TranslationDictionary {
   arcadeShooterPromptKeyboard: string;
   arcadeSnakePromptXbox: string;
   arcadeSnakePromptKeyboard: string;
+  arcadeBreakoutPromptXbox: string;
+  arcadeBreakoutPromptKeyboard: string;
+  arcadeFishingPromptXbox: string;
+  arcadeFishingPromptKeyboard: string;
+  arcadeRacingPromptXbox: string;
+  arcadeRacingPromptKeyboard: string;
+  arcadeMemoryPromptXbox: string;
+  arcadeMemoryPromptKeyboard: string;
   arcadeClawPromptXbox: string;
   arcadeClawPromptKeyboard: string;
   arcadePrizePromptXbox: string;
@@ -903,6 +915,10 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcValentinTitle: 'Pintor & Cabeleireiro do Ateliê',
     npcSamiraName: 'Samira Brilho-da-Bruma',
     npcSamiraTitle: 'Cabeleireira & Dona do Salão',
+    npcHenriqueName: 'Dr. Henrique Calmo',
+    npcHenriqueTitle: 'Médico Chefe da Clínica',
+    npcJoseliaName: 'Enfermeira Josélia',
+    npcJoseliaTitle: 'Enfermeira da Clínica',
     salonChairPromptXbox: '[A] Cadeira de Beleza (Cabelo & +5 Carisma)',
     salonChairPromptKeyboard: '[E] Cadeira de Beleza (Cabelo & +5 Carisma)',
     salonCharismaBuffHudBadge: '+5 Carisma (Salão)',
@@ -912,12 +928,20 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     tavernPoolPromptKeyboard: '[E] Jogar Sinuca / Bilhar (30g)',
     tavernPokerPromptXbox: '[A] Jogar Pôquer de Cinzaverde (25g)',
     tavernPokerPromptKeyboard: '[E] Jogar Pôquer de Cinzaverde (25g)',
-    arcadeShooterPromptXbox: '[A] Jogar Caça-Névoa (Fliperama)',
-    arcadeShooterPromptKeyboard: '[E] Jogar Caça-Névoa (Fliperama)',
-    arcadeSnakePromptXbox: '[A] Jogar Corrida do Nabo (Fliperama)',
-    arcadeSnakePromptKeyboard: '[E] Jogar Corrida do Nabo (Fliperama)',
-    arcadeClawPromptXbox: '[A] Máquina de Garra (15g)',
-    arcadeClawPromptKeyboard: '[E] Máquina de Garra (15g)',
+    arcadeShooterPromptXbox: '[A] Chuva de Meteoros (1g)',
+    arcadeShooterPromptKeyboard: '[E] Chuva de Meteoros (1g)',
+    arcadeSnakePromptXbox: '[A] Cobra da Bruma (1g)',
+    arcadeSnakePromptKeyboard: '[E] Cobra da Bruma (1g)',
+    arcadeBreakoutPromptXbox: '[A] Quebra-Blocos Arcano (1g)',
+    arcadeBreakoutPromptKeyboard: '[E] Quebra-Blocos Arcano (1g)',
+    arcadeFishingPromptXbox: '[A] Pesca Relâmpago (1g)',
+    arcadeFishingPromptKeyboard: '[E] Pesca Relâmpago (1g)',
+    arcadeRacingPromptXbox: '[A] Corrida de Carroças (1g)',
+    arcadeRacingPromptKeyboard: '[E] Corrida de Carroças (1g)',
+    arcadeMemoryPromptXbox: '[A] Memória das Runas (1g)',
+    arcadeMemoryPromptKeyboard: '[E] Memória das Runas (1g)',
+    arcadeClawPromptXbox: '[A] Garra de Esferas — 20 Pelúcias (1g)',
+    arcadeClawPromptKeyboard: '[E] Garra de Esferas — 20 Pelúcias (1g)',
     arcadePrizePromptXbox: '[A] Balcão de Prêmios (Tickets)',
     arcadePrizePromptKeyboard: '[E] Balcão de Prêmios (Tickets)',
     arcadeTicketsHudLabel: 'Tickets',
@@ -1485,6 +1509,10 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcValentinTitle: 'Atelier Painter & Stylist',
     npcSamiraName: 'Samira Mist-Glow',
     npcSamiraTitle: 'Stylist & Salon Owner',
+    npcHenriqueName: 'Dr. Henrique Calmo',
+    npcHenriqueTitle: 'Clinic Chief Physician',
+    npcJoseliaName: 'Nurse Josélia',
+    npcJoseliaTitle: 'Clinic Head Nurse',
     salonChairPromptXbox: '[A] Styling Chair (Hair & +5 Charisma)',
     salonChairPromptKeyboard: '[E] Styling Chair (Hair & +5 Charisma)',
     salonCharismaBuffHudBadge: '+5 Charisma (Salon)',
@@ -1494,12 +1522,20 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     tavernPoolPromptKeyboard: '[E] Play Pool / Billiards (30g)',
     tavernPokerPromptXbox: '[A] Play Cinzaverde Poker (25g)',
     tavernPokerPromptKeyboard: '[E] Play Cinzaverde Poker (25g)',
-    arcadeShooterPromptXbox: '[A] Play Mist-Hunter (Arcade)',
-    arcadeShooterPromptKeyboard: '[E] Play Mist-Hunter (Arcade)',
-    arcadeSnakePromptXbox: '[A] Play Turnip Dash (Arcade)',
-    arcadeSnakePromptKeyboard: '[E] Play Turnip Dash (Arcade)',
-    arcadeClawPromptXbox: '[A] Play Claw Machine (15g)',
-    arcadeClawPromptKeyboard: '[E] Play Claw Machine (15g)',
+    arcadeShooterPromptXbox: '[A] Meteor Shower (1g)',
+    arcadeShooterPromptKeyboard: '[E] Meteor Shower (1g)',
+    arcadeSnakePromptXbox: '[A] Mist Serpent (1g)',
+    arcadeSnakePromptKeyboard: '[E] Mist Serpent (1g)',
+    arcadeBreakoutPromptXbox: '[A] Arcane Breakout (1g)',
+    arcadeBreakoutPromptKeyboard: '[E] Arcane Breakout (1g)',
+    arcadeFishingPromptXbox: '[A] Lightning Fishing (1g)',
+    arcadeFishingPromptKeyboard: '[E] Lightning Fishing (1g)',
+    arcadeRacingPromptXbox: '[A] Wagon Rush (1g)',
+    arcadeRacingPromptKeyboard: '[E] Wagon Rush (1g)',
+    arcadeMemoryPromptXbox: '[A] Rune Memory (1g)',
+    arcadeMemoryPromptKeyboard: '[E] Rune Memory (1g)',
+    arcadeClawPromptXbox: '[A] Capsule Claw — 20 Plushies (1g)',
+    arcadeClawPromptKeyboard: '[E] Capsule Claw — 20 Plushies (1g)',
     arcadePrizePromptXbox: '[A] Prize Counter (Tickets)',
     arcadePrizePromptKeyboard: '[E] Prize Counter (Tickets)',
     arcadeTicketsHudLabel: 'Tickets',

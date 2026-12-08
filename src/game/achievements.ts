@@ -4,7 +4,8 @@ export type AchievementId =
   | 'first_harvest'
   | 'card_guardian'
   | 'cinzaverde_wedding'
-  | 'new_generation';
+  | 'new_generation'
+  | 'claw_master';
 
 export interface AchievementDef {
   id: AchievementId;
@@ -65,6 +66,18 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
     descriptions: {
       'pt-BR': 'Prepare o berço na fazenda e conclua a missão de filho ou adoção com seu cônjuge.',
       en: 'Prepare the nursery crib at your farmhouse and complete the child or adoption quest with your spouse.',
+    },
+  },
+  {
+    id: 'claw_master',
+    gamerscore: 50,
+    titles: {
+      'pt-BR': 'Mestre da Garra de Cinzaverde',
+      en: 'Cinzaverde Claw Master',
+    },
+    descriptions: {
+      'pt-BR': 'Conquiste todas as 20 pelúcias colecionáveis da Máquina de Garra no Fliperama.',
+      en: 'Collect all 20 unique plushies from the Arcade Claw Machine.',
     },
   },
 ];

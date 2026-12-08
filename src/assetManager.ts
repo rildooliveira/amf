@@ -138,6 +138,18 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  henriqueNeutral: {
+    path: '/assets/portraits/henrique_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  joseliaNeutral: {
+    path: '/assets/portraits/joselia_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== 16 NPC Sprites + 3 Protagonist Sprites (64x64) =====
   gideon: {
@@ -291,27 +303,27 @@ export const ASSET_MANIFEST = {
     frameHeight: 128,
   },
 
-  // ===== 4 Modular Paper-Doll Hair Strips (512x128: Down, Left, Right, Up) =====
+  // ===== 4 Modular Paper-Doll 4-Direction Hair Strips (512x128: Down, Left, Right, Up) =====
   hairShort: {
-    path: '/assets/hair/hair_short.png',
+    path: '/assets/sprites/player/hair_short_4dir.png',
     category: 'hair',
     frameWidth: 128,
     frameHeight: 128,
   },
   hairLong: {
-    path: '/assets/hair/hair_long.png',
+    path: '/assets/sprites/player/hair_long_4dir.png',
     category: 'hair',
     frameWidth: 128,
     frameHeight: 128,
   },
   hairCurly: {
-    path: '/assets/hair/hair_curly.png',
+    path: '/assets/sprites/player/hair_curly_4dir.png',
     category: 'hair',
     frameWidth: 128,
     frameHeight: 128,
   },
   hairBun: {
-    path: '/assets/hair/hair_bun.png',
+    path: '/assets/sprites/player/hair_bun_4dir.png',
     category: 'hair',
     frameWidth: 128,
     frameHeight: 128,
@@ -421,7 +433,19 @@ export const ASSET_MANIFEST = {
     frameHeight: 128,
   },
   samiraSheet: {
-    path: '/assets/sprites/samira_sheet.png',
+    path: '/assets/sprites/npcs/samira_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  henriqueSheet: {
+    path: '/assets/sprites/npcs/henrique_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  joseliaSheet: {
+    path: '/assets/sprites/npcs/joselia_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
@@ -593,6 +617,14 @@ export const ASSET_MANIFEST = {
     category: 'ui',
     frameWidth: 64,
     frameHeight: 64,
+  },
+  uiEsferaFechada: {
+    path: '/assets/ui/esfera_fechada.png',
+    category: 'ui',
+  },
+  uiEsferaAberta: {
+    path: '/assets/ui/esfera_aberta.png',
+    category: 'ui',
   },
 
   // ===== Stage 11B-2: 3 Farm Automation & Processing Machines =====
@@ -767,6 +799,12 @@ export const ASSET_MANIFEST = {
     frameWidth: 192,
     frameHeight: 192,
   },
+  buildingClinica: {
+    path: '/assets/buildings/clinica.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
 
   // ===== 12 Interior & Farm Furniture PNGs =====
   furnitureBed: {
@@ -930,8 +968,20 @@ export const ASSET_MANIFEST = {
     frameWidth: 96,
     frameHeight: 96,
   },
+  natureArbustoComFrutas: {
+    path: '/assets/nature/arbusto_com_frutas.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 96,
+  },
+  natureArbustoSemFrutas: {
+    path: '/assets/nature/arbusto_sem_frutas.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 96,
+  },
   natureArbustoColhido: {
-    path: '/assets/nature/arbusto_colhido.png',
+    path: '/assets/nature/arbusto_sem_frutas.png',
     category: 'nature',
     frameWidth: 128,
     frameHeight: 96,
@@ -960,6 +1010,27 @@ export const ASSET_MANIFEST = {
     frameWidth: 64,
     frameHeight: 64,
   },
+  // ===== 20 Arcade Claw Machine Plushies =====
+  plush01: { path: '/assets/items/plushies/plush_01.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush02: { path: '/assets/items/plushies/plush_02.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush03: { path: '/assets/items/plushies/plush_03.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush04: { path: '/assets/items/plushies/plush_04.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush05: { path: '/assets/items/plushies/plush_05.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush06: { path: '/assets/items/plushies/plush_06.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush07: { path: '/assets/items/plushies/plush_07.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush08: { path: '/assets/items/plushies/plush_08.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush09: { path: '/assets/items/plushies/plush_09.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush10: { path: '/assets/items/plushies/plush_10.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush11: { path: '/assets/items/plushies/plush_11.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush12: { path: '/assets/items/plushies/plush_12.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush13: { path: '/assets/items/plushies/plush_13.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush14: { path: '/assets/items/plushies/plush_14.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush15: { path: '/assets/items/plushies/plush_15.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush16: { path: '/assets/items/plushies/plush_16.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush17: { path: '/assets/items/plushies/plush_17.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush18: { path: '/assets/items/plushies/plush_18.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush19: { path: '/assets/items/plushies/plush_19.png', category: 'items', frameWidth: 64, frameHeight: 64 },
+  plush20: { path: '/assets/items/plushies/plush_20.png', category: 'items', frameWidth: 64, frameHeight: 64 },
 
   // ===== 4 Harvestable Wild Flowers (96x96) =====
   flowerLirioBruma: {
@@ -1198,6 +1269,10 @@ export const ASSET_MANIFEST = {
   },
   interiorFliperama: {
     path: '/assets/interiors/interior_fliperama.jpg',
+    category: 'interiors',
+  },
+  interiorClinica: {
+    path: '/assets/interiors/interior_clinica.jpg',
     category: 'interiors',
   },
 

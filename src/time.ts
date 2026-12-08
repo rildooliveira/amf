@@ -6,7 +6,7 @@ export const DAYS_PER_SEASON = 28;
 
 export const TIME_CONSTANTS = {
   START_MINUTES: 6 * 60, // 06:00
-  END_MINUTES: 26 * 60, // 02:00 (next day, exhaustion cutoff)
+  END_MINUTES: 24 * 60, // 00:00 (midnight auto-faint & Clinic rescue)
   LANTERN_START_MINUTES: 18 * 60 + 30, // 18:30 (protagonist lantern auto-lights)
   NIGHT_CARD_START_MINUTES: 20 * 60, // 20:00 (Card #02 nocturnal window begins)
   MINUTES_PER_TICK: 10,

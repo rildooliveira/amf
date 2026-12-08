@@ -18,7 +18,8 @@ export type InteriorFloorTheme =
   | 'greenhouse_soil'
   | 'atelier_parquet'
   | 'salon_emerald'
-  | 'arcade_retro';
+  | 'arcade_retro'
+  | 'clinic_wood';
 
 export interface BuildingDoorZone {
   id: string;
@@ -79,6 +80,7 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_atelier',
   'interior_salon',
   'interior_arcade',
+  'interior_clinic',
 ];
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
@@ -524,6 +526,32 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientG: 28,
     ambientB: 54,
     ambientAlpha: 0.04,
+  },
+  interior_clinic: {
+    id: 'interior_clinic',
+    names: {
+      'pt-BR': 'Clínica Médica de Cinzaverde',
+      en: 'Cinzaverde Medical Clinic',
+    },
+    floorTheme: 'clinic_wood',
+    bgAssetKey: 'interiorClinica',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 286,
+    exitMatRect: { x: 286, y: 298, w: 68, h: 40 },
+    returnMap: 'square',
+    returnX: 11.5 * T,
+    returnY: 24.0 * T,
+    wallMain: '#3A2E26',
+    wallTrim: '#3FE0A0',
+    ambientR: 42,
+    ambientG: 48,
+    ambientB: 42,
+    ambientAlpha: 0.02,
   },
 };
 

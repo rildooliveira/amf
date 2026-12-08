@@ -160,12 +160,15 @@ export type PropKind =
   | 'shadow-merchant'
   | 'atelier-painting-mist'
   | 'atelier-painting-valley'
-  // 3 New Social Hubs Props (Salon, Arcade, Samira, Arcade Prizes)
+  // 3 New Social Hubs Props (Salon, Arcade, Samira, Arcade Prizes) + Stage 2B Medical Clinic
   | 'samira'
   | 'salao'
   | 'fliperama'
   | 'plush-mist-slime'
-  | 'trophy-gamer';
+  | 'trophy-gamer'
+  | 'clinica'
+  | 'henrique'
+  | 'joselia';
 
 export interface WorldProp {
   id: string;
@@ -217,7 +220,9 @@ export interface NpcEntity {
     | 'npcSofiaName'
     | 'npcArthurName'
     | 'npcValentinName'
-    | 'npcSamiraName';
+    | 'npcSamiraName'
+    | 'npcHenriqueName'
+    | 'npcJoseliaName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -236,7 +241,9 @@ export interface NpcEntity {
     | 'npcSofiaTitle'
     | 'npcArthurTitle'
     | 'npcValentinTitle'
-    | 'npcSamiraTitle';
+    | 'npcSamiraTitle'
+    | 'npcHenriqueTitle'
+    | 'npcJoseliaTitle';
   x: number;
   y: number;
   homeX: number;
@@ -510,13 +517,17 @@ export class GameMap {
   public sewerEntranceZone: ZonePoint | null = null;
   public shadowMerchantZone: ZonePoint | null = null;
 
-  // 3 Social Hubs Interactive Zones (Samira's Salon Chairs, Tavern 3 Games, Arcade 4 Stations)
+  // 3 Social Hubs Interactive Zones (Samira's Salon Chairs, Tavern 3 Games, Arcade 2.0 6 Machines + Claw + Prizes)
   public salonChairZones: ZonePoint[] = [];
   public dartboardZone: ZonePoint | null = null;
   public poolTableZone: ZonePoint | null = null;
   public pokerTableZone: ZonePoint | null = null;
   public arcadeShooterZone: ZonePoint | null = null;
   public arcadeSnakeZone: ZonePoint | null = null;
+  public arcadeBreakoutZone: ZonePoint | null = null;
+  public arcadeFishingZone: ZonePoint | null = null;
+  public arcadeRacingZone: ZonePoint | null = null;
+  public arcadeMemoryZone: ZonePoint | null = null;
   public arcadeClawZone: ZonePoint | null = null;
   public arcadePrizeZone: ZonePoint | null = null;
 
@@ -573,6 +584,8 @@ export class GameMap {
       this.buildSalonInterior();
     } else if (mapId === 'interior_arcade') {
       this.buildArcadeInterior();
+    } else if (mapId === 'interior_clinic') {
+      this.buildClinicInterior();
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -1738,6 +1751,40 @@ export class GameMap {
       phase: 0.4,
     });
 
+    // 7b) Clínica Médica de Cinzaverde (clinica.png) — South-West Promenade (cols 9..13, rows 19..22)
+    this.fillRectTiles(8, 19, 7, 6, TileType.Cobblestone);
+    const cliX = 9 * T;
+    const cliY = 19 * T;
+    const cliW = 5 * T;
+    const cliH = 4 * T;
+    this.props.push({
+      id: 'building-clinic',
+      kind: 'clinica',
+      x: cliX,
+      y: cliY,
+      w: cliW,
+      h: cliH,
+      sortY: cliY + cliH - 4,
+    });
+    this.colliders.push({ x: cliX + 10, y: cliY + 40, w: cliW - 20, h: cliH - 44 });
+    this.doors.push({
+      id: 'door-clinic',
+      targetMap: 'interior_clinic',
+      x: 11.5 * T,
+      y: 23.2 * T,
+      radius: 56,
+      names: INTERIOR_DEFINITIONS.interior_clinic.names,
+    });
+    this.lights.push({
+      x: cliX + cliW * 0.5,
+      y: cliY + cliH - 12,
+      radius: 82,
+      color: 'lamp',
+      intensity: 0.68,
+      flickerSpeed: 2.0,
+      phase: 1.9,
+    });
+
     // 8) Urban Sewers Manhole (bueiro_esgoto.png) — South-East Square (cols 39..40, rows 24..25)
     this.fillRectTiles(38, 23, 4, 4, TileType.Cobblestone);
     const sewX = 39 * T;
@@ -1771,7 +1818,7 @@ export class GameMap {
       { col: 18, row: 16 },
       { col: 32, row: 9 },
       { col: 40, row: 9 },
-      { col: 12, row: 22 },
+      { col: 8, row: 23 },
       { col: 24, row: 22 },
       { col: 34, row: 22 },
       { col: 12, row: 28 },
@@ -1784,15 +1831,15 @@ export class GameMap {
       { col: 18, row: 10 },
       { col: 11, row: 14 },
       { col: 18, row: 14 },
-      { col: 13, row: 22 },
-      { col: 16, row: 22 },
+      { col: 14, row: 23 },
+      { col: 16, row: 23 },
       { col: 33, row: 19 },
     ];
     sqVases.forEach((v, i) => this.addFlowerVase(v.col * T, v.row * T, i, true));
 
-    // Park benches in the southern promenade (clear of Salon & Arcade facades)
+    // Park benches in the southern promenade (clear of Clinic, Arcade & Salon facades)
     for (const [bIdx, b] of [
-      { col: 9, row: 22 },
+      { col: 7, row: 27 },
       { col: 23, row: 22 },
       { col: 22, row: 27 },
       { col: 29, row: 27 },
@@ -3102,34 +3149,43 @@ export class GameMap {
    * Máquina de Garra (Claw Machine) and Balcão de Prêmios (Ticket Redemption).
    */
   private buildArcadeInterior(): void {
-    this.setupInteriorShell('interior_arcade', { left: 64, right: 576, top: 144, bottom: 304 });
+    this.setupInteriorShell('interior_arcade', { left: 40, right: 604, top: 138, bottom: 322 });
 
+    // Pixel-aligned solid colliders for the updated stool-free interior_fliperama.jpg:
+    // Zero invisible stool colliders in front of the 6 arcade machines!
     this.colliders.push(
-      // Top bank of 4 arcade cabinets + their 4 wooden stools (pixel-aligned to interior_fliperama.jpg)
-      { x: 146, y: 108, w: 226, h: 74 },
+      // Left wall angled arcade cabinets (Front: Cobra da Bruma, Back: Chuva de Meteoros)
+      { x: 14, y: 184, w: 66, h: 104 },
+      { x: 40, y: 138, w: 62, h: 92 },
+      // Bottom-left potted plant
+      { x: 8, y: 288, w: 42, h: 42 },
+      // Top bank of 4 arcade cabinets (Back 1..4 — stool-free front lane!)
+      { x: 112, y: 80, w: 272, h: 76 },
       // Upper-right Prize Counter + wooden barrel beside it
-      { x: 386, y: 112, w: 166, h: 76 },
-      { x: 474, y: 170, w: 30, h: 34 },
-      // Left wall angled arcade cabinets (2 cabinets + potted plants + stools)
-      { x: 64, y: 148, w: 94, h: 144 },
-      // Right-side Claw Machine + Gumball dispenser + bottom-right barrels
-      { x: 492, y: 164, w: 84, h: 140 },
-      // Bottom-left cafe table + 2 stools
-      { x: 148, y: 270, w: 98, h: 34 },
-      // Bottom-right cafe table + 2 stools
-      { x: 398, y: 270, w: 98, h: 34 }
+      { x: 404, y: 102, w: 196, h: 76 },
+      // Right-wall Capsule Claw Machine + dispenser
+      { x: 542, y: 148, w: 84, h: 138 },
+      // Bottom-left & bottom-right tables + stools
+      { x: 106, y: 288, w: 124, h: 46 },
+      { x: 422, y: 288, w: 126, h: 46 },
+      // Bottom-right barrels
+      { x: 566, y: 294, w: 64, h: 46 }
     );
 
-    // 4 Interactive Arcade Stations (positioned cleanly in walkable space directly in front of each machine)
-    this.arcadeShooterZone = { x: 196, y: 192, radius: 56 };
-    this.arcadeSnakeZone = { x: 314, y: 192, radius: 56 };
-    this.arcadePrizeZone = { x: 432, y: 198, radius: 66 };
-    this.arcadeClawZone = { x: 476, y: 236, radius: 58 };
+    // All 6 Distinct Playable Arcade Machines (1 Gold each) + Capsule Claw Machine (1 Gold) + Prize Counter
+    this.arcadeSnakeZone = { x: 96, y: 248, radius: 46 }; // 1. Left-Front (Green): Cobra da Bruma
+    this.arcadeShooterZone = { x: 116, y: 196, radius: 44 }; // 2. Left-Back (Orange): Chuva de Meteoros
+    this.arcadeBreakoutZone = { x: 144, y: 168, radius: 38 }; // 3. Back 1 (Green): Quebra-Blocos Arcano
+    this.arcadeFishingZone = { x: 210, y: 168, radius: 38 }; // 4. Back 2 (Blue): Pesca Relâmpago
+    this.arcadeRacingZone = { x: 286, y: 168, radius: 38 }; // 5. Back 3 (Amber): Corrida de Carroças
+    this.arcadeMemoryZone = { x: 356, y: 168, radius: 40 }; // 6. Back 4 (Purple): Memória das Runas
+    this.arcadePrizeZone = { x: 486, y: 192, radius: 56 }; // Prize Counter
+    this.arcadeClawZone = { x: 524, y: 238, radius: 54 }; // Capsule Claw Machine (20 Plushies)
 
     this.lights.push(
-      { x: 196, y: 136, radius: 115, color: 'rune', intensity: 0.42, flickerSpeed: 3.8, phase: 0.3 },
-      { x: 314, y: 136, radius: 115, color: 'lamp', intensity: 0.38, flickerSpeed: 3.1, phase: 1.4 },
-      { x: 486, y: 210, radius: 120, color: 'rune', intensity: 0.44, flickerSpeed: 2.9, phase: 2.2 }
+      { x: 144, y: 130, radius: 110, color: 'rune', intensity: 0.42, flickerSpeed: 3.8, phase: 0.3 },
+      { x: 286, y: 130, radius: 110, color: 'lamp', intensity: 0.38, flickerSpeed: 3.1, phase: 1.4 },
+      { x: 542, y: 214, radius: 125, color: 'rune', intensity: 0.46, flickerSpeed: 2.9, phase: 2.2 }
     );
 
     // 4 Excited Kids & Youth Figurantes enjoying the arcade on walkable carpet lanes
@@ -4806,15 +4862,83 @@ export class GameMap {
     });
   }
 
+  private buildClinicInterior(): void {
+    this.setupInteriorShell('interior_clinic', { left: 48, right: 592, top: 146, bottom: 316 });
+
+    // Pixel-aligned colliders for interior_clinica.jpg
+    this.colliders.push(
+      // Left reception desk
+      { x: 48, y: 132, w: 138, h: 82 },
+      // Back wall medicine cabinet, baskets & wood stove
+      { x: 194, y: 118, w: 212, h: 38 },
+      // Left hospital bed
+      { x: 428, y: 126, w: 62, h: 82 },
+      // Nightstand + right hospital bed
+      { x: 492, y: 126, w: 96, h: 82 },
+      // Bottom-left waiting bench + plant + table
+      { x: 52, y: 268, w: 204, h: 48 },
+      // Bottom-right towel rack, washbasin, chest & scale
+      { x: 386, y: 268, w: 204, h: 48 }
+    );
+
+    // Reception counter opens Dr. Henrique's Medical Clinic Tonic & Elixir Shop
+    this.shopZones.push({ shopId: 'clinic', x: 126, y: 228, radius: 66 });
+
+    // Dr. Henrique Calmo (Chief Physician) beside the central examination lane
+    this.addNpcEntity(
+      'npc-henrique',
+      'henrique',
+      'henrique',
+      'npcHenriqueName',
+      'npcHenriqueTitle',
+      258,
+      152,
+      {
+        interactRadius: 68,
+        patrolWaypoints: [
+          { x: 258, y: 152 },
+          { x: 324, y: 162 },
+          { x: 282, y: 192 },
+        ],
+      }
+    );
+
+    // Enfermeira Josélia (Head Nurse — Romanceable!) near reception & hospital beds
+    this.addNpcEntity(
+      'npc-joselia',
+      'joselia',
+      'joselia',
+      'npcJoseliaName',
+      'npcJoseliaTitle',
+      382,
+      188,
+      {
+        interactRadius: 72,
+        patrolWaypoints: [
+          { x: 382, y: 188 },
+          { x: 444, y: 202 },
+          { x: 344, y: 214 },
+        ],
+      }
+    );
+
+    this.lights.push(
+      { x: 126, y: 168, radius: 120, color: 'lamp', intensity: 0.45, flickerSpeed: 1.8, phase: 0.4 },
+      { x: 318, y: 154, radius: 130, color: 'lamp', intensity: 0.5, flickerSpeed: 2.1, phase: 1.2 },
+      { x: 488, y: 176, radius: 118, color: 'lamp', intensity: 0.42, flickerSpeed: 1.9, phase: 2.3 }
+    );
+  }
+
   private addDenseBush(
     x: number,
     y: number,
     variant = 0,
     solid = false,
-    harvestable = false
+    _harvestable = true
   ): void {
+    // Stage 2B: 100% of ALL berry bushes across every map are harvestable!
     let col: Rect | undefined;
-    if (solid || harvestable) {
+    if (solid) {
       col = { x: x + 10, y: y + 18, w: 36, h: 18 };
       this.colliders.push(col);
     }
@@ -4827,9 +4951,9 @@ export class GameMap {
       h: 44,
       sortY: y + 36,
       variant,
-      harvestKind: harvestable ? 'berries' : undefined,
-      harvested: harvestable ? false : undefined,
-      regrowDaysLeft: harvestable ? 0 : undefined,
+      harvestKind: 'berries',
+      harvested: false,
+      regrowDaysLeft: 0,
       shakeTimer: 0,
       colliderRef: col,
     });

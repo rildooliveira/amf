@@ -12,7 +12,8 @@ export type ShopId =
   | 'atelier'
   | 'tavern'
   | 'sewer'
-  | 'livestock';
+  | 'livestock'
+  | 'clinic';
 
 export type FurnitureId =
   | 'rug_rustic'
@@ -535,6 +536,25 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
           en: 'Adds a Pig to the Barn capable of sniffing out high-value Mist Truffles!',
         },
       },
+    ],
+  },
+  clinic: {
+    id: 'clinic',
+    keeperNpcId: 'henrique',
+    supportsSellTab: false,
+    titles: {
+      'pt-BR': 'Clínica Médica de Cinzaverde',
+      en: 'Cinzaverde Medical Clinic',
+    },
+    subtitles: {
+      'pt-BR': 'Dr. Henrique Calmo · Tônicos Energéticos, Elixires de Vigor e chás restauradores.',
+      en: 'Dr. Henrique Calmo · Energy Tonics, Full Vigor Elixirs, and restorative teas.',
+    },
+    offers: [
+      { offerId: 'clinic_tonic_energy', kind: 'item', itemId: 'tonic_energy_clinic', price: 90 },
+      { offerId: 'clinic_elixir_vigor', kind: 'item', itemId: 'elixir_vigor_clinic', price: 210 },
+      { offerId: 'clinic_flower_tea', kind: 'item', itemId: 'food_flower_tea', price: 120 },
+      { offerId: 'clinic_turnip_soup', kind: 'item', itemId: 'food_turnip_soup', price: 95 },
     ],
   },
 };

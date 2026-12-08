@@ -1,5 +1,6 @@
 import { AssetKey, AssetManager } from '../assetManager';
 import { drawLayeredPlayerSprite } from '../characterCreator';
+import { getPlushieDef } from '../data/plushies';
 import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
 import {
   getBodyScaleX,
@@ -16,6 +17,7 @@ import {
   Direction,
   GameState,
   PALETTE,
+  PlacedHousePlushie,
   PlacedSprinkler,
   SCREEN,
   WORLD,
@@ -979,6 +981,7 @@ export class Renderer {
       chargeTierColor: string;
       hasMagnetRing: boolean;
       equippedArmorId?: string | null;
+      placedHousePlushies?: PlacedHousePlushie[];
     }
   ): void {
     const ctx = this.ctx;
@@ -1344,6 +1347,39 @@ export class Renderer {
             : pickup.y,
         draw: () => this.drawWorldCardPickup(ctx, pickup, time),
       });
+    }
+
+    // Collectible Plushies placed as cozy decorations inside the protagonist's Farmhouse ('house')
+    if (map.id === 'house' && stage11b2?.placedHousePlushies?.length) {
+      for (const plush of stage11b2.placedHousePlushies) {
+        const def = getPlushieDef(plush.itemId);
+        if (!def) continue;
+        renderItems.push({
+          sortY: plush.y + 10,
+          draw: () => {
+            const img = this.assets.getImage(def.assetKey);
+            // Soft drop shadow
+            ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+            ctx.beginPath();
+            ctx.ellipse(plush.x, plush.y + 8, 12, 4.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            if (img && img.naturalWidth > 0) {
+              AssetManager.drawCrisp(
+                ctx,
+                img,
+                0,
+                0,
+                img.naturalWidth,
+                img.naturalHeight,
+                Math.round(plush.x - 16),
+                Math.round(plush.y - 22),
+                32,
+                32
+              );
+            }
+          },
+        });
+      }
     }
 
     if (gameState === 'PLAYING') {
@@ -2503,6 +2539,33 @@ export class Renderer {
       case 'trophy-gamer':
         this.drawGamerTrophy(ctx, prop.x, prop.y, time);
         break;
+      case 'clinica':
+        this.drawHdBuildingProp(ctx, 'buildingClinica', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'henrique':
+        this.drawNpcSheetSprite(
+          ctx,
+          'henriqueSheet',
+          'henriqueNeutral',
+          prop.x,
+          prop.y,
+          time,
+          prop.x * 0.04,
+          npcEntity
+        );
+        break;
+      case 'joselia':
+        this.drawNpcSheetSprite(
+          ctx,
+          'joseliaSheet',
+          'joseliaNeutral',
+          prop.x,
+          prop.y,
+          time,
+          prop.x * 0.04,
+          npcEntity
+        );
+        break;
     }
   }
 
@@ -3141,7 +3204,20 @@ export class Renderer {
       ctx.fill();
 
       const dir = npc?.dir ?? 'down';
-      const row = dir === 'left' ? 1 : dir === 'right' ? 2 : dir === 'up' ? 3 : 0;
+      // New Samira Drag Queen spritesheet has Row 1 = Right and Row 2 = Left
+      const swapSideRows = sheetKey === 'samiraSheet';
+      const row =
+        dir === 'left'
+          ? swapSideRows
+            ? 2
+            : 1
+          : dir === 'right'
+          ? swapSideRows
+            ? 1
+            : 2
+          : dir === 'up'
+          ? 3
+          : 0;
       const frame = npc?.isMoving ? npc.animFrame % 4 : 0;
       const frameW = Math.floor(sheetImg.naturalWidth / 4);
       const frameH = Math.floor(sheetImg.naturalHeight / 4);
@@ -5978,13 +6054,21 @@ export class Renderer {
           : player.facing === 'north'
           ? 3
           : 0; // 'south'
-      const col = player.isMoving && !isMounted ? player.animFrame % 4 : 0;
+      // When mounted on horse, ALWAYS stay in seated still pose (col = 0, zero leg walking!)
+      const col = isMounted ? 0 : player.isMoving ? player.animFrame % 4 : 0;
 
       // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
-      const drawW = Math.round(baseSize * bodyScaleX);
-      const drawH = Math.round(baseSize * bodyScaleY);
-      const riderLiftY = isMounted ? 14 - gallopBob : 0;
-      const drawX = Math.round(footX - drawW * 0.5);
+      const drawW = Math.round(baseSize * bodyScaleX * (isMounted ? 0.9 : 1));
+      const drawH = Math.round(baseSize * bodyScaleY * (isMounted ? 0.88 : 1));
+      const riderLiftY = isMounted ? 16 - gallopBob : 0;
+      const saddleShiftX = isMounted
+        ? player.facing === 'west'
+          ? 2
+          : player.facing === 'east'
+          ? -2
+          : 0
+        : 0;
+      const drawX = Math.round(footX - drawW * 0.5 + saddleShiftX);
       const drawY = Math.round(footY - drawH + 3 - riderLiftY);
 
       ctx.save();
@@ -8876,8 +8960,10 @@ export class Renderer {
       prop.shakeTimer && prop.shakeTimer > 0
         ? Math.round(Math.sin(prop.shakeTimer * 48) * 2.5)
         : 0;
-    const imgKey: AssetKey = prop.harvested ? 'natureArbustoColhido' : 'natureArbustoDenso';
-    const img = this.assets.getImage(imgKey) ?? this.assets.getImage('natureArbustoDenso');
+    const imgKey: AssetKey = prop.harvested ? 'natureArbustoSemFrutas' : 'natureArbustoComFrutas';
+    const img =
+      this.assets.getImage(imgKey) ??
+      this.assets.getImage(prop.harvested ? 'natureArbustoColhido' : 'natureArbustoDenso');
     if (img) {
       AssetManager.drawCrisp(
         ctx,

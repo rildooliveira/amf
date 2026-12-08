@@ -103,6 +103,8 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     arthur: null,
     valentin: null,
     samira: null,
+    henrique: null,
+    joselia: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -309,6 +311,10 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   coffeeSpeedBuffMinutes: 0,
   greenhousePlotsCount: 0,
   waterfallDateDoneToday: false,
+  unlockedPlushieIds: [],
+  placedHousePlushies: [],
+  arcadeHighScores: {},
+  faintOverlayMessage: null,
 };
 
 export default function App() {
@@ -1513,9 +1519,13 @@ export default function App() {
                 />
               )}
 
-              {/* ================= ARCADE MINIGAMES & TICKET PRIZE COUNTER ================= */}
+              {/* ================= ARCADE 2.0 MINIGAMES (6 GAMES), CLAW MACHINE & PRIZE COUNTER ================= */}
               {(snapshot.activeMinigame === 'arcade_shooter' ||
                 snapshot.activeMinigame === 'arcade_snake' ||
+                snapshot.activeMinigame === 'arcade_breakout' ||
+                snapshot.activeMinigame === 'arcade_fishing' ||
+                snapshot.activeMinigame === 'arcade_racing' ||
+                snapshot.activeMinigame === 'arcade_memory' ||
                 snapshot.activeMinigame === 'arcade_claw' ||
                 snapshot.activeMinigame === 'arcade_prizes') && (
                 <ArcadeMinigamesModal
@@ -1523,6 +1533,8 @@ export default function App() {
                   gold={snapshot.gold}
                   tickets={snapshot.arcadeTickets}
                   ownedFurniture={snapshot.ownedFurnitureIds}
+                  unlockedPlushieIds={snapshot.unlockedPlushieIds}
+                  arcadeHighScores={snapshot.arcadeHighScores}
                   language={snapshot.language}
                   onClose={() => engineRef.current?.closeMinigame()}
                   onSpendGold={(amount) =>
@@ -1531,10 +1543,35 @@ export default function App() {
                   onGrantArcadeReward={(reward) =>
                     engineRef.current?.grantArcadeReward(reward)
                   }
+                  onRecordArcadeScore={(gameId, score) =>
+                    engineRef.current?.recordArcadeScore(gameId, score)
+                  }
+                  onGrantPlushie={(plushieId, rollNumber) =>
+                    engineRef.current?.grantPlushie(plushieId, rollNumber) ?? {
+                      addedToBag: false,
+                      isNew: false,
+                      totalUnlocked: snapshot.unlockedPlushieIds.length,
+                      unlockedAchievement: false,
+                    }
+                  }
                   onRedeemPrize={(prizeId) =>
                     engineRef.current?.redeemArcadePrize(prizeId)
                   }
                 />
+              )}
+
+              {/* ================= MIDNIGHT 00:00 EXHAUSTION OVERLAY ================= */}
+              {snapshot.faintOverlayMessage && (
+                <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 px-6 text-center backdrop-blur-[2px]">
+                  <div className="rounded-xl border border-[#D9B45B]/50 bg-[#12161E]/95 px-8 py-6 shadow-[0_0_40px_rgba(0,0,0,0.9)]">
+                    <div className="mb-2 text-xs font-semibold tracking-[0.26em] text-[#D9B45B] uppercase">
+                      00:00 · {snapshot.language === 'pt-BR' ? 'CLÍNICA DE CINZAVERDE' : 'CINZAVERDE CLINIC'}
+                    </div>
+                    <div className="font-serif text-2xl font-bold text-[#F5EFE2]">
+                      {snapshot.faintOverlayMessage}
+                    </div>
+                  </div>
+                </div>
               )}
 
               {/* ================= PAUSE, AUDIO SLIDERS & SAVE/LOAD JSON MENU MODAL ================= */}

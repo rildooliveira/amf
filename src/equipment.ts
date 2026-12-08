@@ -487,6 +487,7 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'interior_atelier':
     case 'interior_salon':
     case 'interior_arcade':
+    case 'interior_clinic':
       return 'square';
     case 'church':
     case 'interior_church':

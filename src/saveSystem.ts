@@ -8,9 +8,11 @@ import type {
   InventorySlotSnapshot,
   Language,
   MapId,
+  PlacedHousePlushie,
   PlacedSprinkler,
   ToolUpgradeLevels,
 } from './game/config';
+import type { PlushieItemId } from './data/plushies';
 import type { EquipmentLoadout, UnlockedExpansions } from './equipment';
 import type { BackpackTier, CropId, FertilizerType, ItemId } from './game/farming';
 import type { FamilyMode, FamilyStatus, NpcId } from './relationships';
@@ -137,6 +139,9 @@ export interface SaveGameData {
     waterfallDateDoneToday?: boolean;
     arcadeTickets?: number;
     salonCharismaBuffActive?: boolean;
+    unlockedPlushieIds?: PlushieItemId[];
+    placedHousePlushies?: PlacedHousePlushie[];
+    arcadeHighScores?: Record<string, number>;
   };
   equipment?: EquipmentLoadout;
   settings?: {
