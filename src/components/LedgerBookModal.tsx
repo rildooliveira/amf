@@ -950,15 +950,27 @@ export function LedgerBookModal({
         {/* ================= TAB 3: RELATIONSHIPS & CIVIC REPUTATION ================= */}
         {snapshot.ledgerTab === 'relationships' && (
           <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
-            {/* Left: Known & Romanceable NPCs + 10-Heart Affinity Meters */}
+            {/* Left: Met NPCs with Friendship Hearts, Story Chapters & Secret Love Bar (strictly hidden until 3♥) */}
             <div className="flex flex-col gap-2.5">
               {rel.npcs
-                .filter((npc) => npc.id === 'gideon' || npc.met || npc.romanceEligible)
+                .filter((npc) => npc.id === 'gideon' || npc.met)
                 .map((npc) => {
                   const def = NPC_CATALOG[npc.id];
                   const heartPct = Math.round(
                     (npc.progressInHeart / RELATIONSHIP_CONFIG.POINTS_PER_HEART) * 100
                   );
+                  const loveProgressPct =
+                    npc.loveHearts >= npc.maxHearts
+                      ? 100
+                      : npc.lovePoints % RELATIONSHIP_CONFIG.POINTS_PER_HEART;
+                  const romanStage =
+                    npc.storyStage === 4
+                      ? 'IV'
+                      : npc.storyStage === 3
+                      ? 'III'
+                      : npc.storyStage === 2
+                      ? 'II'
+                      : 'I';
                   const familyBtnLabel =
                     snapshot.playerAppearance.gender === 'other'
                       ? t.romanceAdoptionAction
@@ -970,8 +982,8 @@ export function LedgerBookModal({
                       className={`bg-[#1D1816] border p-2.5 sm:p-3 flex items-start gap-3 ${
                         npc.isSpouse
                           ? 'border-[#D9B45B]'
-                          : npc.isDating
-                          ? 'border-[#A65238]'
+                          : npc.isDating || npc.loveUnlocked
+                          ? 'border-[#D15A7C]'
                           : 'border-[#4A3528]'
                       }`}
                     >
@@ -998,23 +1010,21 @@ export function LedgerBookModal({
                             {def.roles[lang]}
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 bg-[#241E1C] border border-[#4A3528] font-pixel text-[9px] text-[#EFE4CE]/85 leading-none whitespace-nowrap">
+                              {lang === 'pt-BR' ? `Cap. ${romanStage}/IV` : `Ch. ${romanStage}/IV`}
+                            </span>
+
                             {npc.isSpouse ? (
                               <span className="px-1.5 py-0.5 bg-[#3B2E1E] border border-[#D9B45B] font-pixel text-[9px] text-[#D9B45B] leading-none whitespace-nowrap">
                                 {t.romanceSpouseBadge}
                               </span>
                             ) : npc.isDating ? (
-                              <span className="px-1.5 py-0.5 bg-[#3A2124] border border-[#A65238] font-pixel text-[9px] text-[#E8A0A0] leading-none whitespace-nowrap">
+                              <span className="px-1.5 py-0.5 bg-[#3A2124] border border-[#D15A7C] font-pixel text-[9px] text-[#F7A8BE] leading-none whitespace-nowrap">
                                 {t.romanceDatingBadge}
                               </span>
-                            ) : npc.romanceEligible ? (
-                              <span
-                                className={`px-1.5 py-0.5 font-pixel text-[9px] leading-none whitespace-nowrap border ${
-                                  npc.romanceCompatible
-                                    ? 'bg-[#2C1F22] border-[#A65238]/80 text-[#E8A849]'
-                                    : 'bg-[#241E1C] border-[#4A3528] text-[#EFE4CE]/60'
-                                }`}
-                              >
-                                {npc.romanceCompatible ? t.romanceEligibleTag : t.romanceFriendTag}
+                            ) : npc.loveUnlocked ? (
+                              <span className="px-1.5 py-0.5 bg-[#3A1E2B] border border-[#E0688B] font-pixel text-[9px] text-[#FFADCA] leading-none whitespace-nowrap">
+                                {lang === 'pt-BR' ? 'Amor Despertado' : 'Love Awakened'}
                               </span>
                             ) : null}
 
@@ -1043,33 +1053,73 @@ export function LedgerBookModal({
                           {def.bio[lang]}
                         </p>
 
-                        {/* 10-Heart Row */}
-                        <div className="flex items-center gap-1 pt-0.5" aria-label={t.affinityHeartsLabel}>
-                          {Array.from({ length: npc.maxHearts }).map((_, idx) => {
-                            const filled = idx < npc.hearts;
-                            return (
-                              <Heart
-                                key={idx}
-                                className={`w-3.5 h-3.5 ${
-                                  filled
-                                    ? 'text-[#A65238] fill-[#A65238]'
-                                    : 'text-[#4A3528] fill-[#241E1C]'
-                                }`}
-                                aria-hidden="true"
-                              />
-                            );
-                          })}
+                        {/* Friendship 10-Heart Row */}
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="font-pixel text-[9px] text-[#D9B45B]/85 uppercase tracking-wide">
+                            {lang === 'pt-BR' ? 'Amizade' : 'Friendship'}
+                          </span>
+                          <div className="flex items-center gap-0.5" aria-label={t.affinityHeartsLabel}>
+                            {Array.from({ length: npc.maxHearts }).map((_, idx) => {
+                              const filled = idx < npc.hearts;
+                              return (
+                                <Heart
+                                  key={idx}
+                                  className={`w-3.5 h-3.5 ${
+                                    filled
+                                      ? 'text-[#E8A849] fill-[#E8A849]'
+                                      : 'text-[#4A3528] fill-[#241E1C]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                              );
+                            })}
+                          </div>
                         </div>
 
-                        {/* Sub-heart progress bar toward next heart */}
+                        {/* Sub-heart Friendship progress bar */}
                         <svg
                           viewBox="0 0 100 5"
                           preserveAspectRatio="none"
                           className="w-full h-1.5 block bg-[#15110F] border border-[#4A3528]"
                           aria-hidden="true"
                         >
-                          <rect x="0" y="0" width={heartPct} height="5" fill="#A65238" />
+                          <rect x="0" y="0" width={heartPct} height="5" fill="#E8A849" />
                         </svg>
+
+                        {/* HIDDEN LOVE BAR — Strictly rendered ONLY after 3+ Friendship hearts on the 6 secret NPCs! */}
+                        {npc.loveUnlocked && (
+                          <div className="mt-0.5 bg-[#2A1720] border border-[#D15A7C]/75 px-2 py-1.5 flex flex-col gap-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-pixel text-[9px] text-[#FF9EC0] uppercase tracking-wide">
+                                {lang === 'pt-BR' ? 'Amor Secreto' : 'Secret Love'} · {npc.loveHearts}/10
+                              </span>
+                              <div className="flex items-center gap-0.5">
+                                {Array.from({ length: npc.maxHearts }).map((_, idx) => {
+                                  const filled = idx < npc.loveHearts;
+                                  return (
+                                    <Heart
+                                      key={idx}
+                                      className={`w-3 h-3 ${
+                                        filled
+                                          ? 'text-[#F05A89] fill-[#F05A89]'
+                                          : 'text-[#5A2D3D] fill-[#211219]'
+                                      }`}
+                                      aria-hidden="true"
+                                    />
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <svg
+                              viewBox="0 0 100 4"
+                              preserveAspectRatio="none"
+                              className="w-full h-1.5 block bg-[#180C12] border border-[#6E2C42]"
+                              aria-hidden="true"
+                            >
+                              <rect x="0" y="0" width={loveProgressPct} height="4" fill="#F05A89" />
+                            </svg>
+                          </div>
+                        )}
 
                         {/* 14-Day Pregnancy / Adoption Progression Bar */}
                         {npc.isSpouse && rel.familyStatus === 'in_progress' && (
@@ -1171,7 +1221,7 @@ export function LedgerBookModal({
                 })}
             </div>
 
-            {/* Right: Civic Reputation (Benfeitor vs. Magnata / Benefactor vs. Tycoon) */}
+            {/* Right: Civic Reputation, Works & Persistent Animal Friendship */}
             <div className="bg-[#1D1816] border border-[#4A3528] p-3.5 flex flex-col justify-between gap-3">
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-center gap-2 border-b border-[#4A3528] pb-2">
@@ -1261,6 +1311,87 @@ export function LedgerBookModal({
                       </div>
                     );
                   })}
+                </div>
+
+                {/* Persistent Animal Friendship Meter (Silent animals across Farm, Valley & Swamp) */}
+                <div className="pt-2.5 border-t border-[#4A3528] flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-pixel text-[11px] text-[#3FE0A0]">
+                      {lang === 'pt-BR' ? 'Amizade com Animais' : 'Animal Friendship'}
+                    </span>
+                    <span className="font-pixel text-[9px] text-[#EFE4CE]/65">
+                      {lang === 'pt-BR' ? '3+♥ = +Qualidade' : '3+♥ = +Quality'}
+                    </span>
+                  </div>
+
+                  {Object.keys(snapshot.animalFriendship ?? {}).length === 0 ? (
+                    <p className="font-ui text-[11px] text-[#EFE4CE]/65 italic">
+                      {lang === 'pt-BR'
+                        ? 'Faça carinho nos animais da fazenda, bosque e pântano com [E] / [A] para cultivar laços.'
+                        : 'Pet animals on the farm, woods, and swamp with [E] / [A] to build quiet bonds.'}
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+                      {Object.entries(snapshot.animalFriendship ?? {})
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([speciesKey, pts]) => {
+                          const hearts = Math.min(5, Math.floor(pts / 20));
+                          const labelMap: Record<string, { pt: string; en: string }> = {
+                            vaca: { pt: 'Vaca Leiteira', en: 'Dairy Cow' },
+                            galinha: { pt: 'Galinha Caipira', en: 'Farm Hen' },
+                            ovelha: { pt: 'Ovelha Lanuda', en: 'Woolly Sheep' },
+                            porco: { pt: 'Porco Farejador', en: 'Truffle Pig' },
+                            cavalo: { pt: 'Cavalo de Montaria', en: 'Riding Horse' },
+                            cachorro: { pt: 'Cão Pastor', en: 'Shepherd Dog' },
+                            gato: { pt: 'Gato da Bruma', en: 'Mist Cat' },
+                            pato: { pt: 'Pato da Lagoa', en: 'Pond Duck' },
+                            coelho: { pt: 'Coelho do Bosque', en: 'Woodland Rabbit' },
+                            cervo: { pt: 'Cervo Silvestre', en: 'Forest Deer' },
+                            raposa: { pt: 'Raposa Dourada', en: 'Golden Fox' },
+                            coruja: { pt: 'Coruja da Bruma', en: 'Mist Owl' },
+                            sapo: { pt: 'Sapo do Pântano', en: 'Swamp Frog' },
+                            jacare: { pt: 'Jacaré do Pântano', en: 'Swamp Gator' },
+                            garca: { pt: 'Garça Esmeralda', en: 'Emerald Heron' },
+                          };
+                          const name = labelMap[speciesKey]
+                            ? lang === 'pt-BR'
+                              ? labelMap[speciesKey].pt
+                              : labelMap[speciesKey].en
+                            : speciesKey;
+
+                          return (
+                            <div
+                              key={speciesKey}
+                              className="bg-[#241E1C] border border-[#4A3528]/85 px-2.5 py-1.5 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-gothic font-bold text-xs text-[#EFE4CE] leading-tight truncate">
+                                  {name}
+                                </div>
+                                {hearts >= 3 && (
+                                  <div className="font-pixel text-[9px] text-[#3FE0A0] leading-none mt-0.5">
+                                    {lang === 'pt-BR' ? 'Amigo Fiel (+Bônus)' : 'Loyal Friend (+Bonus)'}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                {Array.from({ length: 5 }).map((_, i) => (
+                                  <Heart
+                                    key={i}
+                                    className={`w-3 h-3 ${
+                                      i < hearts
+                                        ? 'text-[#3FE0A0] fill-[#3FE0A0]'
+                                        : 'text-[#4A3528] fill-[#15110F]'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

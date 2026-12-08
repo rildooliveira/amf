@@ -1,19 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { Coins, Scissors, Sparkles, Star, X } from 'lucide-react';
 import {
+  BODY_TYPE_LABELS,
+  BODY_TYPE_OPTIONS,
+  BodyTypeId,
   HAIR_COLOR_PALETTES,
   HAIR_STYLE_LABELS,
   HAIR_STYLE_OPTIONS,
   HairColorId,
   HairStyleId,
+  normalizeBodyType,
+  normalizeHairStyle,
   PlayerAppearance,
 } from '../characterCreator';
 import { Direction, Language } from '../game/config';
 import {
   getBodyScaleX,
   getBodyScaleY,
+  getBodySheetUrl,
   getCustomizedPlayerSheet,
-  getPlayerBaseSheetUrl,
+  getHeadStripUrl,
 } from '../playerCustomizer';
 
 export const SALON_HAIRCUT_COST = 50;
@@ -27,15 +33,22 @@ interface SalonModalProps {
   context?: 'atelier' | 'samira';
   salonCharismaBuffActive?: boolean;
   onClose: () => void;
-  onConfirm: (hairStyle: HairStyleId, hairColor: HairColorId) => void;
+  onConfirm: (hairStyle: HairStyleId, hairColor: HairColorId, bodyType?: BodyTypeId) => void;
   onRefreshLook?: () => void;
 }
 
-const HAIR_STRIP_URLS: Record<Exclude<HairStyleId, 'bald'>, string> = {
-  short: '/assets/sprites/player/hair_short_4dir.png',
-  long: '/assets/sprites/player/hair_long_4dir.png',
-  curly: '/assets/sprites/player/hair_curly_4dir.png',
-  bun: '/assets/sprites/player/hair_bun_4dir.png',
+const BODY_SHEET_URLS: Record<BodyTypeId, string> = {
+  slim: getBodySheetUrl('slim'),
+  corpulento: getBodySheetUrl('corpulento'),
+  forte: getBodySheetUrl('forte'),
+  gordo: getBodySheetUrl('gordo'),
+};
+
+const HEAD_STRIP_URLS: Record<HairStyleId, string> = {
+  short: getHeadStripUrl('short'),
+  long: getHeadStripUrl('long'),
+  curly: getHeadStripUrl('curly'),
+  bun: getHeadStripUrl('bun'),
 };
 
 const DIR_ROW: Record<Direction, number> = {
@@ -65,44 +78,51 @@ export function SalonModal({
   onRefreshLook,
 }: SalonModalProps) {
   const isSamira = context === 'samira';
-  const [selectedStyle, setSelectedStyle] = useState<HairStyleId>(appearance.hairStyle);
+  const [selectedBody, setSelectedBody] = useState<BodyTypeId>(normalizeBodyType(appearance.bodyType));
+  const [selectedStyle, setSelectedStyle] = useState<HairStyleId>(normalizeHairStyle(appearance.hairStyle));
   const [selectedColor, setSelectedColor] = useState<HairColorId>(appearance.hairColor);
   const [facing, setFacing] = useState<Direction>('south');
-  // Focus row for Gamepad / Keyboard navigation: 0 = Style, 1 = Color, 2 = Action buttons
+  // Focus row for Gamepad / Keyboard navigation: 0 = Style, 1 = Color, 2 = Body Type
   const [focusRow, setFocusRow] = useState<0 | 1 | 2>(0);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
-  const baseSheetRef = useRef<HTMLImageElement | null>(null);
-  const hairCacheRef = useRef<Partial<Record<Exclude<HairStyleId, 'bald'>, HTMLImageElement>>>({});
+  const bodyCacheRef = useRef<Partial<Record<BodyTypeId, HTMLImageElement>>>({});
+  const headCacheRef = useRef<Partial<Record<HairStyleId, HTMLImageElement>>>({});
   const [readyTick, setReadyTick] = useState(0);
 
   const canAffordHair = gold >= SALON_HAIRCUT_COST;
   const hasChanged =
-    selectedStyle !== appearance.hairStyle || selectedColor !== appearance.hairColor;
+    selectedStyle !== normalizeHairStyle(appearance.hairStyle) ||
+    selectedColor !== appearance.hairColor ||
+    selectedBody !== normalizeBodyType(appearance.bodyType);
   const canAffordRefresh = gold >= SALON_REFRESH_BUFF_COST && !salonCharismaBuffActive;
 
   useEffect(() => {
     let mounted = true;
-    const baseImg = new Image();
-    baseImg.onload = () => {
-      if (!mounted) return;
-      baseSheetRef.current = baseImg;
-      setReadyTick((n) => n + 1);
-    };
-    baseImg.src = getPlayerBaseSheetUrl(appearance.gender);
-
-    (Object.keys(HAIR_STRIP_URLS) as Array<Exclude<HairStyleId, 'bald'>>).forEach((style) => {
+    (Object.keys(BODY_SHEET_URLS) as BodyTypeId[]).forEach((bodyId) => {
+      if (bodyCacheRef.current[bodyId]) return;
       const img = new Image();
       img.onload = () => {
         if (!mounted) return;
-        hairCacheRef.current[style] = img;
+        bodyCacheRef.current[bodyId] = img;
         setReadyTick((n) => n + 1);
       };
-      img.src = HAIR_STRIP_URLS[style];
+      img.src = BODY_SHEET_URLS[bodyId];
+    });
+
+    (Object.keys(HEAD_STRIP_URLS) as HairStyleId[]).forEach((style) => {
+      if (headCacheRef.current[style]) return;
+      const img = new Image();
+      img.onload = () => {
+        if (!mounted) return;
+        headCacheRef.current[style] = img;
+        setReadyTick((n) => n + 1);
+      };
+      img.src = HEAD_STRIP_URLS[style];
     });
     return () => {
       mounted = false;
     };
-  }, [appearance.gender]);
+  }, []);
 
   // Live animated mirror preview
   useEffect(() => {
@@ -113,18 +133,18 @@ export function SalonModal({
 
     const previewAppearance: PlayerAppearance = {
       ...appearance,
+      bodyType: selectedBody,
       hairStyle: selectedStyle,
       hairColor: selectedColor,
     };
-    const baseSheet = baseSheetRef.current;
-    const hairStrip =
-      selectedStyle === 'bald' ? null : hairCacheRef.current[selectedStyle] ?? null;
+    const bodySheet = bodyCacheRef.current[selectedBody] ?? bodyCacheRef.current.slim ?? null;
+    const headStrip = headCacheRef.current[selectedStyle] ?? headCacheRef.current.short ?? null;
     const customSheet =
-      baseSheet && baseSheet.complete && baseSheet.naturalWidth >= 256
-        ? getCustomizedPlayerSheet(baseSheet, previewAppearance, hairStrip, equippedArmorId)
+      bodySheet && bodySheet.complete && bodySheet.naturalWidth >= 256
+        ? getCustomizedPlayerSheet(bodySheet, previewAppearance, headStrip, equippedArmorId)
         : null;
-    const scaleX = getBodyScaleX(appearance.bodyType);
-    const scaleY = getBodyScaleY(appearance.bodyType);
+    const scaleX = getBodyScaleX(selectedBody);
+    const scaleY = getBodyScaleY(selectedBody);
 
     let rafId = 0;
     const startTs = performance.now();
@@ -164,11 +184,12 @@ export function SalonModal({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [appearance, selectedStyle, selectedColor, facing, equippedArmorId, readyTick, isSamira]);
+  }, [appearance, selectedBody, selectedStyle, selectedColor, facing, equippedArmorId, readyTick, isSamira]);
 
   // Keyboard & Gamepad navigation
   const stateRef = useRef({
     focusRow,
+    selectedBody,
     selectedStyle,
     selectedColor,
     canAffordHair,
@@ -178,6 +199,7 @@ export function SalonModal({
   });
   stateRef.current = {
     focusRow,
+    selectedBody,
     selectedStyle,
     selectedColor,
     canAffordHair,
@@ -200,10 +222,9 @@ export function SalonModal({
           (idx + delta + HAIR_COLOR_PALETTES.length) % HAIR_COLOR_PALETTES.length;
         setSelectedColor(HAIR_COLOR_PALETTES[next].id);
       } else {
-        setFacing((prev) => {
-          const i = FACING_ORDER.indexOf(prev);
-          return FACING_ORDER[(i + delta + FACING_ORDER.length) % FACING_ORDER.length];
-        });
+        const idx = BODY_TYPE_OPTIONS.indexOf(s.selectedBody);
+        const next = (idx + delta + BODY_TYPE_OPTIONS.length) % BODY_TYPE_OPTIONS.length;
+        setSelectedBody(BODY_TYPE_OPTIONS[next]);
       }
     };
 
@@ -237,7 +258,7 @@ export function SalonModal({
         e.preventDefault();
         const s = stateRef.current;
         if (s.canAffordHair && s.hasChanged) {
-          onConfirm(s.selectedStyle, s.selectedColor);
+          onConfirm(s.selectedStyle, s.selectedColor, s.selectedBody);
         } else if (s.isSamira && s.canAffordRefresh && onRefreshLook) {
           onRefreshLook();
         }
@@ -295,7 +316,7 @@ export function SalonModal({
         } else if (aNow && !prevA) {
           const s = stateRef.current;
           if (s.canAffordHair && s.hasChanged) {
-            onConfirm(s.selectedStyle, s.selectedColor);
+            onConfirm(s.selectedStyle, s.selectedColor, s.selectedBody);
           } else if (s.isSamira && s.canAffordRefresh && onRefreshLook) {
             onRefreshLook();
           }
@@ -421,7 +442,7 @@ export function SalonModal({
               <span className="font-pixel text-[11px] text-[#D9B45B]">
                 {language === 'pt-BR' ? 'Estilo de Cabelo' : 'Hair Style'}
               </span>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
+              <div className="grid grid-cols-4 gap-1">
                 {HAIR_STYLE_OPTIONS.map((style) => (
                   <button
                     key={style}
@@ -469,6 +490,35 @@ export function SalonModal({
                       <rect width="10" height="10" fill={pal.base} stroke="#EFE4CE" strokeWidth="1" />
                     </svg>
                     <span className="truncate">{pal.labels[language]}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div
+              className={`bg-[#1D1816] border p-2 flex flex-col gap-1.5 ${
+                focusRow === 2 ? 'border-[#D9B45B]' : 'border-[#4A3528]'
+              }`}
+            >
+              <span className="font-pixel text-[11px] text-[#D9B45B]">
+                {language === 'pt-BR' ? 'Biotipo Corporal' : 'Body Type'}
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {BODY_TYPE_OPTIONS.map((bodyId) => (
+                  <button
+                    key={bodyId}
+                    type="button"
+                    onClick={() => {
+                      setFocusRow(2);
+                      setSelectedBody(bodyId);
+                    }}
+                    className={`cursor-pointer py-1 px-1 font-pixel text-[10px] border transition-colors ${
+                      selectedBody === bodyId
+                        ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
+                        : 'bg-[#241E1C] text-[#EFE4CE]/80 border-[#4A3528] hover:border-[#D9B45B]/70'
+                    }`}
+                  >
+                    {BODY_TYPE_LABELS[bodyId][language]}
                   </button>
                 ))}
               </div>
@@ -529,7 +579,7 @@ export function SalonModal({
               <button
                 type="button"
                 disabled={!canAffordHair || !hasChanged}
-                onClick={() => onConfirm(selectedStyle, selectedColor)}
+                onClick={() => onConfirm(selectedStyle, selectedColor, selectedBody)}
                 className={`px-3 py-1.5 font-gothic font-bold text-xs flex items-center gap-1.5 border transition-colors ${
                   canAffordHair && hasChanged
                     ? 'parchment-cta cursor-pointer'

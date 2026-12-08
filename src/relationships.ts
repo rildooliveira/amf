@@ -23,7 +23,9 @@ export type NpcId =
   | 'valentin'
   | 'samira'
   | 'henrique'
-  | 'joselia';
+  | 'joselia'
+  | 'bento'
+  | 'vespera';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -48,8 +50,14 @@ export interface NpcRelationshipSnapshot {
   maxHearts: number;
   progressInHeart: number; // 0..99
   giftedToday: boolean;
+  talkedToday: boolean;
   romanceEligible: boolean;
   romanceCompatible: boolean;
+  /** Strictly false until friendship reaches 3+ hearts on one of the 6 secret romanceable NPCs! */
+  loveUnlocked: boolean;
+  lovePoints: number;
+  loveHearts: number;
+  storyStage: 1 | 2 | 3 | 4;
   isDating: boolean;
   isSpouse: boolean;
   canDate: boolean;
@@ -85,19 +93,17 @@ export const RELATIONSHIP_CONFIG = {
   FAMILY_QUEST_MAX_ENERGY_BONUS: 10,
 } as const;
 
+/**
+ * Stage 2C Secret Romanceable Roster — EXACTLY 6 NPCs in the entire valley.
+ * Their Hidden Love Bar remains strictly invisible until the player reaches 3 Friendship hearts!
+ */
 export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = [
-  'helena',
-  'silas',
-  'livia',
-  'camila',
-  'mateus',
-  'lucas',
-  'rafael',
-  'beatriz',
-  'sofia',
-  'arthur',
-  'valentin',
   'joselia',
+  'valentin',
+  'vespera',
+  'helena',
+  'sofia',
+  'lucas',
 ];
 
 export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
@@ -164,7 +170,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   silas: {
     id: 'silas',
     gender: 'male',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Dr. Silas Orvalho', en: 'Dr. Silas Dew' },
     roles: {
       'pt-BR': 'Boticário & Alquimista da Orla Norte',
@@ -179,7 +185,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   livia: {
     id: 'livia',
     gender: 'female',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Irmã Lívia', en: 'Sister Livia' },
     roles: {
       'pt-BR': 'Guardiã da Capela & Cronista do Coreto',
@@ -194,7 +200,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   camila: {
     id: 'camila',
     gender: 'female',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Camila Ritmo', en: 'Camila Rhythm' },
     roles: {
       'pt-BR': 'Instrutora de Postura & Carisma · Academia Ferro & Vigor',
@@ -209,7 +215,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   mateus: {
     id: 'mateus',
     gender: 'male',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Mateus das Docas', en: 'Mateus of the Docks' },
     roles: {
       'pt-BR': 'Carpinteiro Naval · Praça da Praia & Cais',
@@ -284,7 +290,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   rafael: {
     id: 'rafael',
     gender: 'male',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Rafael Lenha-Forte', en: 'Rafael Strong-Wood' },
     roles: {
       'pt-BR': 'Marceneiro · Loja de Decoração & Móveis',
@@ -299,7 +305,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   beatriz: {
     id: 'beatriz',
     gender: 'female',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Beatriz Agulha-Dourada', en: 'Beatriz Golden-Needle' },
     roles: {
       'pt-BR': 'Estilista · Loja de Roupas & Alfaiataria',
@@ -329,7 +335,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   arthur: {
     id: 'arthur',
     gender: 'male',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Arthur Sombrio', en: 'Arthur Shadowbrook' },
     roles: {
       'pt-BR': 'Cronista & Arquivista · Praça da Igreja',
@@ -401,14 +407,42 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
       en: 'Caring, witty, and bright-smiling, Josélia keeps the Clinic spotless and nurses patients back to strength with warm tea and kindness. Loves flowers, wild berries, and plushies.',
     },
   },
+  bento: {
+    id: 'bento',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Sr. Bento Relojoeiro', en: 'Mr. Bento the Clockmaker' },
+    roles: {
+      'pt-BR': 'Relojoeiro & Memória Viva da Praça Central',
+      en: 'Clockmaker & Living Memory of Central Square',
+    },
+    bio: {
+      'pt-BR':
+        'Ancião gentil de boina e bigode grisalho que calibra os ponteiros da Torre do Relógio desde a juventude. Conheceu Alistair Vane pessoalmente e adora pão quentinho e chá de flores.',
+      en: 'Kind elder in a wool cap who has calibrated the Clock Tower hands since his youth. Knew Alistair Vane personally and adores warm bread and flower tea.',
+    },
+  },
+  vespera: {
+    id: 'vespera',
+    gender: 'female',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Bruxa Vespera', en: 'Witch Vespera' },
+    roles: {
+      'pt-BR': 'Herbalista Mística · Cabana do Pântano da Bruma',
+      en: 'Mystic Herbalist · Mist Swamp Cabin',
+    },
+    bio: {
+      'pt-BR':
+        'Guardiã solitária das águas esmeralda do Pântano da Bruma. Destila elixires raros a partir de cogumelos luminescentes, pinhas e amoras, e conhece segredos profundos sobre as 12 Cartas.',
+      en: 'Solitary guardian of the emerald waters of Mist Swamp. Brews rare elixirs from luminescent swamp mushrooms, pinecones, and wild berries, and guards deep secrets of the 12 Cards.',
+    },
+  },
 };
 
-export function isRomanceCompatible(playerGender: GenderId, npcId: NpcId): boolean {
+export function isRomanceCompatible(_playerGender: GenderId, npcId: NpcId): boolean {
   const profile = NPC_CATALOG[npcId];
   if (!profile || !profile.romanceEligible) return false;
-  if (playerGender === 'other') return true;
-  if (playerGender === 'male') return profile.gender === 'female';
-  return profile.gender === 'male';
+  return true;
 }
 
 export function evaluateGiftPreference(
@@ -446,6 +480,46 @@ export function evaluateGiftPreference(
       itemId === 'flower_dente_ouro'
     ) {
       return { tier: 'like', affinityDelta: 50 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'vespera') {
+    if (
+      itemId === 'forage_swamp_mushroom' ||
+      itemId === 'forage_pinecone' ||
+      itemId === 'forage_wild_berries' ||
+      itemId === 'flower_mist_lotus' ||
+      itemId === 'rare_herb'
+    ) {
+      return { tier: 'love', affinityDelta: 95 };
+    }
+    if (
+      itemId === 'flower_rosa_noturna' ||
+      itemId === 'honey_mist' ||
+      itemId === 'crop_ash_fennel' ||
+      itemId === 'forage_apple'
+    ) {
+      return { tier: 'like', affinityDelta: 50 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
+  if (npcId === 'bento') {
+    if (
+      itemId === 'food_clara_bread' ||
+      itemId === 'food_flower_tea' ||
+      itemId === 'food_mist_coffee' ||
+      itemId === 'forage_apple'
+    ) {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (
+      itemId === 'food_strawberry_jam' ||
+      itemId === 'honey_wild' ||
+      itemId === 'crop_golden_wheat'
+    ) {
+      return { tier: 'like', affinityDelta: 45 };
     }
     return { tier: 'neutral', affinityDelta: 20 };
   }
@@ -664,13 +738,17 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     samira: value,
     henrique: value,
     joselia: value,
+    bento: value,
+    vespera: value,
   };
 }
 
 export class RelationshipSystem {
   private affinity: Record<NpcId, number> = createZeroNpcRecord(0);
+  private lovePoints: Record<NpcId, number> = createZeroNpcRecord(0);
   private met: Record<NpcId, boolean> = createZeroNpcRecord(false);
   private giftedToday: Record<NpcId, boolean> = createZeroNpcRecord(false);
+  private talkedToday: Record<NpcId, boolean> = createZeroNpcRecord(false);
   private datingNpcIds = new Set<NpcId>();
   public spouseId: NpcId | null = null;
   public cribInstalled = false;
@@ -683,8 +761,10 @@ export class RelationshipSystem {
 
   public reset(): void {
     this.affinity = createZeroNpcRecord(0);
+    this.lovePoints = createZeroNpcRecord(0);
     this.met = createZeroNpcRecord(false);
     this.giftedToday = createZeroNpcRecord(false);
+    this.talkedToday = createZeroNpcRecord(false);
     this.datingNpcIds.clear();
     this.spouseId = null;
     this.cribInstalled = false;
@@ -698,6 +778,7 @@ export class RelationshipSystem {
 
   public resetDailyGifts(): void {
     this.giftedToday = createZeroNpcRecord(false);
+    this.talkedToday = createZeroNpcRecord(false);
   }
 
   public markMet(npcId: NpcId): void {
@@ -716,6 +797,38 @@ export class RelationshipSystem {
     this.giftedToday[npcId] = true;
   }
 
+  public hasTalkedToday(npcId: NpcId): boolean {
+    return this.talkedToday[npcId] ?? false;
+  }
+
+  /**
+   * Awards +15 Friendship points once per day per NPC upon talking,
+   * and +15 Love points if the secret Love Bar is unlocked!
+   */
+  public recordDailyTalk(npcId: NpcId): {
+    firstTalkToday: boolean;
+    unlockedLove: boolean;
+    newHearts: number;
+  } {
+    this.met[npcId] = true;
+    const prevUnlocked = this.isLoveUnlocked(npcId);
+    if (this.talkedToday[npcId]) {
+      return {
+        firstTalkToday: false,
+        unlockedLove: false,
+        newHearts: this.getHearts(npcId),
+      };
+    }
+    this.talkedToday[npcId] = true;
+    this.addAffinity(npcId, 15);
+    const nowUnlocked = this.isLoveUnlocked(npcId);
+    return {
+      firstTalkToday: true,
+      unlockedLove: !prevUnlocked && nowUnlocked,
+      newHearts: this.getHearts(npcId),
+    };
+  }
+
   public getAffinity(npcId: NpcId): number {
     return this.affinity[npcId] ?? 0;
   }
@@ -725,6 +838,36 @@ export class RelationshipSystem {
     return Math.min(
       RELATIONSHIP_CONFIG.MAX_HEARTS,
       Math.floor(pts / RELATIONSHIP_CONFIG.POINTS_PER_HEART)
+    );
+  }
+
+  public getStoryStage(npcId: NpcId): 1 | 2 | 3 | 4 {
+    const h = this.getHearts(npcId);
+    if (h >= 9) return 4;
+    if (h >= 6) return 3;
+    if (h >= 3) return 2;
+    return 1;
+  }
+
+  /**
+   * Hidden Love Bar strictly unlocks ONLY on the 6 secret romanceable NPCs
+   * once Friendship reaches 3+ hearts! Never shown before that.
+   */
+  public isLoveUnlocked(npcId: NpcId): boolean {
+    const profile = NPC_CATALOG[npcId];
+    return Boolean(profile?.romanceEligible && this.getHearts(npcId) >= 3);
+  }
+
+  public getLovePoints(npcId: NpcId): number {
+    if (!this.isLoveUnlocked(npcId)) return 0;
+    return this.lovePoints[npcId] ?? 0;
+  }
+
+  public getLoveHearts(npcId: NpcId): number {
+    if (!this.isLoveUnlocked(npcId)) return 0;
+    return Math.min(
+      RELATIONSHIP_CONFIG.MAX_HEARTS,
+      Math.floor((this.lovePoints[npcId] ?? 0) / RELATIONSHIP_CONFIG.POINTS_PER_HEART)
     );
   }
 
@@ -738,15 +881,23 @@ export class RelationshipSystem {
 
   public canDate(npcId: NpcId, playerGender: GenderId): boolean {
     if (!isRomanceCompatible(playerGender, npcId)) return false;
+    if (!this.isLoveUnlocked(npcId)) return false;
     if (this.spouseId !== null) return false;
     if (this.datingNpcIds.has(npcId)) return false;
-    return this.getHearts(npcId) >= RELATIONSHIP_CONFIG.DATING_MIN_HEARTS;
+    return (
+      this.getHearts(npcId) >= RELATIONSHIP_CONFIG.DATING_MIN_HEARTS ||
+      this.getLoveHearts(npcId) >= 6
+    );
   }
 
   public canPropose(npcId: NpcId, playerGender: GenderId): boolean {
     if (!isRomanceCompatible(playerGender, npcId)) return false;
+    if (!this.isLoveUnlocked(npcId)) return false;
     if (this.spouseId !== null) return false;
-    return this.getHearts(npcId) >= RELATIONSHIP_CONFIG.PROPOSAL_MIN_HEARTS;
+    return (
+      this.getHearts(npcId) >= RELATIONSHIP_CONFIG.PROPOSAL_MIN_HEARTS ||
+      this.getLoveHearts(npcId) >= RELATIONSHIP_CONFIG.PROPOSAL_MIN_HEARTS
+    );
   }
 
   public canStartFamilyQuest(npcId: NpcId): boolean {
@@ -763,6 +914,12 @@ export class RelationshipSystem {
     if (this.spouseId !== null) return false;
     this.met[npcId] = true;
     this.datingNpcIds.add(npcId);
+    if (this.isLoveUnlocked(npcId)) {
+      this.lovePoints[npcId] = Math.min(
+        RELATIONSHIP_CONFIG.MAX_POINTS,
+        Math.max(this.lovePoints[npcId] ?? 0, 650)
+      );
+    }
     return true;
   }
 
@@ -771,6 +928,9 @@ export class RelationshipSystem {
     this.met[npcId] = true;
     this.datingNpcIds.add(npcId);
     this.spouseId = npcId;
+    if (this.isLoveUnlocked(npcId)) {
+      this.lovePoints[npcId] = RELATIONSHIP_CONFIG.MAX_POINTS;
+    }
     return true;
   }
 
@@ -832,9 +992,25 @@ export class RelationshipSystem {
 
   public addAffinity(npcId: NpcId, delta: number): number {
     this.met[npcId] = true;
+    const wasUnlocked = this.isLoveUnlocked(npcId);
     const prev = this.affinity[npcId] ?? 0;
     const next = Math.max(0, Math.min(RELATIONSHIP_CONFIG.MAX_POINTS, prev + delta));
     this.affinity[npcId] = next;
+
+    // Grow the hidden Love Bar once the 3-heart threshold is crossed on one of the 6 secret NPCs
+    const isNowUnlocked = this.isLoveUnlocked(npcId);
+    if (isNowUnlocked && delta > 0) {
+      if (!wasUnlocked) {
+        // First bloom of secret romance starts gently at 1 pink heart (100 pts)
+        this.lovePoints[npcId] = Math.max(this.lovePoints[npcId] ?? 0, 100);
+      } else {
+        const loveGain = Math.max(10, Math.round(delta * 0.9));
+        this.lovePoints[npcId] = Math.min(
+          RELATIONSHIP_CONFIG.MAX_POINTS,
+          (this.lovePoints[npcId] ?? 0) + loveGain
+        );
+      }
+    }
     return delta;
   }
 
@@ -869,6 +1045,14 @@ export class RelationshipSystem {
 
       const profile = NPC_CATALOG[id];
       const romanceCompatible = isRomanceCompatible(playerGender, id);
+      const loveUnlocked = this.isLoveUnlocked(id);
+      const lovePts = loveUnlocked ? this.lovePoints[id] ?? 0 : 0;
+      const loveHearts = loveUnlocked
+        ? Math.min(
+            RELATIONSHIP_CONFIG.MAX_HEARTS,
+            Math.floor(lovePts / RELATIONSHIP_CONFIG.POINTS_PER_HEART)
+          )
+        : 0;
 
       return {
         id,
@@ -878,8 +1062,13 @@ export class RelationshipSystem {
         maxHearts: RELATIONSHIP_CONFIG.MAX_HEARTS,
         progressInHeart,
         giftedToday: this.giftedToday[id] ?? false,
+        talkedToday: this.talkedToday[id] ?? false,
         romanceEligible: profile.romanceEligible,
         romanceCompatible,
+        loveUnlocked,
+        lovePoints: lovePts,
+        loveHearts,
+        storyStage: this.getStoryStage(id),
         isDating: this.isDating(id),
         isSpouse: this.isSpouse(id),
         canDate: this.canDate(id, playerGender),
@@ -909,6 +1098,8 @@ export class RelationshipSystem {
       met: boolean;
       points: number;
       giftedToday: boolean;
+      talkedToday?: boolean;
+      lovePoints?: number;
       isDating: boolean;
     }>;
     benefactor: number;
@@ -926,6 +1117,17 @@ export class RelationshipSystem {
       this.met[n.id] = Boolean(n.met);
       this.affinity[n.id] = Math.max(0, Math.min(RELATIONSHIP_CONFIG.MAX_POINTS, Math.round(n.points)));
       this.giftedToday[n.id] = Boolean(n.giftedToday);
+      this.talkedToday[n.id] = Boolean(n.talkedToday);
+      const restoredLove =
+        typeof n.lovePoints === 'number'
+          ? n.lovePoints
+          : this.isLoveUnlocked(n.id)
+          ? Math.max(100, Math.round(this.affinity[n.id] * 0.75))
+          : 0;
+      this.lovePoints[n.id] = Math.max(
+        0,
+        Math.min(RELATIONSHIP_CONFIG.MAX_POINTS, Math.round(restoredLove))
+      );
       if (n.isDating) this.datingNpcIds.add(n.id);
     }
     this.benefactor = Math.max(0, Math.round(data.benefactor ?? 0));

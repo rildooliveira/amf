@@ -35,7 +35,8 @@ export type InteriorMapId =
   | 'interior_atelier'
   | 'interior_salon'
   | 'interior_arcade'
-  | 'interior_clinic';
+  | 'interior_clinic'
+  | 'interior_witch';
 export type ActiveMinigameId =
   | 'tavern_darts'
   | 'tavern_pool'
@@ -60,7 +61,8 @@ export type OutdoorMapId =
   | 'graveyard'
   | 'quarry'
   | 'waterfall'
-  | 'sewers';
+  | 'sewers'
+  | 'swamp';
 export type MapId = OutdoorMapId | InteriorMapId;
 export type Language = 'pt-BR' | 'en';
 export type Direction = 'north' | 'south' | 'east' | 'west';
@@ -325,6 +327,9 @@ export interface GameSnapshot {
   placedHousePlushies: PlacedHousePlushie[];
   arcadeHighScores: Record<string, number>;
   faintOverlayMessage: string | null;
+  // Stage 2C: Animal Friendship & 4-Stage Progressive NPC Story Milestones
+  animalFriendship: Record<string, number>;
+  claimedNpcStoryMilestones: string[];
 }
 
 /**

@@ -19,7 +19,8 @@ export type InteriorFloorTheme =
   | 'atelier_parquet'
   | 'salon_emerald'
   | 'arcade_retro'
-  | 'clinic_wood';
+  | 'clinic_wood'
+  | 'witch_wood';
 
 export interface BuildingDoorZone {
   id: string;
@@ -81,6 +82,7 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_salon',
   'interior_arcade',
   'interior_clinic',
+  'interior_witch',
 ];
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
@@ -95,6 +97,7 @@ export const ALL_VALID_MAP_IDS: readonly MapId[] = [
   'quarry',
   'waterfall',
   'sewers',
+  'swamp',
   ...ALL_INTERIOR_MAP_IDS,
 ];
 
@@ -552,6 +555,32 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientG: 48,
     ambientB: 42,
     ambientAlpha: 0.02,
+  },
+  interior_witch: {
+    id: 'interior_witch',
+    names: {
+      'pt-BR': 'Cabana da Bruxa Vespera',
+      en: "Witch Vespera's Hut",
+    },
+    floorTheme: 'witch_wood',
+    bgAssetKey: 'interiorBruxa',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 288,
+    exitMatRect: { x: 282, y: 312, w: 76, h: 40 },
+    returnMap: 'swamp',
+    returnX: 30 * T,
+    returnY: 16.4 * T,
+    wallMain: '#242A26',
+    wallTrim: '#3FE0A0',
+    ambientR: 28,
+    ambientG: 48,
+    ambientB: 38,
+    ambientAlpha: 0.04,
   },
 };
 

@@ -110,6 +110,10 @@ export function getPortraitAssetKey(
       return 'henriqueNeutral';
     case 'joselia':
       return 'joseliaNeutral';
+    case 'bento':
+      return 'bentoNeutral';
+    case 'vespera':
+      return 'vesperaNeutral';
     default:
       return null;
   }
@@ -2181,6 +2185,481 @@ export function buildClinicFaintWakeDialogue(
             ? `It is 06:00 now and you have recovered 60% of your energy. The medical care fee came to ${feePaid} gold. Get proper rest tonight and pick up a Tonic if needed!`
             : 'It is 06:00 now and you have recovered 60% of your energy. We waived the medical fee today so you can get back on your feet. Please take care of your health!',
       },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildBentoBark(barkCounter: number): Record<string, DialogueNode> {
+  const lines: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        'Olá, jovem {name}! Eu sou o Sr. Bento, o velho relojoeiro da Praça. Passo os dias ouvindo o tique-taque da Torre e o murmúrio do rio lá na muralha leste.',
+      en: 'Hello, young {name}! I am Mr. Bento, the old clockmaker of the Square. I spend my days listening to the Tower tick and the river hum along the east wall.',
+    },
+    {
+      'pt-BR':
+        'Conheci teu avô Alistair quando o relógio da Praça ainda era novo, {name}. Ele dizia que a bruma do vale guarda memórias para quem tem paciência de escutar.',
+      en: 'I knew your grandfather Alistair when the Square clock was still brand new, {name}. He used to say the valley mist keeps memories for anyone patient enough to listen.',
+    },
+    {
+      'pt-BR':
+        'Se atravessar a ponte sul rumo ao Pântano da Bruma, dê lembranças à Vespera — mas leve cogumelos ou amoras no bolso, que ela respeita quem conhece a mata!',
+      en: 'If you cross the south bridge toward Mist Swamp, give my regards to Vespera — just carry mushrooms or berries in your pocket, for she respects folks who know the wilds!',
+    },
+  ];
+  const chosen = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'bento',
+      expression: 'happy',
+      text: chosen,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildVesperaBark(barkCounter: number): Record<string, DialogueNode> {
+  const lines: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        'Hmm... passos leves sobre o musgo do Pântano da Bruma. Bem-vindo à minha cabana, {name}. Traga cogumelos luminescentes, pinhas ou amoras se quiser provar meus elixires no caldeirão.',
+      en: 'Hmm... light footsteps across Mist Swamp moss. Welcome to my cabin, {name}. Bring luminescent swamp mushrooms, pinecones, or wild berries if you wish to sample my cauldron elixirs.',
+    },
+    {
+      'pt-BR':
+        'As águas esmeralda do rio carregam ecos desde a Cachoeira até o mar... e os sapos, garças e jacarés do pântano não falam uma palavra, mas sentem quem tem coração sereno.',
+      en: 'The emerald river waters carry echoes from the Waterfall all the way to the sea... and the frogs, herons, and gators here never speak a word, yet they sense a calm heart.',
+    },
+    {
+      'pt-BR':
+        'Alistair Vane me visitou anos atrás procurando um selo para proteger as 12 Cartas da cobiça da capital. Curioso ver o mesmo brilho curioso nos teus olhos, {name}.',
+      en: 'Alistair Vane visited me years ago seeking a seal to shield the 12 Cards from capital greed. Curious to see that same inquisitive spark in your eyes, {name}.',
+    },
+  ];
+  const chosen = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'vespera',
+      expression: 'neutral',
+      text: chosen,
+      nextNodeId: null,
+    },
+  };
+}
+
+export interface NpcStoryChapterData {
+  stage: 1 | 2 | 3 | 4;
+  title: Record<Language, string>;
+  lines: Array<Record<Language, string>>;
+  reward?: DialogueReward;
+}
+
+const NPC_STORY_ARCS: Partial<Record<NpcId, Record<1 | 2 | 3 | 4, NpcStoryChapterData>>> = {
+  vespera: {
+    1: {
+      stage: 1,
+      title: { 'pt-BR': 'Cap. I — A Guardiã do Pântano', en: 'Ch. I — Guardian of the Bog' },
+      lines: [
+        {
+          'pt-BR': 'Poucos moradores da Praça se aventuram além das pontes de madeira do Pântano da Bruma, {name}. Gostei da tua coragem em bater à minha porta.',
+          en: 'Few folks from the Square venture past the wooden bridges of Mist Swamp, {name}. I like your courage in knocking at my door.',
+        },
+        {
+          'pt-BR': 'Colha Cogumelos do Pântano ao redor das raízes dos salgueiros. Com eles eu destilo poções que nem o Dr. Silas ousa tentar.',
+          en: 'Gather Swamp Mushrooms around the willow roots. With them I brew elixirs not even Dr. Silas dares attempt.',
+        },
+      ],
+    },
+    2: {
+      stage: 2,
+      title: { 'pt-BR': 'Cap. II — O Pacto da Bruma', en: 'Ch. II — The Mist Pact' },
+      lines: [
+        {
+          'pt-BR': 'Você voltou tantas vezes ao pântano que até as garças já te reconhecem, {name}... Vou te contar um segredo: eu era aprendiz de botânica na capital antes de me exilar aqui.',
+          en: 'You have returned to the swamp so often even the herons recognize you, {name}... I will tell you a secret: I was a botany apprentice in the capital before exiling myself here.',
+        },
+        {
+          'pt-BR': 'Fique com este Elixir do Pântano que preparei pensando nas tuas caminhadas longas. Sinto meu coração bater mais tranquilo quando você entra na cabana.',
+          en: 'Take this Swamp Elixir I brewed thinking of your long journeys. My heart beats calmer whenever you step inside my cabin.',
+        },
+      ],
+      reward: { itemId: 'potion_swamp_vigor', quantity: 1 },
+    },
+    3: {
+      stage: 3,
+      title: { 'pt-BR': 'Cap. III — As Raízes das 12 Cartas', en: 'Ch. III — Roots of the 12 Cards' },
+      lines: [
+        {
+          'pt-BR': 'Alistair não escondeu as 12 Cartas por capricho, {name}. Cada carta ancora um fragmento da memória do vale — da Cachoeira ao Esgoto do rio.',
+          en: 'Alistair did not hide the 12 Cards on a whim, {name}. Each card anchors a fragment of the valley’s memory—from the Waterfall to the river Sewers.',
+        },
+        {
+          'pt-BR': 'Guarde esta Poção de Clareza da Bruma. Contigo por perto, o pântano nunca mais pareceu solitário.',
+          en: 'Keep this Mist Clarity Potion. With you nearby, the swamp has never felt lonely again.',
+        },
+      ],
+      reward: { itemId: 'potion_mist_clarity', quantity: 1 },
+    },
+    4: {
+      stage: 4,
+      title: { 'pt-BR': 'Cap. IV — Promessa sob os Salgueiros', en: 'Ch. IV — Promise Beneath the Willows' },
+      lines: [
+        {
+          'pt-BR': 'Durante décadas achei que a névoa existia para me esconder do mundo, {name}. Mas ela só estava esperando trazer alguém que enxergasse beleza onde os outros viam sombra.',
+          en: 'For decades I thought the mist existed to hide me from the world, {name}. Yet it was only waiting to bring someone who sees beauty where others saw shadow.',
+        },
+        {
+          'pt-BR': 'Receba minhas reservas mais preciosas de Elixir do Pântano. Seja como aliado ou algo mais profundo, meu caldeirão e minha alma são teus.',
+          en: 'Accept my finest reserve of Swamp Elixirs. Whether as a confidant or something deeper, my cauldron and my spirit are yours.',
+        },
+      ],
+      reward: { itemId: 'potion_swamp_vigor', quantity: 2 },
+    },
+  },
+  joselia: {
+    1: {
+      stage: 1,
+      title: { 'pt-BR': 'Cap. I — Turno da Manhã', en: 'Ch. I — Morning Shift' },
+      lines: [
+        {
+          'pt-BR': 'Oi, {name}! Sempre fico feliz quando você passa pela Clínica só para conversar — e não porque desmaiou trabalhando até tarde!',
+          en: 'Hi, {name}! I am always happy when you stop by the Clinic just to chat—and not because you collapsed working late!',
+        },
+      ],
+    },
+    2: {
+      stage: 2,
+      title: { 'pt-BR': 'Cap. II — Caderno de Chás', en: 'Ch. II — Tea Notebook' },
+      lines: [
+        {
+          'pt-BR': 'Posso te confessar algo, {name}? Vim para Cinzaverde porque nos hospitais da capital ninguém tinha tempo de saber o nome de quem cuidava. Aqui eu sei até a flor favorita de cada morador!',
+          en: 'Can I confess something, {name}? I moved to Cinzaverde because in capital hospitals nobody had time to learn their patients’ names. Here I even know everyone’s favorite flower!',
+        },
+        {
+          'pt-BR': 'Preparei um Chá de Flores fresquinho para você levar na mochila!',
+          en: 'I brewed a fresh Flower Tea for you to carry in your pack!',
+        },
+      ],
+      reward: { itemId: 'food_flower_tea', quantity: 2 },
+    },
+    3: {
+      stage: 3,
+      title: { 'pt-BR': 'Cap. III — Coração Acelerado', en: 'Ch. III — Racing Heart' },
+      lines: [
+        {
+          'pt-BR': 'Engraçado... eu sei medir o pulso de todo mundo em Cinzaverde, mas quando você sorri na porta da Clínica o meu próprio coração perde o compasso, {name}.',
+          en: 'Funny... I can take anyone’s pulse in Cinzaverde, yet whenever you smile at the Clinic door my own heart skips a beat, {name}.',
+        },
+        {
+          'pt-BR': 'Leve este Tônico Energético especial — quero você sempre forte e inteiro!',
+          en: 'Take this special Energy Tonic—I always want you healthy and strong!',
+        },
+      ],
+      reward: { itemId: 'tonic_energy_clinic', quantity: 1 },
+    },
+    4: {
+      stage: 4,
+      title: { 'pt-BR': 'Cap. IV — O Melhor Remédio', en: 'Ch. IV — The Best Remedy' },
+      lines: [
+        {
+          'pt-BR': 'Você transformou não só a Fazenda Raiz-Funda, {name}, mas a minha vida inteira desde o dia em que chegou. Se quiser construir um futuro comigo, eu já sei a minha resposta!',
+          en: 'You transformed not only Deep-Root Farm, {name}, but my whole life since the day you arrived. If you ever want to build a future together, I already know my answer!',
+        },
+      ],
+      reward: { itemId: 'elixir_vigor_clinic', quantity: 1 },
+    },
+  },
+  valentin: {
+    1: {
+      stage: 1,
+      title: { 'pt-BR': 'Cap. I — A Luz do Vale', en: 'Ch. I — Light of the Valley' },
+      lines: [
+        {
+          'pt-BR': 'Ah, {name}! Estava misturando pigmentos de azul-petróleo e ouro para capturar a névoa da Praça. Passar pelo Ateliê sempre melhora minha inspiração.',
+          en: 'Ah, {name}! I was blending petroleum-blue and gold pigments to capture the Square mist. Stopping by the Atelier always lifts my inspiration.',
+        },
+      ],
+    },
+    2: {
+      stage: 2,
+      title: { 'pt-BR': 'Cap. II — A Tela Inacabada', en: 'Ch. II — The Unfinished Canvas' },
+      lines: [
+        {
+          'pt-BR': 'Abandonei as galerias frias da capital porque lá pintavam apenas aparências, {name}. Aqui em Cinzaverde cada rosto tem história — e ultimamente só consigo esboçar o teu sorriso.',
+          en: 'I left the cold capital galleries because people only painted facades there, {name}. Here in Cinzaverde every face has soul—and lately I keep sketching your smile.',
+        },
+      ],
+      reward: { itemId: 'food_mist_coffee', quantity: 2 },
+    },
+    3: {
+      stage: 3,
+      title: { 'pt-BR': 'Cap. III — Retrato de Ouro', en: 'Ch. III — Golden Portrait' },
+      lines: [
+        {
+          'pt-BR': 'Alistair encomendou um brasão ao meu mestre décadas atrás, {name}. Dizia que o herdeiro certo devolveria as cores ao vale. Ele tinha razão em cada pincelada.',
+          en: 'Alistair commissioned a crest from my master decades ago, {name}. He said the right heir would return color to the valley. He was right in every brushstroke.',
+        },
+      ],
+      reward: { itemId: 'food_strawberry_jam', quantity: 2 },
+    },
+    4: {
+      stage: 4,
+      title: { 'pt-BR': 'Cap. IV — Minha Obra-Prima', en: 'Ch. IV — My Masterpiece' },
+      lines: [
+        {
+          'pt-BR': 'Já pintei amanheceres, rios e estrelas, {name}, mas nenhuma obra se compara a caminhar ao teu lado por Cinzaverde. Minha vida inteira ganhou moldura quando você chegou.',
+          en: 'I have painted dawns, rivers, and stars, {name}, yet no canvas compares to walking beside you through Cinzaverde. My whole life found its frame the day you arrived.',
+        },
+      ],
+      reward: { itemId: 'flower_rosa_noturna', quantity: 3 },
+    },
+  },
+  helena: {
+    1: {
+      stage: 1,
+      title: { 'pt-BR': 'Cap. I — Fogo na Bigorna', en: 'Ch. I — Fire on the Anvil' },
+      lines: [
+        {
+          'pt-BR': 'Bons braços de fazendeiro, {name}. Se suas ferramentas perderem o fio na roça ou nas minas, traga na Forja que eu tempero no capricho.',
+          en: 'Good farmer’s grip, {name}. If your tools dull in the fields or mines, bring them to the Forge and I’ll temper them right.',
+        },
+      ],
+    },
+    2: {
+      stage: 2,
+      title: { 'pt-BR': 'Cap. II — Aço e Doçura', en: 'Ch. II — Steel and Sweetness' },
+      lines: [
+        {
+          'pt-BR': 'Todo mundo acha que só vivo entre faíscas e ferro frio, {name}... mas quando o turno acaba, gosto de ver o pôr do sol no rio comendo compota de morango. Obrigada por enxergar além da fuligem.',
+          en: 'Everyone thinks I only live among sparks and cold iron, {name}... yet after my shift I love watching sunset over the river with strawberry jam. Thanks for seeing past the soot.',
+        },
+      ],
+      reward: { itemId: 'bar_copper', quantity: 2 },
+    },
+    3: {
+      stage: 3,
+      title: { 'pt-BR': 'Cap. III — A Lâmina de Alistair', en: 'Ch. III — Alistair’s Blade' },
+      lines: [
+        {
+          'pt-BR': 'Meu pai forjou as dobradiças do teu Celeiro Antigo junto com Alistair, {name}. Disseram que só abriria o verdadeiro potencial quando o vale voltasse a pulsar unido.',
+          en: 'My father forged your Ancient Barn hinges alongside Alistair, {name}. They said its true strength would only awaken once the valley beat as one again.',
+        },
+      ],
+      reward: { itemId: 'bar_iron', quantity: 2 },
+    },
+    4: {
+      stage: 4,
+      title: { 'pt-BR': 'Cap. IV — Ferro Inquebrável', en: 'Ch. IV — Unbreakable Iron' },
+      lines: [
+        {
+          'pt-BR': 'Forjei mil ferramentas, {name}, mas o laço que criei contigo é mais forte que qualquer liga da Bruma. Onde você for, minha forja e meu coração seguem juntos.',
+          en: 'I have forged a thousand tools, {name}, yet the bond we built is stronger than any Mist alloy. Wherever you go, my forge and my heart stand with you.',
+        },
+      ],
+      reward: { itemId: 'bar_gold', quantity: 2 },
+    },
+  },
+  sofia: {
+    1: {
+      stage: 1,
+      title: { 'pt-BR': 'Cap. I — Brisa do Cais', en: 'Ch. I — Pier Breeze' },
+      lines: [
+        {
+          'pt-BR': 'Maré boa hoje, {name}! Repare onde o rio de Cinzaverde encontra o oceano — ali os peixes raros adoram se esconder.',
+          en: 'Fine tide today, {name}! Watch where the Cinzaverde river meets the ocean—rare fish love hiding right there.',
+        },
+      ],
+    },
+    2: {
+      stage: 2,
+      title: { 'pt-BR': 'Cap. II — Cartas Náuticas', en: 'Ch. II — Sea Charts' },
+      lines: [
+        {
+          'pt-BR': 'Naveguei sete mares na juventude, {name}, procurando um porto onde o vento não fosse solitário. Acho que só ancorei de verdade quando você apareceu no meu cais.',
+          en: 'I sailed seven seas in my youth, {name}, searching for a harbor where the wind wasn’t lonely. I think I only truly dropped anchor when you walked onto my pier.',
+        },
+      ],
+      reward: { itemId: 'food_clara_bread', quantity: 2 },
+    },
+    3: {
+      stage: 3,
+      title: { 'pt-BR': 'Cap. III — O Navio na Neblina', en: 'Ch. III — The Ship in the Mist' },
+      lines: [
+        {
+          'pt-BR': 'Em noites de bruma espessa, juro ouvir o sino do velho barco de Alistair tocando perto da foz do rio, {name}. Talvez o mar esteja celebrando a tua volta!',
+          en: 'On thick misty nights, I swear I hear Alistair’s old boat bell ringing near the river mouth, {name}. Perhaps the sea is celebrating your return!',
+        },
+      ],
+      reward: { itemId: 'food_strawberry_jam', quantity: 2 },
+    },
+    4: {
+      stage: 4,
+      title: { 'pt-BR': 'Cap. IV — Porto Seguro', en: 'Ch. IV — Safe Harbor' },
+      lines: [
+        {
+          'pt-BR': 'Não preciso mais de bússola, {name}. Meu norte agora é qualquer lugar onde eu possa ouvir a tua risada junto ao som das ondas.',
+          en: 'I don’t need a compass anymore, {name}. My true north is wherever I can hear your laugh alongside the ocean waves.',
+        },
+      ],
+      reward: { itemId: 'potion_mist_clarity', quantity: 1 },
+    },
+  },
+  lucas: {
+    1: {
+      stage: 1,
+      title: { 'pt-BR': 'Cap. I — Prateleiras em Ordem', en: 'Ch. I — Tidy Shelves' },
+      lines: [
+        {
+          'pt-BR': 'Olá, {name}! Organizei sementes frescas e aspersores na Loja Geral. Qualquer coisa que a fazenda precisar, pode contar comigo!',
+          en: 'Hello, {name}! I stocked fresh seeds and sprinklers at the General Store. Anything the farm needs, just count on me!',
+        },
+      ],
+    },
+    2: {
+      stage: 2,
+      title: { 'pt-BR': 'Cap. II — Livros de Contas e Sonhos', en: 'Ch. II — Ledgers and Dreams' },
+      lines: [
+        {
+          'pt-BR': 'Confesso que antes de você chegar eu quase fechei a loja, {name}. Cinzaverde parecia adormecida... mas você reacendeu a esperança de cada comércio da Praça.',
+          en: 'I confess that before you arrived I nearly closed the store, {name}. Cinzaverde felt asleep... yet you rekindled hope in every shop on the Square.',
+        },
+      ],
+      reward: { itemId: 'seed_mist_turnip', quantity: 3 },
+    },
+    3: {
+      stage: 3,
+      title: { 'pt-BR': 'Cap. III — A Receita do Vale', en: 'Ch. III — The Valley Recipe' },
+      lines: [
+        {
+          'pt-BR': 'Sempre fui tímido atrás do balcão, {name}, mas contigo sinto que posso conversar por horas sem ver o relógio girar. Obrigado por fazer parte dos meus melhores dias.',
+          en: 'I was always shy behind the counter, {name}, yet with you I feel we could talk for hours without noticing the clock. Thank you for being part of my best days.',
+        },
+      ],
+      reward: { itemId: 'seed_wall_strawberry', quantity: 3 },
+    },
+    4: {
+      stage: 4,
+      title: { 'pt-BR': 'Cap. IV — Colheita de Uma Vida', en: 'Ch. IV — Harvest of a Lifetime' },
+      lines: [
+        {
+          'pt-BR': 'Guardei as sementes mais raras e o meu coração inteiro para este momento, {name}. Caminhar contigo por Cinzaverde é a maior fortuna que eu poderia sonhar.',
+          en: 'I saved my rarest seeds and my entire heart for this moment, {name}. Walking through Cinzaverde with you is the greatest fortune I could ever dream of.',
+        },
+      ],
+      reward: { itemId: 'fert_organic_bio', quantity: 3 },
+    },
+  },
+  bento: {
+    1: {
+      stage: 1,
+      title: { 'pt-BR': 'Cap. I — O Tique-Taque da Praça', en: 'Ch. I — Tick of the Square' },
+      lines: [
+        {
+          'pt-BR': 'O tempo em Cinzaverde corre diferente, {name}. Nem apressado como na capital, nem parado — ele acompanha o ritmo das estações e do rio.',
+          en: 'Time in Cinzaverde flows differently, {name}. Neither rushed like the capital nor frozen—it moves to the rhythm of the seasons and the river.',
+        },
+      ],
+    },
+    2: {
+      stage: 2,
+      title: { 'pt-BR': 'Cap. II — Lembranças de Alistair', en: 'Ch. II — Memories of Alistair' },
+      lines: [
+        {
+          'pt-BR': 'Alistair sentava comigo neste banco de pedra para tomar café e falar das 12 Cartas, {name}. Dizia que o verdadeiro tesouro não era o ouro, mas a amizade dos vizinhos.',
+          en: 'Alistair used to sit with me on this stone bench over coffee talking about the 12 Cards, {name}. He said the real treasure wasn’t gold, but the friendship of neighbors.',
+        },
+      ],
+      reward: { itemId: 'food_mist_coffee', quantity: 2 },
+    },
+    3: {
+      stage: 3,
+      title: { 'pt-BR': 'Cap. III — Engrenagens Antigas', en: 'Ch. III — Ancient Gears' },
+      lines: [
+        {
+          'pt-BR': 'Sabia que a tubulação dos esgotos na muralha leste foi construída na mesma época da Torre do Relógio, {name}? Se explorar lá embaixo, leve uma boa espada e tochas!',
+          en: 'Did you know the sewer culvert in the east wall was built in the same era as the Clock Tower, {name}? If you explore down there, bring a sturdy blade!',
+        },
+      ],
+      reward: { itemId: 'food_clara_bread', quantity: 2 },
+    },
+    4: {
+      stage: 4,
+      title: { 'pt-BR': 'Cap. IV — O Tempo Bem Vivido', en: 'Ch. IV — Time Well Lived' },
+      lines: [
+        {
+          'pt-BR': 'Ver você devolver vida à Fazenda Raiz-Funda me rejuvenesceu vinte anos, {name}. Teu avô estaria orgulhoso demais de ti!',
+          en: 'Watching you bring life back to Deep-Root Farm made me feel twenty years younger, {name}. Your grandfather would be so proud of you!',
+        },
+      ],
+      reward: { itemId: 'honey_mist', quantity: 2 },
+    },
+  },
+};
+
+/**
+ * Returns a progressive 4-stage story chapter dialogue for ANY NPC in Cinzaverde!
+ * Stages: I (0–2♥), II (3–5♥), III (6–8♥), IV (9–10♥).
+ * Grants a one-time milestone reward the first time the player hears Stages II, III, or IV.
+ */
+export function buildNpcProgressiveStoryDialogue(
+  npcId: NpcId,
+  stage: 1 | 2 | 3 | 4,
+  grantMilestoneReward: boolean
+): Record<string, DialogueNode> | null {
+  const customArc = NPC_STORY_ARCS[npcId]?.[stage];
+  if (customArc) {
+    const nodes: Record<string, DialogueNode> = {};
+    customArc.lines.forEach((line, idx) => {
+      const id = `story_${idx}`;
+      const isLast = idx === customArc.lines.length - 1;
+      nodes[id] = {
+        id,
+        speakerId: npcId,
+        expression: stage >= 3 ? 'happy' : 'neutral',
+        text: line,
+        nextNodeId: isLast ? null : `story_${idx + 1}`,
+        reward: isLast && grantMilestoneReward ? customArc.reward : undefined,
+      };
+    });
+    return nodes;
+  }
+
+  // Rich universal 4-stage milestone chapters for every other resident of Cinzaverde
+  if (!grantMilestoneReward || stage === 1) return null;
+
+  const profile = NPC_CATALOG[npcId];
+  const npcRolePt = profile?.roles['pt-BR'] ?? 'Morador de Cinzaverde';
+  const npcRoleEn = profile?.roles.en ?? 'Resident of Cinzaverde';
+
+  const stageLines: Record<2 | 3 | 4, { pt: string; en: string; reward: DialogueReward }> = {
+    2: {
+      pt: `Sabe, {name}, no começo eu só via você como o recém-chegado da Fazenda Raiz-Funda. Hoje já considero você um verdadeiro amigo de Cinzaverde! Como ${npcRolePt}, guardei este presente para agradecer tua companhia.`,
+      en: `You know, {name}, at first I only saw you as the newcomer at Deep-Root Farm. Today I truly consider you a real friend of Cinzaverde! As ${npcRoleEn}, I saved this gift to thank you for your company.`,
+      reward: { itemId: 'food_clara_bread', quantity: 1 },
+    },
+    3: {
+      pt: `Quero compartilhar uma memória antiga contigo, {name}: quando a névoa cobriu o vale há dez anos, quase perdemos a esperança. Alistair nos lembrou que raízes profundas resistem a qualquer inverno — e você provou isso na prática!`,
+      en: `I want to share an old memory with you, {name}: when the mist blanketed the valley ten years ago, we nearly lost hope. Alistair reminded us that deep roots endure any winter—and you have proved it true!`,
+      reward: { itemId: 'food_flower_tea', quantity: 2 },
+    },
+    4: {
+      pt: `Poucas amizades na vida são tão raras quanto a que construímos aqui em Cinzaverde, {name}. Obrigado por cuidar do vale, dos animais e das nossas histórias. Leve esta lembrança especial de todo coração!`,
+      en: `Few friendships in life are as rare as the one we built here in Cinzaverde, {name}. Thank you for caring for the valley, its animals, and our stories. Please take this heartfelt keepsake!`,
+      reward: { itemId: 'honey_mist', quantity: 2 },
+    },
+  };
+
+  const entry = stageLines[stage];
+  return {
+    story_0: {
+      id: 'story_0',
+      speakerId: npcId,
+      expression: 'happy',
+      text: { 'pt-BR': entry.pt, en: entry.en },
+      reward: entry.reward,
       nextNodeId: null,
     },
   };

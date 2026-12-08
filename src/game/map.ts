@@ -168,7 +168,13 @@ export type PropKind =
   | 'trophy-gamer'
   | 'clinica'
   | 'henrique'
-  | 'joselia';
+  | 'joselia'
+  // Stage 2C: Bento, Witch Vespera, Swamp Hut, River Sewer Outfall & Swamp Mushroom
+  | 'bento'
+  | 'vespera'
+  | 'cabana-bruxa'
+  | 'esgoto-saida-rio'
+  | 'cogumelo-pantano';
 
 export interface WorldProp {
   id: string;
@@ -180,8 +186,8 @@ export interface WorldProp {
   /** Y coordinate used for painter's-algorithm depth sorting against the player */
   sortY: number;
   variant?: number;
-  treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple';
-  harvestKind?: 'berries' | 'pinecone' | 'apple';
+  treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress';
+  harvestKind?: 'berries' | 'pinecone' | 'apple' | 'swamp_mushroom';
   harvested?: boolean;
   regrowDaysLeft?: number;
   choppable?: boolean;
@@ -222,7 +228,9 @@ export interface NpcEntity {
     | 'npcValentinName'
     | 'npcSamiraName'
     | 'npcHenriqueName'
-    | 'npcJoseliaName';
+    | 'npcJoseliaName'
+    | 'npcBentoName'
+    | 'npcVesperaName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -243,7 +251,9 @@ export interface NpcEntity {
     | 'npcValentinTitle'
     | 'npcSamiraTitle'
     | 'npcHenriqueTitle'
-    | 'npcJoseliaTitle';
+    | 'npcJoseliaTitle'
+    | 'npcBentoTitle'
+    | 'npcVesperaTitle';
   x: number;
   y: number;
   homeX: number;
@@ -263,6 +273,11 @@ export interface NpcEntity {
   patrolIndex: number;
   patrolWaitTimer: number;
   patrolSpeed: number;
+  /** Anti-stuck pathfinding state */
+  stuckTimer?: number;
+  lastCheckX?: number;
+  lastCheckY?: number;
+  bypassTarget?: { x: number; y: number } | null;
   routineState?: 'idle' | 'walkingToDoor' | 'inside';
   doorPath?: Array<{ x: number; y: number }>;
   doorPathIndex?: number;
@@ -387,7 +402,10 @@ export type AnimalSpecies =
   | 'coelho'
   | 'cervo'
   | 'gaivota'
-  | 'corvo';
+  | 'corvo'
+  | 'sapo'
+  | 'jacare'
+  | 'garca';
 
 export type AnimalRole = 'pet' | 'mount' | 'livestock' | 'wildlife';
 
@@ -436,6 +454,9 @@ const ANIMAL_SHEET_KEYS: Record<AnimalSpecies, AssetKey> = {
   cervo: 'animalCervoSheet',
   gaivota: 'animalGaivotaSheet',
   corvo: 'animalCorvoSheet',
+  sapo: 'animalSapoSheet',
+  jacare: 'animalJacareSheet',
+  garca: 'animalGarcaSheet',
 };
 
 export interface TownCitizenEntity {
@@ -443,6 +464,7 @@ export interface TownCitizenEntity {
   names: Record<Language, string>;
   sheetKey: AssetKey;
   portraitNpcId: NpcId;
+  portraitAssetKey?: AssetKey;
   tintHex: string;
   x: number;
   y: number;
@@ -457,9 +479,13 @@ export interface TownCitizenEntity {
   interactRadius: number;
   lines: Array<Record<Language, string>>;
   nextLineIndex: number;
+  stuckTimer?: number;
+  lastCheckX?: number;
+  lastCheckY?: number;
+  bypassTarget?: { x: number; y: number } | null;
 }
 
-const EXPANDED_OUTDOOR_MAPS = new Set<MapId>(['farm', 'square', 'church', 'woods', 'beach']);
+const EXPANDED_OUTDOOR_MAPS = new Set<MapId>(['farm', 'square', 'church', 'woods', 'beach', 'swamp']);
 
 export class GameMap {
   public readonly id: MapId;
@@ -537,6 +563,7 @@ export class GameMap {
   public northExitZone: Rect | null = null;
   public northeastExitZone: Rect | null = null;
   public southExitZone: Rect | null = null;
+  public swampExitZone: Rect | null = null;
 
   // Civic Works dynamic state on Cinzaverde Square
   private appliedBakeryLights = false;
@@ -586,6 +613,8 @@ export class GameMap {
       this.buildArcadeInterior();
     } else if (mapId === 'interior_clinic') {
       this.buildClinicInterior();
+    } else if (mapId === 'interior_witch') {
+      this.buildWitchInterior();
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -604,6 +633,8 @@ export class GameMap {
       this.buildWaterfall();
     } else if (mapId === 'sewers') {
       this.buildSewers();
+    } else if (mapId === 'swamp') {
+      this.buildSwamp();
     } else {
       this.buildCinzaverdeSquare();
     }
@@ -1156,7 +1187,7 @@ export class GameMap {
     this.addRock(18 * T + 10, 26 * T + 12, 1, true);
     this.addRock(28 * T + 10, 26 * T + 8, 0, true);
 
-    // Reachable choppable Oak, Pine & Fruit trees inside Deep-Root Farm clearings (Axe + Fruit Harvest!)
+    // Reachable choppable Oak, Pine & Fruit trees inside Deep-Root Farm clearings (dense lush valley!)
     this.addTree(25 * T + 12, 14 * T + 14, 0, true, 'apple');
     this.addTree(23 * T + 6, 16 * T + 4, 2, true, 'pinecone');
     this.addTree(3 * T + 6, 13 * T + 4, 0, true, 'oak');
@@ -1165,6 +1196,15 @@ export class GameMap {
     this.addTree(22 * T + 14, 25 * T + 8, 1, true, 'pinecone');
     this.addTree(32 * T + 16, 27 * T + 10, 0, true, 'oak');
     this.addTree(42 * T + 6, 6 * T + 14, 1, true, 'pine');
+    this.addTree(4 * T + 10, 24 * T + 8, 2, true, 'pinecone');
+    this.addTree(8 * T + 12, 27 * T + 6, 0, true, 'apple');
+    this.addTree(18 * T + 8, 28 * T + 4, 1, true, 'pine');
+    this.addTree(28 * T + 10, 24 * T + 12, 2, true, 'apple');
+    this.addTree(36 * T + 12, 26 * T + 8, 0, true, 'pinecone');
+    this.addTree(40 * T + 10, 24 * T + 14, 1, true, 'oak');
+    this.addTree(43 * T + 6, 17 * T + 8, 2, true, 'apple');
+    this.addTree(38 * T + 8, 4 * T + 12, 0, true, 'pinecone');
+    this.addTree(2 * T + 14, 6 * T + 10, 1, true, 'pine');
 
     // Reachable harvestable Wild Berry Bushes across Farm meadow clearings
     this.addDenseBush(5 * T + 8, 18 * T + 6, 0, true, true);
@@ -1275,11 +1315,16 @@ export class GameMap {
     this.fillRectTiles(19, 3, 9, 3, TileType.Cobblestone);
     this.fillRectTiles(26, 6, 2, 5, TileType.Cobblestone);
     // Expanded Southern Town Promenade & Botanical Park paths (rows 18..29)
-    this.fillRectTiles(6, 20, 32, 2, TileType.Cobblestone);
-    this.fillRectTiles(34, 12, 2, 14, TileType.Cobblestone);
-    this.fillRectTiles(14, 25, 22, 2, TileType.Cobblestone);
-    // Scenic park pond / canal in SE Square
-    this.fillRectTiles(38, 22, 6, 5, TileType.Water);
+    this.fillRectTiles(6, 20, 34, 2, TileType.Cobblestone);
+    this.fillRectTiles(34, 12, 2, 15, TileType.Cobblestone);
+    this.fillRectTiles(14, 25, 25, 2, TileType.Cobblestone);
+    // Southeast trail along the riverbank heading directly to Mist Swamp (cols 36..38, rows 27..33)
+    this.fillRectTiles(36, 27, 3, 7, TileType.Cobblestone);
+    // Stage 2C: Continuous Navigable East River flowing north -> south along the east edge (cols 42..46)
+    this.fillRectTiles(42, 0, 5, 34, TileType.Water);
+    // Stone river bridges keeping East Gym road (rows 10..11) and Capital Bridge (rows 15..16) walkable!
+    this.fillRectTiles(41, 10, 7, 2, TileType.Cobblestone);
+    this.fillRectTiles(41, 15, 7, 2, TileType.Cobblestone);
     // Mossy planter strip around the Gazebo corners for cozy greenery contrast
     this.setTile(12, 10, TileType.GrassWild);
     this.setTile(17, 10, TileType.GrassWild);
@@ -1289,7 +1334,7 @@ export class GameMap {
     // East Capital Bridge expansion road (cols 25..47, rows 15..16)
     this.fillRectTiles(25, 15, 23, 2, TileType.Cobblestone);
 
-    // 3. World boundaries (leaving North cols 11..12, East rows 10..11, South cols 14..15, West rows 10..11 open!)
+    // 3. World boundaries (leaving North cols 11..12, East rows 10..11, South Beach cols 14..15, SE Swamp cols 36..38, West rows 10..11 open!)
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
@@ -1298,24 +1343,24 @@ export class GameMap {
       // Northern organic cliff/forest border split around Church avenue (cols 11..12)
       { x: 0, y: 0, w: 11 * T - 2, h: 2 * T + 12 },
       { x: 13 * T + 2, y: 0, w: this.width - (13 * T + 2), h: 2 * T + 12 },
-      // Southern organic treeline split around Beach avenue (cols 14..15)
+      // Southern organic treeline split around Beach avenue (cols 14..15) AND Swamp trail (cols 36..38)
       { x: 0, y: 31 * T + 4, w: 14 * T - 2, h: 3 * T },
-      { x: 16 * T + 2, y: 31 * T + 4, w: this.width - (16 * T + 2), h: 3 * T },
+      { x: 16 * T + 2, y: 31 * T + 4, w: 20 * T - 4, h: 3 * T },
+      { x: 39 * T + 2, y: 31 * T + 4, w: this.width - (39 * T + 2), h: 3 * T },
       // West organic treeline split around Farm road (rows 10..11)
       { x: 0, y: 0, w: 1 * T + 26, h: 10 * T - 2 },
       { x: 0, y: 12 * T + 2, w: 1 * T + 26, h: this.height - (12 * T + 2) },
-      // East organic treeline split around Gym avenue (rows 10..11) and Capital Bridge (rows 15..16)
-      { x: 46 * T + 4, y: 0, w: 2 * T, h: 10 * T - 2 },
-      { x: 46 * T + 4, y: 12 * T + 2, w: 2 * T, h: 3 * T - 4 },
-      { x: 46 * T + 4, y: 17 * T + 2, w: 2 * T, h: this.height - (17 * T + 2) },
-      // Park pond water collider
-      { x: 38 * T, y: 22 * T, w: 6 * T, h: 5 * T }
+      // Continuous East River water colliders split cleanly around the 2 stone bridges (rows 10..11 & 15..16)
+      { x: 42 * T, y: 0, w: 6 * T, h: 10 * T - 2 },
+      { x: 42 * T, y: 12 * T + 2, w: 6 * T, h: 3 * T - 4 },
+      { x: 42 * T, y: 17 * T + 2, w: 6 * T, h: this.height - (17 * T + 2) }
     );
 
     // Exits from Cinzaverde Square
     this.northExitZone = { x: 11 * T, y: 0, w: 2 * T, h: 28 };
     this.eastExitZone = { x: this.width - 24, y: 10 * T - 4, w: 24, h: 2 * T + 8 };
     this.southExitZone = { x: 14 * T - 4, y: this.height - 24, w: 2 * T + 8, h: 24 };
+    this.swampExitZone = { x: 36 * T - 4, y: this.height - 26, w: 3 * T + 8, h: 26 };
 
     this.addGatePost(1, 9);
     this.addGatePost(1, 12);
@@ -1785,26 +1830,26 @@ export class GameMap {
       phase: 1.9,
     });
 
-    // 8) Urban Sewers Manhole (bueiro_esgoto.png) — South-East Square (cols 39..40, rows 24..25)
-    this.fillRectTiles(38, 23, 4, 4, TileType.Cobblestone);
-    const sewX = 39 * T;
-    const sewY = 24 * T;
+    // 8) Riverbank Urban Sewer Outfall (esgoto_saida_rio.png) embedded in the east stone river wall!
+    this.fillRectTiles(39, 23, 3, 4, TileType.Cobblestone);
+    const sewX = 40 * T + 8;
+    const sewY = 22 * T + 12;
     this.props.push({
-      id: 'square-sewer-manhole',
-      kind: 'bueiro-esgoto',
+      id: 'square-sewer-outfall',
+      kind: 'esgoto-saida-rio',
       x: sewX,
       y: sewY,
-      w: 58,
-      h: 58,
-      sortY: sewY + 12,
+      w: 116,
+      h: 116,
+      sortY: sewY + 86,
     });
-    this.sewerEntranceZone = { x: sewX + 29, y: sewY + 29, radius: 48 };
+    this.sewerEntranceZone = { x: 40 * T + 4, y: 24 * T + 18, radius: 58 };
     this.lights.push({
-      x: sewX + 29,
-      y: sewY + 29,
-      radius: 54,
+      x: sewX + 54,
+      y: sewY + 62,
+      radius: 68,
       color: 'rune',
-      intensity: 0.52,
+      intensity: 0.58,
       flickerSpeed: 2.1,
       phase: 2.2,
     });
@@ -1907,31 +1952,55 @@ export class GameMap {
       if (r % 4 === 1) this.addMountainRock(45 * T + 12, r * T + 6, r % 3, false);
       else this.addDenseBush(45 * T + 14, r * T + 10, r % 2, false);
     }
-    // South border organic trees, bushes & mountain rocks flanking Beach road (cols 14..15)
+    // South border organic trees, bushes & mountain rocks flanking Beach road (cols 14..15) & Swamp trail (cols 36..38)
     for (let c = 1; c < this.cols - 1; c += 2) {
-      if (c >= 13 && c <= 16) continue;
+      if ((c >= 13 && c <= 16) || (c >= 35 && c <= 39)) continue;
       this.addTree(c * T, 31 * T + 8, c % 3, false, c % 3 === 0 ? 'oak' : 'pine');
       if (c % 4 === 1) this.addDenseBush(c * T + 6, 30 * T + 16, c % 2, false);
       else if (c % 6 === 3) this.addMountainRock(c * T - 6, 31 * T + 2, c % 3, false);
     }
-    // Park ornamental & harvestable fruit trees inside expanded East & South gardens
+    // Lush dense choppable & harvestable fruit/pine trees flanking Square parks and riverbank!
     this.addTree(30 * T, 5 * T, 0, true, 'apple');
-    this.addTree(41 * T, 6 * T, 1, true, 'pinecone');
+    this.addTree(39 * T, 5 * T, 1, true, 'pinecone');
     this.addTree(6 * T, 25 * T, 2, true, 'apple');
     this.addTree(9 * T, 28 * T, 0, true, 'oak');
-    this.addTree(27 * T, 29 * T, 1, true, 'pinecone');
-    this.addTree(33 * T, 28 * T, 2, true, 'oak');
-    this.addTree(42 * T, 28 * T, 0, true, 'pine');
+    this.addTree(19 * T, 28 * T, 1, true, 'apple');
+    this.addTree(25 * T, 29 * T, 2, true, 'pinecone');
+    this.addTree(32 * T, 28 * T, 0, true, 'oak');
+    this.addTree(39 * T, 19 * T, 1, true, 'pinecone');
+    this.addTree(40 * T, 28 * T, 2, true, 'apple');
+    this.addTree(3 * T, 20 * T, 0, true, 'pine');
+    this.addTree(4 * T, 27 * T, 1, true, 'oak');
 
     // Reachable harvestable Berry Bushes in Square park corners
     this.addDenseBush(5 * T + 12, 23 * T + 6, 0, true, true);
     this.addDenseBush(24 * T + 8, 28 * T + 6, 1, true, true);
-    this.addDenseBush(41 * T + 4, 18 * T + 12, 0, true, true);
+    this.addDenseBush(39 * T + 4, 18 * T + 12, 0, true, true);
     this.addRock(3 * T + 6, 16 * T + 16, 0);
+
+    // Stage 2C: Jardineiro Bento (unique NPC with bento_sheet.png) tending the Square botanical garden!
+    this.addNpcEntity(
+      'npc-bento',
+      'bento',
+      'bento',
+      'npcBentoName',
+      'npcBentoTitle',
+      21 * T,
+      25 * T + 12,
+      {
+        patrolSpeed: 24,
+        patrolWaypoints: [
+          { x: 18 * T, y: 25 * T + 16 },
+          { x: 26 * T, y: 25 * T + 16 },
+          { x: 34 * T, y: 25 * T + 16 },
+          { x: 34 * T, y: 21 * T },
+        ],
+      }
+    );
 
     // Welcome NPCs (Bartolomeu, Dona Clara, Beatriz, Lucas & Helena) begin outdoors near their buildings
     this.syncSquareWelcomeNpcs(new Set());
-    // Populate 5 ambient Town Citizens strolling across Cinzaverde Square
+    // Populate unique non-cloned Town Citizen Clarice strolling Cinzaverde Square
     this.populateSquareCitizens();
   }
 
@@ -2162,6 +2231,30 @@ export class GameMap {
     }
   }
 
+  /**
+   * Validates any spawn or waypoint coordinate so no NPC or citizen ever spawns
+   * inside a building, bench, flower vase, river, or tree trunk.
+   */
+  public findSafeWalkablePoint(
+    x: number,
+    y: number,
+    excludeCollider?: Rect
+  ): { x: number; y: number } {
+    if (!this.collidesWithWorld(x, y, 10, 12, excludeCollider)) {
+      return { x, y };
+    }
+    for (let radius = 16; radius <= 128; radius += 16) {
+      for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 4) {
+        const tx = Math.max(24, Math.min(this.width - 24, x + Math.cos(angle) * radius));
+        const ty = Math.max(24, Math.min(this.height - 24, y + Math.sin(angle) * radius));
+        if (!this.collidesWithWorld(tx, ty, 10, 12, excludeCollider)) {
+          return { x: Math.round(tx), y: Math.round(ty) };
+        }
+      }
+    }
+    return { x, y };
+  }
+
   private addNpcEntity(
     id: string,
     npcId: NpcId,
@@ -2177,18 +2270,23 @@ export class GameMap {
       interactRadius?: number;
     }
   ): void {
+    const safePos = this.findSafeWalkablePoint(x, y);
+    const sx = safePos.x;
+    const sy = safePos.y;
+    const safeWaypoints = opts?.patrolWaypoints?.map((wp) => this.findSafeWalkablePoint(wp.x, wp.y));
+
     const prop: WorldProp = {
       id,
       kind,
-      x: x - 18,
-      y: y - 46,
+      x: sx - 18,
+      y: sy - 46,
       w: 36,
       h: 52,
-      sortY: y,
+      sortY: sy,
     };
     const col: Rect = {
-      x: x - 10,
-      y: y - 10,
+      x: sx - 10,
+      y: sy - 10,
       w: 20,
       h: 14,
     };
@@ -2208,10 +2306,10 @@ export class GameMap {
       mapId: this.id,
       nameKey,
       titleKey,
-      x,
-      y,
-      homeX: x,
-      homeY: y,
+      x: sx,
+      y: sy,
+      homeX: sx,
+      homeY: sy,
       interactRadius: opts?.interactRadius ?? 58,
       phaseOffset,
       dir: 'down',
@@ -2222,10 +2320,14 @@ export class GameMap {
       walkTimer: 0,
       facingLeft: false,
       isExercising: opts?.isExercising,
-      patrolWaypoints: opts?.patrolWaypoints,
+      patrolWaypoints: safeWaypoints,
       patrolIndex: 0,
       patrolWaitTimer: 0.8 + (hash % 24) * 0.1,
       patrolSpeed: opts?.patrolSpeed ?? 24,
+      stuckTimer: 0,
+      lastCheckX: sx,
+      lastCheckY: sy,
+      bypassTarget: null,
       propRef: prop,
       colliderRef: col,
     });
@@ -3030,117 +3132,8 @@ export class GameMap {
       }
     );
 
-    // 3 Friendly Salon Attendant Figurantes (drawn at 74x74 indoors)
-    this.citizens.push(
-      {
-        id: 'citizen-salon-mel',
-        names: { 'pt-BR': 'Melina (Cabeleireira)', en: 'Melina (Stylist)' },
-        sheetKey: 'camilaSheet',
-        portraitNpcId: 'camila',
-        tintHex: '#1E8462',
-        x: 196,
-        y: 190,
-        dir: 'left',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 196, y: 190 },
-          { x: 214, y: 216 },
-        ],
-        patrolIndex: 0,
-        patrolWaitTimer: 2.8,
-        patrolSpeed: 18,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Uma boa hidratação com óleo de névoa devolve o brilho em minutos! Sente-se em qualquer poltrona esmeralda.',
-            en: 'A good mist-oil conditioning brings back shine in minutes! Have a seat in any emerald chair.',
-          },
-          {
-            'pt-BR': 'Você tem um estilo ótimo — a Samira vai adorar finalizar esse visual com o tratamento de hoje!',
-            en: 'You already have lovely style — Samira will love finishing your look with today’s treatment!',
-          },
-          {
-            'pt-BR': 'O melhor de trabalhar aqui é ver todo mundo sair sorrindo e de cabeça erguida.',
-            en: 'The best part of working here is watching everyone walk out smiling tall.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-salon-nico',
-        names: { 'pt-BR': 'Nico (Colorista)', en: 'Nico (Colorist)' },
-        sheetKey: 'valentinSheet',
-        portraitNpcId: 'valentin',
-        tintHex: '#3B6E8C',
-        x: 444,
-        y: 192,
-        dir: 'right',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 444, y: 192 },
-          { x: 422, y: 222 },
-        ],
-        patrolIndex: 0,
-        patrolWaitTimer: 3.1,
-        patrolSpeed: 18,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Quer testar um tom prateado, ruivo ou dourado? Nossas tintas botânicas não ressecam nadinha!',
-            en: 'Want to try silver, auburn, or golden tones? Our botanical dyes keep hair super soft!',
-          },
-          {
-            'pt-BR': 'Dica de ouro: o Visual Renovado por 40 moedas dá +5 de Carisma até o fim do dia — ajuda até nos descontos das lojas!',
-            en: 'Golden tip: the 40-gold Refreshed Look gives +5 Charisma all day — it even helps with shop discounts!',
-          },
-          {
-            'pt-BR': 'A luz desses espelhos dourados deixa qualquer corte impecável.',
-            en: 'The glow from these golden mirrors makes every haircut shine.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-salon-bia',
-        names: { 'pt-BR': 'Bia (Assistente)', en: 'Bia (Assistant)' },
-        sheetKey: 'sofiaSheet',
-        portraitNpcId: 'sofia',
-        tintHex: '#8E4B72',
-        x: 214,
-        y: 262,
-        dir: 'down',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 214, y: 262 },
-          { x: 250, y: 262 },
-        ],
-        patrolIndex: 0,
-        patrolWaitTimer: 2.5,
-        patrolSpeed: 16,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Chá de camomila fresquinho enquanto escolhe seu corte? Aqui no Brilho da Bruma ninguém tem pressa!',
-            en: 'Fresh chamomile tea while you pick your cut? Nobody rushes at Mist-Glow Salon!',
-          },
-          {
-            'pt-BR': 'Desde que a Samira abriu o salão, a Praça Central ficou muito mais alegre.',
-            en: 'Ever since Samira opened the salon, Cinzaverde Square has felt so much brighter.',
-          },
-          {
-            'pt-BR': 'Ficou incrível esse caimento! Pode voltar sempre que quiser mudar o visual.',
-            en: 'That look suits you wonderfully! Come back anytime you feel like switching styles.',
-          },
-        ],
-        nextLineIndex: 0,
-      }
-    );
+    // Stage 2C: Zero cloned NPCs inside Samira's Salon — Samira hosts personally!
+    this.citizens = [];
   }
 
   /**
@@ -3188,153 +3181,45 @@ export class GameMap {
       { x: 542, y: 214, radius: 125, color: 'rune', intensity: 0.46, flickerSpeed: 2.9, phase: 2.2 }
     );
 
-    // 4 Excited Kids & Youth Figurantes enjoying the arcade on walkable carpet lanes
-    this.citizens.push(
-      {
-        id: 'citizen-arcade-kid-leo',
-        names: { 'pt-BR': 'Léo (Fã de Nave)', en: 'Leo (Arcade Kid)' },
-        sheetKey: 'lucasSheet',
-        portraitNpcId: 'lucas',
-        tintHex: '#2E86AB',
-        x: 196,
-        y: 214,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 196, y: 214 },
-          { x: 236, y: 216 },
-        ],
-        patrolIndex: 0,
-        patrolWaitTimer: 2.2,
-        patrolSpeed: 24,
-        interactRadius: 48,
-        lines: [
-          {
-            'pt-BR': 'Uau! Eu fiz 340 pontos no Caça-Névoa hoje! Os morcegos dourados valem 40 pontos cada!',
-            en: 'Whoa! I hit 340 points on Mist-Hunter today! Golden bats are worth 40 points each!',
-          },
-          {
-            'pt-BR': 'Se você segurar o tiro enquanto desliza a nave, quase nenhum slime passa!',
-            en: 'If you hold fire while sliding your ship, almost zero slimes get past!',
-          },
-          {
-            'pt-BR': 'Mais uma ficha e eu finalmente bato o recorde do Fliperama Pixel & Vapor!',
-            en: 'One more token and I’ll finally beat the Pixel & Steam high score!',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-arcade-kid-mimi',
-        names: { 'pt-BR': 'Mimi (Campeã da Garra)', en: 'Mimi (Claw Champ)' },
-        sheetKey: 'liviaSheet',
-        portraitNpcId: 'livia',
-        tintHex: '#C84B8A',
-        x: 454,
-        y: 236,
-        dir: 'right',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 454, y: 236 },
-          { x: 426, y: 246 },
-        ],
-        patrolIndex: 0,
-        patrolWaitTimer: 2.0,
-        patrolSpeed: 22,
-        interactRadius: 48,
-        lines: [
-          {
-            'pt-BR': 'Olha aquela Pelúcia de Slime da Névoa dentro da Máquina de Garra! Só 15 moedas pra tentar pescar!',
-            en: 'Look at that Mist Slime Plushie inside the Claw Machine! Only 15 gold a try!',
-          },
-          {
-            'pt-BR': 'Alinha a garra bem em cima do meio do prêmio — ontem eu peguei um pacote de 35 Tickets de primeira!',
-            en: 'Line the claw right over the center — yesterday I grabbed a 35-Ticket bundle on my first try!',
-          },
-          {
-            'pt-BR': 'Se você pescar a pelúcia, ela vai direto decorar a sua casa na fazenda!',
-            en: 'If you snag the plushie, it goes straight into decorating your farmhouse!',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-arcade-kid-tito',
-        names: { 'pt-BR': 'Tito (Rei do Nabo)', en: 'Tito (Snake Ace)' },
-        sheetKey: 'mateusSheet',
-        portraitNpcId: 'mateus',
-        tintHex: '#42A86B',
-        x: 312,
-        y: 214,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 312, y: 214 },
-          { x: 278, y: 226 },
-        ],
-        patrolIndex: 0,
-        patrolWaitTimer: 2.4,
-        patrolSpeed: 22,
-        interactRadius: 48,
-        lines: [
-          {
-            'pt-BR': 'A Corrida do Nabo é a máquina que mais dá Tickets se você não bater na parede! Cada Nabo Dourado dá bônus!',
-            en: 'Turnip Dash gives tons of Tickets if you dodge the walls! Golden Turnips give huge bonuses!',
-          },
-          {
-            'pt-BR': 'Eu tô juntando 180 Tickets pro Anel da Sorte lá no Balcão de Prêmios!',
-            en: 'I’m saving up 180 Tickets for the Lucky Ring at the Prize Counter!',
-          },
-          {
-            'pt-BR': 'Cuidado quando a cobrinha ficar comprida — faça curvas largas!',
-            en: 'Watch out when the snake gets long — take wide turns!',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-arcade-kid-nina',
-        names: { 'pt-BR': 'Nina (Caçadora de Tickets)', en: 'Nina (Ticket Hunter)' },
-        sheetKey: 'beatrizSheet',
-        portraitNpcId: 'beatriz',
-        tintHex: '#D98B38',
-        x: 368,
-        y: 204,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 368, y: 204 },
-          { x: 404, y: 208 },
-        ],
-        patrolIndex: 0,
-        patrolWaitTimer: 2.6,
-        patrolSpeed: 20,
-        interactRadius: 48,
-        lines: [
-          {
-            'pt-BR': 'Viu o Troféu Gamer de Cinzaverde ali no Balcão de Prêmios? Brilha mais que ouro da prefeitura!',
-            en: 'Did you see the Cinzaverde Gamer Trophy at the Prize Counter? It shines brighter than Town Hall gold!',
-          },
-          {
-            'pt-BR': 'Também dá pra trocar 35 Tickets por uma Bomba das Minas se você for explorar as Catacumbas.',
-            en: 'You can also trade 35 Tickets for a Mine Bomb whenever you head into the Catacombs.',
-          },
-          {
-            'pt-BR': 'Depois da escola, metade da garotada de Cinzaverde se encontra aqui no Pixel & Vapor!',
-            en: 'After school, half the kids in Cinzaverde hang out right here at Pixel & Steam!',
-          },
-        ],
-        nextLineIndex: 0,
-      }
-    );
+    // Stage 2C: Unique non-cloned Arcade Champion Bruno (bruno_sheet.png + bruno_neutral.png)
+    this.citizens.push({
+      id: 'citizen-arcade-bruno',
+      names: { 'pt-BR': 'Bruno (Campeão do Fliperama)', en: 'Bruno (Arcade Champ)' },
+      sheetKey: 'brunoSheet',
+      portraitNpcId: 'gideon',
+      portraitAssetKey: 'brunoNeutral',
+      tintHex: '',
+      x: 268,
+      y: 216,
+      dir: 'up',
+      isMoving: false,
+      animFrame: 0,
+      animTimer: 0,
+      patrolWaypoints: [
+        { x: 216, y: 216 },
+        { x: 344, y: 216 },
+        { x: 424, y: 236 },
+      ],
+      patrolIndex: 0,
+      patrolWaitTimer: 2.2,
+      patrolSpeed: 24,
+      interactRadius: 52,
+      lines: [
+        {
+          'pt-BR': 'Todas as 6 máquinas e a Máquina de Garra custam só 1 Moeda! Já pegou alguma das 20 pelúcias colecionáveis?',
+          en: 'All 6 arcade cabinets and the Claw Machine cost just 1 Gold! Have you collected any of the 20 plushies yet?',
+        },
+        {
+          'pt-BR': 'Dica de campeão: junte Tickets nas 6 máquinas para resgatar o Troféu Gamer e o Anel da Sorte ali no balcão!',
+          en: 'Champ tip: rack up Tickets across all 6 machines to claim the Gamer Trophy and Lucky Ring at the counter!',
+        },
+        {
+          'pt-BR': 'Qualquer pelúcia que você pescar na Garra pode decorar sua casa ou virar um presente inesquecível!',
+          en: 'Every plushie you grab from the Claw can decorate your house or become an unforgettable gift!',
+        },
+      ],
+      nextLineIndex: 0,
+    });
   }
 
   /**
@@ -3757,6 +3642,10 @@ export class GameMap {
     this.fillRectTiles(4, 11, 39, 3, TileType.WoodFloor);
     // Wide 3-depth-band misty coastal ocean water filling rows 14..33 across full 48 columns
     this.fillRectTiles(0, 14, this.cols, this.rows - 14, TileType.Water);
+    // Stage 2C: Wide navigable river mouth pouring down the east shore into the sea (cols 42..46, rows 0..14)
+    this.fillRectTiles(42, 0, 5, 14, TileType.Water);
+    // Sturdy wooden footbridge crossing the river mouth east to the Mist Swamp (rows 7..9)
+    this.fillRectTiles(41, 7, 7, 3, TileType.WoodFloor);
     // Main central fishing pier jetty (cols 12..17, rows 14..16)
     this.fillRectTiles(12, 14, 6, 3, TileType.WoodFloor);
     // Western fishing jetty (cols 5..7, rows 14..15)
@@ -3766,7 +3655,7 @@ export class GameMap {
     // Far-east Sunset Lookout Pier (cols 35..40, rows 14..17) leading to Mist Island Boat!
     this.fillRectTiles(35, 14, 6, 4, TileType.WoodFloor);
 
-    // Colliders leaving North exit (cols 13..16) open back to Square & allowing full pier walkability
+    // Colliders leaving North exit (cols 13..16) & East Swamp bridge (rows 7..9) open!
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
@@ -3774,7 +3663,9 @@ export class GameMap {
       { x: 0, y: 0, w: 13 * T - 2, h: 3 * T + 12 },
       { x: 17 * T + 2, y: 0, w: this.width, h: 3 * T + 12 },
       { x: 0, y: 0, w: 3 * T, h: this.height },
-      { x: 45 * T, y: 0, w: 3 * T, h: this.height },
+      // East river mouth water colliders split cleanly around the wooden Swamp bridge (rows 7..9)
+      { x: 42 * T, y: 0, w: 6 * T, h: 7 * T - 2 },
+      { x: 42 * T, y: 10 * T + 2, w: 6 * T, h: 4 * T },
       // Water edge colliders flanking the four jetties
       { x: 0, y: 14 * T - 2, w: 5 * T, h: 20 * T },
       { x: 5 * T, y: 16 * T - 4, w: 3 * T, h: 18 * T },
@@ -3787,6 +3678,7 @@ export class GameMap {
       { x: 41 * T, y: 14 * T - 2, w: 7 * T, h: 20 * T }
     );
     this.northExitZone = { x: 13 * T, y: 0, w: 4 * T, h: 28 };
+    this.eastExitZone = { x: this.width - 26, y: 7 * T - 4, w: 26, h: 3 * T + 8 };
 
     // Fishable pier edge zones
     this.fishingZones.push(
@@ -3924,13 +3816,15 @@ export class GameMap {
     for (const r of [4, 7, 10, 12]) {
       this.addMountainRock(0 * T + 6, r * T, r % 3, false);
       this.addTree(1 * T + 8, r * T, r % 3, false, 'pine');
-      this.addMountainRock(45 * T + 2, r * T, (r + 1) % 3, false);
-      this.addTree(46 * T + 6, r * T, (r + 1) % 3, false, 'pine');
     }
-    // Scenic sand-dune rocks & bushes on the wide east beach
+    // Scenic coastal choppable pines, apple trees & sand-dune bushes along the wide beach
+    this.addTree(20 * T + 8, 5 * T + 4, 0, true, 'pinecone');
+    this.addTree(27 * T + 8, 5 * T + 6, 1, true, 'apple');
+    this.addTree(34 * T + 6, 4 * T + 12, 2, true, 'pine');
+    this.addTree(39 * T + 6, 5 * T + 4, 0, true, 'pinecone');
     this.addRock(30 * T + 10, 6 * T + 8, 0, false);
     this.addDenseBush(37 * T + 6, 5 * T + 14, 1, false);
-    this.addRock(41 * T + 4, 7 * T + 10, 1, false);
+    this.addRock(40 * T + 4, 11 * T + 10, 1, false);
 
     this.populateBeachAnimals();
     this.populateBeachCitizens();
@@ -3954,8 +3848,8 @@ export class GameMap {
     this.fillRectTiles(24, 12, 18, 14, TileType.Grass);
     this.fillRectTiles(6, 18, 18, 9, TileType.GrassWild);
 
-    // Shimmering forest brook meandering through the far east glade
-    this.fillRectTiles(39, 15, 5, 11, TileType.Water);
+    // Stage 2C: Continuous flowing East River channel descending from the Waterfall through the eastern woods!
+    this.fillRectTiles(40, 2, 5, 31, TileType.Water);
 
     // Mossy stone avenue heading North to the Sealed Ancient Gate (cols 13..16, rows 2..6)
     this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
@@ -4099,7 +3993,7 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_silas.names,
     });
 
-    // Reachable choppable Oaks, Mossy Pines & Fruit Trees across expanded 48x34 Whispering Woods
+    // Dense reachable choppable Oaks, Mossy Pines, Pinecones & Apple Trees across expanded 48x34 Whispering Woods
     this.addTree(7 * T + 8, 5 * T + 14, 1, true, 'pinecone');
     this.addTree(6 * T + 12, 13 * T + 8, 0, true, 'apple');
     this.addTree(10 * T + 16, 15 * T + 2, 1, true, 'pine');
@@ -4111,6 +4005,13 @@ export class GameMap {
     this.addTree(27 * T + 12, 22 * T + 8, 1, true, 'pinecone');
     this.addTree(9 * T + 10, 23 * T + 12, 0, true, 'apple');
     this.addTree(33 * T + 14, 26 * T + 8, 1, true, 'pine');
+    this.addTree(5 * T + 8, 20 * T + 12, 2, true, 'pinecone');
+    this.addTree(18 * T + 10, 25 * T + 10, 0, true, 'oak');
+    this.addTree(23 * T + 6, 27 * T + 6, 1, true, 'apple');
+    this.addTree(36 * T + 10, 15 * T + 8, 2, true, 'pinecone');
+    this.addTree(37 * T + 8, 22 * T + 12, 0, true, 'oak');
+    this.addTree(35 * T + 12, 6 * T + 8, 1, true, 'apple');
+    this.addTree(12 * T + 8, 28 * T + 6, 2, true, 'pine');
 
     // Reachable harvestable Wild Berry Bushes across Whispering Woods
     this.addDenseBush(8 * T + 6, 10 * T + 8, 0, true, true);
@@ -4395,8 +4296,9 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.Grass);
 
-    // Emerald-moss clearing and sparkling waterfall basin
+    // Emerald-moss clearing, sparkling waterfall basin, and outgoing eastern river channel!
     this.fillRectTiles(8, 3, 14, 7, TileType.Water);
+    this.fillRectTiles(22, 6, 8, 4, TileType.Water);
     this.fillRectTiles(11, 10, 8, 2, TileType.Sand);
     this.fillRectTiles(19, 12, 11, 3, TileType.GrassWild);
     this.fillRectTiles(8, 12, 12, 5, TileType.Grass);
@@ -4806,9 +4708,9 @@ export class GameMap {
     y: number,
     variant: number,
     choppable = false,
-    treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple'
+    treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress'
   ): void {
-    const resolvedStyle: 'oak' | 'pine' | 'pinecone' | 'apple' =
+    const resolvedStyle: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress' =
       treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
     // EVERY tree has a solid compact trunk-base collider so nobody walks through trunks,
     // while Y-sorting (sortY = y + 28) lets players walk naturally behind leafy canopies!
@@ -4840,6 +4742,23 @@ export class GameMap {
       stump: false,
       shakeTimer: 0,
       colliderRef: col,
+    });
+  }
+
+  private addSwampMushroom(x: number, y: number, variant = 0): void {
+    this.props.push({
+      id: `swamp-mush-${x}-${y}-${this.props.length}`,
+      kind: 'cogumelo-pantano',
+      x,
+      y,
+      w: 38,
+      h: 36,
+      sortY: y + 28,
+      variant,
+      harvestKind: 'swamp_mushroom',
+      harvested: false,
+      regrowDaysLeft: 0,
+      shakeTimer: 0,
     });
   }
 
@@ -4926,6 +4845,238 @@ export class GameMap {
       { x: 126, y: 168, radius: 120, color: 'lamp', intensity: 0.45, flickerSpeed: 1.8, phase: 0.4 },
       { x: 318, y: 154, radius: 130, color: 'lamp', intensity: 0.5, flickerSpeed: 2.1, phase: 1.2 },
       { x: 488, y: 176, radius: 118, color: 'lamp', intensity: 0.42, flickerSpeed: 1.9, phase: 2.3 }
+    );
+  }
+
+  /**
+   * Stage 2C: Pântano da Bruma ("Mist Swamp") — 48x34 tiles
+   * Accessible south-east from Cinzaverde Square & east across the river bridge from Beach.
+   * Bathed by the widened greenish river, wooden boardwalks, fireflies, weeping willows & cypresses,
+   * harvestable Swamp Mushrooms, Witch Vespera's Hut, and 3 animated 4x4 silent swamp animals!
+   */
+  private buildSwamp(): void {
+    const T = this.tileSize;
+    this.initBlankGrid(TileType.DarkForestFloor);
+
+    // Lush mossy swamp islands & trails
+    this.fillRectTiles(11, 2, 34, 29, TileType.GrassWild);
+    this.fillRectTiles(15, 0, 5, 16, TileType.Grass);
+    this.fillRectTiles(20, 12, 16, 12, TileType.Grass);
+
+    // Wide greenish-emerald navigable river along the western side (cols 4..10, rows 0..33)
+    // plus winding marsh backwaters in the east/south!
+    this.fillRectTiles(4, 0, 7, 34, TileType.Water);
+    this.fillRectTiles(36, 22, 8, 8, TileType.Water);
+    this.fillRectTiles(14, 24, 11, 5, TileType.Water);
+
+    // Weathered wooden boardwalks crossing the river (West exit to Beach) & marsh pools!
+    this.fillRectTiles(0, 13, 15, 3, TileType.WoodFloor);
+    this.fillRectTiles(17, 23, 3, 7, TileType.WoodFloor);
+    this.fillRectTiles(26, 17, 7, 2, TileType.WoodFloor);
+    this.fillRectTiles(32, 18, 4, 8, TileType.WoodFloor);
+
+    // Perimeter & water colliders (leaving North Square trail cols 15..19 and West Beach bridge rows 13..15 open!)
+    this.colliders.push(
+      { x: -16, y: 0, w: 16, h: this.height },
+      { x: this.width, y: 0, w: 16, h: this.height },
+      { x: 0, y: -16, w: this.width, h: 16 },
+      { x: 0, y: this.height, w: this.width, h: 16 },
+      // North edge split around Square trail (cols 15..19)
+      { x: 0, y: 0, w: 15 * T - 2, h: 2 * T + 8 },
+      { x: 20 * T + 2, y: 0, w: this.width - (20 * T + 2), h: 2 * T + 8 },
+      // South marsh treeline
+      { x: 0, y: 31 * T + 4, w: this.width, h: 3 * T },
+      // East cypress border
+      { x: 45 * T + 4, y: 0, w: 3 * T, h: this.height },
+      // West river colliders split cleanly around the Beach boardwalk bridge (rows 13..15)
+      { x: 4 * T, y: 0, w: 7 * T, h: 13 * T - 2 },
+      { x: 4 * T, y: 16 * T + 2, w: 7 * T, h: this.height - (16 * T + 2) },
+      { x: 0, y: 0, w: 4 * T, h: 13 * T - 2 },
+      { x: 0, y: 16 * T + 2, w: 4 * T, h: this.height - (16 * T + 2) },
+      // Marsh pool colliders (leaving wooden boardwalk cols 17..19 open!)
+      { x: 14 * T, y: 24 * T, w: 3 * T - 2, h: 5 * T },
+      { x: 20 * T + 2, y: 24 * T, w: 5 * T - 2, h: 5 * T },
+      { x: 36 * T, y: 22 * T, w: 8 * T, h: 8 * T }
+    );
+
+    this.northExitZone = { x: 15 * T, y: 0, w: 5 * T, h: 28 };
+    this.westExitZone = { x: 0, y: 13 * T - 4, w: 26, h: 3 * T + 8 };
+
+    // Fishing zones along the swamp boardwalk & greenish river
+    this.fishingZones.push(
+      { x: 10 * T, y: 12 * T, w: 4 * T, h: 5 * T, waterX: 8 * T, waterY: 11 * T },
+      { x: 16 * T, y: 24 * T, w: 5 * T, h: 5 * T, waterX: 22 * T, waterY: 26 * T }
+    );
+
+    // Cabana da Bruxa Vespera (cabana_bruxa.png) on the central mossy knoll
+    const hutX = 27 * T;
+    const hutY = 9 * T + 8;
+    const hutW = 192;
+    const hutH = 192;
+    this.props.push({
+      id: 'building-witch-hut',
+      kind: 'cabana-bruxa',
+      x: hutX,
+      y: hutY,
+      w: hutW,
+      h: hutH,
+      sortY: hutY + hutH - 12,
+    });
+    this.colliders.push({ x: hutX + 18, y: hutY + 76, w: hutW - 36, h: hutH - 86 });
+    this.doors.push({
+      id: 'door-witch',
+      targetMap: 'interior_witch',
+      x: 30 * T,
+      y: 15.6 * T,
+      radius: 60,
+      names: INTERIOR_DEFINITIONS.interior_witch.names,
+    });
+
+    // Magical emerald & firefly glow lanterns across the swamp
+    this.lights.push(
+      { x: hutX + hutW * 0.5, y: hutY + hutH - 30, radius: 112, color: 'rune', intensity: 0.72, flickerSpeed: 2.2, phase: 0.3 },
+      { x: 13 * T, y: 14 * T, radius: 74, color: 'lamp', intensity: 0.52, flickerSpeed: 2.6, phase: 1.1 },
+      { x: 22 * T, y: 19 * T, radius: 66, color: 'rune', intensity: 0.48, flickerSpeed: 3.1, phase: 1.9 },
+      { x: 35 * T, y: 17 * T, radius: 68, color: 'rune', intensity: 0.5, flickerSpeed: 2.9, phase: 2.7 },
+      { x: 18 * T, y: 27 * T, radius: 70, color: 'rune', intensity: 0.46, flickerSpeed: 3.4, phase: 0.8 }
+    );
+
+    // Lush choppable Weeping Willows (salgueiro_pantano.png) & Swamp Cypresses (cipreste_pantano.png)!
+    const swampTrees: Array<[number, number, 'willow' | 'cypress']> = [
+      [13, 6, 'willow'],
+      [22, 5, 'cypress'],
+      [25, 7, 'willow'],
+      [35, 6, 'cypress'],
+      [40, 7, 'willow'],
+      [14, 18, 'cypress'],
+      [22, 18, 'willow'],
+      [25, 22, 'cypress'],
+      [38, 13, 'willow'],
+      [41, 17, 'cypress'],
+      [13, 29, 'willow'],
+      [27, 28, 'cypress'],
+      [32, 27, 'willow'],
+      [42, 11, 'cypress'],
+      [19, 10, 'willow'],
+    ];
+    swampTrees.forEach(([c, r, style], idx) => {
+      this.addTree(c * T + 4, r * T + 4, idx % 3, true, style);
+    });
+
+    // Framing perimeter cypresses & willows
+    for (let c = 11; c < this.cols - 2; c += 3) {
+      if (c >= 14 && c <= 20) continue;
+      this.addTree(c * T, 1 * T + 4, c % 3, false, c % 2 === 0 ? 'cypress' : 'willow');
+      this.addTree(c * T, 31 * T + 4, (c + 1) % 3, false, c % 2 === 0 ? 'willow' : 'cypress');
+    }
+    for (let r = 3; r <= 29; r += 3) {
+      this.addTree(45 * T + 6, r * T, r % 3, false, r % 2 === 0 ? 'cypress' : 'willow');
+    }
+
+    // 8 Harvestable Swamp Mushrooms (cogumelo_pantano.png -> forage_swamp_mushroom)
+    const mushSpots: Array<[number, number]> = [
+      [14, 9],
+      [21, 9],
+      [24, 15],
+      [35, 11],
+      [39, 16],
+      [23, 21],
+      [30, 22],
+      [16, 21],
+    ];
+    mushSpots.forEach(([c, r], idx) => this.addSwampMushroom(c * T + 6, r * T + 6, idx % 3));
+
+    // Berry bushes on dry swamp hummocks
+    this.addDenseBush(16 * T + 8, 7 * T + 6, 0, true, true);
+    this.addDenseBush(34 * T + 8, 15 * T + 6, 1, true, true);
+    this.addDenseBush(29 * T + 6, 25 * T + 6, 0, true, true);
+
+    // 3 New Animated 4x4 Silent Swamp Animals (Pettable with [E] for Animal Friendship!)
+    this.animals = [
+      this.createAnimal(
+        'animal-swamp-sapo',
+        'sapo',
+        'wildlife',
+        'animalSapoSheet',
+        { 'pt-BR': 'Sapo do Pântano', en: 'Swamp Frog' },
+        15 * T + 12,
+        17 * T + 8,
+        { minX: 12 * T, maxX: 21 * T, minY: 16 * T, maxY: 22 * T },
+        { speed: 22, size: 38, interactRadius: 48 }
+      ),
+      this.createAnimal(
+        'animal-swamp-jacare',
+        'jacare',
+        'wildlife',
+        'animalJacareSheet',
+        { 'pt-BR': 'Jacaré do Brejo', en: 'Marsh Alligator' },
+        28 * T + 8,
+        24 * T + 10,
+        { minX: 25 * T, maxX: 34 * T, minY: 20 * T, maxY: 29 * T },
+        { speed: 18, size: 52, interactRadius: 54 }
+      ),
+      this.createAnimal(
+        'animal-swamp-garca',
+        'garca',
+        'wildlife',
+        'animalGarcaSheet',
+        { 'pt-BR': 'Garça da Bruma', en: 'Mist Heron' },
+        35 * T + 10,
+        13 * T + 12,
+        { minX: 33 * T, maxX: 43 * T, minY: 8 * T, maxY: 20 * T },
+        { speed: 24, size: 46, interactRadius: 50 }
+      ),
+    ];
+  }
+
+  /**
+   * Stage 2C: Cabana da Bruxa Vespera (interior_bruxa.jpg, 16:9 640x360)
+   * Cozy-gothic witch sanctuary with solid colliders on cauldron, alchemy desk, bed & cabinets,
+   * housing Bruxa Vespera (secret love interest #3!) and her Cauldron Trade/Shop!
+   */
+  private buildWitchInterior(): void {
+    this.setupInteriorShell('interior_witch', { left: 48, right: 592, top: 150, bottom: 314 });
+
+    // Pixel-aligned solid colliders matching public/assets/interiors/interior_bruxa.jpg
+    this.colliders.push(
+      // Center fireplace + bubbling green cauldron
+      { x: 256, y: 112, w: 128, h: 66 },
+      // Left alchemy table + crystal ball
+      { x: 48, y: 180, w: 136, h: 74 },
+      // Bottom-left barrels & bench
+      { x: 48, y: 266, w: 138, h: 48 },
+      // Right witch bed + chest
+      { x: 492, y: 124, w: 100, h: 102 },
+      // Bottom-right cabinet, rocking chair & coat rack
+      { x: 444, y: 246, w: 146, h: 66 }
+    );
+
+    // Cauldron Trade & Potion Shop right in front of the glowing green cauldron
+    this.shopZones.push({ shopId: 'witch', x: 320, y: 196, radius: 68 });
+
+    // Bruxa Vespera (unique NPC — bruxa_vespera_sheet.png + bruxa_vespera_neutral.png)
+    this.addNpcEntity(
+      'npc-vespera',
+      'vespera',
+      'vespera',
+      'npcVesperaName',
+      'npcVesperaTitle',
+      298,
+      204,
+      {
+        interactRadius: 72,
+        patrolWaypoints: [
+          { x: 298, y: 204 },
+          { x: 356, y: 204 },
+          { x: 320, y: 238 },
+        ],
+      }
+    );
+
+    this.lights.push(
+      { x: 320, y: 162, radius: 140, color: 'rune', intensity: 0.56, flickerSpeed: 2.5, phase: 0.4 },
+      { x: 118, y: 206, radius: 104, color: 'lamp', intensity: 0.44, flickerSpeed: 2.0, phase: 1.5 },
+      { x: 468, y: 180, radius: 96, color: 'lamp', intensity: 0.36, flickerSpeed: 1.8, phase: 2.4 }
     );
   }
 
@@ -5599,170 +5750,48 @@ export class GameMap {
 
   private populateSquareCitizens(): void {
     const T = this.tileSize;
+    // Stage 2C: ZERO cloned spritesheets! Clarice uses her 100% unique clarice_sheet.png + clarice_neutral.png!
+    const clariceSpawn = this.findSafeWalkablePoint(16 * T, 21 * T);
     this.citizens = [
       {
-        id: 'citizen-sq-1',
-        names: { 'pt-BR': 'Aldo (Feirante)', en: 'Aldo (Market Vendor)' },
-        sheetKey: 'lucasSheet',
-        portraitNpcId: 'lucas',
-        tintHex: '#4E7A56',
-        x: 11 * T,
-        y: 12 * T,
-        dir: 'down',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 11 * T, y: 12 * T },
-          { x: 11 * T, y: 16 * T },
-          { x: 19 * T, y: 16 * T },
-          { x: 19 * T, y: 12 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 1.5,
-        patrolSpeed: 26,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'As flores silvestres da primavera estão deixando toda a Praça perfumada!',
-            en: 'Spring wildflowers are making the entire Square smell wonderful!',
-          },
-          {
-            'pt-BR': 'Ouvi dizer que os Nabos da Bruma da Fazenda Raiz-Funda voltaram a dar safra.',
-            en: 'I heard Mist-Turnips from Deep-Root Farm are back in harvest!',
-          },
-          {
-            'pt-BR': 'Se o tempo virar à noite, os lampiões novos da praça iluminam tudo.',
-            en: 'When night falls, the new square streetlamps light up the whole promenade.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-sq-2',
-        names: { 'pt-BR': 'Dona Nair (Costureira)', en: 'Mrs. Nair (Seamstress)' },
-        sheetKey: 'claraSheet',
+        id: 'citizen-sq-clarice',
+        names: { 'pt-BR': 'Clarice (Cronista da Praça)', en: 'Clarice (Town Chronicler)' },
+        sheetKey: 'clariceSheet',
         portraitNpcId: 'clara',
-        tintHex: '#7A4F7D',
-        x: 10 * T,
-        y: 21 * T,
-        dir: 'right',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 8 * T, y: 21 * T },
-          { x: 22 * T, y: 21 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 2.2,
-        patrolSpeed: 24,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'O passeio do sul ficou ótimo para caminhar depois do café na padaria.',
-            en: 'The southern promenade is lovely for a stroll after bakery coffee.',
-          },
-          {
-            'pt-BR': 'Dizem que as 12 Cartas de Alistair ainda guardam segredos por todo o vale.',
-            en: "They say Alistair's 12 Cards still hide secrets across the whole valley.",
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-sq-3',
-        names: { 'pt-BR': 'Joaquim (Carteiro)', en: 'Joaquim (Postman)' },
-        sheetKey: 'rafaelSheet',
-        portraitNpcId: 'rafael',
-        tintHex: '#3B6488',
-        x: 31 * T,
-        y: 11 * T,
-        dir: 'left',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 26 * T, y: 11 * T },
-          { x: 40 * T, y: 11 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 1.4,
-        patrolSpeed: 30,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Correspondência em dia! Com a Ponte da Capital consertada, as encomendas voam.',
-            en: 'Mail on schedule! Once the Capital Bridge is fixed, parcels will fly in.',
-          },
-          {
-            'pt-BR': 'A névoa esmeralda hoje está leve — ótimo dia para visitar a Academia.',
-            en: 'The emerald mist is light today — great weather to visit the Gym.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-sq-4',
-        names: { 'pt-BR': 'Bia (Estudante)', en: 'Bia (Student)' },
-        sheetKey: 'beatrizSheet',
-        portraitNpcId: 'beatriz',
-        tintHex: '#B86A42',
-        x: 35 * T,
-        y: 21 * T,
+        portraitAssetKey: 'clariceNeutral',
+        tintHex: '',
+        x: clariceSpawn.x,
+        y: clariceSpawn.y,
         dir: 'down',
         isMoving: false,
         animFrame: 0,
         animTimer: 0,
         patrolWaypoints: [
-          { x: 35 * T, y: 14 * T },
-          { x: 35 * T, y: 26 * T },
-          { x: 25 * T, y: 26 * T },
+          this.findSafeWalkablePoint(10 * T, 21 * T),
+          this.findSafeWalkablePoint(22 * T, 21 * T),
+          this.findSafeWalkablePoint(22 * T, 15 * T),
+          this.findSafeWalkablePoint(12 * T, 15 * T),
         ],
         patrolIndex: 1,
         patrolWaitTimer: 1.8,
-        patrolSpeed: 28,
-        interactRadius: 50,
+        patrolSpeed: 25,
+        interactRadius: 54,
+        stuckTimer: 0,
+        lastCheckX: clariceSpawn.x,
+        lastCheckY: clariceSpawn.y,
+        bypassTarget: null,
         lines: [
           {
-            'pt-BR': 'Estou catalogando flores da névoa! O Lírio da Bruma faz um chá maravilhoso.',
-            en: 'I am cataloging mist flowers! Mist Lily makes a wonderful tea.',
+            'pt-BR': 'O rio que desce da Cachoeira até o Pântano da Bruma e o mar é a verdadeira espinha dorsal de Cinzaverde!',
+            en: 'The river flowing from the Waterfall down to Mist Swamp and the sea is the true spine of Cinzaverde!',
           },
           {
-            'pt-BR': 'Você já viu o lago novo no parque ao sudeste da Praça?',
-            en: 'Have you seen the new park pond on the southeast side of the Square?',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-sq-5',
-        names: { 'pt-BR': 'Seu Otávio (Relojoeiro)', en: 'Mr. Otavio (Clockmaker)' },
-        sheetKey: 'bartolomeuSheet',
-        portraitNpcId: 'bartolomeu',
-        tintHex: '#5C6F52',
-        x: 15 * T,
-        y: 18 * T,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 15 * T, y: 18 * T },
-          { x: 15 * T, y: 27 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 2.5,
-        patrolSpeed: 22,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'A Torre do Relógio Torta nunca atrasa um segundo, mesmo com a bruma!',
-            en: 'The Crooked Clock Tower never misses a second, even in thick mist!',
+            'pt-BR': 'Se seguir pela trilha ao sudeste da Praça, perto da saída do esgoto no rio, você chega ao Pântano da Bruxa Vespera.',
+            en: 'Follow the trail southeast of the Square near the river sewer outfall to reach Witch Vespera’s Mist Swamp.',
           },
           {
-            'pt-BR': 'Sempre bom ver sangue novo trabalhando duro na Fazenda Raiz-Funda.',
-            en: 'Always heartening to see new energy thriving on Deep-Root Farm.',
+            'pt-BR': 'O Jardineiro Bento conhece cada flor e cada história antiga das famílias do vale — vale muito conversar com ele!',
+            en: 'Gardener Bento knows every flower and old family tale in the valley — chatting with him is always worth it!',
           },
         ],
         nextLineIndex: 0,
@@ -5771,176 +5800,13 @@ export class GameMap {
   }
 
   private populateChurchCitizens(): void {
-    const T = this.tileSize;
-    this.citizens = [
-      {
-        id: 'citizen-ch-1',
-        names: { 'pt-BR': 'Dona Celeste (Coralista)', en: 'Mrs. Celeste (Choir)' },
-        sheetKey: 'mariaHelenaSheet',
-        portraitNpcId: 'maria_helena',
-        tintHex: '#4C6488',
-        x: 15 * T,
-        y: 17 * T,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 15 * T, y: 17 * T },
-          { x: 15 * T, y: 25 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 2.4,
-        patrolSpeed: 22,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'O silêncio do jardim da Igreja renova a alma de qualquer morador.',
-            en: 'The stillness of the Church garden restores every villager’s spirit.',
-          },
-          {
-            'pt-BR': 'Quando os vitrais acendem à noite, toda a colina fica dourada.',
-            en: 'When the stained glass glows at night, the whole hilltop turns golden.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-ch-2',
-        names: { 'pt-BR': 'Irmão Tomás (Jardineiro)', en: 'Brother Tomas (Gardener)' },
-        sheetKey: 'silasSheet',
-        portraitNpcId: 'silas',
-        tintHex: '#4E7652',
-        x: 29 * T,
-        y: 13 * T,
-        dir: 'right',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 25 * T, y: 13 * T },
-          { x: 35 * T, y: 13 * T },
-          { x: 35 * T, y: 24 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 2.0,
-        patrolSpeed: 24,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Plantei lavanda cinza nos vasos novos — os corvos até respeitam os canteiros!',
-            en: 'I planted ash lavender in the new vases — even the crows respect the beds!',
-          },
-          {
-            'pt-BR': 'Dizem que Alistair Vane meditava perto dos bancos de pedra ao entardecer.',
-            en: 'Folks say Alistair Vane used to meditate by the stone benches at dusk.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-ch-3',
-        names: { 'pt-BR': 'Clara-Luz (Peregrina)', en: 'Clara-Luz (Pilgrim)' },
-        sheetKey: 'liviaSheet',
-        portraitNpcId: 'livia',
-        tintHex: '#8C5B6E',
-        x: 22 * T,
-        y: 25 * T,
-        dir: 'left',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 18 * T, y: 25 * T },
-          { x: 32 * T, y: 25 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 2.1,
-        patrolSpeed: 23,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Vim de longe só para ouvir as histórias sobre a Lenda das 12 Cartas.',
-            en: 'I traveled from afar just to hear tales of the Legend of the 12 Cards.',
-          },
-          {
-            'pt-BR': 'O ar aqui em cima tem cheiro de chuva limpa e lírios da bruma.',
-            en: 'The air up here smells of clean rain and mist lilies.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-    ];
+    // Stage 2C: Zero duplicate-sheet citizens on Church map (Padre Tenório & Maria Helena are unique here)
+    this.citizens = [];
   }
 
   private populateBeachCitizens(): void {
-    const T = this.tileSize;
-    this.citizens = [
-      {
-        id: 'citizen-bc-1',
-        names: { 'pt-BR': 'Bento (Pescador)', en: 'Bento (Angler)' },
-        sheetKey: 'mateusSheet',
-        portraitNpcId: 'mateus',
-        tintHex: '#3D6D8A',
-        x: 20 * T,
-        y: 12 * T,
-        dir: 'right',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 18 * T, y: 12 * T },
-          { x: 32 * T, y: 12 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 2.3,
-        patrolSpeed: 24,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Um bom Ensopado de Peixe na lareira dá energia para atravessar o vale inteiro!',
-            en: 'A hearty Fish Stew on the fireplace gives energy to cross the whole valley!',
-          },
-          {
-            'pt-BR': 'Depois das 17h a maré baixa revela segredos lá no trapiche do leste.',
-            en: 'After 5 PM low tide reveals secrets out on the eastern jetty.',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-      {
-        id: 'citizen-bc-2',
-        names: { 'pt-BR': 'Marina (Veranista)', en: 'Marina (Beachgoer)' },
-        sheetKey: 'sofiaSheet',
-        portraitNpcId: 'sofia',
-        tintHex: '#C27A54',
-        x: 34 * T,
-        y: 9 * T,
-        dir: 'down',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [
-          { x: 28 * T, y: 9 * T },
-          { x: 40 * T, y: 9 * T },
-        ],
-        patrolIndex: 1,
-        patrolWaitTimer: 2.0,
-        patrolSpeed: 25,
-        interactRadius: 50,
-        lines: [
-          {
-            'pt-BR': 'Adoro observar as gaivotas e ouvir as ondas batendo no cais novo.',
-            en: 'I love watching the seagulls and listening to waves lapping the new pier.',
-          },
-          {
-            'pt-BR': 'Dizem que um Navio Fantasma às vezes brilha nas águas calmas à noite...',
-            en: 'Rumors say a Ghost Ship sometimes shimmers out on the calm water at night...',
-          },
-        ],
-        nextLineIndex: 0,
-      },
-    ];
+    // Stage 2C: Zero duplicate-sheet citizens on Beach map (Mateus & Sofia are unique here)
+    this.citizens = [];
   }
 
   public faceCitizenToward(c: TownCitizenEntity, px: number, py: number): void {
@@ -5964,6 +5830,7 @@ export class GameMap {
       const distPlayer = Math.hypot(playerX - c.x, playerY - c.y);
       if (distPlayer <= 66) {
         this.faceCitizenToward(c, playerX, playerY);
+        c.stuckTimer = 0;
         continue;
       }
       if (frozen || c.patrolWaypoints.length < 2) {
@@ -5975,19 +5842,27 @@ export class GameMap {
         c.patrolWaitTimer -= safeDt;
         c.isMoving = false;
         c.animFrame = 0;
+        c.stuckTimer = 0;
         continue;
       }
-      const target = c.patrolWaypoints[c.patrolIndex % c.patrolWaypoints.length];
-      const dx = target.x - c.x;
-      const dy = target.y - c.y;
+      const activeTarget = c.bypassTarget ?? c.patrolWaypoints[c.patrolIndex % c.patrolWaypoints.length];
+      const dx = activeTarget.x - c.x;
+      const dy = activeTarget.y - c.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= 4) {
-        c.patrolIndex = (c.patrolIndex + 1) % c.patrolWaypoints.length;
-        c.patrolWaitTimer = 1.6 + Math.random() * 2.2;
+      if (dist <= 5) {
+        if (c.bypassTarget) {
+          c.bypassTarget = null;
+        } else {
+          c.patrolIndex = (c.patrolIndex + 1) % c.patrolWaypoints.length;
+          c.patrolWaitTimer = 1.6 + Math.random() * 2.0;
+        }
         c.isMoving = false;
         c.animFrame = 0;
+        c.stuckTimer = 0;
         continue;
       }
+      const prevX = c.x;
+      const prevY = c.y;
       const step = Math.min(dist, c.patrolSpeed * safeDt);
       const nextX = c.x + (dx / dist) * step;
       const nextY = c.y + (dy / dist) * step;
@@ -6000,13 +5875,39 @@ export class GameMap {
         c.y = nextY;
         moved = true;
       }
-      if (!moved) {
-        c.patrolIndex = (c.patrolIndex + 1) % c.patrolWaypoints.length;
-        c.patrolWaitTimer = 1.0;
+
+      // Smart anti-stuck detector: if displaced < 2px over 0.6s, steer laterally around obstacle!
+      const movedDist = Math.hypot(c.x - (c.lastCheckX ?? prevX), c.y - (c.lastCheckY ?? prevY));
+      if (!moved || movedDist < 2) {
+        c.stuckTimer = (c.stuckTimer ?? 0) + safeDt;
+      } else {
+        c.stuckTimer = 0;
+        c.lastCheckX = c.x;
+        c.lastCheckY = c.y;
+      }
+
+      if (!moved || (c.stuckTimer ?? 0) > 0.6) {
+        c.stuckTimer = 0;
+        c.lastCheckX = c.x;
+        c.lastCheckY = c.y;
+        const perpX = -(dy / (dist || 1)) * 44;
+        const perpY = (dx / (dist || 1)) * 44;
+        const candA = { x: c.x + perpX, y: c.y + perpY };
+        const candB = { x: c.x - perpX, y: c.y - perpY };
+        if (!c.bypassTarget && !this.collidesWithWorld(candA.x, candA.y, 10, 12)) {
+          c.bypassTarget = candA;
+        } else if (!c.bypassTarget && !this.collidesWithWorld(candB.x, candB.y, 10, 12)) {
+          c.bypassTarget = candB;
+        } else {
+          c.bypassTarget = null;
+          c.patrolIndex = (c.patrolIndex + 1) % c.patrolWaypoints.length;
+          c.patrolWaitTimer = 0.6;
+        }
         c.isMoving = false;
         c.animFrame = 0;
         continue;
       }
+
       c.isMoving = true;
       if (Math.abs(dx) >= Math.abs(dy)) {
         c.dir = dx < 0 ? 'left' : 'right';
@@ -6414,17 +6315,22 @@ export class GameMap {
         continue;
       }
 
-      const target = npc.patrolWaypoints[npc.patrolIndex % npc.patrolWaypoints.length];
+      const target = npc.bypassTarget ?? npc.patrolWaypoints[npc.patrolIndex % npc.patrolWaypoints.length];
       const dx = target.x - npc.x;
       const dy = target.y - npc.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist <= 3) {
-        npc.patrolIndex = (npc.patrolIndex + 1) % npc.patrolWaypoints.length;
-        npc.patrolWaitTimer = npc.isExercising
-          ? 1.1 + ((npc.patrolIndex * 0.5) % 1.0)
-          : 2.2 + ((npc.patrolIndex * 0.9 + npc.phaseOffset) % 2.4);
-        npc.lookAroundTimer = 1.1;
+      if (dist <= 4) {
+        if (npc.bypassTarget) {
+          npc.bypassTarget = null;
+        } else {
+          npc.patrolIndex = (npc.patrolIndex + 1) % npc.patrolWaypoints.length;
+          npc.patrolWaitTimer = npc.isExercising
+            ? 1.1 + ((npc.patrolIndex * 0.5) % 1.0)
+            : 2.2 + ((npc.patrolIndex * 0.9 + npc.phaseOffset) % 2.4);
+          npc.lookAroundTimer = 1.1;
+        }
+        npc.stuckTimer = 0;
         npc.isMoving = false;
         npc.animFrame = 0;
         npc.animTimer = 0;
@@ -6432,6 +6338,8 @@ export class GameMap {
       }
 
       const safeDt = Math.min(Math.max(dt, 0), 0.05);
+      const prevX = npc.x;
+      const prevY = npc.y;
       const step = Math.min(dist, npc.patrolSpeed * safeDt);
       const nx = npc.x + (dx / dist) * step;
       const ny = npc.y + (dy / dist) * step;
@@ -6439,6 +6347,7 @@ export class GameMap {
       // Never walk directly onto the player's feet
       if (Math.hypot(playerX - nx, playerY - ny) < 28) {
         this.faceNpcToward(npc, playerX, playerY);
+        npc.stuckTimer = 0;
         continue;
       }
 
@@ -6452,9 +6361,34 @@ export class GameMap {
         npc.y = ny;
         moved = true;
       }
-      if (!moved) {
-        npc.patrolIndex = (npc.patrolIndex + 1) % npc.patrolWaypoints.length;
-        npc.patrolWaitTimer = 1.2;
+
+      // Smart anti-stuck detector (> 0.6s with < 2px displacement -> perpendicular lateral bypass!)
+      const movedDist = Math.hypot(npc.x - (npc.lastCheckX ?? prevX), npc.y - (npc.lastCheckY ?? prevY));
+      if (!moved || movedDist < 2) {
+        npc.stuckTimer = (npc.stuckTimer ?? 0) + safeDt;
+      } else {
+        npc.stuckTimer = 0;
+        npc.lastCheckX = npc.x;
+        npc.lastCheckY = npc.y;
+      }
+
+      if (!moved || (npc.stuckTimer ?? 0) > 0.6) {
+        npc.stuckTimer = 0;
+        npc.lastCheckX = npc.x;
+        npc.lastCheckY = npc.y;
+        const perpX = -(dy / (dist || 1)) * 44;
+        const perpY = (dx / (dist || 1)) * 44;
+        const candA = { x: npc.x + perpX, y: npc.y + perpY };
+        const candB = { x: npc.x - perpX, y: npc.y - perpY };
+        if (!npc.bypassTarget && !this.collidesWithWorld(candA.x, candA.y, 10, 12, npc.colliderRef)) {
+          npc.bypassTarget = candA;
+        } else if (!npc.bypassTarget && !this.collidesWithWorld(candB.x, candB.y, 10, 12, npc.colliderRef)) {
+          npc.bypassTarget = candB;
+        } else {
+          npc.bypassTarget = null;
+          npc.patrolIndex = (npc.patrolIndex + 1) % npc.patrolWaypoints.length;
+          npc.patrolWaitTimer = 0.7;
+        }
         npc.isMoving = false;
         npc.animFrame = 0;
         npc.animTimer = 0;

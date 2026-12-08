@@ -319,6 +319,12 @@ export interface TranslationDictionary {
   npcHenriqueTitle: string;
   npcJoseliaName: string;
   npcJoseliaTitle: string;
+  npcBentoName: string;
+  npcBentoTitle: string;
+  npcVesperaName: string;
+  npcVesperaTitle: string;
+  locationSwampName: string;
+  locationWitchCabinName: string;
   salonChairPromptXbox: string;
   salonChairPromptKeyboard: string;
   salonCharismaBuffHudBadge: string;
@@ -919,6 +925,12 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcHenriqueTitle: 'Médico Chefe da Clínica',
     npcJoseliaName: 'Enfermeira Josélia',
     npcJoseliaTitle: 'Enfermeira da Clínica',
+    npcBentoName: 'Sr. Bento Relojoeiro',
+    npcBentoTitle: 'Relojoeiro da Praça',
+    npcVesperaName: 'Bruxa Vespera',
+    npcVesperaTitle: 'Herbalista do Pântano',
+    locationSwampName: 'Pântano da Bruma',
+    locationWitchCabinName: 'Cabana da Bruxa Vespera',
     salonChairPromptXbox: '[A] Cadeira de Beleza (Cabelo & +5 Carisma)',
     salonChairPromptKeyboard: '[E] Cadeira de Beleza (Cabelo & +5 Carisma)',
     salonCharismaBuffHudBadge: '+5 Carisma (Salão)',
@@ -1513,6 +1525,12 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcHenriqueTitle: 'Clinic Chief Physician',
     npcJoseliaName: 'Nurse Josélia',
     npcJoseliaTitle: 'Clinic Head Nurse',
+    npcBentoName: 'Mr. Bento the Clockmaker',
+    npcBentoTitle: 'Square Clockmaker',
+    npcVesperaName: 'Witch Vespera',
+    npcVesperaTitle: 'Swamp Herbalist',
+    locationSwampName: 'Mist Swamp',
+    locationWitchCabinName: "Witch Vespera's Cabin",
     salonChairPromptXbox: '[A] Styling Chair (Hair & +5 Charisma)',
     salonChairPromptKeyboard: '[E] Styling Chair (Hair & +5 Charisma)',
     salonCharismaBuffHudBadge: '+5 Charisma (Salon)',

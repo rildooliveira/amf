@@ -105,6 +105,8 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     samira: null,
     henrique: null,
     joselia: null,
+    bento: null,
+    vespera: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -151,9 +153,13 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
       maxHearts: 10,
       progressInHeart: 0,
       giftedToday: false,
+      talkedToday: false,
       romanceEligible: NPC_CATALOG[id].romanceEligible,
-      romanceCompatible:
-        NPC_CATALOG[id].romanceEligible && NPC_CATALOG[id].gender === 'female',
+      romanceCompatible: NPC_CATALOG[id].romanceEligible,
+      loveUnlocked: false,
+      lovePoints: 0,
+      loveHearts: 0,
+      storyStage: 1,
       isDating: false,
       isSpouse: false,
       canDate: false,
@@ -315,6 +321,8 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   placedHousePlushies: [],
   arcadeHighScores: {},
   faintOverlayMessage: null,
+  animalFriendship: {},
+  claimedNpcStoryMilestones: [],
 };
 
 export default function App() {
@@ -632,6 +640,7 @@ export default function App() {
                         if (snapshot.currentMap === 'quarry') return t.locationQuarryName;
                         if (snapshot.currentMap === 'waterfall') return t.locationWaterfallName;
                         if (snapshot.currentMap === 'sewers') return t.locationSewersName;
+                        if (snapshot.currentMap === 'swamp') return t.locationSwampName;
                         if (snapshot.currentMap === 'mines') {
                           return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}`;
                         }
@@ -1494,8 +1503,8 @@ export default function App() {
                   context={snapshot.salonContext}
                   salonCharismaBuffActive={snapshot.salonCharismaBuffActive}
                   onClose={() => engineRef.current?.closeSalon()}
-                  onConfirm={(style, color) =>
-                    engineRef.current?.confirmSalonHaircut(style, color)
+                  onConfirm={(style, color, bodyType) =>
+                    engineRef.current?.confirmSalonHaircut(style, color, bodyType)
                   }
                   onRefreshLook={() => engineRef.current?.confirmSalonRefresh()}
                 />
