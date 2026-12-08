@@ -14,6 +14,7 @@ import {
   Shield,
   Sparkles,
   Sun,
+  Ticket,
   Trophy,
   Zap,
 } from 'lucide-react';
@@ -42,8 +43,10 @@ import { NpcActionMenu } from './components/NpcActionMenu';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { ProfessionModal } from './components/ProfessionModal';
 import { RadialWheel } from './components/RadialWheel';
+import { ArcadeMinigamesModal } from './components/ArcadeMinigamesModal';
 import { SalonModal } from './components/SalonModal';
 import { ShopModal } from './components/ShopModal';
+import { TavernMinigamesModal } from './components/TavernMinigamesModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import { getAchievementDef } from './game/achievements';
 import { LEGEND_CARDS_CATALOG } from './game/cards';
@@ -99,6 +102,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     sofia: null,
     arthur: null,
     valentin: null,
+    samira: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -295,6 +299,10 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   placedSprinklersCount: 0,
   hasMagnetRing: false,
   salonOpen: false,
+  salonContext: 'atelier',
+  salonCharismaBuffActive: false,
+  arcadeTickets: 0,
+  activeMinigame: null,
   restoredTombstoneIds: [],
   tavernTrackIndex: 0,
   charismaBuffMinutes: 0,
@@ -402,6 +410,7 @@ export default function App() {
     snapshot.chestOpen ||
     snapshot.cookingOpen ||
     snapshot.salonOpen ||
+    snapshot.activeMinigame !== null ||
     snapshot.shopOpen ||
     snapshot.craftingOpenStation !== null ||
     snapshot.civicBoardOpen ||
@@ -973,6 +982,23 @@ export default function App() {
                         </div>
                       )}
 
+                      {snapshot.salonCharismaBuffActive && (
+                        <div className="parchment-frame px-2.5 py-1 border border-[#42B883]/85 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#9FE6C5] flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <Sparkles className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
+                          <span>{t.salonCharismaBuffHudBadge}</span>
+                        </div>
+                      )}
+
+                      {(snapshot.currentMap === 'interior_arcade' ||
+                        snapshot.arcadeTickets > 0) && (
+                        <div className="parchment-frame px-2.5 py-1 border border-[#E39CF7]/85 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#E39CF7] flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <Ticket className="w-3 h-3 text-[#E39CF7]" aria-hidden="true" />
+                          <span className="tabular-nums">
+                            {snapshot.arcadeTickets} {t.arcadeTicketsHudLabel}
+                          </span>
+                        </div>
+                      )}
+
                       {snapshot.hasMagnetRing && (
                         <div className="parchment-frame px-2.5 py-1 border border-[#3FE0A0]/70 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#3FE0A0] flex items-center gap-1 whitespace-nowrap shrink-0">
                           <Sparkles className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
@@ -1452,16 +1478,61 @@ export default function App() {
                 />
               )}
 
-              {/* ================= VALENTIN GOLDEN MIRROR HAIR SALON MODAL ================= */}
+              {/* ================= HAIR SALON MODAL (VALENTIN ATELIER & SAMIRA SALON) ================= */}
               {snapshot.salonOpen && (
                 <SalonModal
                   appearance={snapshot.playerAppearance}
                   equippedArmorId={snapshot.equipment.armor}
                   gold={snapshot.gold}
                   language={snapshot.language}
+                  context={snapshot.salonContext}
+                  salonCharismaBuffActive={snapshot.salonCharismaBuffActive}
                   onClose={() => engineRef.current?.closeSalon()}
                   onConfirm={(style, color) =>
                     engineRef.current?.confirmSalonHaircut(style, color)
+                  }
+                  onRefreshLook={() => engineRef.current?.confirmSalonRefresh()}
+                />
+              )}
+
+              {/* ================= TAVERN BAR MINIGAMES (DARTS, POOL, POKER) ================= */}
+              {(snapshot.activeMinigame === 'tavern_darts' ||
+                snapshot.activeMinigame === 'tavern_pool' ||
+                snapshot.activeMinigame === 'tavern_poker') && (
+                <TavernMinigamesModal
+                  game={snapshot.activeMinigame}
+                  gold={snapshot.gold}
+                  language={snapshot.language}
+                  onClose={() => engineRef.current?.closeMinigame()}
+                  onSpendGold={(amount) =>
+                    engineRef.current?.spendGoldForMinigame(amount) ?? false
+                  }
+                  onGrantReward={(reward) =>
+                    engineRef.current?.grantTavernMinigameReward(reward)
+                  }
+                />
+              )}
+
+              {/* ================= ARCADE MINIGAMES & TICKET PRIZE COUNTER ================= */}
+              {(snapshot.activeMinigame === 'arcade_shooter' ||
+                snapshot.activeMinigame === 'arcade_snake' ||
+                snapshot.activeMinigame === 'arcade_claw' ||
+                snapshot.activeMinigame === 'arcade_prizes') && (
+                <ArcadeMinigamesModal
+                  station={snapshot.activeMinigame}
+                  gold={snapshot.gold}
+                  tickets={snapshot.arcadeTickets}
+                  ownedFurniture={snapshot.ownedFurnitureIds}
+                  language={snapshot.language}
+                  onClose={() => engineRef.current?.closeMinigame()}
+                  onSpendGold={(amount) =>
+                    engineRef.current?.spendGoldForMinigame(amount) ?? false
+                  }
+                  onGrantArcadeReward={(reward) =>
+                    engineRef.current?.grantArcadeReward(reward)
+                  }
+                  onRedeemPrize={(prizeId) =>
+                    engineRef.current?.redeemArcadePrize(prizeId)
                   }
                 />
               )}

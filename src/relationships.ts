@@ -19,7 +19,8 @@ export type NpcId =
   | 'beatriz'
   | 'sofia'
   | 'arthur'
-  | 'valentin';
+  | 'valentin'
+  | 'samira';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -351,6 +352,21 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
       en: 'Charming artist newly arrived at Central Square. Paints exclusive Cinzaverde canvases, tailors gala attire, and styles hair before his golden mirror.',
     },
   },
+  samira: {
+    id: 'samira',
+    gender: 'none',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Samira Brilho-da-Bruma', en: 'Samira Mist-Glow' },
+    roles: {
+      'pt-BR': 'Cabeleireira & Dona do Salão Brilho da Bruma',
+      en: 'Hairstylist & Owner of Mist Glow Salon',
+    },
+    bio: {
+      'pt-BR':
+        'Drag queen radiante, acolhedora e espirituosa que trocou a correria da capital pela paz de Cinzaverde para realizar o sonho de abrir seu próprio salão. Adora flores aromáticas e mel silvestre.',
+      en: 'Joyful, graceful, warm-hearted drag queen who traded the rush of the capital for the calm of Cinzaverde to fulfill her dream of opening her own salon. Loves fragrant flowers and wild honey.',
+    },
+  },
 };
 
 export function isRomanceCompatible(playerGender: GenderId, npcId: NpcId): boolean {
@@ -509,6 +525,27 @@ export function evaluateGiftPreference(
     return { tier: 'neutral', affinityDelta: 20 };
   }
 
+  if (npcId === 'samira') {
+    if (
+      itemId === 'flower_lirio_bruma' ||
+      itemId === 'flower_lavanda_cinza' ||
+      itemId === 'flower_rosa_noturna' ||
+      itemId === 'flower_mist_lotus' ||
+      itemId === 'honey_mist'
+    ) {
+      return { tier: 'love', affinityDelta: 90 };
+    }
+    if (
+      itemId === 'flower_dente_ouro' ||
+      itemId === 'honey_wild' ||
+      itemId === 'food_mist_cocktail' ||
+      itemId === 'food_clara_bread'
+    ) {
+      return { tier: 'like', affinityDelta: 50 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
   if (npcId === 'tenorio' || npcId === 'maria_helena') {
     if (itemId === 'food_clara_bread' || itemId === 'crop_ash_fennel') {
       return { tier: 'love', affinityDelta: 75 };
@@ -555,6 +592,7 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     sofia: value,
     arthur: value,
     valentin: value,
+    samira: value,
   };
 }
 

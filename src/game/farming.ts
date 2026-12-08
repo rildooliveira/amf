@@ -122,8 +122,10 @@ export type ItemId =
   | 'food_barley_cider'
   | 'food_lantern_soup'
   | 'food_mist_coffee'
+  | 'food_mist_cocktail'
   | 'flower_mist_lotus'
-  | 'farm_warp_totem';
+  | 'farm_warp_totem'
+  | 'gear_lucky_ring';
 
 /** Backward-compatible alias used by icons/hotbar */
 export type HotbarItemId = ItemId;
@@ -1222,6 +1224,28 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       en: 'Use with [X]/[Space] anywhere in the Valley to teleport straight back to Deep-Root Farm!',
     },
     sellPrice: 80,
+    energyRestore: null,
+  },
+  food_mist_cocktail: {
+    id: 'food_mist_cocktail',
+    kind: 'food',
+    names: { 'pt-BR': 'Coquetel da Bruma', en: 'Mist Cocktail' },
+    descriptions: {
+      'pt-BR': 'Drinque aromático esmeralda do Bar O Lampião Torto. Restaura +65 Energia e concede +6 Carisma temporário!',
+      en: 'Aromatic emerald cocktail from The Crooked Lantern. Restores +65 Energy and grants +6 temporary Charisma!',
+    },
+    sellPrice: 80,
+    energyRestore: 65,
+  },
+  gear_lucky_ring: {
+    id: 'gear_lucky_ring',
+    kind: 'gear',
+    names: { 'pt-BR': 'Anel da Sorte', en: 'Lucky Ring' },
+    descriptions: {
+      'pt-BR': 'Slot Amuleto (+4 Sorte/Sab., +6% Velocidade, +2 DEF, +10 HP). Prêmio lendário do Fliperama Pixel & Vapor!',
+      en: 'Amulet slot (+4 Luck/Wis, +6% Speed, +2 DEF, +10 HP). Legendary prize from Pixel & Steam Arcade!',
+    },
+    sellPrice: 380,
     energyRestore: null,
   },
 };

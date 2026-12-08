@@ -21,7 +21,9 @@ export type FurnitureId =
   | 'table_lamp'
   | 'wooden_crib'
   | 'atelier_painting_mist'
-  | 'atelier_painting_valley';
+  | 'atelier_painting_valley'
+  | 'plush_mist_slime'
+  | 'trophy_gamer_cinzaverde';
 
 export type OutfitId =
   | 'farm_default'
@@ -152,6 +154,28 @@ export const FURNITURE_CATALOG: Record<FurnitureId, FurnitureDef> = {
     },
     houseX: 392,
     houseY: 84,
+  },
+  plush_mist_slime: {
+    id: 'plush_mist_slime',
+    price: 0,
+    names: { 'pt-BR': 'Pelúcia de Slime da Névoa', en: 'Mist Slime Plushie' },
+    descriptions: {
+      'pt-BR': 'Pelúcia fofinha esmeralda conquistada no Fliperama Pixel & Vapor! Decora a mesa da sua Casa.',
+      en: 'Soft emerald plushie won at Pixel & Steam Arcade! Decorates your Farmhouse.',
+    },
+    houseX: 162,
+    houseY: 222,
+  },
+  trophy_gamer_cinzaverde: {
+    id: 'trophy_gamer_cinzaverde',
+    price: 0,
+    names: { 'pt-BR': 'Troféu Gamer de Cinzaverde', en: 'Cinzaverde Gamer Trophy' },
+    descriptions: {
+      'pt-BR': 'Troféu dourado de campeão do Fliperama Pixel & Vapor! Brilha orgulhosamente na sua Casa.',
+      en: 'Golden champion trophy from Pixel & Steam Arcade! Shines proudly in your Farmhouse.',
+    },
+    houseX: 470,
+    houseY: 214,
   },
 };
 
@@ -424,14 +448,14 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: '"The Crooked Lantern" Tavern',
     },
     subtitles: {
-      'pt-BR': 'Coração social noturno de Cinzaverde · Cidra (+Carisma), Sopa Quente e Café da Névoa (+25% Vel.).',
-      en: 'Cinzaverde’s evening hearth · Cider (+Charisma), Warm Soup, and Mist Coffee (+25% Speed).',
+      'pt-BR': 'Bar & Salão de Jogos · Cidra, Coquetel da Bruma (+Carisma), Sopa Quente e Café da Névoa (+25% Vel.).',
+      en: 'Bar & Games Hall · Cider, Mist Cocktail (+Charisma), Warm Soup, and Mist Coffee (+25% Speed).',
     },
     offers: [
       { offerId: 'tavern_barley_cider', kind: 'item', itemId: 'food_barley_cider', price: 120 },
-      { offerId: 'tavern_lantern_soup', kind: 'item', itemId: 'food_lantern_soup', price: 180 },
+      { offerId: 'tavern_mist_cocktail', kind: 'item', itemId: 'food_mist_cocktail', price: 160 },
       { offerId: 'tavern_mist_coffee', kind: 'item', itemId: 'food_mist_coffee', price: 150 },
-      { offerId: 'tavern_clara_bread', kind: 'item', itemId: 'food_clara_bread', price: 290 },
+      { offerId: 'tavern_lantern_soup', kind: 'item', itemId: 'food_lantern_soup', price: 180 },
     ],
   },
   sewer: {
@@ -514,3 +538,60 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     ],
   },
 };
+
+export interface ArcadePrizeEntry {
+  id: string;
+  ticketCost: number;
+  kind: 'furniture' | 'item';
+  furnitureId?: FurnitureId;
+  itemId?: ItemId;
+  names: Record<Language, string>;
+  descriptions: Record<Language, string>;
+}
+
+export const ARCADE_PRIZE_CATALOG: readonly ArcadePrizeEntry[] = [
+  {
+    id: 'prize_slime_plush',
+    ticketCost: 80,
+    kind: 'furniture',
+    furnitureId: 'plush_mist_slime',
+    names: { 'pt-BR': 'Pelúcia de Slime da Névoa', en: 'Mist Slime Plushie' },
+    descriptions: {
+      'pt-BR': 'Decoração exclusiva e fofinha para sua Casa na Fazenda Raiz-Funda!',
+      en: 'Exclusive cozy plushie decoration installed inside your Farmhouse!',
+    },
+  },
+  {
+    id: 'prize_gamer_trophy',
+    ticketCost: 140,
+    kind: 'furniture',
+    furnitureId: 'trophy_gamer_cinzaverde',
+    names: { 'pt-BR': 'Troféu Gamer de Cinzaverde', en: 'Cinzaverde Gamer Trophy' },
+    descriptions: {
+      'pt-BR': 'Troféu dourado de campeão de fliperama exposto com destaque na sua Casa.',
+      en: 'Golden arcade champion trophy displayed proudly inside your Farmhouse.',
+    },
+  },
+  {
+    id: 'prize_lucky_ring',
+    ticketCost: 180,
+    kind: 'item',
+    itemId: 'gear_lucky_ring',
+    names: { 'pt-BR': 'Anel da Sorte', en: 'Lucky Ring' },
+    descriptions: {
+      'pt-BR': 'Amuleto equipável (+4 Sorte/Sab., +6% Velocidade, +2 DEF, +10 HP)!',
+      en: 'Equippable amulet (+4 Luck/Wis, +6% Speed, +2 DEF, +10 HP)!',
+    },
+  },
+  {
+    id: 'prize_mine_bomb',
+    ticketCost: 35,
+    kind: 'item',
+    itemId: 'mine_bomb',
+    names: { 'pt-BR': 'Bomba das Minas', en: 'Mine Bomb' },
+    descriptions: {
+      'pt-BR': 'Explode rochas em área nas Catacumbas. Pode ser trocada várias vezes!',
+      en: 'Blasts rocks in an area inside the Catacombs. Repeatable prize!',
+    },
+  },
+];

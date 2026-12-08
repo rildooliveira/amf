@@ -16,7 +16,9 @@ export type InteriorFloorTheme =
   | 'lab_stone'
   | 'tavern_wood'
   | 'greenhouse_soil'
-  | 'atelier_parquet';
+  | 'atelier_parquet'
+  | 'salon_emerald'
+  | 'arcade_retro';
 
 export interface BuildingDoorZone {
   id: string;
@@ -75,6 +77,8 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_tavern',
   'interior_greenhouse',
   'interior_atelier',
+  'interior_salon',
+  'interior_arcade',
 ];
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
@@ -468,6 +472,58 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientG: 38,
     ambientB: 46,
     ambientAlpha: 0.03,
+  },
+  interior_salon: {
+    id: 'interior_salon',
+    names: {
+      'pt-BR': 'Salão "Brilho da Bruma" da Samira',
+      en: 'Samira\'s "Mist Glow" Beauty Salon',
+    },
+    floorTheme: 'salon_emerald',
+    bgAssetKey: 'interiorSalao',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 284,
+    exitMatRect: { x: 286, y: 298, w: 68, h: 36 },
+    returnMap: 'square',
+    returnX: 31.5 * T,
+    returnY: 23.6 * T,
+    wallMain: '#283F3B',
+    wallTrim: '#D9B45B',
+    ambientR: 48,
+    ambientG: 42,
+    ambientB: 36,
+    ambientAlpha: 0.03,
+  },
+  interior_arcade: {
+    id: 'interior_arcade',
+    names: {
+      'pt-BR': 'Fliperama "Pixel & Vapor"',
+      en: '"Pixel & Steam" Arcade',
+    },
+    floorTheme: 'arcade_retro',
+    bgAssetKey: 'interiorFliperama',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 284,
+    exitMatRect: { x: 286, y: 298, w: 68, h: 36 },
+    returnMap: 'square',
+    returnX: 18.5 * T,
+    returnY: 23.6 * T,
+    wallMain: '#23273D',
+    wallTrim: '#E8A849',
+    ambientR: 32,
+    ambientG: 28,
+    ambientB: 54,
+    ambientAlpha: 0.04,
   },
 };
 

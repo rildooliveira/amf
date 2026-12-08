@@ -119,6 +119,14 @@ export const GEAR_STATS_CATALOG: Partial<Record<ItemId, GearStatsDef>> = {
     speedBonusPct: 0,
     luckWisdomBonus: 4,
   },
+  gear_lucky_ring: {
+    slot: 'amulet',
+    atkBonus: 0,
+    defBonus: 2,
+    hpBonus: 10,
+    speedBonusPct: 6,
+    luckWisdomBonus: 4,
+  },
 };
 
 export interface ToolUpgradeTierDef {
@@ -477,6 +485,8 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'interior_helena':
     case 'interior_tavern':
     case 'interior_atelier':
+    case 'interior_salon':
+    case 'interior_arcade':
       return 'square';
     case 'church':
     case 'interior_church':

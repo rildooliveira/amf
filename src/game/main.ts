@@ -14,7 +14,9 @@ import {
   SKIN_TONE_PALETTES,
   STARTING_OUTFIT_COLOR_OPTIONS,
 } from '../characterCreator';
-import { SALON_HAIRCUT_COST } from '../components/SalonModal';
+import { ArcadeRewardEvent } from '../components/ArcadeMinigamesModal';
+import { SALON_HAIRCUT_COST, SALON_REFRESH_BUFF_COST } from '../components/SalonModal';
+import { TavernMinigameReward } from '../components/TavernMinigamesModal';
 import {
   ALL_INTERIOR_MAP_IDS,
   BuildingDoorZone,
@@ -51,6 +53,7 @@ import {
   buildMariaTaskDialogue,
   buildPrologueScene01,
   buildRomanceNpcBark,
+  buildSamiraBark,
   buildSquareScene02,
   buildTenorioCharityDialogue,
   buildTenorioStudyDialogue,
@@ -62,6 +65,7 @@ import {
   RomanceNpcId,
 } from '../dialogue';
 import {
+  ARCADE_PRIZE_CATALOG,
   FURNITURE_CATALOG,
   FurnitureId,
   OUTFIT_CATALOG,
@@ -125,6 +129,7 @@ import {
 } from './characterStats';
 import { CivicSystem } from './civic';
 import {
+  ActiveMinigameId,
   ChestPaneFocus,
   CivicBoardTab,
   DaySummaryData,
@@ -321,6 +326,7 @@ export class GameEngine {
     sofia: 0,
     arthur: 0,
     valentin: 0,
+    samira: 0,
   };
   private toasts: ActiveToast[] = [];
   private nextToastId = 1;
@@ -375,6 +381,10 @@ export class GameEngine {
 
   // Stage 11B-3 & HD Expansion: Salon, Tavern, Greenhouse, Graveyard, Quarry, Waterfall & Sewers
   private salonOpen = false;
+  private salonContext: 'atelier' | 'samira' = 'atelier';
+  private salonCharismaBuffActive = false;
+  private arcadeTickets = 0;
+  private activeMinigame: ActiveMinigameId | null = null;
   private restoredTombstoneIds = new Set<string>();
   private adoptedAnimals: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'> = [];
   private charismaBuffMinutes = 0;
@@ -621,6 +631,9 @@ export class GameEngine {
         sofia: this.assets.getImageUrl('sofiaNeutral'),
         arthur: this.assets.getImageUrl('brunoNeutral'),
         valentin: this.assets.getImageUrl('valentinNeutral'),
+        samira:
+          this.assets.getImageUrl('samiraNeutral') ??
+          this.assets.getImageUrl('beatrizNeutral'),
       },
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
@@ -727,6 +740,10 @@ export class GameEngine {
       placedSprinklersCount: this.farming.sprinklers.length + this.farming.greenhouseSprinklers.length,
       hasMagnetRing: this.equipment.amulet === 'gear_magnet_ring',
       salonOpen: this.salonOpen,
+      salonContext: this.salonContext,
+      salonCharismaBuffActive: this.salonCharismaBuffActive,
+      arcadeTickets: this.arcadeTickets,
+      activeMinigame: this.activeMinigame,
       restoredTombstoneIds: Array.from(this.restoredTombstoneIds),
       tavernTrackIndex: this.audio.getTavernTrackIndex(),
       charismaBuffMinutes: Math.ceil(this.charismaBuffMinutes),
@@ -862,6 +879,10 @@ export class GameEngine {
       snap.placedSprinklersCount,
       snap.hasMagnetRing ? '1' : '0',
       snap.salonOpen ? '1' : '0',
+      snap.salonContext,
+      snap.salonCharismaBuffActive ? '1' : '0',
+      snap.arcadeTickets,
+      snap.activeMinigame ?? 'none',
       snap.restoredTombstoneIds.join(','),
       snap.tavernTrackIndex,
       snap.charismaBuffMinutes,
@@ -893,12 +914,14 @@ export class GameEngine {
   private getCombinedShopDiscountRate(): number {
     const outfitCharismaDiscount = this.getEquipmentBonuses().charismaBonus * 0.015;
     const ciderCharismaDiscount = this.charismaBuffMinutes > 0 ? 6 * 0.015 : 0;
+    const salonCharismaDiscount = this.salonCharismaBuffActive ? 5 * 0.015 : 0;
     return Math.min(
-      0.4,
+      0.45,
       this.civic.getShopDiscountRate() +
         this.characterStats.getCharismaShopDiscount() +
         outfitCharismaDiscount +
-        ciderCharismaDiscount
+        ciderCharismaDiscount +
+        salonCharismaDiscount
     );
   }
 
@@ -909,6 +932,7 @@ export class GameEngine {
       this.chestOpen ||
       this.cookingOpen ||
       this.salonOpen ||
+      this.activeMinigame !== null ||
       this.elevatorModalOpen ||
       this.fishing.isActive() ||
       this.dialogue.isActive() ||
@@ -1505,6 +1529,9 @@ export class GameEngine {
     } else if (npcId === 'tenorio' || npcId === 'maria_helena' || npcId === 'bruto') {
       const nodes = buildChurchOrGymNpcBark(npcId, this.barkCounters[npcId]++);
       this.dialogue.start(`${npcId}_bark`, nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'samira') {
+      const nodes = buildSamiraBark(this.barkCounters.samira++);
+      this.dialogue.start('samira_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else {
       const nodes = buildRomanceNpcBark(npcId as RomanceNpcId, {
         barkCounter: this.barkCounters[npcId]++,
@@ -2662,6 +2689,15 @@ export class GameEngine {
           lang === 'pt-BR' ? 'Cidra de Cevada: +6 Carisma (3h)!' : 'Barley Cider: +6 Charisma (3h)!',
           'affinity'
         );
+      } else if (eatenItemId === 'food_mist_cocktail') {
+        this.charismaBuffMinutes = 180;
+        const lang = this.i18n.getLanguage();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Coquetel da Bruma: +6 Carisma (3h)!'
+            : 'Mist Cocktail: +6 Charisma (3h)!',
+          'affinity'
+        );
       } else if (eatenItemId === 'food_mist_coffee') {
         this.coffeeSpeedBuffMinutes = 180;
         const lang = this.i18n.getLanguage();
@@ -2898,6 +2934,7 @@ export class GameEngine {
     this.stewSpeedBuffMinutes = 0;
     this.charismaBuffMinutes = 0;
     this.coffeeSpeedBuffMinutes = 0;
+    this.salonCharismaBuffActive = false;
     this.waterfallDateDoneToday = false;
     this.stagecoachBonusDoneToday = false;
     this.toolChargeActive = false;
@@ -3011,6 +3048,8 @@ export class GameEngine {
         restoredTombstoneIds: Array.from(this.restoredTombstoneIds),
         adoptedAnimals: [...this.adoptedAnimals],
         waterfallDateDoneToday: this.waterfallDateDoneToday,
+        arcadeTickets: this.arcadeTickets,
+        salonCharismaBuffActive: this.salonCharismaBuffActive,
       },
       equipment: { ...this.equipment },
       settings: {
@@ -3122,6 +3161,9 @@ export class GameEngine {
       this.farmMap.addAdoptedFarmAnimal(sp);
     }
     this.waterfallDateDoneToday = Boolean(data.progression.waterfallDateDoneToday);
+    this.arcadeTickets =
+      typeof data.progression.arcadeTickets === 'number' ? data.progression.arcadeTickets : 0;
+    this.salonCharismaBuffActive = Boolean(data.progression.salonCharismaBuffActive);
     this.stagecoachBonusDoneToday = false;
     this.toolLevels = {
       ...DEFAULT_TOOL_LEVELS,
@@ -3220,6 +3262,7 @@ export class GameEngine {
     this.chestOpen = false;
     this.cookingOpen = false;
     this.salonOpen = false;
+    this.activeMinigame = null;
     this.ledgerOpen = false;
     this.shopOpen = false;
     this.craftingOpenStation = null;
@@ -5209,7 +5252,8 @@ export class GameEngine {
 
   // ================= STAGE 11B-3 & HD EXPANSION INTERACTIONS =================
 
-  public openSalon(): void {
+  public openSalon(context: 'atelier' | 'samira' = 'atelier'): void {
+    this.salonContext = context;
     this.salonOpen = true;
     this.radialOpen = false;
     this.playTone(587.33, 0.07, 0.045);
@@ -5240,9 +5284,145 @@ export class GameEngine {
     this.farming.spawnBurst(this.player.x, this.player.y - 24, '#D9B45B', '#EFE4CE', 16);
     this.audio.playCoins();
     this.pushToast(
-      lang === 'pt-BR'
+      this.salonContext === 'samira'
+        ? lang === 'pt-BR'
+          ? 'Novo corte impecável no Salão Brilho da Bruma da Samira!'
+          : "Stunning new look styled at Samira's Mist-Glow Salon!"
+        : lang === 'pt-BR'
         ? 'Visual renovado no Espelho Dourado de Valentin!'
         : "Fresh look styled at Valentin's Golden Mirror!",
+      'reward'
+    );
+    this.emitSnapshot(true);
+  }
+
+  public confirmSalonRefresh(): void {
+    const lang = this.i18n.getLanguage();
+    if (this.salonCharismaBuffActive) return;
+    if (this.farming.gold < SALON_REFRESH_BUFF_COST) {
+      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+    this.farming.gold -= SALON_REFRESH_BUFF_COST;
+    this.salonCharismaBuffActive = true;
+    this.relationships.markMet('samira');
+    this.relationships.addAffinity('samira', 12);
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#7CE8A5', '#D9B45B', 20);
+    this.audio.playCoins();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? 'Visual Renovado com Samira! +5 Carisma até o fim do dia!'
+        : 'Refreshed Look with Samira! +5 Charisma until bedtime!',
+      'affinity'
+    );
+    this.emitSnapshot(true);
+  }
+
+  public openMinigame(id: ActiveMinigameId): void {
+    this.activeMinigame = id;
+    this.radialOpen = false;
+    this.playTone(587.33, 0.07, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeMinigame(): void {
+    if (this.activeMinigame === null) return;
+    this.activeMinigame = null;
+    this.playTone(392, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public spendGoldForMinigame(amount: number): boolean {
+    if (this.farming.gold < amount) {
+      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return false;
+    }
+    this.farming.gold -= amount;
+    this.audio.playCoins();
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  public grantTavernMinigameReward(reward: TavernMinigameReward): void {
+    if (reward.goldDelta > 0) {
+      this.farming.gold += reward.goldDelta;
+      this.farming.dailyGoldEarned += reward.goldDelta;
+      this.audio.playCoins();
+    }
+    if (reward.dexterityXp > 0) {
+      const dexBoost = reward.dexterityXp >= 25 ? 2 : reward.dexterityXp >= 10 ? 1 : 0;
+      if (dexBoost > 0) {
+        this.characterStats.addAttribute('dexterity', dexBoost);
+      }
+    }
+    this.pushToast(reward.summaryToast, reward.goldDelta > 0 ? 'reward' : 'affinity');
+    this.emitSnapshot(true);
+  }
+
+  public grantArcadeReward(reward: ArcadeRewardEvent): void {
+    if (reward.ticketsEarned > 0) {
+      this.arcadeTickets += reward.ticketsEarned;
+    }
+    if (reward.bonusItemId) {
+      this.farming.addItemToInventory(reward.bonusItemId, 1);
+    }
+    if (
+      reward.bonusFurnitureId &&
+      !this.ownedFurnitureIds.includes(reward.bonusFurnitureId)
+    ) {
+      this.ownedFurnitureIds.push(reward.bonusFurnitureId);
+      this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
+    }
+    this.audio.playCoins();
+    this.pushToast(reward.summaryToast, 'reward');
+    this.emitSnapshot(true);
+  }
+
+  public redeemArcadePrize(prizeId: string): void {
+    const lang = this.i18n.getLanguage();
+    const entry = ARCADE_PRIZE_CATALOG.find((p) => p.id === prizeId);
+    if (!entry) return;
+
+    if (
+      entry.kind === 'furniture' &&
+      entry.furnitureId &&
+      this.ownedFurnitureIds.includes(entry.furnitureId)
+    ) {
+      this.pushToast(
+        lang === 'pt-BR' ? 'Você já expôs este prêmio em casa!' : 'Already displayed in your farmhouse!',
+        'affinity'
+      );
+      return;
+    }
+    if (this.arcadeTickets < entry.ticketCost) {
+      this.pushToast(
+        lang === 'pt-BR' ? 'Tickets insuficientes no Fliperama!' : 'Not enough Arcade Tickets!',
+        'warning'
+      );
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+
+    if (entry.kind === 'item' && entry.itemId) {
+      const added = this.farming.addItemToInventory(entry.itemId, 1);
+      if (!added) {
+        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        return;
+      }
+      this.arcadeTickets -= entry.ticketCost;
+    } else if (entry.kind === 'furniture' && entry.furnitureId) {
+      this.arcadeTickets -= entry.ticketCost;
+      this.ownedFurnitureIds.push(entry.furnitureId);
+      this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
+    }
+
+    this.audio.playCoins();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Prêmio resgatado: ${entry.names['pt-BR']}!`
+        : `Prize redeemed: ${entry.names.en}!`,
       'reward'
     );
     this.emitSnapshot(true);
@@ -5444,7 +5624,41 @@ export class GameEngine {
     };
 
     if (checkZone(this.map.salonMirrorZone)) {
-      this.openSalon();
+      this.openSalon('atelier');
+      return true;
+    }
+    for (const chair of this.map.salonChairZones) {
+      if (checkZone(chair)) {
+        this.openSalon('samira');
+        return true;
+      }
+    }
+    if (checkZone(this.map.dartboardZone)) {
+      this.openMinigame('tavern_darts');
+      return true;
+    }
+    if (checkZone(this.map.poolTableZone)) {
+      this.openMinigame('tavern_pool');
+      return true;
+    }
+    if (checkZone(this.map.pokerTableZone)) {
+      this.openMinigame('tavern_poker');
+      return true;
+    }
+    if (checkZone(this.map.arcadeShooterZone)) {
+      this.openMinigame('arcade_shooter');
+      return true;
+    }
+    if (checkZone(this.map.arcadeSnakeZone)) {
+      this.openMinigame('arcade_snake');
+      return true;
+    }
+    if (checkZone(this.map.arcadeClawZone)) {
+      this.openMinigame('arcade_claw');
+      return true;
+    }
+    if (checkZone(this.map.arcadePrizeZone)) {
+      this.openMinigame('arcade_prizes');
       return true;
     }
     if (checkZone(this.map.jukeboxZone)) {
@@ -5524,7 +5738,9 @@ export class GameEngine {
 
   private resolveAdaptiveMusicTheme(phase: string): MusicThemeId {
     if (this.gameState !== 'PLAYING') return 'title';
-    if (this.currentMap === 'interior_tavern') return 'tavern';
+    if (this.currentMap === 'interior_tavern' || this.currentMap === 'interior_arcade') {
+      return 'tavern';
+    }
     if (this.currentMap === 'interior_greenhouse') return 'farm_day';
     if (isInteriorMap(this.currentMap)) {
       return this.currentMap === 'house' ? 'farm_day' : 'town_church';
@@ -5638,6 +5854,8 @@ export class GameEngine {
       if (input.justPressed.cancel || input.justPressed.start) {
         this.closeSalon();
       }
+    } else if (this.activeMinigame !== null) {
+      // Minigame modals handle their own Gamepad + Keyboard controls cleanly
     } else if (this.worldMapOpen) {
       if (
         input.justPressed.cancel ||
@@ -6007,11 +6225,76 @@ export class GameEngine {
         const keyBtn = isXbox ? '[A]' : '[E]';
         const inZone = (z: { x: number; y: number; radius: number } | null): boolean =>
           z !== null && Math.hypot(this.player.x - z.x, this.player.y - z.y) <= z.radius;
+        const nearChair = this.map.salonChairZones.find((c) => inZone(c)) ?? null;
         if (inZone(this.map.salonMirrorZone) && this.map.salonMirrorZone) {
           worldPrompt = {
             x: this.map.salonMirrorZone.x,
             y: this.map.salonMirrorZone.y - 34,
             text: `${keyBtn} ${lang === 'pt-BR' ? 'Espelho Dourado (Cortar Cabelo · 50g)' : 'Golden Mirror (Hair Salon · 50g)'}`,
+          };
+        } else if (nearChair) {
+          worldPrompt = {
+            x: nearChair.x,
+            y: nearChair.y - 34,
+            text: isXbox
+              ? this.i18n.t('salonChairPromptXbox')
+              : this.i18n.t('salonChairPromptKeyboard'),
+          };
+        } else if (inZone(this.map.dartboardZone) && this.map.dartboardZone) {
+          worldPrompt = {
+            x: this.map.dartboardZone.x,
+            y: this.map.dartboardZone.y - 32,
+            text: isXbox
+              ? this.i18n.t('tavernDartsPromptXbox')
+              : this.i18n.t('tavernDartsPromptKeyboard'),
+          };
+        } else if (inZone(this.map.poolTableZone) && this.map.poolTableZone) {
+          worldPrompt = {
+            x: this.map.poolTableZone.x,
+            y: this.map.poolTableZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('tavernPoolPromptXbox')
+              : this.i18n.t('tavernPoolPromptKeyboard'),
+          };
+        } else if (inZone(this.map.pokerTableZone) && this.map.pokerTableZone) {
+          worldPrompt = {
+            x: this.map.pokerTableZone.x,
+            y: this.map.pokerTableZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('tavernPokerPromptXbox')
+              : this.i18n.t('tavernPokerPromptKeyboard'),
+          };
+        } else if (inZone(this.map.arcadeShooterZone) && this.map.arcadeShooterZone) {
+          worldPrompt = {
+            x: this.map.arcadeShooterZone.x,
+            y: this.map.arcadeShooterZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadeShooterPromptXbox')
+              : this.i18n.t('arcadeShooterPromptKeyboard'),
+          };
+        } else if (inZone(this.map.arcadeSnakeZone) && this.map.arcadeSnakeZone) {
+          worldPrompt = {
+            x: this.map.arcadeSnakeZone.x,
+            y: this.map.arcadeSnakeZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadeSnakePromptXbox')
+              : this.i18n.t('arcadeSnakePromptKeyboard'),
+          };
+        } else if (inZone(this.map.arcadeClawZone) && this.map.arcadeClawZone) {
+          worldPrompt = {
+            x: this.map.arcadeClawZone.x,
+            y: this.map.arcadeClawZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadeClawPromptXbox')
+              : this.i18n.t('arcadeClawPromptKeyboard'),
+          };
+        } else if (inZone(this.map.arcadePrizeZone) && this.map.arcadePrizeZone) {
+          worldPrompt = {
+            x: this.map.arcadePrizeZone.x,
+            y: this.map.arcadePrizeZone.y - 34,
+            text: isXbox
+              ? this.i18n.t('arcadePrizePromptXbox')
+              : this.i18n.t('arcadePrizePromptKeyboard'),
           };
         } else if (inZone(this.map.jukeboxZone) && this.map.jukeboxZone) {
           worldPrompt = {

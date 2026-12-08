@@ -867,6 +867,29 @@ export function HotbarItemIcon({
         </svg>
       );
 
+    case 'food_mist_cocktail':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <polygon points="3,4 13,4 8,9" fill="#3FE0A0" />
+          <rect x="4" y="4" width="8" height="2" fill="#A6FFE0" />
+          <rect x="7" y="9" width="2" height="4" fill="#EFE4CE" />
+          <rect x="5" y="13" width="6" height="1" fill="#D9B45B" />
+          <rect x="10" y="2" width="2" height="2" fill="#D9667B" />
+        </svg>
+      );
+
+    case 'gear_lucky_ring':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="4" width="6" height="2" fill="#D9B45B" />
+          <rect x="4" y="6" width="2" height="5" fill="#D9B45B" />
+          <rect x="10" y="6" width="2" height="5" fill="#D9B45B" />
+          <rect x="5" y="11" width="6" height="2" fill="#E8A849" />
+          <rect x="6" y="3" width="4" height="3" fill="#3FE0A0" />
+          <rect x="7" y="4" width="2" height="1" fill="#A6FFE0" />
+        </svg>
+      );
+
     case 'farm_warp_totem':
       return (
         <svg viewBox="0 0 16 16" className={className} aria-hidden="true">

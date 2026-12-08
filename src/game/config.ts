@@ -31,7 +31,18 @@ export type InteriorMapId =
   | 'interior_silas'
   | 'interior_tavern'
   | 'interior_greenhouse'
-  | 'interior_atelier';
+  | 'interior_atelier'
+  | 'interior_salon'
+  | 'interior_arcade';
+export type ActiveMinigameId =
+  | 'tavern_darts'
+  | 'tavern_pool'
+  | 'tavern_poker'
+  | 'arcade_shooter'
+  | 'arcade_snake'
+  | 'arcade_claw'
+  | 'arcade_prizes'
+  | null;
 export type OutdoorMapId =
   | 'farm'
   | 'square'
@@ -285,6 +296,10 @@ export interface GameSnapshot {
   hasMagnetRing: boolean;
   // Stage 11B-3 & Ateliê Salon: New Valley Scenarios, Hair Salon & Buffs
   salonOpen: boolean;
+  salonContext: 'atelier' | 'samira';
+  salonCharismaBuffActive: boolean;
+  arcadeTickets: number;
+  activeMinigame: ActiveMinigameId;
   restoredTombstoneIds: string[];
   tavernTrackIndex: number;
   charismaBuffMinutes: number;

@@ -131,6 +131,12 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  samiraNeutral: {
+    path: '/assets/portraits/samira_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== 16 NPC Sprites + 3 Protagonist Sprites (64x64) =====
   gideon: {
@@ -397,6 +403,12 @@ export const ASSET_MANIFEST = {
   },
   valentinSheet: {
     path: '/assets/sprites/valentin_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  samiraSheet: {
+    path: '/assets/sprites/samira_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
@@ -726,6 +738,18 @@ export const ASSET_MANIFEST = {
   },
   buildingEstacaoDiligencia: {
     path: '/assets/buildings/estacao_diligencia.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingSalao: {
+    path: '/assets/buildings/salao.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingFliperama: {
+    path: '/assets/buildings/fliperama.png',
     category: 'buildings',
     frameWidth: 192,
     frameHeight: 192,
@@ -1087,6 +1111,14 @@ export const ASSET_MANIFEST = {
   },
   interiorAtelie: {
     path: '/assets/interiors/interior_atelie.jpg',
+    category: 'interiors',
+  },
+  interiorSalao: {
+    path: '/assets/interiors/interior_salao.jpg',
+    category: 'interiors',
+  },
+  interiorFliperama: {
+    path: '/assets/interiors/interior_fliperama.jpg',
     category: 'interiors',
   },
 

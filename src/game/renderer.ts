@@ -995,6 +995,10 @@ export class Renderer {
     if (interiorBgImg) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+    } else if (map.id === 'interior_salon') {
+      this.drawSalonInteriorFallback(ctx, time);
+    } else if (map.id === 'interior_arcade') {
+      this.drawArcadeInteriorFallback(ctx, time);
     } else {
       ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
     }
@@ -1060,6 +1064,8 @@ export class Renderer {
       this.drawMineFloorGroundFeatures(ctx, mineFloorState, time);
     } else if (map.id === 'interior_church' && !interiorBgImg) {
       this.drawChurchFloorLightBeams(ctx, time);
+    } else if (map.id === 'interior_tavern') {
+      this.drawTavernGameHotspots(ctx, time);
     }
 
     // 5b. Daily upturned-earth Dig Spots (Farm, Woods, Beach) drawn flat on the ground
@@ -2437,6 +2443,35 @@ export class Renderer {
         break;
       case 'atelier-painting-valley':
         this.drawAtelierWallPainting(ctx, prop.x, prop.y, prop.w, prop.h, 'valley');
+        break;
+      case 'samira':
+        if (
+          !this.drawNpcSheetSprite(
+            ctx,
+            'samiraSheet',
+            'samiraNeutral',
+            prop.x,
+            prop.y,
+            time,
+            prop.x * 0.04,
+            npcEntity
+          )
+        ) {
+          // Crisp fallback using Beatriz's HD 4x4 sheet tinted emerald-gold if samira_sheet.png is not yet placed
+          this.drawSamiraFallbackSprite(ctx, prop.x, prop.y, npcEntity);
+        }
+        break;
+      case 'salao':
+        this.drawSalonBuildingProp(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'fliperama':
+        this.drawArcadeBuildingProp(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'plush-mist-slime':
+        this.drawMistSlimePlushie(ctx, prop.x, prop.y, time);
+        break;
+      case 'trophy-gamer':
+        this.drawGamerTrophy(ctx, prop.x, prop.y, time);
         break;
     }
   }
@@ -9107,6 +9142,350 @@ export class Renderer {
       drawSize
     );
     ctx.restore();
+  }
+
+  private drawSamiraFallbackSprite(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    npc?: NpcEntity
+  ): void {
+    const baseImg = this.assets.getImage('beatrizSheet');
+    const drawSize = this.currentRenderIsIndoor ? 74 : 58;
+    const footX = Math.round(x + 18);
+    const footY = Math.round(y + 47);
+
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(footX, footY, 15, 4.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (baseImg && baseImg.naturalWidth > 0) {
+      const tinted = getTintedCitizenSheet(baseImg, '#1F8B6B');
+      const dir = npc?.dir ?? 'down';
+      const row = dir === 'left' ? 1 : dir === 'right' ? 2 : dir === 'up' ? 3 : 0;
+      const frame = npc?.isMoving ? npc.animFrame % 4 : 0;
+      const fw = Math.floor(tinted.width / 4);
+      const fh = Math.floor(tinted.height / 4);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        tinted,
+        frame * fw,
+        row * fh,
+        fw,
+        fh,
+        Math.round(footX - drawSize * 0.5),
+        Math.round(footY - drawSize + 3),
+        drawSize,
+        drawSize
+      );
+      ctx.restore();
+    }
+  }
+
+  private drawSalonBuildingProp(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const img = this.assets.getImage('buildingSalao');
+    if (img && img.naturalWidth > 0) {
+      this.drawHdBuildingProp(ctx, 'buildingSalao', x, y, w, h);
+      return;
+    }
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const rw = Math.round(w);
+    const rh = Math.round(h);
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+    ctx.fillRect(rx + 8, ry + rh - 3, rw - 16, 4);
+    // Emerald & cream boutique wall
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(rx + 10, ry + 42, rw - 20, rh - 44);
+    ctx.fillStyle = '#1E5B47';
+    ctx.fillRect(rx + 10, ry + 42, rw - 20, 14);
+    // Mansard gothic slate roof with golden filigree trim
+    ctx.fillStyle = '#253D3B';
+    ctx.fillRect(rx + 4, ry + 8, rw - 8, 36);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(rx + 6, ry + 40, rw - 12, 3);
+    ctx.fillRect(rx + 28, ry + 18, rw - 56, 14);
+    ctx.fillStyle = '#1A2D28';
+    ctx.fillRect(rx + 30, ry + 20, rw - 60, 10);
+    // Warm sunlit boutique windows
+    const glow = 0.78 + 0.12 * Math.sin(time * 2.4);
+    ctx.fillStyle = `rgba(247, 212, 120, ${glow.toFixed(2)})`;
+    ctx.fillRect(rx + 22, ry + 68, 28, 30);
+    ctx.fillRect(rx + rw - 50, ry + 68, 28, 30);
+    ctx.strokeStyle = '#3E2723';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 22, ry + 68, 28, 30);
+    ctx.strokeRect(rx + rw - 50, ry + 68, 28, 30);
+    // Double emerald salon door
+    ctx.fillStyle = '#184A3B';
+    ctx.fillRect(rx + Math.floor(rw / 2) - 16, ry + rh - 42, 32, 40);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.strokeRect(rx + Math.floor(rw / 2) - 16, ry + rh - 42, 32, 40);
+  }
+
+  private drawArcadeBuildingProp(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const img = this.assets.getImage('buildingFliperama');
+    if (img && img.naturalWidth > 0) {
+      this.drawHdBuildingProp(ctx, 'buildingFliperama', x, y, w, h);
+      return;
+    }
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const rw = Math.round(w);
+    const rh = Math.round(h);
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+    ctx.fillRect(rx + 8, ry + rh - 3, rw - 16, 4);
+    // Retro timber & dark indigo arcade facade
+    ctx.fillStyle = '#2B2F4A';
+    ctx.fillRect(rx + 10, ry + 40, rw - 20, rh - 42);
+    ctx.fillStyle = '#1C1E33';
+    ctx.fillRect(rx + 4, ry + 8, rw - 8, 34);
+    // Glowing neon marquee sign
+    const pulse = Math.sin(time * 4.5) > 0;
+    ctx.fillStyle = pulse ? '#E39CF7' : '#56CFE1';
+    ctx.fillRect(rx + 22, ry + 16, rw - 44, 16);
+    ctx.fillStyle = '#121526';
+    ctx.fillRect(rx + 25, ry + 19, rw - 50, 10);
+    ctx.fillStyle = '#F7C948';
+    ctx.fillRect(rx + 36, ry + 22, rw - 72, 4);
+    // Arcade cabinet glow windows
+    ctx.fillStyle = '#56CFE1';
+    ctx.fillRect(rx + 22, ry + 68, 28, 28);
+    ctx.fillStyle = '#E39CF7';
+    ctx.fillRect(rx + rw - 50, ry + 68, 28, 28);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 22, ry + 68, 28, 28);
+    ctx.strokeRect(rx + rw - 50, ry + 68, 28, 28);
+    // Entrance double doors
+    ctx.fillStyle = '#3E2723';
+    ctx.fillRect(rx + Math.floor(rw / 2) - 16, ry + rh - 42, 32, 40);
+    ctx.strokeStyle = '#E8A849';
+    ctx.strokeRect(rx + Math.floor(rw / 2) - 16, ry + rh - 42, 32, 40);
+  }
+
+  private drawSalonInteriorFallback(ctx: CanvasRenderingContext2D, time: number): void {
+    // Cozy-Gothic Emerald Velvet Beauty Salon 640x360
+    ctx.fillStyle = '#152321';
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+    // Wall paneling
+    ctx.fillStyle = '#25423B';
+    ctx.fillRect(54, 42, 532, 106);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(54, 144, 532, 4);
+    // Warm herringbone salon wood floor
+    ctx.fillStyle = '#5A4132';
+    ctx.fillRect(54, 148, 532, 164);
+    ctx.fillStyle = '#6A4D3B';
+    for (let fy = 152; fy < 308; fy += 16) {
+      for (let fx = 58 + ((fy / 16) % 2) * 24; fx < 580; fx += 48) {
+        ctx.fillRect(fx, fy, 24, 14);
+      }
+    }
+    // Emerald runner rug down center
+    ctx.fillStyle = '#165E46';
+    ctx.fillRect(272, 152, 96, 154);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(276, 156, 88, 146);
+
+    // Reception desk
+    ctx.fillStyle = '#3E2723';
+    ctx.fillRect(262, 108, 116, 40);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(264, 108, 112, 4);
+
+    // 4 Golden Wall Mirrors + 4 Emerald Velvet Styling Chairs
+    const stations = [
+      { x: 96, y: 168 },
+      { x: 96, y: 228 },
+      { x: 476, y: 168 },
+      { x: 476, y: 228 },
+    ];
+    const sparkle = 0.65 + 0.35 * Math.sin(time * 3.2);
+    for (const st of stations) {
+      // Vanity & golden mirror
+      ctx.fillStyle = '#D9B45B';
+      ctx.fillRect(st.x + 2, st.y - 14, 30, 26);
+      ctx.fillStyle = `rgba(182, 232, 224, ${sparkle.toFixed(2)})`;
+      ctx.fillRect(st.x + 5, st.y - 11, 24, 20);
+      // Emerald velvet swivel chair
+      ctx.fillStyle = '#197856';
+      ctx.fillRect(st.x + 36, st.y + 4, 26, 24);
+      ctx.strokeStyle = '#D9B45B';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(st.x + 36, st.y + 4, 26, 24);
+    }
+
+    // Exit Mat
+    ctx.fillStyle = '#8F3142';
+    ctx.fillRect(286, 298, 68, 22);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.strokeRect(288, 300, 64, 18);
+  }
+
+  private drawArcadeInteriorFallback(ctx: CanvasRenderingContext2D, time: number): void {
+    // Cozy-Retro "Pixel & Vapor" Arcade Hall 640x360
+    ctx.fillStyle = '#121524';
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+    // Dark indigo wall + neon trim
+    ctx.fillStyle = '#202642';
+    ctx.fillRect(54, 42, 532, 106);
+    ctx.fillStyle = '#E39CF7';
+    ctx.fillRect(54, 144, 532, 3);
+    // Retro patterned arcade carpet
+    ctx.fillStyle = '#1A1E36';
+    ctx.fillRect(54, 148, 532, 164);
+    ctx.fillStyle = 'rgba(86, 207, 225, 0.14)';
+    for (let cy = 160; cy < 304; cy += 24) {
+      for (let cx = 72; cx < 568; cx += 36) {
+        ctx.fillRect(cx, cy, 6, 6);
+        ctx.fillStyle = 'rgba(227, 156, 247, 0.14)';
+        ctx.fillRect(cx + 16, cy + 10, 5, 5);
+        ctx.fillStyle = 'rgba(86, 207, 225, 0.14)';
+      }
+    }
+
+    // Left Arcade Cabinets: Caça-Névoa (cyan) & Corrida do Nabo (emerald)
+    const blink = Math.sin(time * 5) > 0;
+    // Cabinet 1 (Shooter)
+    ctx.fillStyle = '#2A355C';
+    ctx.fillRect(92, 92, 76, 68);
+    ctx.fillStyle = blink ? '#56CFE1' : '#3CA8BC';
+    ctx.fillRect(102, 104, 56, 32);
+    ctx.fillStyle = '#F7C948';
+    ctx.fillRect(102, 142, 12, 6);
+    ctx.fillRect(122, 142, 12, 6);
+    // Cabinet 2 (Snake)
+    ctx.fillStyle = '#1E4638';
+    ctx.fillRect(186, 92, 76, 68);
+    ctx.fillStyle = blink ? '#52D17A' : '#35A85C';
+    ctx.fillRect(196, 104, 56, 32);
+    ctx.fillStyle = '#E39CF7';
+    ctx.fillRect(196, 142, 12, 6);
+    ctx.fillRect(216, 142, 12, 6);
+
+    // Upper-Right Prize Counter
+    ctx.fillStyle = '#3E2723';
+    ctx.fillRect(356, 110, 186, 48);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(356, 110, 186, 6);
+    // Display shelf behind prize counter (plushie, trophy, ring)
+    ctx.fillStyle = '#47C986';
+    ctx.fillRect(380, 84, 18, 16);
+    ctx.fillStyle = '#F7C948';
+    ctx.fillRect(436, 80, 16, 20);
+    ctx.fillStyle = '#E39CF7';
+    ctx.fillRect(492, 86, 14, 14);
+
+    // Right-Side Glass Claw Machine
+    ctx.fillStyle = '#C84B8A';
+    ctx.fillRect(506, 182, 58, 78);
+    ctx.fillStyle = '#9FE0F7';
+    ctx.fillRect(512, 192, 46, 38);
+    ctx.fillStyle = '#47C986';
+    ctx.fillRect(518, 218, 14, 10);
+    ctx.fillStyle = '#F7C948';
+    ctx.fillRect(536, 218, 14, 10);
+
+    // Exit Mat
+    ctx.fillStyle = '#56CFE1';
+    ctx.fillRect(286, 298, 68, 22);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.strokeRect(288, 300, 64, 18);
+  }
+
+  private drawTavernGameHotspots(ctx: CanvasRenderingContext2D, time: number): void {
+    // Subtle golden tabletop indicator glints for Darts, Pool & Poker inside Tavern
+    const pulse = 0.45 + 0.35 * Math.sin(time * 3.4);
+    ctx.save();
+    ctx.fillStyle = `rgba(217, 180, 91, ${pulse.toFixed(2)})`;
+    // Mini dartboard accent on upper-right wall
+    ctx.beginPath();
+    ctx.arc(438, 126, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#9B2929';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(438, 126, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(438, 126, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fill();
+
+    // Subtle emerald felt sheen on Pool table (right) & Poker cards on left table
+    ctx.fillStyle = 'rgba(15, 81, 50, 0.72)';
+    ctx.fillRect(460, 216, 64, 30);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(460, 216, 64, 30);
+    // Tiny cue & red ball
+    ctx.fillStyle = '#F5F2EB';
+    ctx.fillRect(474, 229, 3, 3);
+    ctx.fillStyle = '#D93838';
+    ctx.fillRect(504, 226, 3, 3);
+    ctx.fillStyle = '#E5C24A';
+    ctx.fillRect(508, 232, 3, 3);
+
+    // Mini playing cards fan on Poker table (left)
+    ctx.fillStyle = '#FBF6EA';
+    ctx.fillRect(126, 224, 6, 8);
+    ctx.fillRect(134, 222, 6, 8);
+    ctx.fillRect(142, 224, 6, 8);
+    ctx.fillStyle = '#B82222';
+    ctx.fillRect(136, 225, 2, 2);
+    ctx.restore();
+  }
+
+  private drawMistSlimePlushie(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const squish = Math.sin(time * 2.8) > 0.6 ? 1 : 0;
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.35)';
+    ctx.fillRect(rx + 4, ry + 22, 20, 3);
+    ctx.fillStyle = '#47C986';
+    ctx.fillRect(rx + 2, ry + 8 + squish, 24, 15 - squish);
+    ctx.fillRect(rx + 6, ry + 4 + squish, 16, 5);
+    ctx.fillStyle = '#9FE6C5';
+    ctx.fillRect(rx + 8, ry + 6 + squish, 5, 3);
+    ctx.fillStyle = '#181412';
+    ctx.fillRect(rx + 8, ry + 13 + squish, 3, 4);
+    ctx.fillRect(rx + 17, ry + 13 + squish, 3, 4);
+  }
+
+  private drawGamerTrophy(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const glint = Math.sin(time * 4.5) > 0.5;
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    // Wood pedestal
+    ctx.fillStyle = '#3E2723';
+    ctx.fillRect(rx + 4, ry + 26, 18, 7);
+    // Golden chalice body & handles
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(rx + 10, ry + 18, 6, 8);
+    ctx.fillRect(rx + 5, ry + 6, 16, 13);
+    ctx.fillRect(rx + 2, ry + 8, 3, 7);
+    ctx.fillRect(rx + 21, ry + 8, 3, 7);
+    // Gleaming star highlight
+    ctx.fillStyle = glint ? '#FFF7D1' : '#F7D269';
+    ctx.fillRect(rx + 9, ry + 9, 4, 4);
   }
 }
 

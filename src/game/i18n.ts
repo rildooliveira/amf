@@ -313,6 +313,26 @@ export interface TranslationDictionary {
   npcArthurTitle: string;
   npcValentinName: string;
   npcValentinTitle: string;
+  npcSamiraName: string;
+  npcSamiraTitle: string;
+  salonChairPromptXbox: string;
+  salonChairPromptKeyboard: string;
+  salonCharismaBuffHudBadge: string;
+  tavernDartsPromptXbox: string;
+  tavernDartsPromptKeyboard: string;
+  tavernPoolPromptXbox: string;
+  tavernPoolPromptKeyboard: string;
+  tavernPokerPromptXbox: string;
+  tavernPokerPromptKeyboard: string;
+  arcadeShooterPromptXbox: string;
+  arcadeShooterPromptKeyboard: string;
+  arcadeSnakePromptXbox: string;
+  arcadeSnakePromptKeyboard: string;
+  arcadeClawPromptXbox: string;
+  arcadeClawPromptKeyboard: string;
+  arcadePrizePromptXbox: string;
+  arcadePrizePromptKeyboard: string;
+  arcadeTicketsHudLabel: string;
   shopOpenAction: string;
   shopGeneralPromptXbox: string;
   shopGeneralPromptKeyboard: string;
@@ -881,6 +901,26 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcArthurTitle: 'Cronista do Adro',
     npcValentinName: 'Valentin Pincel-Fino',
     npcValentinTitle: 'Pintor & Cabeleireiro do Ateliê',
+    npcSamiraName: 'Samira Brilho-da-Bruma',
+    npcSamiraTitle: 'Cabeleireira & Dona do Salão',
+    salonChairPromptXbox: '[A] Cadeira de Beleza (Cabelo & +5 Carisma)',
+    salonChairPromptKeyboard: '[E] Cadeira de Beleza (Cabelo & +5 Carisma)',
+    salonCharismaBuffHudBadge: '+5 Carisma (Salão)',
+    tavernDartsPromptXbox: '[A] Jogar Dardos (20g)',
+    tavernDartsPromptKeyboard: '[E] Jogar Dardos (20g)',
+    tavernPoolPromptXbox: '[A] Jogar Sinuca / Bilhar (30g)',
+    tavernPoolPromptKeyboard: '[E] Jogar Sinuca / Bilhar (30g)',
+    tavernPokerPromptXbox: '[A] Jogar Pôquer de Cinzaverde (25g)',
+    tavernPokerPromptKeyboard: '[E] Jogar Pôquer de Cinzaverde (25g)',
+    arcadeShooterPromptXbox: '[A] Jogar Caça-Névoa (Fliperama)',
+    arcadeShooterPromptKeyboard: '[E] Jogar Caça-Névoa (Fliperama)',
+    arcadeSnakePromptXbox: '[A] Jogar Corrida do Nabo (Fliperama)',
+    arcadeSnakePromptKeyboard: '[E] Jogar Corrida do Nabo (Fliperama)',
+    arcadeClawPromptXbox: '[A] Máquina de Garra (15g)',
+    arcadeClawPromptKeyboard: '[E] Máquina de Garra (15g)',
+    arcadePrizePromptXbox: '[A] Balcão de Prêmios (Tickets)',
+    arcadePrizePromptKeyboard: '[E] Balcão de Prêmios (Tickets)',
+    arcadeTicketsHudLabel: 'Tickets',
     shopOpenAction: 'Abrir Loja',
     shopGeneralPromptXbox: '[A] Loja Geral',
     shopGeneralPromptKeyboard: '[E] Loja Geral',
@@ -1443,6 +1483,26 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcArthurTitle: 'Churchyard Chronicler',
     npcValentinName: 'Valentin Fine-Brush',
     npcValentinTitle: 'Atelier Painter & Stylist',
+    npcSamiraName: 'Samira Mist-Glow',
+    npcSamiraTitle: 'Stylist & Salon Owner',
+    salonChairPromptXbox: '[A] Styling Chair (Hair & +5 Charisma)',
+    salonChairPromptKeyboard: '[E] Styling Chair (Hair & +5 Charisma)',
+    salonCharismaBuffHudBadge: '+5 Charisma (Salon)',
+    tavernDartsPromptXbox: '[A] Play Darts (20g)',
+    tavernDartsPromptKeyboard: '[E] Play Darts (20g)',
+    tavernPoolPromptXbox: '[A] Play Pool / Billiards (30g)',
+    tavernPoolPromptKeyboard: '[E] Play Pool / Billiards (30g)',
+    tavernPokerPromptXbox: '[A] Play Cinzaverde Poker (25g)',
+    tavernPokerPromptKeyboard: '[E] Play Cinzaverde Poker (25g)',
+    arcadeShooterPromptXbox: '[A] Play Mist-Hunter (Arcade)',
+    arcadeShooterPromptKeyboard: '[E] Play Mist-Hunter (Arcade)',
+    arcadeSnakePromptXbox: '[A] Play Turnip Dash (Arcade)',
+    arcadeSnakePromptKeyboard: '[E] Play Turnip Dash (Arcade)',
+    arcadeClawPromptXbox: '[A] Play Claw Machine (15g)',
+    arcadeClawPromptKeyboard: '[E] Play Claw Machine (15g)',
+    arcadePrizePromptXbox: '[A] Prize Counter (Tickets)',
+    arcadePrizePromptKeyboard: '[E] Prize Counter (Tickets)',
+    arcadeTicketsHudLabel: 'Tickets',
     shopOpenAction: 'Open Shop',
     shopGeneralPromptXbox: '[A] General Store',
     shopGeneralPromptKeyboard: '[E] General Store',

@@ -135,6 +135,8 @@ export interface SaveGameData {
     restoredTombstoneIds?: string[];
     adoptedAnimals?: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'>;
     waterfallDateDoneToday?: boolean;
+    arcadeTickets?: number;
+    salonCharismaBuffActive?: boolean;
   };
   equipment?: EquipmentLoadout;
   settings?: {

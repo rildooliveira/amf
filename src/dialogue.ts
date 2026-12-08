@@ -104,6 +104,8 @@ export function getPortraitAssetKey(
       return 'brunoNeutral';
     case 'valentin':
       return 'valentinNeutral';
+    case 'samira':
+      return 'samiraNeutral';
     default:
       return null;
   }
@@ -2009,6 +2011,41 @@ export function buildWaterfallDateDialogue(partnerId: NpcId): Record<string, Dia
           'Vou guardar este pôr do sol na Cachoeira na memória para sempre, {name}. (+50 Afinidade!)',
         en: 'I will treasure this moment by the Waterfall forever, {name}. (+50 Affinity!)',
       },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildSamiraBark(barkCounter: number): Record<string, DialogueNode> {
+  const lines: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        'Bem-vindo(a) ao Brilho da Bruma, meu bem! Troquei o trânsito da capital por esse cantinho e nunca fui tão feliz. Senta numa das cadeiras que a gente vai deixar esse visual radiante!',
+      en: 'Welcome to Mist Glow, darling! I traded the capital traffic for this cozy corner and I have never been happier. Take a seat in any chair and let us get your look shining!',
+    },
+    {
+      'pt-BR':
+        'Cuidar da terra cansa o corpo, {name}, mas um bom corte e uma hidratação com ervas do vale renovam até a alma. Se quiser mudar o penteado ou fazer o Visual Renovado, as quatro cadeiras estão livres!',
+      en: 'Tending the land works your hands hard, {name}, yet a fresh trim and an herbal valley treatment lift your whole spirit. Whenever you want a new cut or a Fresh Look boost, any of our four chairs is yours!',
+    },
+    {
+      'pt-BR':
+        'Na cidade grande todo mundo vivia correndo sem olhar no espelho com carinho. Aqui em Cinzaverde o tempo passa no ritmo certo — dá para tomar um chá, conversar e sair de cabeça erguida.',
+      en: 'Back in the big city everyone rushed past without ever smiling at their reflection. Here in Cinzaverde time moves at just the right pace — time for tea, warm conversation, and walking out proud.',
+    },
+    {
+      'pt-BR':
+        'Você fica um charme com esse cuidado todo, {name}! Passa aqui sempre que quiser experimentar uma cor nova ou ganhar confiança antes de negociar na Praça.',
+      en: 'You carry yourself with real poise, {name}! Stop by anytime you feel like trying a new shade or picking up a boost of confidence before bargaining on the Square.',
+    },
+  ];
+  const chosen = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'samira',
+      expression: 'happy',
+      text: chosen,
       nextNodeId: null,
     },
   };

@@ -159,7 +159,13 @@ export type PropKind =
   | 'estacao-diligencia'
   | 'shadow-merchant'
   | 'atelier-painting-mist'
-  | 'atelier-painting-valley';
+  | 'atelier-painting-valley'
+  // 3 New Social Hubs Props (Salon, Arcade, Samira, Arcade Prizes)
+  | 'samira'
+  | 'salao'
+  | 'fliperama'
+  | 'plush-mist-slime'
+  | 'trophy-gamer';
 
 export interface WorldProp {
   id: string;
@@ -207,7 +213,8 @@ export interface NpcEntity {
     | 'npcBeatrizName'
     | 'npcSofiaName'
     | 'npcArthurName'
-    | 'npcValentinName';
+    | 'npcValentinName'
+    | 'npcSamiraName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -225,7 +232,8 @@ export interface NpcEntity {
     | 'npcBeatrizTitle'
     | 'npcSofiaTitle'
     | 'npcArthurTitle'
-    | 'npcValentinTitle';
+    | 'npcValentinTitle'
+    | 'npcSamiraTitle';
   x: number;
   y: number;
   homeX: number;
@@ -493,6 +501,16 @@ export class GameMap {
   public sewerEntranceZone: ZonePoint | null = null;
   public shadowMerchantZone: ZonePoint | null = null;
 
+  // 3 Social Hubs Interactive Zones (Samira's Salon Chairs, Tavern 3 Games, Arcade 4 Stations)
+  public salonChairZones: ZonePoint[] = [];
+  public dartboardZone: ZonePoint | null = null;
+  public poolTableZone: ZonePoint | null = null;
+  public pokerTableZone: ZonePoint | null = null;
+  public arcadeShooterZone: ZonePoint | null = null;
+  public arcadeSnakeZone: ZonePoint | null = null;
+  public arcadeClawZone: ZonePoint | null = null;
+  public arcadePrizeZone: ZonePoint | null = null;
+
   // Map transition exit trigger boxes
   public eastExitZone: Rect | null = null;
   public westExitZone: Rect | null = null;
@@ -542,6 +560,10 @@ export class GameMap {
       this.buildGreenhouseInterior();
     } else if (mapId === 'interior_atelier') {
       this.buildAtelierInterior();
+    } else if (mapId === 'interior_salon') {
+      this.buildSalonInterior();
+    } else if (mapId === 'interior_arcade') {
+      this.buildArcadeInterior();
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -1633,7 +1655,75 @@ export class GameMap {
       phase: 1.5,
     });
 
-    // 6) Urban Sewers Manhole (bueiro_esgoto.png) — South-East Square (cols 39..40, rows 24..25)
+    // 6) Salão de Beleza "Brilho da Bruma" da Samira (salao.png) — South-East Promenade (cols 29..33, rows 19..22)
+    this.fillRectTiles(28, 19, 7, 6, TileType.Cobblestone);
+    const salX = 29 * T;
+    const salY = 19 * T;
+    const salW = 5 * T;
+    const salH = 4 * T;
+    this.props.push({
+      id: 'building-salon',
+      kind: 'salao',
+      x: salX,
+      y: salY,
+      w: salW,
+      h: salH,
+      sortY: salY + salH - 4,
+    });
+    this.colliders.push({ x: salX + 10, y: salY + 40, w: salW - 20, h: salH - 44 });
+    this.doors.push({
+      id: 'door-salon',
+      targetMap: 'interior_salon',
+      x: 31.5 * T,
+      y: 23.2 * T,
+      radius: 56,
+      names: INTERIOR_DEFINITIONS.interior_salon.names,
+    });
+    this.lights.push({
+      x: salX + salW * 0.5,
+      y: salY + salH - 12,
+      radius: 82,
+      color: 'lamp',
+      intensity: 0.64,
+      flickerSpeed: 2.3,
+      phase: 1.1,
+    });
+
+    // 7) Fliperama "Pixel & Vapor" (fliperama.png) — South-Central Promenade (cols 16..20, rows 19..22)
+    this.fillRectTiles(15, 19, 7, 6, TileType.Cobblestone);
+    const arcX = 16 * T;
+    const arcY = 19 * T;
+    const arcW = 5 * T;
+    const arcH = 4 * T;
+    this.props.push({
+      id: 'building-arcade',
+      kind: 'fliperama',
+      x: arcX,
+      y: arcY,
+      w: arcW,
+      h: arcH,
+      sortY: arcY + arcH - 4,
+    });
+    this.colliders.push({ x: arcX + 10, y: arcY + 40, w: arcW - 20, h: arcH - 44 });
+    this.doors.push({
+      id: 'door-arcade',
+      targetMap: 'interior_arcade',
+      x: 18.5 * T,
+      y: 23.2 * T,
+      radius: 56,
+      names: INTERIOR_DEFINITIONS.interior_arcade.names,
+    });
+    this.lights.push({
+      x: arcX + arcW * 0.5,
+      y: arcY + arcH - 12,
+      radius: 84,
+      color: 'rune',
+      intensity: 0.68,
+      flickerSpeed: 3.1,
+      phase: 0.4,
+    });
+
+    // 8) Urban Sewers Manhole (bueiro_esgoto.png) — South-East Square (cols 39..40, rows 24..25)
     this.fillRectTiles(38, 23, 4, 4, TileType.Cobblestone);
     const sewX = 39 * T;
     const sewY = 24 * T;
@@ -1685,12 +1775,12 @@ export class GameMap {
     ];
     sqVases.forEach((v, i) => this.addFlowerVase(v.col * T, v.row * T, i, true));
 
-    // Park benches in the southern promenade
+    // Park benches in the southern promenade (clear of Salon & Arcade facades)
     for (const [bIdx, b] of [
       { col: 9, row: 22 },
-      { col: 21, row: 22 },
-      { col: 28, row: 22 },
+      { col: 23, row: 22 },
       { col: 22, row: 27 },
+      { col: 29, row: 27 },
     ].entries()) {
       const bx = b.col * T;
       const by = b.row * T;
@@ -2678,7 +2768,11 @@ export class GameMap {
     );
 
     this.shopZones.push({ shopId: 'tavern', x: 236, y: 170, radius: 74 });
-    this.jukeboxZone = { x: 520, y: 162, radius: 56 };
+    this.jukeboxZone = { x: 520, y: 162, radius: 46 };
+    // 3 Playable Tavern Bar Minigames (Darts on upper-right wall, Pool & Poker tables)
+    this.dartboardZone = { x: 438, y: 158, radius: 52 };
+    this.poolTableZone = { x: 492, y: 248, radius: 66 };
+    this.pokerTableZone = { x: 138, y: 248, radius: 66 };
 
     this.lights.push(
       { x: 220, y: 126, radius: 130, color: 'lamp', intensity: 0.44, flickerSpeed: 3.6, phase: 0.2 },
@@ -2811,6 +2905,347 @@ export class GameMap {
   }
 
   /**
+   * 15) Salão de Beleza & Cabeleireiro "Brilho da Bruma" (interior_salao.jpg)
+   * Samira (18th Main NPC), 3 friendly salon attendants, and 4 interactive emerald velvet chairs.
+   */
+  private buildSalonInterior(): void {
+    this.setupInteriorShell('interior_salon', { left: 68, right: 572, top: 144, bottom: 304 });
+
+    this.colliders.push(
+      // Reception vanity desk (north-center)
+      { x: 262, y: 108, w: 116, h: 42 },
+      // 4 Emerald Velvet Styling Stations (2 left, 2 right)
+      { x: 96, y: 168, w: 68, h: 32 },
+      { x: 96, y: 228, w: 68, h: 32 },
+      { x: 476, y: 168, w: 68, h: 32 },
+      { x: 476, y: 228, w: 68, h: 32 }
+    );
+
+    // 4 Interactive Emerald Velvet Chairs (all open Samira's Hair & +5 Charisma Glow Modal)
+    this.salonChairZones = [
+      { x: 168, y: 186, radius: 52 },
+      { x: 168, y: 246, radius: 52 },
+      { x: 472, y: 186, radius: 52 },
+      { x: 472, y: 246, radius: 52 },
+    ];
+
+    this.lights.push(
+      { x: 150, y: 146, radius: 118, color: 'lamp', intensity: 0.4, flickerSpeed: 2.0, phase: 0.2 },
+      { x: 320, y: 132, radius: 130, color: 'lamp', intensity: 0.44, flickerSpeed: 1.8, phase: 1.1 },
+      { x: 490, y: 146, radius: 118, color: 'lamp', intensity: 0.4, flickerSpeed: 2.2, phase: 2.0 }
+    );
+
+    // Samira — Salon Owner & Stylist (drawn at 74x74 indoors)
+    this.addNpcEntity(
+      'npc-samira',
+      'samira',
+      'samira',
+      'npcSamiraName',
+      'npcSamiraTitle',
+      320,
+      190,
+      {
+        patrolSpeed: 20,
+        patrolWaypoints: [
+          { x: 320, y: 190 },
+          { x: 266, y: 204 },
+          { x: 374, y: 204 },
+        ],
+      }
+    );
+
+    // 3 Friendly Salon Attendant Figurantes (drawn at 74x74 indoors)
+    this.citizens.push(
+      {
+        id: 'citizen-salon-mel',
+        names: { 'pt-BR': 'Melina (Cabeleireira)', en: 'Melina (Stylist)' },
+        sheetKey: 'camilaSheet',
+        portraitNpcId: 'camila',
+        tintHex: '#1E8462',
+        x: 196,
+        y: 190,
+        dir: 'left',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 196, y: 190 },
+          { x: 214, y: 216 },
+        ],
+        patrolIndex: 0,
+        patrolWaitTimer: 2.8,
+        patrolSpeed: 18,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Uma boa hidratação com óleo de névoa devolve o brilho em minutos! Sente-se em qualquer poltrona esmeralda.',
+            en: 'A good mist-oil conditioning brings back shine in minutes! Have a seat in any emerald chair.',
+          },
+          {
+            'pt-BR': 'Você tem um estilo ótimo — a Samira vai adorar finalizar esse visual com o tratamento de hoje!',
+            en: 'You already have lovely style — Samira will love finishing your look with today’s treatment!',
+          },
+          {
+            'pt-BR': 'O melhor de trabalhar aqui é ver todo mundo sair sorrindo e de cabeça erguida.',
+            en: 'The best part of working here is watching everyone walk out smiling tall.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-salon-nico',
+        names: { 'pt-BR': 'Nico (Colorista)', en: 'Nico (Colorist)' },
+        sheetKey: 'valentinSheet',
+        portraitNpcId: 'valentin',
+        tintHex: '#3B6E8C',
+        x: 444,
+        y: 192,
+        dir: 'right',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 444, y: 192 },
+          { x: 422, y: 222 },
+        ],
+        patrolIndex: 0,
+        patrolWaitTimer: 3.1,
+        patrolSpeed: 18,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Quer testar um tom prateado, ruivo ou dourado? Nossas tintas botânicas não ressecam nadinha!',
+            en: 'Want to try silver, auburn, or golden tones? Our botanical dyes keep hair super soft!',
+          },
+          {
+            'pt-BR': 'Dica de ouro: o Visual Renovado por 40 moedas dá +5 de Carisma até o fim do dia — ajuda até nos descontos das lojas!',
+            en: 'Golden tip: the 40-gold Refreshed Look gives +5 Charisma all day — it even helps with shop discounts!',
+          },
+          {
+            'pt-BR': 'A luz desses espelhos dourados deixa qualquer corte impecável.',
+            en: 'The glow from these golden mirrors makes every haircut shine.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-salon-bia',
+        names: { 'pt-BR': 'Bia (Assistente)', en: 'Bia (Assistant)' },
+        sheetKey: 'sofiaSheet',
+        portraitNpcId: 'sofia',
+        tintHex: '#8E4B72',
+        x: 214,
+        y: 262,
+        dir: 'down',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 214, y: 262 },
+          { x: 250, y: 262 },
+        ],
+        patrolIndex: 0,
+        patrolWaitTimer: 2.5,
+        patrolSpeed: 16,
+        interactRadius: 50,
+        lines: [
+          {
+            'pt-BR': 'Chá de camomila fresquinho enquanto escolhe seu corte? Aqui no Brilho da Bruma ninguém tem pressa!',
+            en: 'Fresh chamomile tea while you pick your cut? Nobody rushes at Mist-Glow Salon!',
+          },
+          {
+            'pt-BR': 'Desde que a Samira abriu o salão, a Praça Central ficou muito mais alegre.',
+            en: 'Ever since Samira opened the salon, Cinzaverde Square has felt so much brighter.',
+          },
+          {
+            'pt-BR': 'Ficou incrível esse caimento! Pode voltar sempre que quiser mudar o visual.',
+            en: 'That look suits you wonderfully! Come back anytime you feel like switching styles.',
+          },
+        ],
+        nextLineIndex: 0,
+      }
+    );
+  }
+
+  /**
+   * 16) Fliperama "Pixel & Vapor" (interior_fliperama.jpg)
+   * 4 excited kids/youth figurantes + Caça-Névoa (Shooter), Corrida do Nabo (Snake),
+   * Máquina de Garra (Claw Machine) and Balcão de Prêmios (Ticket Redemption).
+   */
+  private buildArcadeInterior(): void {
+    this.setupInteriorShell('interior_arcade', { left: 64, right: 576, top: 144, bottom: 304 });
+
+    this.colliders.push(
+      // Left arcade cabinets bank (Caça-Névoa + Corrida do Nabo)
+      { x: 86, y: 112, w: 184, h: 48 },
+      // Upper-right Prize Counter
+      { x: 356, y: 112, w: 186, h: 46 },
+      // Right-side Claw Machine cabinet
+      { x: 506, y: 194, w: 58, h: 66 }
+    );
+
+    // 4 Interactive Arcade Stations
+    this.arcadeShooterZone = { x: 132, y: 174, radius: 54 };
+    this.arcadeSnakeZone = { x: 232, y: 174, radius: 54 };
+    this.arcadePrizeZone = { x: 446, y: 174, radius: 66 };
+    this.arcadeClawZone = { x: 492, y: 228, radius: 58 };
+
+    this.lights.push(
+      { x: 140, y: 136, radius: 115, color: 'rune', intensity: 0.42, flickerSpeed: 3.8, phase: 0.3 },
+      { x: 245, y: 136, radius: 115, color: 'lamp', intensity: 0.38, flickerSpeed: 3.1, phase: 1.4 },
+      { x: 486, y: 210, radius: 120, color: 'rune', intensity: 0.44, flickerSpeed: 2.9, phase: 2.2 }
+    );
+
+    // 4 Excited Kids & Youth Figurantes enjoying the arcade cabinets & claw machine
+    this.citizens.push(
+      {
+        id: 'citizen-arcade-kid-leo',
+        names: { 'pt-BR': 'Léo (Fã de Nave)', en: 'Leo (Arcade Kid)' },
+        sheetKey: 'lucasSheet',
+        portraitNpcId: 'lucas',
+        tintHex: '#2E86AB',
+        x: 112,
+        y: 214,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 112, y: 214 },
+          { x: 152, y: 218 },
+        ],
+        patrolIndex: 0,
+        patrolWaitTimer: 2.2,
+        patrolSpeed: 24,
+        interactRadius: 48,
+        lines: [
+          {
+            'pt-BR': 'Uau! Eu fiz 340 pontos no Caça-Névoa hoje! Os morcegos dourados valem 40 pontos cada!',
+            en: 'Whoa! I hit 340 points on Mist-Hunter today! Golden bats are worth 40 points each!',
+          },
+          {
+            'pt-BR': 'Se você segurar o tiro enquanto desliza a nave, quase nenhum slime passa!',
+            en: 'If you hold fire while sliding your ship, almost zero slimes get past!',
+          },
+          {
+            'pt-BR': 'Mais uma ficha e eu finalmente bato o recorde do Fliperama Pixel & Vapor!',
+            en: 'One more token and I’ll finally beat the Pixel & Steam high score!',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-arcade-kid-mimi',
+        names: { 'pt-BR': 'Mimi (Campeã da Garra)', en: 'Mimi (Claw Champ)' },
+        sheetKey: 'liviaSheet',
+        portraitNpcId: 'livia',
+        tintHex: '#C84B8A',
+        x: 454,
+        y: 248,
+        dir: 'right',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 454, y: 248 },
+          { x: 432, y: 266 },
+        ],
+        patrolIndex: 0,
+        patrolWaitTimer: 2.0,
+        patrolSpeed: 22,
+        interactRadius: 48,
+        lines: [
+          {
+            'pt-BR': 'Olha aquela Pelúcia de Slime da Névoa dentro da Máquina de Garra! Só 15 moedas pra tentar pescar!',
+            en: 'Look at that Mist Slime Plushie inside the Claw Machine! Only 15 gold a try!',
+          },
+          {
+            'pt-BR': 'Alinha a garra bem em cima do meio do prêmio — ontem eu peguei um pacote de 35 Tickets de primeira!',
+            en: 'Line the claw right over the center — yesterday I grabbed a 35-Ticket bundle on my first try!',
+          },
+          {
+            'pt-BR': 'Se você pescar a pelúcia, ela vai direto decorar a sua casa na fazenda!',
+            en: 'If you snag the plushie, it goes straight into decorating your farmhouse!',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-arcade-kid-tito',
+        names: { 'pt-BR': 'Tito (Rei do Nabo)', en: 'Tito (Snake Ace)' },
+        sheetKey: 'mateusSheet',
+        portraitNpcId: 'mateus',
+        tintHex: '#42A86B',
+        x: 248,
+        y: 222,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 248, y: 222 },
+          { x: 214, y: 234 },
+        ],
+        patrolIndex: 0,
+        patrolWaitTimer: 2.4,
+        patrolSpeed: 22,
+        interactRadius: 48,
+        lines: [
+          {
+            'pt-BR': 'A Corrida do Nabo é a máquina que mais dá Tickets se você não bater na parede! Cada Nabo Dourado dá bônus!',
+            en: 'Turnip Dash gives tons of Tickets if you dodge the walls! Golden Turnips give huge bonuses!',
+          },
+          {
+            'pt-BR': 'Eu tô juntando 180 Tickets pro Anel da Sorte lá no Balcão de Prêmios!',
+            en: 'I’m saving up 180 Tickets for the Lucky Ring at the Prize Counter!',
+          },
+          {
+            'pt-BR': 'Cuidado quando a cobrinha ficar comprida — faça curvas largas!',
+            en: 'Watch out when the snake gets long — take wide turns!',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'citizen-arcade-kid-nina',
+        names: { 'pt-BR': 'Nina (Caçadora de Tickets)', en: 'Nina (Ticket Hunter)' },
+        sheetKey: 'beatrizSheet',
+        portraitNpcId: 'beatriz',
+        tintHex: '#D98B38',
+        x: 368,
+        y: 204,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [
+          { x: 368, y: 204 },
+          { x: 404, y: 208 },
+        ],
+        patrolIndex: 0,
+        patrolWaitTimer: 2.6,
+        patrolSpeed: 20,
+        interactRadius: 48,
+        lines: [
+          {
+            'pt-BR': 'Viu o Troféu Gamer de Cinzaverde ali no Balcão de Prêmios? Brilha mais que ouro da prefeitura!',
+            en: 'Did you see the Cinzaverde Gamer Trophy at the Prize Counter? It shines brighter than Town Hall gold!',
+          },
+          {
+            'pt-BR': 'Também dá pra trocar 35 Tickets por uma Bomba das Minas se você for explorar as Catacumbas.',
+            en: 'You can also trade 35 Tickets for a Mine Bomb whenever you head into the Catacombs.',
+          },
+          {
+            'pt-BR': 'Depois da escola, metade da garotada de Cinzaverde se encontra aqui no Pixel & Vapor!',
+            en: 'After school, half the kids in Cinzaverde hang out right here at Pixel & Steam!',
+          },
+        ],
+        nextLineIndex: 0,
+      }
+    );
+  }
+
+  /**
    * Places the purchased Wooden Crib PNG (crib.png) and Valentin's exclusive wall paintings cleanly
    * inside interior_casa.jpg without overlaying blocky procedural furniture on top of the pixel-art scene.
    */
@@ -2865,6 +3300,30 @@ export class GameMap {
         w: 48,
         h: 36,
         sortY: 96,
+      });
+    }
+
+    if (ownedFurniture.includes('plush_mist_slime')) {
+      this.props.push({
+        id: 'dyn-furn-plush-slime',
+        kind: 'plush-mist-slime',
+        x: 196,
+        y: 192,
+        w: 28,
+        h: 26,
+        sortY: 214,
+      });
+    }
+
+    if (ownedFurniture.includes('trophy_gamer_cinzaverde')) {
+      this.props.push({
+        id: 'dyn-furn-trophy-gamer',
+        kind: 'trophy-gamer',
+        x: 244,
+        y: 136,
+        w: 26,
+        h: 34,
+        sortY: 166,
       });
     }
   }
