@@ -1,6 +1,7 @@
 import type { AssetKey } from './assetManager';
 import type {
   BodyTypeId,
+  GenderId,
   HairColorId,
   HairStyleId,
   PlayerAppearance,
@@ -101,6 +102,20 @@ function isNeutralGrayClothPixel(r: number, g: number, b: number, lum: number): 
   return sat <= 28 && lum >= 0.16 && lum <= 0.9;
 }
 
+export function getPlayerBaseSheetKey(
+  gender: GenderId
+): Extract<AssetKey, 'playerBaseSheet' | 'playerBaseFemaleSheet' | 'playerBaseOtherSheet'> {
+  if (gender === 'female') return 'playerBaseFemaleSheet';
+  if (gender === 'other') return 'playerBaseOtherSheet';
+  return 'playerBaseSheet';
+}
+
+export function getPlayerBaseSheetUrl(gender: GenderId): string {
+  if (gender === 'female') return '/assets/sprites/player/player_base_female_sheet.png';
+  if (gender === 'other') return '/assets/sprites/player/player_base_other_sheet.png';
+  return '/assets/sprites/player_base_sheet.png';
+}
+
 export function getHairAssetKeyForStyle(
   style: HairStyleId
 ): Extract<AssetKey, 'hairShort' | 'hairLong' | 'hairCurly' | 'hairBun'> | null {
@@ -153,7 +168,20 @@ export function buildCustomizedPlayerSheet(
 
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, width, height);
-  ctx.drawImage(baseSheetImg, 0, 0, width, height);
+
+  const srcUrl = baseSheetImg.currentSrc || baseSheetImg.src;
+  const swapSideRows =
+    srcUrl.includes('player_base_female') || srcUrl.includes('player_base_other');
+
+  if (swapSideRows) {
+    // Normalize female/other base sheets so Row 1 = Left (west) & Row 2 = Right (east)
+    ctx.drawImage(baseSheetImg, 0, 0, width, frameH, 0, 0, width, frameH);
+    ctx.drawImage(baseSheetImg, 0, frameH * 2, width, frameH, 0, frameH, width, frameH);
+    ctx.drawImage(baseSheetImg, 0, frameH, width, frameH, 0, frameH * 2, width, frameH);
+    ctx.drawImage(baseSheetImg, 0, frameH * 3, width, frameH, 0, frameH * 3, width, frameH);
+  } else {
+    ctx.drawImage(baseSheetImg, 0, 0, width, height);
+  }
 
   const skinTarget = SKIN_TARGETS[config.skinTone] ?? null;
   const tailorOutfitTarget =
@@ -164,10 +192,9 @@ export function buildCustomizedPlayerSheet(
   const activeOutfit = tailorOutfitTarget ?? STARTER_OUTFIT_RECOLORS[starterColorId] ?? STARTER_OUTFIT_RECOLORS.classic;
   const wearingPlateArmor = equippedArmorId === 'gear_armor_plate';
 
-  // Detect whether baseSheetImg is the clean paper-doll base or a legacy fallback sheet
+  // Detect whether baseSheetImg is any of the 3 clean paper-doll gender bases
   const isPaperDollBase =
-    (baseSheetImg.currentSrc || baseSheetImg.src).includes('player_base_sheet') ||
-    hairStripImg !== null;
+    srcUrl.includes('player_base_') || hairStripImg !== null;
 
   try {
     const imgData = ctx.getImageData(0, 0, width, height);
@@ -271,22 +298,39 @@ export function buildCustomizedPlayerSheet(
       hCtx.drawImage(hairStripImg, 0, 0, stripW, stripH);
       hCtx.globalCompositeOperation = 'source-over';
 
-      // Composite tinted hair direction frame onto every 4x4 walk frame of the protagonist sheet
+      // Composite tinted hair proportionally fitted to the bald head on every 4x4 frame
+      const fitMap: Record<
+        Exclude<HairStyleId, 'bald'>,
+        { wRatio: number; hRatio: number; topRatio: number }
+      > = {
+        short: { wRatio: 0.34, hRatio: 0.28, topRatio: -0.015 },
+        long: { wRatio: 0.38, hRatio: 0.4, topRatio: -0.008 },
+        curly: { wRatio: 0.38, hRatio: 0.34, topRatio: -0.018 },
+        bun: { wRatio: 0.34, hRatio: 0.33, topRatio: -0.048 },
+      };
+      const fit = fitMap[config.hairStyle] ?? fitMap.short;
+      const hairDrawW = Math.round(frameW * fit.wRatio);
+      const hairDrawH = Math.round(frameH * fit.hRatio);
+      const offsetX = Math.round((frameW - hairDrawW) * 0.5);
+      const offsetY = Math.round(frameH * fit.topRatio);
+
       ctx.imageSmoothingEnabled = false;
       for (let fr = 0; fr < 4; fr++) {
         const sx = fr * hairFrameW;
+        // Subtle horizontal nudge on side profiles to align crown cleanly over forehead/nape
+        const sideNudgeX = fr === 1 ? -1 : fr === 2 ? 1 : 0;
         for (let fc = 0; fc < 4; fc++) {
-          const walkBobY = fc === 1 || fc === 3 ? -2 : 0;
+          const walkBobY = fc === 1 || fc === 3 ? -1 : 0;
           ctx.drawImage(
             hairCanvas,
             sx,
             0,
             hairFrameW,
             stripH,
-            fc * frameW,
-            fr * frameH + walkBobY,
-            frameW,
-            frameH
+            fc * frameW + offsetX + sideNudgeX,
+            fr * frameH + offsetY + walkBobY,
+            hairDrawW,
+            hairDrawH
           );
         }
       }
@@ -308,6 +352,7 @@ export function getCustomizedPlayerSheet(
   const key = [
     baseSheetImg.currentSrc || baseSheetImg.src,
     hairStripImg ? hairStripImg.currentSrc || hairStripImg.src : 'none',
+    config.gender,
     config.skinTone,
     config.hairStyle,
     config.hairColor,

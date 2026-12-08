@@ -177,7 +177,10 @@ export interface WorldProp {
   /** Y coordinate used for painter's-algorithm depth sorting against the player */
   sortY: number;
   variant?: number;
-  treeStyle?: 'oak' | 'pine';
+  treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple';
+  harvestKind?: 'berries' | 'pinecone' | 'apple';
+  harvested?: boolean;
+  regrowDaysLeft?: number;
   choppable?: boolean;
   breakable?: boolean;
   oreKind?: 'stone' | 'copper' | 'iron' | 'gold';
@@ -412,7 +415,7 @@ export interface WorldAnimalEntity {
   mountedHidden?: boolean;
 }
 
-const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
+const ANIMAL_SHEET_KEYS: Record<AnimalSpecies, AssetKey> = {
   galinha: 'animalGalinhaSheet',
   vaca: 'animalVacaSheet',
   ovelha: 'animalOvelhaSheet',
@@ -420,6 +423,12 @@ const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
   porco: 'animalPorcoSheet',
   cachorro: 'animalCachorroSheet',
   gato: 'animalGatoSheet',
+  pato: 'animalPatoSheet',
+  cabra: 'animalCabraSheet',
+  coelho: 'animalCoelhoSheet',
+  cervo: 'animalCervoSheet',
+  gaivota: 'animalGaivotaSheet',
+  corvo: 'animalCorvoSheet',
 };
 
 export interface TownCitizenEntity {
@@ -1134,15 +1143,21 @@ export class GameMap {
     this.addRock(18 * T + 10, 26 * T + 12, 1, true);
     this.addRock(28 * T + 10, 26 * T + 8, 0, true);
 
-    // Reachable choppable Oak & Pine trees inside Deep-Root Farm clearings (require Axe!)
-    this.addTree(25 * T + 12, 14 * T + 14, 0, true, 'oak');
-    this.addTree(23 * T + 6, 16 * T + 4, 2, true, 'pine');
+    // Reachable choppable Oak, Pine & Fruit trees inside Deep-Root Farm clearings (Axe + Fruit Harvest!)
+    this.addTree(25 * T + 12, 14 * T + 14, 0, true, 'apple');
+    this.addTree(23 * T + 6, 16 * T + 4, 2, true, 'pinecone');
     this.addTree(3 * T + 6, 13 * T + 4, 0, true, 'oak');
     this.addTree(6 * T + 14, 19 * T + 18, 1, true, 'pine');
-    this.addTree(14 * T + 10, 22 * T + 12, 0, true, 'oak');
-    this.addTree(22 * T + 14, 25 * T + 8, 1, true, 'pine');
+    this.addTree(14 * T + 10, 22 * T + 12, 0, true, 'apple');
+    this.addTree(22 * T + 14, 25 * T + 8, 1, true, 'pinecone');
     this.addTree(32 * T + 16, 27 * T + 10, 0, true, 'oak');
     this.addTree(42 * T + 6, 6 * T + 14, 1, true, 'pine');
+
+    // Reachable harvestable Wild Berry Bushes across Farm meadow clearings
+    this.addDenseBush(5 * T + 8, 18 * T + 6, 0, true, true);
+    this.addDenseBush(11 * T + 10, 21 * T + 4, 1, true, true);
+    this.addDenseBush(21 * T + 8, 22 * T + 6, 0, true, true);
+    this.addDenseBush(27 * T + 6, 20 * T + 10, 1, true, true);
 
     // 10. Dense Northern Forest, Mountain Rocks & Bushes Border (leaving ONLY cols 19..21 open for Woods!)
     for (let c = 0; c < this.cols; c += 3) {
@@ -1852,18 +1867,19 @@ export class GameMap {
       if (c % 4 === 1) this.addDenseBush(c * T + 6, 30 * T + 16, c % 2, false);
       else if (c % 6 === 3) this.addMountainRock(c * T - 6, 31 * T + 2, c % 3, false);
     }
-    // Park ornamental trees inside expanded East & South gardens
-    for (const [tc, tr] of [
-      [30, 5],
-      [41, 6],
-      [6, 25],
-      [9, 28],
-      [27, 29],
-      [33, 28],
-      [42, 28],
-    ]) {
-      this.addTree(tc * T, tr * T, (tc + tr) % 3, false, (tc + tr) % 2 === 0 ? 'oak' : 'pine');
-    }
+    // Park ornamental & harvestable fruit trees inside expanded East & South gardens
+    this.addTree(30 * T, 5 * T, 0, true, 'apple');
+    this.addTree(41 * T, 6 * T, 1, true, 'pinecone');
+    this.addTree(6 * T, 25 * T, 2, true, 'apple');
+    this.addTree(9 * T, 28 * T, 0, true, 'oak');
+    this.addTree(27 * T, 29 * T, 1, true, 'pinecone');
+    this.addTree(33 * T, 28 * T, 2, true, 'oak');
+    this.addTree(42 * T, 28 * T, 0, true, 'pine');
+
+    // Reachable harvestable Berry Bushes in Square park corners
+    this.addDenseBush(5 * T + 12, 23 * T + 6, 0, true, true);
+    this.addDenseBush(24 * T + 8, 28 * T + 6, 1, true, true);
+    this.addDenseBush(41 * T + 4, 18 * T + 12, 0, true, true);
     this.addRock(3 * T + 6, 16 * T + 16, 0);
 
     // Welcome NPCs (Bartolomeu, Dona Clara, Beatriz, Lucas & Helena) begin outdoors near their buildings
@@ -1953,10 +1969,14 @@ export class GameMap {
           propKind: 'valentin',
           nameKey: 'npcValentinName',
           titleKey: 'npcValentinTitle',
-          x: 36.5 * T,
-          y: 10.6 * T,
+          // Positioned 2.3 tiles east of the Atelier doorway so he NEVER blocks [A]/[E] Entrar
+          x: 38.8 * T,
+          y: 10.5 * T,
           targetInterior: 'interior_atelier',
-          doorPath: [{ x: 36.5 * T, y: 9.6 * T }],
+          doorPath: [
+            { x: 36.5 * T, y: 10.5 * T },
+            { x: 36.5 * T, y: 9.6 * T },
+          ],
         };
       default:
         return null;
@@ -2757,14 +2777,17 @@ export class GameMap {
     this.setupInteriorShell('interior_tavern', { left: 66, right: 574, top: 146, bottom: 304 });
 
     this.colliders.push(
-      // Main wooden tavern bar counter (north-west / center)
-      { x: 96, y: 112, w: 280, h: 46 },
-      // Left drinking table
-      { x: 102, y: 212, w: 72, h: 42 },
-      // Right drinking table
-      { x: 454, y: 210, w: 76, h: 42 },
+      // Main wooden tavern bar counter + front bar stools (north-west / center)
+      { x: 96, y: 112, w: 280, h: 52 },
+      // Left drinking / poker table & surrounding chairs
+      { x: 96, y: 208, w: 84, h: 48 },
+      // Right pool / drinking table & surrounding stools
+      { x: 446, y: 206, w: 88, h: 48 },
       // Vintage Jukebox / Vitrola stand (north-east)
-      { x: 500, y: 118, w: 44, h: 36 }
+      { x: 496, y: 116, w: 50, h: 42 },
+      // Side barrels & fireplace hearth props along east/west walls
+      { x: 66, y: 262, w: 46, h: 42 },
+      { x: 528, y: 262, w: 46, h: 42 }
     );
 
     this.shopZones.push({ shopId: 'tavern', x: 236, y: 170, radius: 74 });
@@ -2869,12 +2892,15 @@ export class GameMap {
     this.setupInteriorShell('interior_atelier', { left: 68, right: 572, top: 142, bottom: 304 });
 
     this.colliders.push(
-      // Golden Salon Mirror & Vanity (north-west)
-      { x: 84, y: 108, w: 86, h: 46 },
+      // Golden Salon Mirror & Vanity + stool (north-west)
+      { x: 82, y: 108, w: 90, h: 50 },
       // Central art & silk counter
-      { x: 236, y: 116, w: 168, h: 44 },
-      // Painter's easel & canvases (north-east)
-      { x: 462, y: 112, w: 92, h: 52 }
+      { x: 234, y: 114, w: 172, h: 48 },
+      // Painter's easel, canvases & supply table (north-east)
+      { x: 458, y: 110, w: 98, h: 56 },
+      // Corner decor / fabric baskets
+      { x: 68, y: 256, w: 52, h: 48 },
+      { x: 520, y: 256, w: 52, h: 48 }
     );
 
     this.salonMirrorZone = { x: 128, y: 164, radius: 58 };
@@ -2913,12 +2939,15 @@ export class GameMap {
 
     this.colliders.push(
       // Reception vanity desk (north-center)
-      { x: 262, y: 108, w: 116, h: 42 },
-      // 4 Emerald Velvet Styling Stations (2 left, 2 right)
-      { x: 96, y: 168, w: 68, h: 32 },
-      { x: 96, y: 228, w: 68, h: 32 },
-      { x: 476, y: 168, w: 68, h: 32 },
-      { x: 476, y: 228, w: 68, h: 32 }
+      { x: 258, y: 106, w: 124, h: 46 },
+      // 4 Emerald Velvet Styling Stations + chairs (2 left, 2 right)
+      { x: 88, y: 162, w: 76, h: 38 },
+      { x: 88, y: 224, w: 76, h: 38 },
+      { x: 476, y: 162, w: 76, h: 38 },
+      { x: 476, y: 224, w: 76, h: 38 },
+      // Waiting plants & side beauty carts
+      { x: 68, y: 274, w: 58, h: 30 },
+      { x: 514, y: 274, w: 58, h: 30 }
     );
 
     // 4 Interactive Emerald Velvet Chairs (all open Samira's Hair & +5 Charisma Glow Modal)
@@ -3076,27 +3105,34 @@ export class GameMap {
     this.setupInteriorShell('interior_arcade', { left: 64, right: 576, top: 144, bottom: 304 });
 
     this.colliders.push(
-      // Left arcade cabinets bank (Caça-Névoa + Corrida do Nabo)
-      { x: 86, y: 112, w: 184, h: 48 },
-      // Upper-right Prize Counter
-      { x: 356, y: 112, w: 186, h: 46 },
-      // Right-side Claw Machine cabinet
-      { x: 506, y: 194, w: 58, h: 66 }
+      // Top bank of 4 arcade cabinets + their 4 wooden stools (pixel-aligned to interior_fliperama.jpg)
+      { x: 146, y: 108, w: 226, h: 74 },
+      // Upper-right Prize Counter + wooden barrel beside it
+      { x: 386, y: 112, w: 166, h: 76 },
+      { x: 474, y: 170, w: 30, h: 34 },
+      // Left wall angled arcade cabinets (2 cabinets + potted plants + stools)
+      { x: 64, y: 148, w: 94, h: 144 },
+      // Right-side Claw Machine + Gumball dispenser + bottom-right barrels
+      { x: 492, y: 164, w: 84, h: 140 },
+      // Bottom-left cafe table + 2 stools
+      { x: 148, y: 270, w: 98, h: 34 },
+      // Bottom-right cafe table + 2 stools
+      { x: 398, y: 270, w: 98, h: 34 }
     );
 
-    // 4 Interactive Arcade Stations
-    this.arcadeShooterZone = { x: 132, y: 174, radius: 54 };
-    this.arcadeSnakeZone = { x: 232, y: 174, radius: 54 };
-    this.arcadePrizeZone = { x: 446, y: 174, radius: 66 };
-    this.arcadeClawZone = { x: 492, y: 228, radius: 58 };
+    // 4 Interactive Arcade Stations (positioned cleanly in walkable space directly in front of each machine)
+    this.arcadeShooterZone = { x: 196, y: 192, radius: 56 };
+    this.arcadeSnakeZone = { x: 314, y: 192, radius: 56 };
+    this.arcadePrizeZone = { x: 432, y: 198, radius: 66 };
+    this.arcadeClawZone = { x: 476, y: 236, radius: 58 };
 
     this.lights.push(
-      { x: 140, y: 136, radius: 115, color: 'rune', intensity: 0.42, flickerSpeed: 3.8, phase: 0.3 },
-      { x: 245, y: 136, radius: 115, color: 'lamp', intensity: 0.38, flickerSpeed: 3.1, phase: 1.4 },
+      { x: 196, y: 136, radius: 115, color: 'rune', intensity: 0.42, flickerSpeed: 3.8, phase: 0.3 },
+      { x: 314, y: 136, radius: 115, color: 'lamp', intensity: 0.38, flickerSpeed: 3.1, phase: 1.4 },
       { x: 486, y: 210, radius: 120, color: 'rune', intensity: 0.44, flickerSpeed: 2.9, phase: 2.2 }
     );
 
-    // 4 Excited Kids & Youth Figurantes enjoying the arcade cabinets & claw machine
+    // 4 Excited Kids & Youth Figurantes enjoying the arcade on walkable carpet lanes
     this.citizens.push(
       {
         id: 'citizen-arcade-kid-leo',
@@ -3104,15 +3140,15 @@ export class GameMap {
         sheetKey: 'lucasSheet',
         portraitNpcId: 'lucas',
         tintHex: '#2E86AB',
-        x: 112,
+        x: 196,
         y: 214,
         dir: 'up',
         isMoving: false,
         animFrame: 0,
         animTimer: 0,
         patrolWaypoints: [
-          { x: 112, y: 214 },
-          { x: 152, y: 218 },
+          { x: 196, y: 214 },
+          { x: 236, y: 216 },
         ],
         patrolIndex: 0,
         patrolWaitTimer: 2.2,
@@ -3141,14 +3177,14 @@ export class GameMap {
         portraitNpcId: 'livia',
         tintHex: '#C84B8A',
         x: 454,
-        y: 248,
+        y: 236,
         dir: 'right',
         isMoving: false,
         animFrame: 0,
         animTimer: 0,
         patrolWaypoints: [
-          { x: 454, y: 248 },
-          { x: 432, y: 266 },
+          { x: 454, y: 236 },
+          { x: 426, y: 246 },
         ],
         patrolIndex: 0,
         patrolWaitTimer: 2.0,
@@ -3176,15 +3212,15 @@ export class GameMap {
         sheetKey: 'mateusSheet',
         portraitNpcId: 'mateus',
         tintHex: '#42A86B',
-        x: 248,
-        y: 222,
+        x: 312,
+        y: 214,
         dir: 'up',
         isMoving: false,
         animFrame: 0,
         animTimer: 0,
         patrolWaypoints: [
-          { x: 248, y: 222 },
-          { x: 214, y: 234 },
+          { x: 312, y: 214 },
+          { x: 278, y: 226 },
         ],
         patrolIndex: 0,
         patrolWaitTimer: 2.4,
@@ -4007,18 +4043,25 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_silas.names,
     });
 
-    // Reachable choppable Oaks & Mossy Pines across the expanded 48x34 Whispering Woods
-    this.addTree(7 * T + 8, 5 * T + 14, 1, true, 'pine');
-    this.addTree(6 * T + 12, 13 * T + 8, 0, true, 'oak');
+    // Reachable choppable Oaks, Mossy Pines & Fruit Trees across expanded 48x34 Whispering Woods
+    this.addTree(7 * T + 8, 5 * T + 14, 1, true, 'pinecone');
+    this.addTree(6 * T + 12, 13 * T + 8, 0, true, 'apple');
     this.addTree(10 * T + 16, 15 * T + 2, 1, true, 'pine');
     this.addTree(17 * T + 10, 4 * T + 10, 0, true, 'oak');
-    this.addTree(24 * T + 12, 9 * T + 16, 1, true, 'pine');
-    this.addTree(22 * T + 18, 14 * T + 8, 0, true, 'oak');
+    this.addTree(24 * T + 12, 9 * T + 16, 1, true, 'pinecone');
+    this.addTree(22 * T + 18, 14 * T + 8, 0, true, 'apple');
     this.addTree(29 * T + 8, 7 * T + 10, 1, true, 'pine');
     this.addTree(34 * T + 10, 10 * T + 12, 0, true, 'oak');
-    this.addTree(27 * T + 12, 22 * T + 8, 1, true, 'pine');
-    this.addTree(9 * T + 10, 23 * T + 12, 0, true, 'oak');
+    this.addTree(27 * T + 12, 22 * T + 8, 1, true, 'pinecone');
+    this.addTree(9 * T + 10, 23 * T + 12, 0, true, 'apple');
     this.addTree(33 * T + 14, 26 * T + 8, 1, true, 'pine');
+
+    // Reachable harvestable Wild Berry Bushes across Whispering Woods
+    this.addDenseBush(8 * T + 6, 10 * T + 8, 0, true, true);
+    this.addDenseBush(19 * T + 12, 12 * T + 10, 1, true, true);
+    this.addDenseBush(26 * T + 6, 16 * T + 8, 0, true, true);
+    this.addDenseBush(14 * T + 8, 22 * T + 10, 1, true, true);
+    this.addDenseBush(31 * T + 10, 19 * T + 8, 0, true, true);
 
     // Organic Mountain Rocks, Dense Bushes & Ancient Pines sealing all edges (ZERO gray walls!)
     for (let c = 1; c < this.cols - 1; c += 3) {
@@ -4707,21 +4750,21 @@ export class GameMap {
     y: number,
     variant: number,
     choppable = false,
-    treeStyle?: 'oak' | 'pine'
+    treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple'
   ): void {
-    const resolvedStyle: 'oak' | 'pine' =
+    const resolvedStyle: 'oak' | 'pine' | 'pinecone' | 'apple' =
       treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
-    let col: Rect | undefined;
-    if (choppable) {
-      // Compact trunk-base collider so the player walks smoothly BEHIND the canopy and IN FRONT of the trunk
-      col = {
-        x: x + 12,
-        y: y + 16,
-        w: 20,
-        h: 13,
-      };
-      this.colliders.push(col);
-    }
+    // EVERY tree has a solid compact trunk-base collider so nobody walks through trunks,
+    // while Y-sorting (sortY = y + 28) lets players walk naturally behind leafy canopies!
+    const col: Rect = {
+      x: x + 12,
+      y: y + 16,
+      w: 20,
+      h: 13,
+    };
+    this.colliders.push(col);
+
+    const isFruitTree = resolvedStyle === 'pinecone' || resolvedStyle === 'apple';
     this.props.push({
       id: `tree-${x}-${y}-${this.props.length}`,
       kind: 'tree',
@@ -4732,6 +4775,9 @@ export class GameMap {
       sortY: y + 28,
       variant,
       treeStyle: resolvedStyle,
+      harvestKind: isFruitTree ? resolvedStyle : undefined,
+      harvested: isFruitTree ? false : undefined,
+      regrowDaysLeft: isFruitTree ? 0 : undefined,
       choppable,
       hp: choppable ? 4 : undefined,
       maxHp: choppable ? 4 : undefined,
@@ -4760,10 +4806,16 @@ export class GameMap {
     });
   }
 
-  private addDenseBush(x: number, y: number, variant = 0, solid = false): void {
+  private addDenseBush(
+    x: number,
+    y: number,
+    variant = 0,
+    solid = false,
+    harvestable = false
+  ): void {
     let col: Rect | undefined;
-    if (solid) {
-      col = { x: x + 8, y: y + 18, w: 40, h: 20 };
+    if (solid || harvestable) {
+      col = { x: x + 10, y: y + 18, w: 36, h: 18 };
       this.colliders.push(col);
     }
     this.props.push({
@@ -4775,8 +4827,42 @@ export class GameMap {
       h: 44,
       sortY: y + 36,
       variant,
+      harvestKind: harvestable ? 'berries' : undefined,
+      harvested: harvestable ? false : undefined,
+      regrowDaysLeft: harvestable ? 0 : undefined,
+      shakeTimer: 0,
       colliderRef: col,
     });
+  }
+
+  public getNearestHarvestableProp(px: number, py: number): WorldProp | null {
+    let best: WorldProp | null = null;
+    let bestDist = Infinity;
+    for (const p of this.props) {
+      if (!p.harvestKind || p.harvested || p.stump) continue;
+      const cx = p.x + p.w * 0.5;
+      const cy = p.sortY - 6;
+      const dist = Math.hypot(px - cx, py - cy);
+      const reach = p.kind === 'tree' ? 54 : 48;
+      if (dist <= reach && dist < bestDist) {
+        best = p;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  public advanceHarvestRegrowthDay(): void {
+    for (const p of this.props) {
+      if (!p.harvestKind || !p.harvested || p.stump) continue;
+      const left = (p.regrowDaysLeft ?? 1) - 1;
+      if (left <= 0) {
+        p.harvested = false;
+        p.regrowDaysLeft = 0;
+      } else {
+        p.regrowDaysLeft = left;
+      }
+    }
   }
 
   private addFlowerVase(x: number, y: number, variant = 0, solid = true): void {
@@ -5271,10 +5357,31 @@ export class GameMap {
     ];
   }
 
+  private collidesWithWorld(
+    cx: number,
+    cy: number,
+    halfW: number,
+    height: number,
+    ignoreRef?: Rect
+  ): boolean {
+    const x1 = cx - halfW;
+    const y1 = cy - height;
+    const x2 = cx + halfW;
+    const y2 = cy;
+    for (const col of this.colliders) {
+      if (col === ignoreRef) continue;
+      if (x1 < col.x + col.w && x2 > col.x && y1 < col.y + col.h && y2 > col.y) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public updateAnimals(dt: number, frozen = false): void {
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
     for (const a of this.animals) {
       if (a.mountedHidden) continue;
-      a.animTime += dt;
+      a.animTime += safeDt;
       if (frozen) {
         a.isMoving = false;
         a.animFrame = 0;
@@ -5283,7 +5390,7 @@ export class GameMap {
       }
 
       if (a.waitTimer > 0) {
-        a.waitTimer -= dt;
+        a.waitTimer -= safeDt;
         a.isMoving = false;
         a.animFrame = 0;
         a.animTimer = 0;
@@ -5305,9 +5412,29 @@ export class GameMap {
         continue;
       }
 
-      const step = Math.min(dist, a.speed * dt);
-      a.x += (dx / dist) * step;
-      a.y += (dy / dist) * step;
+      const step = Math.min(dist, a.speed * safeDt);
+      const nextX = a.x + (dx / dist) * step;
+      const nextY = a.y + (dy / dist) * step;
+
+      let moved = false;
+      if (!this.collidesWithWorld(nextX, a.y, 9, 10)) {
+        a.x = nextX;
+        moved = true;
+      }
+      if (!this.collidesWithWorld(a.x, nextY, 9, 10)) {
+        a.y = nextY;
+        moved = true;
+      }
+
+      if (!moved) {
+        // Blocked by fence, tree, building, or wall — pause cleanly and pick a fresh open target
+        a.isMoving = false;
+        a.animFrame = 0;
+        a.animTimer = 0;
+        a.waitTimer = 0.8 + Math.random() * 1.4;
+        continue;
+      }
+
       a.isMoving = true;
       if (Math.abs(dx) >= Math.abs(dy)) {
         a.dir = dx < 0 ? 'left' : 'right';
@@ -5316,10 +5443,10 @@ export class GameMap {
         a.dir = dy < 0 ? 'up' : 'down';
       }
 
-      // Real 4x4 spritesheet walk cycle (~6 FPS)
-      a.animTimer += dt;
-      if (a.animTimer >= 1 / 6) {
-        a.animTimer -= 1 / 6;
+      // Real 4x4 spritesheet walk cycle (~6.5 FPS)
+      a.animTimer += safeDt;
+      if (a.animTimer >= 1 / 6.5) {
+        a.animTimer -= 1 / 6.5;
         a.animFrame = (a.animFrame + 1) % 4;
       }
     }
@@ -5708,6 +5835,7 @@ export class GameMap {
   }
 
   public updateCitizens(dt: number, playerX: number, playerY: number, frozen = false): void {
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
     for (const c of this.citizens) {
       const distPlayer = Math.hypot(playerX - c.x, playerY - c.y);
       if (distPlayer <= 66) {
@@ -5720,7 +5848,7 @@ export class GameMap {
         continue;
       }
       if (c.patrolWaitTimer > 0) {
-        c.patrolWaitTimer -= dt;
+        c.patrolWaitTimer -= safeDt;
         c.isMoving = false;
         c.animFrame = 0;
         continue;
@@ -5736,16 +5864,32 @@ export class GameMap {
         c.animFrame = 0;
         continue;
       }
-      const step = Math.min(dist, c.patrolSpeed * dt);
-      c.x += (dx / dist) * step;
-      c.y += (dy / dist) * step;
+      const step = Math.min(dist, c.patrolSpeed * safeDt);
+      const nextX = c.x + (dx / dist) * step;
+      const nextY = c.y + (dy / dist) * step;
+      let moved = false;
+      if (!this.collidesWithWorld(nextX, c.y, 8, 10)) {
+        c.x = nextX;
+        moved = true;
+      }
+      if (!this.collidesWithWorld(c.x, nextY, 8, 10)) {
+        c.y = nextY;
+        moved = true;
+      }
+      if (!moved) {
+        c.patrolIndex = (c.patrolIndex + 1) % c.patrolWaypoints.length;
+        c.patrolWaitTimer = 1.0;
+        c.isMoving = false;
+        c.animFrame = 0;
+        continue;
+      }
       c.isMoving = true;
       if (Math.abs(dx) >= Math.abs(dy)) {
         c.dir = dx < 0 ? 'left' : 'right';
       } else {
         c.dir = dy < 0 ? 'up' : 'down';
       }
-      c.animTimer += dt * 6.5;
+      c.animTimer += safeDt * 6.5;
       c.animFrame = Math.floor(c.animTimer) % 4;
     }
   }
@@ -5829,7 +5973,7 @@ export class GameMap {
       const trunkY = p.sortY - 4;
       const distToTarget = Math.hypot(tx - trunkX, ty - trunkY);
       const distToPlayer = Math.hypot(px - trunkX, py - trunkY);
-      if (distToTarget <= 36 && distToPlayer <= 66 && distToTarget < bestDist) {
+      if (distToTarget <= 44 && distToPlayer <= 74 && distToTarget < bestDist) {
         best = p;
         bestDist = distToTarget;
       }
@@ -6163,7 +6307,8 @@ export class GameMap {
         continue;
       }
 
-      const step = Math.min(dist, npc.patrolSpeed * dt);
+      const safeDt = Math.min(Math.max(dt, 0), 0.05);
+      const step = Math.min(dist, npc.patrolSpeed * safeDt);
       const nx = npc.x + (dx / dist) * step;
       const ny = npc.y + (dy / dist) * step;
 
@@ -6173,8 +6318,24 @@ export class GameMap {
         continue;
       }
 
-      npc.x = nx;
-      npc.y = ny;
+      // Respect solid furniture, walls, trees, and buildings during NPC patrol
+      let moved = false;
+      if (!this.collidesWithWorld(nx, npc.y, 8, 10, npc.colliderRef)) {
+        npc.x = nx;
+        moved = true;
+      }
+      if (!this.collidesWithWorld(npc.x, ny, 8, 10, npc.colliderRef)) {
+        npc.y = ny;
+        moved = true;
+      }
+      if (!moved) {
+        npc.patrolIndex = (npc.patrolIndex + 1) % npc.patrolWaypoints.length;
+        npc.patrolWaitTimer = 1.2;
+        npc.isMoving = false;
+        npc.animFrame = 0;
+        npc.animTimer = 0;
+        continue;
+      }
       npc.isMoving = true;
 
       // Set 4-way facing direction from dominant displacement vector
@@ -6186,7 +6347,7 @@ export class GameMap {
       npc.facingLeft = npc.dir === 'left';
 
       // Advance 4x4 spritesheet walk cycle smoothly at ~6.5 FPS (frames 0 -> 1 -> 2 -> 3)
-      npc.animTimer += dt * 6.5;
+      npc.animTimer += safeDt * 6.5;
       npc.animFrame = Math.floor(npc.animTimer) % 4;
       npc.walkTimer = npc.animTimer;
 

@@ -176,6 +176,7 @@ import {
   TownCitizenEntity,
   WildFlowerNode,
   WorldAnimalEntity,
+  WorldProp,
 } from './map';
 import { MINE_CONFIG, MinesSystem } from './mines';
 import { Player } from './player';
@@ -2930,6 +2931,14 @@ export class GameEngine {
     this.churchMap.resetAnimalsDaily();
     this.woodsMap.resetAnimalsDaily();
     this.beachMap.resetAnimalsDaily();
+    // Regrow harvested berry bushes, apple trees & pinecone pines after 2 in-game days
+    this.farmMap.advanceHarvestRegrowthDay();
+    this.woodsMap.advanceHarvestRegrowthDay();
+    this.squareMap.advanceHarvestRegrowthDay();
+    this.churchMap.advanceHarvestRegrowthDay();
+    this.beachMap.advanceHarvestRegrowthDay();
+    this.graveyardMap.advanceHarvestRegrowthDay();
+    this.waterfallMap.advanceHarvestRegrowthDay();
     this.dismountHorse(true);
     this.stewSpeedBuffMinutes = 0;
     this.charismaBuffMinutes = 0;
@@ -3718,6 +3727,55 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
+  private harvestNatureProp(prop: WorldProp): void {
+    if (!prop.harvestKind || prop.harvested || prop.stump) return;
+    const lang = this.i18n.getLanguage();
+    const itemId: ItemId =
+      prop.harvestKind === 'berries'
+        ? 'forage_wild_berries'
+        : prop.harvestKind === 'pinecone'
+        ? 'forage_pinecone'
+        : 'forage_apple';
+    const qty =
+      prop.harvestKind === 'berries'
+        ? 1 + Math.floor(Math.random() * 3) // 1–3 Frutas Silvestres
+        : 1 + Math.floor(Math.random() * 2); // 1–2 Pinhas ou Maçãs
+
+    const added = this.farming.addItemToInventory(itemId, qty);
+    if (!added) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(210, 0.08, 0.05);
+      return;
+    }
+
+    prop.harvested = true;
+    prop.regrowDaysLeft = 2;
+    prop.shakeTimer = 0.28;
+
+    const cx = prop.x + prop.w * 0.5;
+    const cy = prop.kind === 'tree' ? prop.sortY - 22 : prop.y + prop.h * 0.4;
+    const burstPrimary =
+      prop.harvestKind === 'berries'
+        ? '#D94B6A'
+        : prop.harvestKind === 'pinecone'
+        ? '#C28B4E'
+        : '#E05252';
+    const burstSecondary = '#4E8B5A';
+    const itemName = ITEM_CATALOG[itemId].names[lang];
+
+    this.farming.spawnBurst(cx, cy, burstPrimary, burstSecondary, 11);
+    this.farming.spawnFloatingText(cx, cy - 16, `+${qty} ${itemName}`, '#F5CC58');
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Colheu +${qty} ${itemName}!`
+        : `Gathered +${qty} ${itemName}!`,
+      'reward'
+    );
+    this.grantSkillXp('botany', 10);
+    this.audio.playHarvest();
+    this.emitSnapshot(true);
+  }
+
   private interactWithAnimal(animal: WorldAnimalEntity): void {
     const lang = this.i18n.getLanguage();
     const animalName = animal.names[lang];
@@ -4272,7 +4330,18 @@ export class GameEngine {
       return;
     }
 
-    // 6f. Clicking Harvestable Wild Flower, Live Animal, or Ambient Town Citizen
+    // 6f. Clicking Harvestable Berry Bushes / Fruit Trees, Wild Flowers, Live Animals, or Ambient Citizens
+    const nearHarvestClick = this.map.getNearestHarvestableProp(this.player.x, this.player.y);
+    if (
+      nearHarvestClick &&
+      Math.hypot(
+        worldX - (nearHarvestClick.x + nearHarvestClick.w * 0.5),
+        worldY - (nearHarvestClick.y + nearHarvestClick.h * 0.5)
+      ) <= 46
+    ) {
+      this.harvestNatureProp(nearHarvestClick);
+      return;
+    }
     const nearFlowerClick = this.map.getNearestFlowerNode(this.player.x, this.player.y);
     if (nearFlowerClick && Math.hypot(worldX - nearFlowerClick.x, worldY - nearFlowerClick.y) <= 34) {
       this.harvestWildFlower(nearFlowerClick);
@@ -4289,15 +4358,12 @@ export class GameEngine {
       return;
     }
 
-    // 7. Outdoor Stage 11B-2 tools (Scythe, Milk Pail, Shears, Shovel, Hay, Sprinklers) & chop/mine
+    // 7. Outdoor Stage 11B-2 tools (Scythe, Milk Pail, Shears, Shovel, Hay, Sprinklers) & chop/mine on ALL outdoor maps
     if (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse') {
       if (this.tryUseStage11B2Tool()) {
         return;
       }
-      if (
-        (this.currentMap === 'woods' || this.currentMap === 'quarry') &&
-        this.tryChopOrMineOutdoor(worldX, worldY)
-      ) {
+      if (!isInteriorMap(this.currentMap) && this.tryChopOrMineOutdoor(worldX, worldY)) {
         return;
       }
       const slot = this.farming.inventory[this.farming.selectedSlot];
@@ -4392,6 +4458,13 @@ export class GameEngine {
       this.audio.playHoe();
 
       if (nextHp <= 0) {
+        const bonusFruitId: ItemId | null =
+          !tree.harvested && tree.harvestKind === 'pinecone'
+            ? 'forage_pinecone'
+            : !tree.harvested && tree.harvestKind === 'apple'
+            ? 'forage_apple'
+            : null;
+        tree.harvested = true;
         this.map.fellTreeProp(tree);
         const added = this.farming.addItemToInventory('wood', 3);
         const lang = this.i18n.getLanguage();
@@ -4400,6 +4473,14 @@ export class GameEngine {
           this.farming.spawnFloatingText(trunkX, trunkY - 18, `+3 ${woodName}`, '#D9B45B');
         } else {
           this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        }
+        if (bonusFruitId && this.farming.addItemToInventory(bonusFruitId, 1)) {
+          this.farming.spawnFloatingText(
+            trunkX,
+            trunkY - 32,
+            `+1 ${ITEM_CATALOG[bonusFruitId].names[lang]}`,
+            '#F5CC58'
+          );
         }
         this.grantSkillXp('botany', 15);
       }
@@ -5193,7 +5274,12 @@ export class GameEngine {
       return;
     }
 
-    // 6f. Harvestable Wild Flowers, 13 Live Animals & 10 Ambient Town Citizens
+    // 6f. Harvestable Berry Bushes & Fruit Trees, Wild Flowers, 13 Live Animals & 10 Ambient Town Citizens
+    const nearHarvestProp = this.map.getNearestHarvestableProp(this.player.x, this.player.y);
+    if (nearHarvestProp) {
+      this.harvestNatureProp(nearHarvestProp);
+      return;
+    }
     const nearFlower = this.map.getNearestFlowerNode(this.player.x, this.player.y);
     if (nearFlower) {
       this.harvestWildFlower(nearFlower);
@@ -5212,7 +5298,17 @@ export class GameEngine {
 
     // 7. Harvest Mature (Stage 4) crop on the tile ahead (Farm & Glass Greenhouse) — 0 Energy cost
     const inGreenhouse = this.currentMap === 'interior_greenhouse';
-    if (this.currentMap !== 'farm' && !inGreenhouse) return;
+    if (this.currentMap !== 'farm' && !inGreenhouse) {
+      // Allow [A]/[E] to also chop a tree cleanly when Axe is equipped outdoors
+      if (
+        !isInteriorMap(this.currentMap) &&
+        this.currentMap !== 'mines' &&
+        this.farming.getEquippedSlot().id === 'axe'
+      ) {
+        this.tryChopOrMineOutdoor();
+      }
+      return;
+    }
 
     const ahead = this.farming.getTargetTileAhead(
       this.player.x,
@@ -5247,6 +5343,12 @@ export class GameEngine {
       }
       this.audio.playHarvest();
       this.emitSnapshot();
+      return;
+    }
+
+    // If no mature crop was harvested on the Farm and Axe is equipped facing a tree, chop it cleanly
+    if (this.currentMap === 'farm' && this.farming.getEquippedSlot().id === 'axe') {
+      this.tryChopOrMineOutdoor();
     }
   }
 
@@ -6372,10 +6474,33 @@ export class GameEngine {
       if (!worldPrompt && !nearNpcPrompt) {
         const lang = this.i18n.getLanguage();
         const keyBtn = isXbox ? '[A]' : '[E]';
+        const actionBtn = isXbox ? '[X]' : '[Espaço]';
+        const nearHarvestProp = this.map.getNearestHarvestableProp(this.player.x, this.player.y);
         const nearFlower = this.map.getNearestFlowerNode(this.player.x, this.player.y);
         const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
         const nearCitizen = this.map.getNearestCitizen(this.player.x, this.player.y);
-        if (nearFlower) {
+        if (nearHarvestProp && nearHarvestProp.harvestKind) {
+          const harvestLabel =
+            nearHarvestProp.harvestKind === 'berries'
+              ? lang === 'pt-BR'
+                ? 'Colher Frutas Silvestres'
+                : 'Pick Wild Berries'
+              : nearHarvestProp.harvestKind === 'pinecone'
+              ? lang === 'pt-BR'
+                ? 'Colher Pinhas'
+                : 'Gather Pinecones'
+              : lang === 'pt-BR'
+              ? 'Colher Maçãs'
+              : 'Pick Apples';
+          worldPrompt = {
+            x: nearHarvestProp.x + nearHarvestProp.w * 0.5,
+            y:
+              nearHarvestProp.kind === 'tree'
+                ? nearHarvestProp.sortY - 46
+                : nearHarvestProp.y - 10,
+            text: `${keyBtn} ${harvestLabel}`,
+          };
+        } else if (nearFlower) {
           const flName = ITEM_CATALOG[nearFlower.itemId].names[lang];
           worldPrompt = {
             x: nearFlower.x,
@@ -6414,6 +6539,23 @@ export class GameEngine {
             y: nearCitizen.y - 44,
             text: `${keyBtn} ${nearCitizen.names[lang]}`,
           };
+        } else if (
+          !isInteriorMap(this.currentMap) &&
+          this.currentMap !== 'mines' &&
+          this.farming.getEquippedSlot().id === 'axe'
+        ) {
+          const nearTree = this.map.findTargetChoppableTree(
+            this.player.x,
+            this.player.y,
+            this.player.facing
+          );
+          if (nearTree) {
+            worldPrompt = {
+              x: nearTree.x + 22,
+              y: nearTree.sortY - 40,
+              text: `${actionBtn} ${lang === 'pt-BR' ? 'Cortar Árvore' : 'Chop Tree'}`,
+            };
+          }
         }
       }
     }
@@ -7632,7 +7774,8 @@ export class GameEngine {
           this.map.rows
         );
         this.performUseItemOn(ahead.col, ahead.row);
-      } else if (this.currentMap === 'woods' || this.currentMap === 'quarry') {
+      } else if (!isInteriorMap(this.currentMap)) {
+        // All outdoor maps support Stage 11B-2 tools, tree chopping (Axe), rock mining (Pickaxe) & eating
         if (this.tryUseStage11B2Tool()) {
           return;
         }

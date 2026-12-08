@@ -33,7 +33,12 @@ import {
   resolveDisplayName,
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
-import { getBodyScaleX, getBodyScaleY, getCustomizedPlayerSheet } from '../playerCustomizer';
+import {
+  getBodyScaleX,
+  getBodyScaleY,
+  getCustomizedPlayerSheet,
+  getPlayerBaseSheetUrl,
+} from '../playerCustomizer';
 import { ControlPromptBadge } from './ControlPrompts';
 
 interface CharacterCreatorModalProps {
@@ -59,7 +64,11 @@ interface CharacterCreatorModalProps {
 
 const PREVIEW_DIRECTIONS: readonly Direction[] = ['south', 'west', 'east', 'north'];
 
-const PAPER_DOLL_BASE_URL = '/assets/sprites/player_base_sheet.png';
+const PAPER_DOLL_BASE_URLS: Record<GenderId, string> = {
+  male: getPlayerBaseSheetUrl('male'),
+  female: getPlayerBaseSheetUrl('female'),
+  other: getPlayerBaseSheetUrl('other'),
+};
 
 const HAIR_STRIP_URLS: Record<Exclude<HairStyleId, 'bald'>, string> = {
   short: '/assets/hair/hair_short.png',
@@ -103,24 +112,25 @@ export function CharacterCreatorModal({
 }: CharacterCreatorModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const baseSheetRef = useRef<HTMLImageElement | null>(null);
+  const baseSheetCacheRef = useRef<Partial<Record<GenderId, HTMLImageElement>>>({});
   const hairCacheRef = useRef<Partial<Record<Exclude<HairStyleId, 'bald'>, HTMLImageElement>>>({});
   const [sheetReadyTick, setSheetReadyTick] = useState(0);
   const [selectedDirIdx, setSelectedDirIdx] = useState(0);
   const [autoRotate, setAutoRotate] = useState(true);
 
-  // Preload 512x512 modular paper-doll base + all 4 tinted hair strips
+  // Preload all 3 distinct gender 512x512 paper-doll bases + all 4 tinted hair strips
   useEffect(() => {
     let mounted = true;
-    if (!baseSheetRef.current) {
+    (Object.keys(PAPER_DOLL_BASE_URLS) as GenderId[]).forEach((genderId) => {
+      if (baseSheetCacheRef.current[genderId]) return;
       const baseImg = new Image();
       baseImg.onload = () => {
         if (!mounted) return;
-        baseSheetRef.current = baseImg;
+        baseSheetCacheRef.current[genderId] = baseImg;
         setSheetReadyTick((n) => n + 1);
       };
-      baseImg.src = PAPER_DOLL_BASE_URL;
-    }
+      baseImg.src = PAPER_DOLL_BASE_URLS[genderId];
+    });
 
     (Object.keys(HAIR_STRIP_URLS) as Array<Exclude<HairStyleId, 'bald'>>).forEach((style) => {
       if (hairCacheRef.current[style]) return;
@@ -144,7 +154,10 @@ export function CharacterCreatorModal({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const baseSheet = baseSheetRef.current;
+    const baseSheet =
+      baseSheetCacheRef.current[appearance.gender] ??
+      baseSheetCacheRef.current.male ??
+      null;
     const hairStrip =
       appearance.hairStyle === 'bald'
         ? null

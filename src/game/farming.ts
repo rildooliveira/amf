@@ -125,7 +125,11 @@ export type ItemId =
   | 'food_mist_cocktail'
   | 'flower_mist_lotus'
   | 'farm_warp_totem'
-  | 'gear_lucky_ring';
+  | 'gear_lucky_ring'
+  // Stage 2A: Harvestable Berry Bushes & Fruit Trees
+  | 'forage_wild_berries'
+  | 'forage_pinecone'
+  | 'forage_apple';
 
 /** Backward-compatible alias used by icons/hotbar */
 export type HotbarItemId = ItemId;
@@ -1247,6 +1251,39 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     },
     sellPrice: 380,
     energyRestore: null,
+  },
+  forage_wild_berries: {
+    id: 'forage_wild_berries',
+    kind: 'forage',
+    names: { 'pt-BR': 'Frutas Silvestres', en: 'Wild Berries' },
+    descriptions: {
+      'pt-BR': 'Bagas doces colhidas dos arbustos densos do vale. Restaura +18 de Energia ou pode ser vendida e presenteada.',
+      en: 'Sweet berries harvested from dense valley bushes. Restores +18 Energy or can be sold and gifted.',
+    },
+    sellPrice: 24,
+    energyRestore: 18,
+  },
+  forage_pinecone: {
+    id: 'forage_pinecone',
+    kind: 'forage',
+    names: { 'pt-BR': 'Pinha do Vale', en: 'Valley Pinecone' },
+    descriptions: {
+      'pt-BR': 'Pinha resinosa colhida de pinheiros carregados. Restaura +12 de Energia com seus pinhões ou rende boas moedas.',
+      en: 'Resinous pinecone gathered from laden pines. Restores +12 Energy from its pine nuts or sells well.',
+    },
+    sellPrice: 28,
+    energyRestore: 12,
+  },
+  forage_apple: {
+    id: 'forage_apple',
+    kind: 'forage',
+    names: { 'pt-BR': 'Maçã de Cinzaverde', en: 'Ashgreen Apple' },
+    descriptions: {
+      'pt-BR': 'Maçã crocante colhida diretamente das macieiras do vale. Restaura +26 de Energia e é adorada pelos moradores.',
+      en: 'Crisp orchard apple picked fresh from valley apple trees. Restores +26 Energy and makes a beloved gift.',
+    },
+    sellPrice: 36,
+    energyRestore: 26,
   },
 };
 

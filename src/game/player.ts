@@ -54,6 +54,8 @@ export class Player {
 
   private lastFootstepCount = 0;
   private waterDropCooldown = 0;
+  private vx = 0;
+  private vy = 0;
 
   constructor() {
     this.x = PLAYER_CONFIG.START_TILE_X * WORLD.TILE_SIZE;
@@ -75,6 +77,8 @@ export class Player {
     this.actionTimer = 0;
     this.lastFootstepCount = 0;
     this.waterDropCooldown = 0;
+    this.vx = 0;
+    this.vy = 0;
     this.dustParticles = [];
   }
 
@@ -232,11 +236,13 @@ export class Player {
     speedMultiplier = 1,
     groundSurface: GroundSurfaceKind = 'grass'
   ): void {
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
+
     // Advance active tool / combat swing timer & continuous watering droplets
     if (this.actionTimer > 0) {
-      this.actionTimer = Math.max(0, this.actionTimer - dt);
+      this.actionTimer = Math.max(0, this.actionTimer - safeDt);
       if (this.actionTool === 'watering_can') {
-        this.waterDropCooldown -= dt;
+        this.waterDropCooldown -= safeDt;
         if (this.waterDropCooldown <= 0) {
           this.waterDropCooldown = 0.045;
           const vec = this.getDirectionVector(this.actionFacing);
@@ -262,44 +268,70 @@ export class Player {
 
     const { moveX, moveY, isSprinting } = input;
     const inputMag = Math.hypot(moveX, moveY);
-    const moving = inputMag > 0.01;
-    this.isMoving = moving;
-    this.isSprinting = moving && isSprinting;
+    const hasInput = inputMag > 0.01;
 
-    if (moving) {
+    if (hasInput) {
       // Update cardinal facing direction based on dominant movement axis
       if (Math.abs(moveX) > Math.abs(moveY)) {
         this.facing = moveX > 0 ? 'east' : 'west';
       } else {
         this.facing = moveY > 0 ? 'south' : 'north';
       }
+    }
 
-      const baseSpeed = this.isSprinting ? PLAYER_CONFIG.SPRINT_SPEED : PLAYER_CONFIG.WALK_SPEED;
-      const speed = baseSpeed * speedMultiplier;
-      const dx = moveX * speed * dt;
-      const dy = moveY * speed * dt;
+    const baseSpeed = hasInput && isSprinting ? PLAYER_CONFIG.SPRINT_SPEED : PLAYER_CONFIG.WALK_SPEED;
+    const targetSpeed = baseSpeed * speedMultiplier;
+    const targetVx = hasInput ? moveX * targetSpeed : 0;
+    const targetVy = hasInput ? moveY * targetSpeed : 0;
+
+    // Subtle acceleration/deceleration exponential smoothing for ultra-fluid 60 FPS motion
+    const smoothRate = hasInput ? 22 : 26;
+    const blend = 1 - Math.exp(-smoothRate * safeDt);
+    this.vx += (targetVx - this.vx) * blend;
+    this.vy += (targetVy - this.vy) * blend;
+
+    if (!hasInput && Math.hypot(this.vx, this.vy) < 4) {
+      this.vx = 0;
+      this.vy = 0;
+    }
+
+    const velMag = Math.hypot(this.vx, this.vy);
+    const moving = velMag > 3;
+    this.isMoving = moving;
+    this.isSprinting = moving && hasInput && isSprinting;
+
+    if (moving) {
+      const dx = this.vx * safeDt;
+      const dy = this.vy * safeDt;
 
       const prevX = this.x;
       const prevY = this.y;
 
-      // Axis-separated AABB movement & smooth sliding (X first, then Y)
+      // Axis-separated AABB movement & smooth wall sliding (X first, then Y)
       this.moveAxisX(dx, colliders);
+      if (Math.abs(this.x - prevX) < Math.abs(dx) * 0.25 && Math.abs(dx) > 0.05) {
+        this.vx = 0;
+      }
       this.moveAxisY(dy, colliders);
+      if (Math.abs(this.y - prevY) < Math.abs(dy) * 0.25 && Math.abs(dy) > 0.05) {
+        this.vy = 0;
+      }
 
       const actualDist = Math.hypot(this.x - prevX, this.y - prevY);
-      const effectiveSpeed = dt > 0.0001 ? actualDist / dt : speed;
+      const effectiveSpeed = safeDt > 0.0001 ? actualDist / safeDt : velMag;
       this.currentSpeed = effectiveSpeed;
 
       // Advance walkTimer for sprint footstep cadence
       const walkRate = Math.max(4.5, (effectiveSpeed / PLAYER_CONFIG.WALK_SPEED) * 10.6);
-      this.walkTimer += dt * walkRate;
+      this.walkTimer += safeDt * walkRate;
 
-      // True frame-by-frame 4x4 spritesheet cadence: 8 FPS walking, 11 FPS sprinting
-      const animRate = this.isSprinting ? 11 : 8;
-      this.animTime += dt * animRate;
+      // Speed-synced 4x4 spritesheet cadence (~8 FPS walking, ~11 FPS sprinting)
+      const speedRatio = Math.max(0.45, Math.min(1.5, effectiveSpeed / PLAYER_CONFIG.WALK_SPEED));
+      const animRate = 8 * speedRatio;
+      this.animTime += safeDt * animRate;
       this.animFrame = Math.floor(this.animTime) % 4;
 
-      // Spawn discrete footstep dust particles only while sprinting (tool bursts fire in triggerAction)
+      // Spawn discrete footstep dust particles while sprinting
       const stepCount = Math.floor(this.walkTimer / Math.PI);
       if (stepCount > this.lastFootstepCount) {
         this.lastFootstepCount = stepCount;
@@ -318,10 +350,10 @@ export class Player {
     // Update footstep & tool impact particles
     for (let i = this.dustParticles.length - 1; i >= 0; i--) {
       const p = this.dustParticles[i];
-      p.vy += p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.life -= dt;
+      p.vy += p.gravity * safeDt;
+      p.x += p.vx * safeDt;
+      p.y += p.vy * safeDt;
+      p.life -= safeDt;
       if (p.life <= 0) {
         this.dustParticles.splice(i, 1);
       }

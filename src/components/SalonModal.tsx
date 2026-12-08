@@ -9,7 +9,12 @@ import {
   PlayerAppearance,
 } from '../characterCreator';
 import { Direction, Language } from '../game/config';
-import { getBodyScaleX, getBodyScaleY, getCustomizedPlayerSheet } from '../playerCustomizer';
+import {
+  getBodyScaleX,
+  getBodyScaleY,
+  getCustomizedPlayerSheet,
+  getPlayerBaseSheetUrl,
+} from '../playerCustomizer';
 
 export const SALON_HAIRCUT_COST = 50;
 export const SALON_REFRESH_BUFF_COST = 40;
@@ -26,7 +31,6 @@ interface SalonModalProps {
   onRefreshLook?: () => void;
 }
 
-const PAPER_DOLL_BASE_URL = '/assets/sprites/player_base_sheet.png';
 const HAIR_STRIP_URLS: Record<Exclude<HairStyleId, 'bald'>, string> = {
   short: '/assets/hair/hair_short.png',
   long: '/assets/hair/hair_long.png',
@@ -84,7 +88,7 @@ export function SalonModal({
       baseSheetRef.current = baseImg;
       setReadyTick((n) => n + 1);
     };
-    baseImg.src = PAPER_DOLL_BASE_URL;
+    baseImg.src = getPlayerBaseSheetUrl(appearance.gender);
 
     (Object.keys(HAIR_STRIP_URLS) as Array<Exclude<HairStyleId, 'bald'>>).forEach((style) => {
       const img = new Image();
@@ -98,7 +102,7 @@ export function SalonModal({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [appearance.gender]);
 
   // Live animated mirror preview
   useEffect(() => {

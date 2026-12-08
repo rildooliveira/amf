@@ -12,6 +12,7 @@ export type AssetCategory =
   | 'animals'
   | 'machines'
   | 'hair'
+  | 'items'
   | 'ui'
   | 'xbox_store';
 
@@ -273,6 +274,18 @@ export const ASSET_MANIFEST = {
   },
   playerBaseSheet: {
     path: '/assets/sprites/player_base_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  playerBaseFemaleSheet: {
+    path: '/assets/sprites/player/player_base_female_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  playerBaseOtherSheet: {
+    path: '/assets/sprites/player/player_base_other_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
@@ -917,6 +930,36 @@ export const ASSET_MANIFEST = {
     frameWidth: 96,
     frameHeight: 96,
   },
+  natureArbustoColhido: {
+    path: '/assets/nature/arbusto_colhido.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 96,
+  },
+  naturePinheiroPinhas: {
+    path: '/assets/nature/pinheiro_pinhas.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 160,
+  },
+  natureMacieiraFrutos: {
+    path: '/assets/nature/macieira_frutos.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 160,
+  },
+  itemFrutasSilvestres: {
+    path: '/assets/items/frutas_silvestres.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemPinha: {
+    path: '/assets/items/pinha.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
 
   // ===== 4 Harvestable Wild Flowers (96x96) =====
   flowerLirioBruma: {
@@ -1063,6 +1106,42 @@ export const ASSET_MANIFEST = {
   },
   animalGatoSheet: {
     path: '/assets/animals/gato_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalPatoSheet: {
+    path: '/assets/sprites/animals/pato_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalCabraSheet: {
+    path: '/assets/sprites/animals/cabra_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalCoelhoSheet: {
+    path: '/assets/sprites/animals/coelho_bosque_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalCervoSheet: {
+    path: '/assets/sprites/animals/cervo_nevoa_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalGaivotaSheet: {
+    path: '/assets/sprites/animals/gaivota_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalCorvoSheet: {
+    path: '/assets/sprites/animals/corvo_sheet.png',
     category: 'animals',
     frameWidth: 128,
     frameHeight: 128,

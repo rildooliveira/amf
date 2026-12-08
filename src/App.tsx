@@ -431,13 +431,13 @@ export default function App() {
         onMouseMove={handleStageMouseMove}
         className="relative overflow-hidden bg-[#1B2A38] shadow-[0_0_48px_rgba(0,0,0,0.65)] w-[min(100vw,calc(100vh*16/9))] h-[min(100vh,calc(100vw*9/16))]"
       >
-        {/* Fixed 640x360 Pixel-Art Canvas scaled with crisp pixelated rendering */}
+        {/* Full HD 1920x1080 (3x logical 640x360) 16:9 Canvas: crisp pixel-art sprites + razor-sharp HD vector text */}
         <canvas
           ref={canvasRef}
-          width={SCREEN.WIDTH}
-          height={SCREEN.HEIGHT}
+          width={SCREEN.WIDTH * 3}
+          height={SCREEN.HEIGHT * 3}
           onClick={handleCanvasClick}
-          className="pixel-canvas block w-full h-full cursor-crosshair"
+          className="block w-full h-full cursor-crosshair"
         />
 
         {/* 90% Title-Safe Area Container (exact 5% margin on all four edges for Xbox / TV) */}

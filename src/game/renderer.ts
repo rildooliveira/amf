@@ -6,6 +6,7 @@ import {
   getBodyScaleY,
   getCustomizedPlayerSheet,
   getHairAssetKeyForStyle,
+  getPlayerBaseSheetKey,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
 import { TimeSnapshot } from '../time';
@@ -64,6 +65,8 @@ interface Firefly {
 }
 
 export class Renderer {
+  private static readonly HD_SCALE = 3; // 1920x1080 Full HD backing buffer (3x 640x360 logical world)
+
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private groundCanvas: HTMLCanvasElement;
@@ -74,6 +77,9 @@ export class Renderer {
 
   public camX = 0;
   public camY = 0;
+  private smoothCamX = 0;
+  private smoothCamY = 0;
+  private lastCameraMapId = '';
 
   private shakeTimer = 0;
   private shakeDuration = 0.2;
@@ -89,8 +95,8 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
     this.assets = assets;
-    this.canvas.width = SCREEN.WIDTH;
-    this.canvas.height = SCREEN.HEIGHT;
+    this.canvas.width = SCREEN.WIDTH * Renderer.HD_SCALE;
+    this.canvas.height = SCREEN.HEIGHT * Renderer.HD_SCALE;
 
     const ctx = this.canvas.getContext('2d', { alpha: false });
     if (!ctx) {
@@ -878,6 +884,7 @@ export class Renderer {
     time: number,
     dt = 0.016
   ): void {
+    const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     let targetX: number;
     let targetY: number;
 
@@ -910,18 +917,38 @@ export class Renderer {
       ? -(SCREEN.HEIGHT - map.height) * 0.5
       : Math.max(0, Math.min(map.height - SCREEN.HEIGHT, targetY));
 
+    // Snap immediately on map switch, interior, title menu, or teleport; otherwise smooth 60fps lerp
+    const distFromTarget = Math.hypot(clampedX - this.smoothCamX, clampedY - this.smoothCamY);
+    if (
+      map.id !== this.lastCameraMapId ||
+      interiorDef ||
+      gameState !== 'PLAYING' ||
+      distFromTarget > 220
+    ) {
+      this.smoothCamX = clampedX;
+      this.smoothCamY = clampedY;
+      this.lastCameraMapId = map.id;
+    } else {
+      const follow = 1 - Math.exp(-10.5 * safeDt);
+      this.smoothCamX += (clampedX - this.smoothCamX) * follow;
+      this.smoothCamY += (clampedY - this.smoothCamY) * follow;
+      if (Math.abs(clampedX - this.smoothCamX) < 0.08) this.smoothCamX = clampedX;
+      if (Math.abs(clampedY - this.smoothCamY) < 0.08) this.smoothCamY = clampedY;
+    }
+
     let shakeX = 0;
     let shakeY = 0;
     if (this.shakeTimer > 0) {
-      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      this.shakeTimer = Math.max(0, this.shakeTimer - safeDt);
       const decay = this.shakeDuration > 0 ? this.shakeTimer / this.shakeDuration : 0;
       const amp = this.shakeIntensity * decay;
-      shakeX = Math.round(Math.sin(time * 62) * amp);
-      shakeY = Math.round(Math.cos(time * 54) * amp);
+      shakeX = Math.sin(time * 62) * amp;
+      shakeY = Math.cos(time * 54) * amp;
     }
 
-    this.camX = Math.round(clampedX) + shakeX;
-    this.camY = Math.round(clampedY) + shakeY;
+    // Quantize to exact 1080p HD pixel grid for ultra-fluid motion with zero shimmer
+    this.camX = Math.round((this.smoothCamX + shakeX) * Renderer.HD_SCALE) / Renderer.HD_SCALE;
+    this.camY = Math.round((this.smoothCamY + shakeY) * Renderer.HD_SCALE) / Renderer.HD_SCALE;
   }
 
   public render(
@@ -955,6 +982,7 @@ export class Renderer {
     }
   ): void {
     const ctx = this.ctx;
+    ctx.setTransform(Renderer.HD_SCALE, 0, 0, Renderer.HD_SCALE, 0, 0);
     ctx.imageSmoothingEnabled = false;
     const isFarm = map.id === 'farm';
     const isGreenhouse = map.id === 'interior_greenhouse';
@@ -1378,16 +1406,20 @@ export class Renderer {
       stage11b2?.hasMagnetRing ?? false
     );
 
-    // 12. World-space prompts & floating texts drawn crisply ABOVE lighting so always legible
+    // 12. World-space prompts & floating texts drawn in native 1920x1080 HD vector space above lighting
     ctx.save();
-    ctx.translate(-this.camX, -this.camY);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+
+    const toHdX = (wx: number) => Math.round((wx - this.camX) * Renderer.HD_SCALE);
+    const toHdY = (wy: number) => Math.round((wy - this.camY) * Renderer.HD_SCALE);
 
     if (gameState === 'PLAYING' && nearNpcPrompt) {
-      const bob = Math.round(Math.sin(time * 3.4) * 1.5);
+      const bob = Math.sin(time * 3.4) * 1.5;
       this.drawNpcSpeechBalloon(
         ctx,
-        Math.round(nearNpcPrompt.x),
-        Math.round(nearNpcPrompt.y - 54 + bob),
+        toHdX(nearNpcPrompt.x),
+        toHdY(nearNpcPrompt.y - 54 + bob),
         nearNpcPrompt.text
       );
     }
@@ -1395,8 +1427,8 @@ export class Renderer {
     if (gameState === 'PLAYING' && pickupPrompt) {
       this.drawNpcNameplate(
         ctx,
-        Math.round(pickupPrompt.x),
-        Math.round(pickupPrompt.y - 22),
+        toHdX(pickupPrompt.x),
+        toHdY(pickupPrompt.y - 22),
         pickupPrompt.text
       );
     }
@@ -1404,24 +1436,26 @@ export class Renderer {
     if (gameState === 'PLAYING' && worldPrompt) {
       this.drawNpcNameplate(
         ctx,
-        Math.round(worldPrompt.x),
-        Math.round(worldPrompt.y),
+        toHdX(worldPrompt.x),
+        toHdY(worldPrompt.y),
         worldPrompt.text
       );
     }
 
     if (gameState === 'PLAYING' && exitSignPrompt) {
-      const bob = Math.round(Math.sin(time * 2.8) * 1.5);
+      const bob = Math.sin(time * 2.8) * 1.5;
       this.drawNpcNameplate(
         ctx,
-        Math.round(exitSignPrompt.x),
-        Math.round(exitSignPrompt.y + bob),
+        toHdX(exitSignPrompt.x),
+        toHdY(exitSignPrompt.y + bob),
         exitSignPrompt.text
       );
     }
 
     this.drawFloatingTexts(ctx, farming);
     ctx.restore();
+    ctx.setTransform(Renderer.HD_SCALE, 0, 0, Renderer.HD_SCALE, 0, 0);
+    ctx.imageSmoothingEnabled = false;
 
     // 13. Subtle cozy vignette framing
     this.drawVignette(ctx);
@@ -1716,10 +1750,6 @@ export class Renderer {
       }
       if (crop.stage === 4) {
         const sway = Math.round(Math.sin(time * 2.2 + tile.col * 0.9) * 1);
-        ctx.fillStyle = 'rgba(27, 42, 56, 0.36)';
-        ctx.beginPath();
-        ctx.ellipse(x + 16, y + 26, 9, 3.2, 0, 0, Math.PI * 2);
-        ctx.fill();
         AssetManager.drawCrisp(
           ctx,
           img,
@@ -1997,19 +2027,19 @@ export class Renderer {
     if (farming.floatingTexts.length === 0) return;
 
     ctx.save();
-    ctx.font = 'bold 9px "Pixelify Sans", monospace';
+    ctx.font = 'bold 26px "Pixelify Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     for (const ft of farming.floatingTexts) {
       const alpha = Math.min(1, ft.life / (ft.maxLife * 0.45));
       ctx.globalAlpha = Math.max(0, alpha);
-      const tx = Math.round(ft.x);
-      const ty = Math.round(ft.y);
-      // Dark outline shadow for crisp readability on any tile
-      ctx.fillStyle = PALETTE.night;
-      ctx.fillText(ft.text, tx + 1, ty + 1);
-      ctx.fillText(ft.text, tx - 1, ty);
+      const tx = Math.round((ft.x - this.camX) * Renderer.HD_SCALE);
+      const ty = Math.round((ft.y - this.camY) * Renderer.HD_SCALE);
+      // Crisp HD outline shadow for instant readability on a 40-inch TV
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = PALETTE.night;
+      ctx.strokeText(ft.text, tx, ty);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, tx, ty);
     }
@@ -2391,7 +2421,7 @@ export class Renderer {
         this.drawMountainRock(ctx, prop.x, prop.y, prop.w, prop.h);
         break;
       case 'dense-bush':
-        this.drawDenseBush(ctx, prop.x, prop.y, prop.w, prop.h);
+        this.drawDenseBush(ctx, prop, time);
         break;
       case 'flower-vase':
         this.drawFlowerVase(ctx, prop.x, prop.y, prop.w, prop.h);
@@ -2486,9 +2516,6 @@ export class Renderer {
   ): void {
     const img = this.assets.getImage(assetKey);
     if (img && img.naturalWidth > 0) {
-      // Crisp 2px base contact shadow ONLY (zero floating oval shadows!)
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
-      ctx.fillRect(Math.round(x + 8), Math.round(y + h - 3), Math.round(w - 16), 3);
       AssetManager.drawCrisp(
         ctx,
         img,
@@ -2620,9 +2647,6 @@ export class Renderer {
   ): void {
     const boxImg = this.assets.getImage('furnitureCaixaEmbarque');
     if (boxImg) {
-      // Crisp 2px grounded base contact line (zero floating oval shadow)
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(x + 1, y + 27, 30, 2);
       AssetManager.drawCrisp(
         ctx,
         boxImg,
@@ -2637,10 +2661,6 @@ export class Renderer {
       );
       return;
     }
-
-    // Crisp 2px grounded base contact line
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.38)';
-    ctx.fillRect(x + 2, y + 26, 24, 2);
 
     // Wooden Shipping Crate body (#4A3528 / #5C4232)
     ctx.fillStyle = PALETTE.woodDark;
@@ -2691,9 +2711,6 @@ export class Renderer {
       const drawH = 196;
       const drawX = Math.round(x + (w - drawW) * 0.5);
       const drawY = Math.round(y + bodyH + 14 - drawH);
-      // Firm grounded 2px contact shadow flush at building foundation (zero floating ellipse)
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 18, drawY + drawH - 3, drawW - 36, 2);
       AssetManager.drawCrisp(
         ctx,
         houseImg,
@@ -2708,10 +2725,6 @@ export class Renderer {
       );
       return;
     }
-
-    // Crisp 2px grounded base contact shadow
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.38)';
-    ctx.fillRect(x + 4, y + bodyH - 1, w - 8, 2);
 
     // Stone chimney on upper-right roof
     ctx.fillStyle = PALETTE.stoneDark;
@@ -2917,8 +2930,6 @@ export class Renderer {
       const drawH = 186;
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 8 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 16, drawY + drawH - 3, drawW - 32, 2);
       AssetManager.drawCrisp(
         ctx,
         barnImg,
@@ -2936,9 +2947,6 @@ export class Renderer {
       ctx.fillRect(Math.round(cx - 16), Math.round(y + h - 4), 32, 4);
       return;
     }
-
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.38)';
-    ctx.fillRect(x + 4, y + h - 1, w - 8, 2);
 
     // Gambrel/Gothic pitched barn roof (#A65238)
     const roofH = 56;
@@ -3299,12 +3307,7 @@ export class Renderer {
 
     // Chopped tree stump left cleanly on the ground after 4/3/2 axe hits
     if (prop.stump) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
-      ctx.beginPath();
-      ctx.ellipse(cx, trunkBaseY - 1, 12, 4.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Bark cylinder & roots
+      // Bark cylinder & roots planted directly on ground
       ctx.fillStyle = PALETTE.woodDark;
       ctx.fillRect(cx - 9, trunkBaseY - 12, 18, 12);
       ctx.fillRect(cx - 11, trunkBaseY - 5, 4, 5);
@@ -3330,16 +3333,24 @@ export class Renderer {
         : 0;
 
     const style = prop.treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
-    const treeImg = this.assets.getImage(style === 'oak' ? 'natureTreeOak' : 'natureTreePine');
+    const treeAssetKey: AssetKey =
+      style === 'pinecone'
+        ? prop.harvested
+          ? 'natureTreePine'
+          : 'naturePinheiroPinhas'
+        : style === 'apple'
+        ? prop.harvested
+          ? 'natureTreeOak'
+          : 'natureMacieiraFrutos'
+        : style === 'oak'
+        ? 'natureTreeOak'
+        : 'natureTreePine';
+    const treeImg =
+      this.assets.getImage(treeAssetKey) ??
+      this.assets.getImage(style === 'oak' || style === 'apple' ? 'natureTreeOak' : 'natureTreePine');
 
     if (treeImg) {
-      // Soft elliptical ground shadow anchored right beneath the trunk
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
-      ctx.beginPath();
-      ctx.ellipse(cx, trunkBaseY - 2, 22, 7.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Crisp pixel-art 128x160 tree drawn at 88x110 anchored cleanly to trunkBaseY for true Y-sorting
+      // Crisp pixel-art 128x160 tree planted flush on ground (zero detached gray oval shadow)
       const drawW = 88;
       const drawH = 110;
       const drawX = Math.round(cx - drawW * 0.5 + shakeX);
@@ -3359,9 +3370,7 @@ export class Renderer {
       return;
     }
 
-    // Procedural fallback tree
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
-    ctx.fillRect(cx - 16, y + 48, 32, 9);
+    // Procedural fallback tree (grounded flush on terrain)
 
     ctx.fillStyle = PALETTE.woodDark;
     ctx.fillRect(cx - 4 + shakeX, y + 36, 8, 18);
@@ -3544,11 +3553,6 @@ export class Renderer {
   ): void {
     const lampImg = this.assets.getImage('naturePosteLampiao');
     if (lampImg && lampImg.naturalWidth > 0) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
-      ctx.beginPath();
-      ctx.ellipse(x + 16, y + 44, 10, 3.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
       if (lit) {
         const pulse = 0.24 + 0.08 * Math.sin(time * 4.2 + x * 0.1);
         const grad = ctx.createRadialGradient(x + 16, y + 8, 2, x + 16, y + 8, 26);
@@ -3632,8 +3636,6 @@ export class Renderer {
       const drawH = Math.round(h + 44);
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 6 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 16, drawY + drawH - 3, drawW - 32, 2);
       AssetManager.drawCrisp(
         ctx,
         townHallImg,
@@ -3648,9 +3650,6 @@ export class Renderer {
       );
       return;
     }
-
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.38)';
-    ctx.fillRect(x + 4, y + h - 1, w - 8, 2);
 
     // Colonial slate-and-terracotta roof with civic pediment
     const roofH = 54;
@@ -3784,8 +3783,6 @@ export class Renderer {
       const drawH = Math.round(h + 26);
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 2 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 16, drawY + drawH - 3, drawW - 32, 2);
       AssetManager.drawCrisp(
         ctx,
         towerImg,
@@ -3809,9 +3806,6 @@ export class Renderer {
 
     // Slight gothic crooked lean on upper tiers (+3px to the right)
     const lean = 3;
-
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.38)';
-    ctx.fillRect(x + 12, y + h - 2, w - 24, 2);
 
     // Broad stone base plinth
     ctx.fillStyle = PALETTE.stoneDark;
@@ -3914,8 +3908,6 @@ export class Renderer {
       const drawH = Math.round(h + 16);
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 2 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
-      ctx.fillRect(drawX + 18, drawY + drawH - 3, drawW - 36, 2);
       AssetManager.drawCrisp(
         ctx,
         gazeboImg,
@@ -3930,9 +3922,6 @@ export class Renderer {
       );
       return;
     }
-
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.36)';
-    ctx.fillRect(x + 10, baseY + 44, w - 20, 2);
 
     // Octagonal stone dais floor
     ctx.fillStyle = PALETTE.stoneDark;
@@ -4017,8 +4006,6 @@ export class Renderer {
       const drawH = 192;
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 8 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 16, drawY + drawH - 3, drawW - 32, 2);
       AssetManager.drawCrisp(
         ctx,
         bakeryImg,
@@ -4040,9 +4027,6 @@ export class Renderer {
       }
       return;
     }
-
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.38)';
-    ctx.fillRect(x + 4, y + h - 1, w - 8, 2);
 
     // Stone oven chimney on right roof
     ctx.fillStyle = PALETTE.stoneDark;
@@ -4353,8 +4337,6 @@ export class Renderer {
 
     const millImg = this.assets.getImage('furnitureMoinho');
     if (millImg) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(x + 2, y + 36, 32, 2);
       AssetManager.drawCrisp(
         ctx,
         millImg,
@@ -4426,8 +4408,6 @@ export class Renderer {
 
     const ovenImg = this.assets.getImage('furnitureForno');
     if (ovenImg) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(x + 2, y + 36, 34, 2);
       AssetManager.drawCrisp(
         ctx,
         ovenImg,
@@ -4514,8 +4494,6 @@ export class Renderer {
 
     const benchImg = this.assets.getImage('furnitureMesaAlquimica');
     if (benchImg) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(x + 2, y + 30, 36, 2);
       AssetManager.drawCrisp(
         ctx,
         benchImg,
@@ -4594,8 +4572,6 @@ export class Renderer {
       const drawH = 114;
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + 46 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 12, drawY + drawH - 3, drawW - 24, 2);
       AssetManager.drawCrisp(
         ctx,
         forgeImg,
@@ -5131,8 +5107,6 @@ export class Renderer {
       const drawH = 208;
       const drawX = Math.round(x + (w - drawW) * 0.5);
       const drawY = Math.round(y + h + 6 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 18, drawY + drawH - 3, drawW - 36, 2);
       AssetManager.drawCrisp(
         ctx,
         churchImg,
@@ -5339,8 +5313,6 @@ export class Renderer {
       const drawH = Math.max(146, Math.round(h + 38));
       const drawX = Math.round(x + (w - drawW) * 0.5);
       const drawY = Math.round(y + h + 6 - drawH);
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(drawX + 14, drawY + drawH - 3, drawW - 28, 2);
       AssetManager.drawCrisp(
         ctx,
         shopImg,
@@ -5418,8 +5390,6 @@ export class Renderer {
   ): void {
     const gymImg = this.assets.getImage('buildingGym');
     if (gymImg) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.fillRect(Math.round(x + 16), Math.round(y + h - 3), Math.round(w - 32), 2);
       AssetManager.drawCrisp(
         ctx,
         gymImg,
@@ -5894,15 +5864,18 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Prefer modular bald base sheet (player_base_sheet.png) for 3-layer paper-doll compositing
+    // Select the gender-matched bald paper-doll base sheet (male / female / other)
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
         ? 'playerFemaleSheet'
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
+    const baseGenderKey = getPlayerBaseSheetKey(player.appearance.gender);
     const sheetImg =
-      this.assets.getImage('playerBaseSheet') ?? this.assets.getImage(fallbackGenderKey);
+      this.assets.getImage(baseGenderKey) ??
+      this.assets.getImage('playerBaseSheet') ??
+      this.assets.getImage(fallbackGenderKey);
     const hairAssetKey = getHairAssetKeyForStyle(player.appearance.hairStyle);
     const hairStripImg = hairAssetKey ? this.assets.getImage(hairAssetKey) : null;
 
@@ -6573,24 +6546,24 @@ export class Renderer {
     label: string
   ): void {
     ctx.save();
-    ctx.font = 'bold 9px "Pixelify Sans", monospace';
+    ctx.font = 'bold 24px "Pixelify Sans", system-ui, sans-serif';
     const textW = Math.ceil(ctx.measureText(label).width);
-    const padX = 6;
+    const padX = 18;
     const boxW = textW + padX * 2;
-    const boxH = 14;
+    const boxH = 40;
     const bx = Math.round(cx - boxW * 0.5);
     const by = Math.round(cy - boxH);
 
     ctx.fillStyle = PALETTE.uiBg;
     ctx.fillRect(bx, by, boxW, boxH);
     ctx.strokeStyle = PALETTE.uiGold;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bx + 1.5, by + 1.5, boxW - 3, boxH - 3);
 
     ctx.fillStyle = PALETTE.uiText;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, by + boxH * 0.5 + 0.5);
+    ctx.fillText(label, cx, by + boxH * 0.5 + 1);
     ctx.restore();
   }
 
@@ -6601,32 +6574,32 @@ export class Renderer {
     label: string
   ): void {
     ctx.save();
-    ctx.font = 'bold 9px "Pixelify Sans", monospace';
+    ctx.font = 'bold 25px "Pixelify Sans", system-ui, sans-serif';
     const textW = Math.ceil(ctx.measureText(label).width);
-    const padX = 7;
+    const padX = 20;
     const boxW = textW + padX * 2;
-    const boxH = 15;
+    const boxH = 42;
     const bx = Math.round(cx - boxW * 0.5);
-    const by = Math.round(cy - boxH - 3);
+    const by = Math.round(cy - boxH - 9);
 
-    // Speech balloon box
+    // Speech balloon box in native 1080p HD vector quality
     ctx.fillStyle = PALETTE.uiBg;
     ctx.fillRect(bx, by, boxW, boxH);
     ctx.strokeStyle = PALETTE.uiGold;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bx + 1.5, by + 1.5, boxW - 3, boxH - 3);
 
-    // Little crisp pixel speech pointer tail
+    // Crisp speech pointer tail
     ctx.fillStyle = PALETTE.uiGold;
-    ctx.fillRect(cx - 3, by + boxH, 6, 2);
-    ctx.fillRect(cx - 1, by + boxH + 2, 2, 2);
+    ctx.fillRect(cx - 9, by + boxH, 18, 6);
+    ctx.fillRect(cx - 3, by + boxH + 6, 6, 6);
     ctx.fillStyle = PALETTE.uiBg;
-    ctx.fillRect(cx - 2, by + boxH - 1, 4, 2);
+    ctx.fillRect(cx - 6, by + boxH - 3, 12, 6);
 
     ctx.fillStyle = PALETTE.uiText;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, by + boxH * 0.5 + 0.5);
+    ctx.fillText(label, cx, by + boxH * 0.5 + 1);
     ctx.restore();
   }
 
@@ -6686,7 +6659,7 @@ export class Renderer {
     ctx.fillStyle = PALETTE.uiGold;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('90% TITLE-SAFE (576x324)', WIDTH / 2, SAFE_Y + SAFE_H - 7);
+    ctx.fillText('90% TITLE-SAFE (1728x972 HD)', WIDTH / 2, SAFE_Y + SAFE_H - 7);
 
     // Discreet bottom-right external asset counter (only visible in [F1] debug mode)
     const assetTextW = Math.ceil(ctx.measureText(debugAssetsText).width);
@@ -7576,8 +7549,6 @@ export class Renderer {
     const furnaceImg = this.assets.getImage('machineFornalha');
 
     if (furnaceImg) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.38)';
-      ctx.fillRect(x + 2, y + 32, 38, 3);
       AssetManager.drawCrisp(
         ctx,
         furnaceImg,
@@ -7629,9 +7600,6 @@ export class Renderer {
     const cx = x + 18;
     const hiveImg = this.assets.getImage('machineColmeia');
 
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-    ctx.fillRect(x + 3, y + 32, 30, 3);
-
     if (hiveImg) {
       AssetManager.drawCrisp(
         ctx,
@@ -7664,20 +7632,45 @@ export class Renderer {
       ctx.fillRect(bx + 1, by, 1, 2);
     }
 
-    // Glowing Honey-Ready badge floating above the hive
+    // Crisp pixel-art Honey Jar / Honey Droplet icon floating gently when harvestable (no generic square!)
     if (this.currentBeehiveReady) {
-      const bob = Math.round(Math.sin(time * 4.2) * 2);
-      const badgeColor = this.currentBeehiveMagical ? '#3FE0A0' : '#E8A849';
-      const by = Math.round(y - 18 + bob);
-      ctx.fillStyle = PALETTE.night;
-      ctx.fillRect(cx - 7, by - 7, 14, 13);
-      ctx.strokeStyle = badgeColor;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(cx - 6.5, by - 6.5, 13, 12);
-      ctx.fillStyle = badgeColor;
-      ctx.fillRect(cx - 3, by - 3, 6, 6);
-      ctx.fillStyle = '#FFF7DE';
-      ctx.fillRect(cx - 2, by - 2, 2, 2);
+      const bob = Math.round(Math.sin(time * 4.2) * 1.8);
+      const honeyMain = this.currentBeehiveMagical ? '#3FE0A0' : '#F4B63F';
+      const honeyDeep = this.currentBeehiveMagical ? '#1C8E68' : '#B86E18';
+      const honeyShine = this.currentBeehiveMagical ? '#C9FFF0' : '#FFF4C2';
+      const jy = Math.round(y - 20 + bob);
+
+      // Subtle soft halo behind the honey jar
+      ctx.save();
+      ctx.fillStyle = this.currentBeehiveMagical
+        ? 'rgba(63, 224, 160, 0.24)'
+        : 'rgba(244, 182, 63, 0.24)';
+      ctx.beginPath();
+      ctx.arc(cx, jy + 1, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Cork/cloth jar lid
+      ctx.fillStyle = '#2B1F1B';
+      ctx.fillRect(cx - 4, jy - 7, 8, 2);
+      ctx.fillStyle = '#D9B45B';
+      ctx.fillRect(cx - 3, jy - 6, 6, 2);
+      // Jar neck + rounded pixel pot silhouette
+      ctx.fillStyle = '#2B1F1B';
+      ctx.fillRect(cx - 5, jy - 4, 10, 10);
+      ctx.fillRect(cx - 4, jy + 6, 8, 1);
+      // Glowing honey body inside jar
+      ctx.fillStyle = honeyDeep;
+      ctx.fillRect(cx - 4, jy - 3, 8, 8);
+      ctx.fillStyle = honeyMain;
+      ctx.fillRect(cx - 4, jy - 3, 7, 6);
+      // Glass specular highlight & honey drip
+      ctx.fillStyle = honeyShine;
+      ctx.fillRect(cx - 3, jy - 2, 2, 4);
+      ctx.fillRect(cx + 2, jy - 3, 1, 2);
+      // Little golden honey droplet hanging from the rim
+      ctx.fillStyle = honeyMain;
+      ctx.fillRect(cx + 3, jy - 2, 2, 3);
     }
   }
 
@@ -7692,12 +7685,10 @@ export class Renderer {
     const accent =
       sp.tier === 'mist' ? '#3FE0A0' : sp.tier === 'quality' ? '#E8A849' : '#6EC6E6';
 
-    // Subtle tier base plate ring
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.35)';
-    ctx.fillRect(cx - 10, cy + 5, 20, 4);
+    // Crisp grounded tier collar flush with the soil (zero floating dark rect)
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1;
-    ctx.strokeRect(cx - 9.5, cy + 1.5, 19, 7);
+    ctx.strokeRect(cx - 8.5, cy + 1.5, 17, 6);
 
     const img = this.assets.getImage('machineAspersor');
     if (img) {
@@ -8855,10 +8846,6 @@ export class Renderer {
   ): void {
     const img = this.assets.getImage('natureRochedoMontanha');
     if (img) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-      ctx.beginPath();
-      ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.44, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
       AssetManager.drawCrisp(
         ctx,
         img,
@@ -8877,21 +8864,21 @@ export class Renderer {
   }
 
   /**
-   * Lush wild hedge bush (`arbusto_denso.png`) framing organic meadow and forest edges.
+   * Lush wild hedge & harvestable berry bush (`arbusto_denso.png` -> `arbusto_colhido.png`).
    */
   private drawDenseBush(
     ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number
+    prop: WorldProp,
+    time: number
   ): void {
-    const img = this.assets.getImage('natureArbustoDenso');
+    const { x, y, w, h } = prop;
+    const shakeX =
+      prop.shakeTimer && prop.shakeTimer > 0
+        ? Math.round(Math.sin(prop.shakeTimer * 48) * 2.5)
+        : 0;
+    const imgKey: AssetKey = prop.harvested ? 'natureArbustoColhido' : 'natureArbustoDenso';
+    const img = this.assets.getImage(imgKey) ?? this.assets.getImage('natureArbustoDenso');
     if (img) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
-      ctx.beginPath();
-      ctx.ellipse(x + w * 0.5, y + h - 3, w * 0.42, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
       AssetManager.drawCrisp(
         ctx,
         img,
@@ -8899,18 +8886,28 @@ export class Renderer {
         0,
         img.naturalWidth,
         img.naturalHeight,
-        Math.round(x - 4),
+        Math.round(x - 4 + shakeX),
         Math.round(y - 6),
         Math.round(w + 8),
         Math.round(h + 6)
       );
+      // Subtle sparkling berry glint on unharvested forageable berry bushes
+      if (prop.harvestKind === 'berries' && !prop.harvested) {
+        const pulse = Math.sin(time * 3.4 + x * 0.13);
+        if (pulse > 0.35) {
+          ctx.fillStyle = '#FFF0C9';
+          ctx.fillRect(Math.round(x + w * 0.35 + shakeX), Math.round(y + h * 0.25), 2, 2);
+          ctx.fillStyle = '#E04868';
+          ctx.fillRect(Math.round(x + w * 0.62 + shakeX), Math.round(y + h * 0.38), 2, 2);
+        }
+      }
       return;
     }
     this.drawHedgeWall(ctx, x, y);
   }
 
   /**
-   * Rustic decorative ceramic/stone flower urn (`vaso_flores.png`) replacing square planters.
+   * Rustic decorative ceramic/stone flower urn (`vaso_flores.png`) planted flush on the cobblestones.
    */
   private drawFlowerVase(
     ctx: CanvasRenderingContext2D,
@@ -8921,10 +8918,6 @@ export class Renderer {
   ): void {
     const img = this.assets.getImage('natureVasoFlores');
     if (img) {
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
-      ctx.beginPath();
-      ctx.ellipse(x + w * 0.5, y + h - 2, w * 0.34, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
       AssetManager.drawCrisp(
         ctx,
         img,
@@ -8954,11 +8947,6 @@ export class Renderer {
     const cy = Math.round(fl.y);
     const sway = Math.round(Math.sin(time * 2.2 + fl.phase) * 1.2);
     const img = this.assets.getImage(fl.assetKey);
-
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 2, 9, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     if (img) {
       const size = 28;
@@ -9032,6 +9020,7 @@ export class Renderer {
           : 0;
       const col = animal.isMoving ? animal.animFrame % 4 : 0;
       const drawSize = Math.round(animal.size * 1.15);
+      const flightOffset = isFlyingBird && animal.isMoving ? Math.round(bob) : 0;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(
@@ -9041,7 +9030,7 @@ export class Renderer {
         fw,
         fh,
         Math.round(footX - drawSize * 0.5),
-        Math.round(footY - drawSize + 6),
+        Math.round(footY - drawSize + 6 + flightOffset),
         drawSize,
         drawSize
       );
@@ -9201,8 +9190,6 @@ export class Renderer {
     const ry = Math.round(y);
     const rw = Math.round(w);
     const rh = Math.round(h);
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-    ctx.fillRect(rx + 8, ry + rh - 3, rw - 16, 4);
     // Emerald & cream boutique wall
     ctx.fillStyle = '#EFE4CE';
     ctx.fillRect(rx + 10, ry + 42, rw - 20, rh - 44);
@@ -9249,8 +9236,6 @@ export class Renderer {
     const ry = Math.round(y);
     const rw = Math.round(w);
     const rh = Math.round(h);
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
-    ctx.fillRect(rx + 8, ry + rh - 3, rw - 16, 4);
     // Retro timber & dark indigo arcade facade
     ctx.fillStyle = '#2B2F4A';
     ctx.fillRect(rx + 10, ry + 40, rw - 20, rh - 42);

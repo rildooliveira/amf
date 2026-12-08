@@ -60,6 +60,8 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   gear_war_hammer: 'gearMarteloGuerra',
   gear_mist_staff: 'gearCajadoBruma',
   flower_mist_lotus: 'flowerLirioBruma',
+  forage_wild_berries: 'itemFrutasSilvestres',
+  forage_pinecone: 'itemPinha',
 };
 
 /**
@@ -899,6 +901,19 @@ export function HotbarItemIcon({
           <rect x="6" y="5" width="4" height="3" fill="#3FE0A0" />
           <rect x="7" y="6" width="2" height="1" fill="#FFF0B8" />
           <rect x="7" y="9" width="2" height="2" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'forage_apple':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="7" y="2" width="2" height="3" fill="#5C4232" />
+          <rect x="9" y="2" width="3" height="2" fill="#3E6B48" />
+          <rect x="4" y="5" width="8" height="7" fill="#9E2A2B" />
+          <rect x="3" y="6" width="10" height="5" fill="#B83232" />
+          <rect x="5" y="12" width="6" height="2" fill="#7C2020" />
+          <rect x="5" y="6" width="2" height="3" fill="#E87A6B" />
+          <rect x="6" y="7" width="1" height="1" fill="#FFF0B8" />
         </svg>
       );
 
