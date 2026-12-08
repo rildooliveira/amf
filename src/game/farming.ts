@@ -117,7 +117,13 @@ export type ItemId =
   | 'mine_bomb'
   | 'gear_magnet_ring'
   | 'gear_war_hammer'
-  | 'gear_mist_staff';
+  | 'gear_mist_staff'
+  // Stage 11B-3: Tavern Menu, Mist Lotus & Farm Warp Totem
+  | 'food_barley_cider'
+  | 'food_lantern_soup'
+  | 'food_mist_coffee'
+  | 'flower_mist_lotus'
+  | 'farm_warp_totem';
 
 /** Backward-compatible alias used by icons/hotbar */
 export type HotbarItemId = ItemId;
@@ -1163,6 +1169,61 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 550,
     energyRestore: null,
   },
+  food_barley_cider: {
+    id: 'food_barley_cider',
+    kind: 'food',
+    names: { 'pt-BR': 'Cidra de Cevada', en: 'Barley Cider' },
+    descriptions: {
+      'pt-BR': 'Bebida dourada da Taberna O Lampião Torto. Restaura +50 Energia e concede +6 Carisma temporário!',
+      en: 'Golden brew from The Crooked Lantern. Restores +50 Energy and grants temporary +6 Charisma!',
+    },
+    sellPrice: 60,
+    energyRestore: 50,
+  },
+  food_lantern_soup: {
+    id: 'food_lantern_soup',
+    kind: 'food',
+    names: { 'pt-BR': 'Sopa Quente do Lampião', en: 'Warm Lantern Soup' },
+    descriptions: {
+      'pt-BR': 'Caldo fumegante de raízes e especiarias da Taberna. Restaura +85 Energia instantaneamente!',
+      en: 'Steaming tavern broth of roots and spices. Restores +85 Energy instantly!',
+    },
+    sellPrice: 90,
+    energyRestore: 85,
+  },
+  food_mist_coffee: {
+    id: 'food_mist_coffee',
+    kind: 'food',
+    names: { 'pt-BR': 'Café da Névoa', en: 'Mist Coffee' },
+    descriptions: {
+      'pt-BR': 'Expresso aromático da Taberna. Restaura +20 Energia e aumenta sua velocidade em +25% por 3 horas!',
+      en: 'Aromatic tavern espresso. Restores +20 Energy and boosts movement speed by +25% for 3 hours!',
+    },
+    sellPrice: 75,
+    energyRestore: 20,
+  },
+  flower_mist_lotus: {
+    id: 'flower_mist_lotus',
+    kind: 'forage',
+    names: { 'pt-BR': 'Lótus da Névoa', en: 'Mist Lotus' },
+    descriptions: {
+      'pt-BR': 'Flor raríssima vendida nos Esgotos Urbanos. Presente adorado em toda Cinzaverde e útil em restaurações.',
+      en: 'Ultra-rare blossom sold in the Urban Sewers. Adored as a gift across Cinzaverde and used in restorations.',
+    },
+    sellPrice: 160,
+    energyRestore: 30,
+  },
+  farm_warp_totem: {
+    id: 'farm_warp_totem',
+    kind: 'drop',
+    names: { 'pt-BR': 'Totem da Fazenda', en: 'Farm Warp Totem' },
+    descriptions: {
+      'pt-BR': 'Use com [X]/[Espaço] em qualquer lugar do Vale para teletransportar-se instantaneamente para a Fazenda Raiz-Funda!',
+      en: 'Use with [X]/[Space] anywhere in the Valley to teleport straight back to Deep-Root Farm!',
+    },
+    sellPrice: 80,
+    energyRestore: null,
+  },
 };
 
 export interface InventorySlot {
@@ -1250,6 +1311,14 @@ export const ARABLE_BOUNDS = {
   MAX_ROW: 15,
 } as const;
 
+/** Year-round climate-controlled soil bed inside interior_estufa.jpg (640x360 grid) */
+export const GREENHOUSE_BOUNDS = {
+  MIN_COL: 4,
+  MAX_COL: 15,
+  MIN_ROW: 5,
+  MAX_ROW: 8,
+} as const;
+
 export class FarmingSystem {
   /** Expandable Backpack inventory: Small (12 slots) -> Medium (24 slots) -> Large Explorer (36 slots); slots 0..5 are the Quick Hotbar */
   public inventory: InventorySlot[] = [];
@@ -1279,6 +1348,8 @@ export class FarmingSystem {
 
   public tiles: Map<string, ArableTileState> = new Map();
   public sprinklers: PlacedSprinkler[] = [];
+  public greenhouseTiles: Map<string, ArableTileState> = new Map();
+  public greenhouseSprinklers: PlacedSprinkler[] = [];
   public sprinklerSprayTimer = 0;
   public floatingTexts: FloatingText[] = [];
   public particles: FarmParticle[] = [];
@@ -1368,21 +1439,38 @@ export class FarmingSystem {
       }
     }
 
+    this.greenhouseTiles.clear();
+    for (let r = GREENHOUSE_BOUNDS.MIN_ROW; r <= GREENHOUSE_BOUNDS.MAX_ROW; r++) {
+      for (let c = GREENHOUSE_BOUNDS.MIN_COL; c <= GREENHOUSE_BOUNDS.MAX_COL; c++) {
+        this.greenhouseTiles.set(this.key(c, r), {
+          col: c,
+          row: r,
+          tilled: true, // Rich dark greenhouse soil ready for planting or watering!
+          watered: false,
+          fertilizer: 'none',
+          crop: null,
+        });
+      }
+    }
+
     this.sprinklers = [];
+    this.greenhouseSprinklers = [];
     this.sprinklerSprayTimer = 0;
     this.floatingTexts = [];
     this.particles = [];
   }
 
-  public getSprinklerAt(col: number, row: number): PlacedSprinkler | null {
-    return this.sprinklers.find((s) => s.col === col && s.row === row) ?? null;
+  public getSprinklerAt(col: number, row: number, inGreenhouse = false): PlacedSprinkler | null {
+    const list = inGreenhouse ? this.greenhouseSprinklers : this.sprinklers;
+    return list.find((s) => s.col === col && s.row === row) ?? null;
   }
 
-  public placeSprinkler(col: number, row: number, tier: SprinklerTier): boolean {
-    if (this.getSprinklerAt(col, row)) return false;
-    this.sprinklers.push({ col, row, tier });
+  public placeSprinkler(col: number, row: number, tier: SprinklerTier, inGreenhouse = false): boolean {
+    if (this.getSprinklerAt(col, row, inGreenhouse)) return false;
+    const list = inGreenhouse ? this.greenhouseSprinklers : this.sprinklers;
+    list.push({ col, row, tier });
     // Trigger an immediate brief watering preview & mist burst so the player sees it working right away!
-    this.applySingleSprinklerWatering({ col, row, tier });
+    this.applySingleSprinklerWatering({ col, row, tier }, inGreenhouse);
     this.sprinklerSprayTimer = Math.max(this.sprinklerSprayTimer, 3.2);
     const cx = col * WORLD.TILE_SIZE + 16;
     const cy = row * WORLD.TILE_SIZE + 16;
@@ -1418,16 +1506,35 @@ export class FarmingSystem {
     return out;
   }
 
-  private applySingleSprinklerWatering(sprinkler: PlacedSprinkler): number {
+  private applySingleSprinklerWatering(sprinkler: PlacedSprinkler, inGreenhouse = false): number {
     let wateredCount = 0;
     for (const off of this.getSprinklerOffsets(sprinkler.tier)) {
-      const tile = this.getTile(sprinkler.col + off.dc, sprinkler.row + off.dr);
+      const tile = this.getTile(sprinkler.col + off.dc, sprinkler.row + off.dr, inGreenhouse);
       if (tile && tile.tilled) {
         tile.watered = true;
         wateredCount += 1;
       }
     }
     return wateredCount;
+  }
+
+  public waterAllGreenhouseTiles(): number {
+    let count = 0;
+    this.greenhouseTiles.forEach((t) => {
+      if (t.tilled && !t.watered) {
+        t.watered = true;
+        count += 1;
+      }
+    });
+    return count;
+  }
+
+  public getGreenhousePlantedCount(): number {
+    let count = 0;
+    this.greenhouseTiles.forEach((t) => {
+      if (t.crop) count += 1;
+    });
+    return count;
   }
 
   public hasFloweringFarmCrop(): boolean {
@@ -1500,7 +1607,8 @@ export class FarmingSystem {
     toolId: 'hoe' | 'watering_can',
     coords: Array<{ col: number; row: number }>,
     level: ToolLevel,
-    toolEnergyMultiplier = 1
+    toolEnergyMultiplier = 1,
+    inGreenhouse = false
   ): { performedCount: number; outOfEnergy: boolean } {
     const baseCost = toolId === 'hoe' ? ENERGY_CONFIG.TILL_COST : ENERGY_CONFIG.WATER_COST;
     // Level 5 Emerald Mist halves energy cost; Lv 3-4 give 20-35% savings
@@ -1513,9 +1621,9 @@ export class FarmingSystem {
 
     const eligible: ArableTileState[] = [];
     for (const pt of coords) {
-      const tile = this.getTile(pt.col, pt.row);
+      const tile = this.getTile(pt.col, pt.row, inGreenhouse);
       if (!tile) continue;
-      if (toolId === 'hoe' && !tile.tilled && !this.getSprinklerAt(pt.col, pt.row)) {
+      if (toolId === 'hoe' && !tile.tilled && !this.getSprinklerAt(pt.col, pt.row, inGreenhouse)) {
         eligible.push(tile);
       } else if (toolId === 'watering_can' && tile.tilled && !tile.watered) {
         eligible.push(tile);
@@ -1549,17 +1657,14 @@ export class FarmingSystem {
     return `${col},${row}`;
   }
 
-  public isArable(col: number, row: number): boolean {
-    return (
-      col >= ARABLE_BOUNDS.MIN_COL &&
-      col <= ARABLE_BOUNDS.MAX_COL &&
-      row >= ARABLE_BOUNDS.MIN_ROW &&
-      row <= ARABLE_BOUNDS.MAX_ROW
-    );
+  public isArable(col: number, row: number, inGreenhouse = false): boolean {
+    const b = inGreenhouse ? GREENHOUSE_BOUNDS : ARABLE_BOUNDS;
+    return col >= b.MIN_COL && col <= b.MAX_COL && row >= b.MIN_ROW && row <= b.MAX_ROW;
   }
 
-  public getTile(col: number, row: number): ArableTileState | null {
-    return this.tiles.get(this.key(col, row)) ?? null;
+  public getTile(col: number, row: number, inGreenhouse = false): ArableTileState | null {
+    const map = inGreenhouse ? this.greenhouseTiles : this.tiles;
+    return map.get(this.key(col, row)) ?? null;
   }
 
   public getHotbarSnapshots(): InventorySlotSnapshot[] {
@@ -2036,7 +2141,8 @@ export class FarmingSystem {
     col: number,
     row: number,
     toolEnergyMultiplier = 1,
-    herbalistBonus = false
+    herbalistBonus = false,
+    inGreenhouse = false
   ): UseActionResult {
     const slot = this.getEquippedSlot();
 
@@ -2056,7 +2162,7 @@ export class FarmingSystem {
       return { performed: false, kind: 'none', outOfEnergy: false, col, row };
     }
 
-    const tile = this.getTile(col, row);
+    const tile = this.getTile(col, row, inGreenhouse);
     if (!tile || !slot.id) {
       return { performed: false, kind: 'none', outOfEnergy: false, col, row };
     }
@@ -2140,8 +2246,8 @@ export class FarmingSystem {
    * Harvests a Mature (Stage 4) crop on the target tile (0 energy cost).
    * Adds harvested items to the 12-slot Inventory so the player can eat, store, or ship them!
    */
-  public harvestTile(col: number, row: number, language: Language): HarvestResult {
-    const tile = this.getTile(col, row);
+  public harvestTile(col: number, row: number, language: Language, inGreenhouse = false): HarvestResult {
+    const tile = this.getTile(col, row, inGreenhouse);
     if (!tile || !tile.crop || tile.crop.stage < 4) {
       return {
         harvested: false,
@@ -2220,32 +2326,40 @@ export class FarmingSystem {
 
     let grownCount = 0;
 
-    this.tiles.forEach((tile) => {
-      if (tile.watered && tile.crop) {
-        const crop = tile.crop;
-        const def = CROP_CATALOG[crop.cropId];
-        const extraDays =
-          tile.fertilizer === 'corrosive' ? 2 : tile.fertilizer === 'organic' ? 1 : 0;
-        const stepDays = 1 + extraDays;
+    const advanceTileMap = (map: Map<string, ArableTileState>) => {
+      map.forEach((tile) => {
+        if (tile.watered && tile.crop) {
+          const crop = tile.crop;
+          const def = CROP_CATALOG[crop.cropId];
+          const extraDays =
+            tile.fertilizer === 'corrosive' ? 2 : tile.fertilizer === 'organic' ? 1 : 0;
+          const stepDays = 1 + extraDays;
 
-        if (crop.stage < 4) {
-          if (crop.isRegrowing && def.regrowDays !== null) {
-            crop.regrowDaysLeft = Math.max(0, crop.regrowDaysLeft - stepDays);
-            crop.stage = this.computeRegrowStage(crop.regrowDaysLeft, def.regrowDays);
-          } else {
-            crop.daysGrown += stepDays;
-            crop.stage = this.computeGrowthStage(crop.daysGrown, def.daysToMature);
+          if (crop.stage < 4) {
+            if (crop.isRegrowing && def.regrowDays !== null) {
+              crop.regrowDaysLeft = Math.max(0, crop.regrowDaysLeft - stepDays);
+              crop.stage = this.computeRegrowStage(crop.regrowDaysLeft, def.regrowDays);
+            } else {
+              crop.daysGrown += stepDays;
+              crop.stage = this.computeGrowthStage(crop.daysGrown, def.daysToMature);
+            }
+            grownCount += 1;
           }
-          grownCount += 1;
         }
-      }
-      tile.watered = false;
-    });
+        tile.watered = false;
+      });
+    };
 
-    // Stage 11B-2: Morning Sprinkler Automation — water all covered tilled tiles & play droplet animation!
-    if (this.sprinklers.length > 0) {
+    advanceTileMap(this.tiles);
+    advanceTileMap(this.greenhouseTiles);
+
+    // Stage 11B-2 / 11B-3: Morning Sprinkler Automation (Farm + Greenhouse)
+    if (this.sprinklers.length > 0 || this.greenhouseSprinklers.length > 0) {
       for (const s of this.sprinklers) {
-        this.applySingleSprinklerWatering(s);
+        this.applySingleSprinklerWatering(s, false);
+      }
+      for (const s of this.greenhouseSprinklers) {
+        this.applySingleSprinklerWatering(s, true);
       }
       this.sprinklerSprayTimer = 8.0;
     }
@@ -2344,6 +2458,48 @@ export class FarmingSystem {
     return this.sprinklers.map((s) => ({ ...s }));
   }
 
+  public exportGreenhousePlots(): Array<{
+    col: number;
+    row: number;
+    tilled: boolean;
+    watered: boolean;
+    fertilizer: FertilizerType;
+    cropId: CropId | null;
+    cropDaysGrown: number;
+    cropMature: boolean;
+    cropRegrowing: boolean;
+  }> {
+    const out: Array<{
+      col: number;
+      row: number;
+      tilled: boolean;
+      watered: boolean;
+      fertilizer: FertilizerType;
+      cropId: CropId | null;
+      cropDaysGrown: number;
+      cropMature: boolean;
+      cropRegrowing: boolean;
+    }> = [];
+    this.greenhouseTiles.forEach((t) => {
+      out.push({
+        col: t.col,
+        row: t.row,
+        tilled: t.tilled,
+        watered: t.watered,
+        fertilizer: t.fertilizer,
+        cropId: t.crop ? t.crop.cropId : null,
+        cropDaysGrown: t.crop ? t.crop.daysGrown : 0,
+        cropMature: t.crop ? t.crop.stage === 4 : false,
+        cropRegrowing: t.crop ? t.crop.isRegrowing : false,
+      });
+    });
+    return out;
+  }
+
+  public exportGreenhouseSprinklers(): PlacedSprinkler[] {
+    return this.greenhouseSprinklers.map((s) => ({ ...s }));
+  }
+
   public restoreState(data: {
     gold: number;
     day: number;
@@ -2355,6 +2511,18 @@ export class FarmingSystem {
     inventorySlots: InventorySlotSnapshot[];
     chestSlots?: InventorySlotSnapshot[];
     sprinklers?: PlacedSprinkler[];
+    greenhouseSprinklers?: PlacedSprinkler[];
+    greenhousePlots?: Array<{
+      col: number;
+      row: number;
+      tilled: boolean;
+      watered: boolean;
+      fertilizer: FertilizerType;
+      cropId: CropId | null;
+      cropDaysGrown: number;
+      cropMature: boolean;
+      cropRegrowing: boolean;
+    }>;
     plots: Array<{
       col: number;
       row: number;
@@ -2443,6 +2611,40 @@ export class FarmingSystem {
     }
     if (Array.isArray(data.sprinklers)) {
       this.sprinklers = data.sprinklers
+        .filter(
+          (s) =>
+            typeof s.col === 'number' &&
+            typeof s.row === 'number' &&
+            (s.tier === 'basic' || s.tier === 'quality' || s.tier === 'mist')
+        )
+        .map((s) => ({ col: s.col, row: s.row, tier: s.tier }));
+    }
+    if (Array.isArray(data.greenhousePlots)) {
+      for (const p of data.greenhousePlots) {
+        const key = `${p.col},${p.row}`;
+        const existing = this.greenhouseTiles.get(key);
+        if (!existing) continue;
+        existing.tilled = p.tilled;
+        existing.watered = p.watered;
+        existing.fertilizer = p.fertilizer ?? 'none';
+        if (p.cropId && CROP_CATALOG[p.cropId]) {
+          const def = CROP_CATALOG[p.cropId];
+          existing.crop = {
+            cropId: p.cropId,
+            daysGrown: p.cropDaysGrown ?? 0,
+            stage: p.cropMature
+              ? 4
+              : this.computeGrowthStage(p.cropDaysGrown ?? 0, def.daysToMature),
+            isRegrowing: Boolean(p.cropRegrowing),
+            regrowDaysLeft: p.cropRegrowing && def.regrowDays ? def.regrowDays : 0,
+          };
+        } else {
+          existing.crop = null;
+        }
+      }
+    }
+    if (Array.isArray(data.greenhouseSprinklers)) {
+      this.greenhouseSprinklers = data.greenhouseSprinklers
         .filter(
           (s) =>
             typeof s.col === 'number' &&

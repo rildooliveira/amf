@@ -7,10 +7,14 @@ import {
   DEFAULT_APPEARANCE,
   GENDER_OPTIONS,
   HAIR_COLOR_PALETTES,
+  HAIR_STYLE_OPTIONS,
+  HairColorId,
+  HairStyleId,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
   STARTING_OUTFIT_COLOR_OPTIONS,
 } from '../characterCreator';
+import { SALON_HAIRCUT_COST } from '../components/SalonModal';
 import {
   ALL_INTERIOR_MAP_IDS,
   BuildingDoorZone,
@@ -37,6 +41,7 @@ import {
   buildChurchOrGymNpcBark,
   buildCitizenDialogueNodes,
   buildClaraBark,
+  buildCryptLoreDialogue,
   buildDatingScene,
   buildFamilyQuestScene,
   buildFamilyStartScene,
@@ -49,6 +54,7 @@ import {
   buildSquareScene02,
   buildTenorioCharityDialogue,
   buildTenorioStudyDialogue,
+  buildWaterfallDateDialogue,
   buildWeddingScene,
   DialogueCallbacks,
   DialogueManager,
@@ -196,6 +202,7 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
   beatriz: 'tailor',
   sofia: 'beach',
   helena: 'forge',
+  valentin: 'atelier',
 };
 
 const PAUSE_OPTIONS: readonly PauseOptionId[] = [
@@ -224,6 +231,10 @@ export class GameEngine {
   public readonly beachMap: GameMap;
   public readonly woodsMap: GameMap;
   public readonly minesMap: GameMap;
+  public readonly graveyardMap: GameMap;
+  public readonly quarryMap: GameMap;
+  public readonly waterfallMap: GameMap;
+  public readonly sewersMap: GameMap;
   public map: GameMap;
   public readonly player: Player;
   public readonly farming: FarmingSystem;
@@ -309,6 +320,7 @@ export class GameEngine {
     beatriz: 0,
     sofia: 0,
     arthur: 0,
+    valentin: 0,
   };
   private toasts: ActiveToast[] = [];
   private nextToastId = 1;
@@ -361,6 +373,16 @@ export class GameEngine {
   private toolChargeActive = false;
   private toolChargeTimer = 0;
 
+  // Stage 11B-3 & HD Expansion: Salon, Tavern, Greenhouse, Graveyard, Quarry, Waterfall & Sewers
+  private salonOpen = false;
+  private restoredTombstoneIds = new Set<string>();
+  private adoptedAnimals: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'> = [];
+  private charismaBuffMinutes = 0;
+  private coffeeSpeedBuffMinutes = 0;
+  private waterfallDateDoneToday = false;
+  private stagecoachBonusDoneToday = false;
+  private lastTavernEveningState: boolean | null = null;
+
   private rafId: number | null = null;
   private lastTimestamp = 0;
   private elapsedTime = 0;
@@ -390,6 +412,10 @@ export class GameEngine {
     this.beachMap = new GameMap('beach');
     this.woodsMap = new GameMap('woods');
     this.minesMap = new GameMap('mines');
+    this.graveyardMap = new GameMap('graveyard');
+    this.quarryMap = new GameMap('quarry');
+    this.waterfallMap = new GameMap('waterfall');
+    this.sewersMap = new GameMap('sewers');
     this.syncAllWelcomeNpcLocations();
     this.map = this.farmMap;
     this.player = new Player();
@@ -594,6 +620,7 @@ export class GameEngine {
         beatriz: this.assets.getImageUrl('beatrizNeutral'),
         sofia: this.assets.getImageUrl('sofiaNeutral'),
         arthur: this.assets.getImageUrl('brunoNeutral'),
+        valentin: this.assets.getImageUrl('valentinNeutral'),
       },
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
@@ -697,8 +724,15 @@ export class GameEngine {
       toolLevels: { ...this.toolLevels },
       beehiveReady: this.beehiveDaysElapsed >= 2,
       beehiveMagical: this.isBeehiveMagical(),
-      placedSprinklersCount: this.farming.sprinklers.length,
+      placedSprinklersCount: this.farming.sprinklers.length + this.farming.greenhouseSprinklers.length,
       hasMagnetRing: this.equipment.amulet === 'gear_magnet_ring',
+      salonOpen: this.salonOpen,
+      restoredTombstoneIds: Array.from(this.restoredTombstoneIds),
+      tavernTrackIndex: this.audio.getTavernTrackIndex(),
+      charismaBuffMinutes: Math.ceil(this.charismaBuffMinutes),
+      coffeeSpeedBuffMinutes: Math.ceil(this.coffeeSpeedBuffMinutes),
+      greenhousePlotsCount: this.farming.getGreenhousePlantedCount(),
+      waterfallDateDoneToday: this.waterfallDateDoneToday,
     };
   }
 
@@ -827,6 +861,13 @@ export class GameEngine {
       snap.beehiveMagical ? '1' : '0',
       snap.placedSprinklersCount,
       snap.hasMagnetRing ? '1' : '0',
+      snap.salonOpen ? '1' : '0',
+      snap.restoredTombstoneIds.join(','),
+      snap.tavernTrackIndex,
+      snap.charismaBuffMinutes,
+      snap.coffeeSpeedBuffMinutes,
+      snap.greenhousePlotsCount,
+      snap.waterfallDateDoneToday ? '1' : '0',
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -851,11 +892,13 @@ export class GameEngine {
 
   private getCombinedShopDiscountRate(): number {
     const outfitCharismaDiscount = this.getEquipmentBonuses().charismaBonus * 0.015;
+    const ciderCharismaDiscount = this.charismaBuffMinutes > 0 ? 6 * 0.015 : 0;
     return Math.min(
-      0.35,
+      0.4,
       this.civic.getShopDiscountRate() +
         this.characterStats.getCharismaShopDiscount() +
-        outfitCharismaDiscount
+        outfitCharismaDiscount +
+        ciderCharismaDiscount
     );
   }
 
@@ -865,6 +908,7 @@ export class GameEngine {
       this.worldMapOpen ||
       this.chestOpen ||
       this.cookingOpen ||
+      this.salonOpen ||
       this.elevatorModalOpen ||
       this.fishing.isActive() ||
       this.dialogue.isActive() ||
@@ -983,6 +1027,14 @@ export class GameEngine {
         return this.woodsMap;
       case 'mines':
         return this.minesMap;
+      case 'graveyard':
+        return this.graveyardMap;
+      case 'quarry':
+        return this.quarryMap;
+      case 'waterfall':
+        return this.waterfallMap;
+      case 'sewers':
+        return this.sewersMap;
     }
   }
 
@@ -1033,6 +1085,7 @@ export class GameEngine {
     { npcId: 'beatriz', interiorMapId: 'interior_tailor' },
     { npcId: 'lucas', interiorMapId: 'interior_general' },
     { npcId: 'helena', interiorMapId: 'interior_helena' },
+    { npcId: 'valentin', interiorMapId: 'interior_atelier' },
   ];
 
   private syncAllWelcomeNpcLocations(): void {
@@ -1309,6 +1362,12 @@ export class GameEngine {
             STARTING_OUTFIT_COLOR_OPTIONS.length
         ];
       this.setPlayerAppearanceField({ starterOutfitColor: next });
+    } else if (row === 'hairStyle') {
+      const idx = HAIR_STYLE_OPTIONS.indexOf(current.hairStyle);
+      const safeIdx = idx >= 0 ? idx : 0;
+      const next =
+        HAIR_STYLE_OPTIONS[(safeIdx + step + HAIR_STYLE_OPTIONS.length) % HAIR_STYLE_OPTIONS.length];
+      this.setPlayerAppearanceField({ hairStyle: next });
     } else if (row === 'hairColor') {
       const ids = HAIR_COLOR_PALETTES.map((p) => p.id);
       const idx = ids.indexOf(current.hairColor);
@@ -2137,6 +2196,26 @@ export class GameEngine {
       return;
     }
 
+    if (offer.kind === 'animal' && offer.animalSpecies) {
+      if (this.farming.gold < finalPrice) {
+        this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+      this.farming.gold -= finalPrice;
+      this.adoptedAnimals.push(offer.animalSpecies);
+      this.farmMap.addAdoptedFarmAnimal(offer.animalSpecies);
+      const animalLabel = offer.names?.[lang] ?? offer.animalSpecies;
+      const adoptedMsg =
+        lang === 'pt-BR'
+          ? `${animalLabel} adotado e levado ao curral da Fazenda!`
+          : `${animalLabel} adopted and settled in your Farm corral!`;
+      this.pushToast(adoptedMsg, 'reward');
+      this.playCardDiscoveryChime();
+      this.emitSnapshot(true);
+      return;
+    }
+
     if (offer.kind === 'item' && offer.itemId) {
       const res = this.farming.buyShopItem(offer.itemId, finalPrice);
       if (res.bought) {
@@ -2424,6 +2503,12 @@ export class GameEngine {
     if (this.stewSpeedBuffMinutes > 0) {
       this.stewSpeedBuffMinutes = Math.max(0, this.stewSpeedBuffMinutes - delta);
     }
+    if (this.charismaBuffMinutes > 0) {
+      this.charismaBuffMinutes = Math.max(0, this.charismaBuffMinutes - delta);
+    }
+    if (this.coffeeSpeedBuffMinutes > 0) {
+      this.coffeeSpeedBuffMinutes = Math.max(0, this.coffeeSpeedBuffMinutes - delta);
+    }
     const newlyReady = this.crafting.advanceMinutes(delta);
     if (newlyReady.length > 0) {
       const lang = this.i18n.getLanguage();
@@ -2570,6 +2655,20 @@ export class GameEngine {
       if (eatenItemId === 'food_fish_stew') {
         this.stewSpeedBuffMinutes = 180;
         this.pushToast(this.i18n.t('fireplaceSpeedBuffTag'), 'reward');
+      } else if (eatenItemId === 'food_barley_cider') {
+        this.charismaBuffMinutes = 180;
+        const lang = this.i18n.getLanguage();
+        this.pushToast(
+          lang === 'pt-BR' ? 'Cidra de Cevada: +6 Carisma (3h)!' : 'Barley Cider: +6 Charisma (3h)!',
+          'affinity'
+        );
+      } else if (eatenItemId === 'food_mist_coffee') {
+        this.coffeeSpeedBuffMinutes = 180;
+        const lang = this.i18n.getLanguage();
+        this.pushToast(
+          lang === 'pt-BR' ? 'Café da Névoa: +25% Velocidade (3h)!' : 'Mist Coffee: +25% Speed (3h)!',
+          'reward'
+        );
       }
       this.playTone(587.33, 0.07, 0.05);
       setTimeout(() => this.playTone(739.99, 0.08, 0.045), 60);
@@ -2783,6 +2882,9 @@ export class GameEngine {
     this.churchMap.respawnDailyFlowers();
     this.woodsMap.respawnDailyFlowers();
     this.beachMap.respawnDailyFlowers();
+    this.graveyardMap.respawnDailyFlowers();
+    this.waterfallMap.respawnDailyFlowers();
+    this.quarryMap.respawnQuarryRocks();
     this.farmMap.respawnDailyTallGrass();
     this.woodsMap.respawnDailyTallGrass();
     this.farmMap.respawnDailyDigSpots();
@@ -2794,6 +2896,10 @@ export class GameEngine {
     this.beachMap.resetAnimalsDaily();
     this.dismountHorse(true);
     this.stewSpeedBuffMinutes = 0;
+    this.charismaBuffMinutes = 0;
+    this.coffeeSpeedBuffMinutes = 0;
+    this.waterfallDateDoneToday = false;
+    this.stagecoachBonusDoneToday = false;
     this.toolChargeActive = false;
     this.toolChargeTimer = 0;
     this.mines.restoreFullHp();
@@ -2803,7 +2909,7 @@ export class GameEngine {
     this.player.reset();
     this.energyWarningTimer = 0;
 
-    if (this.farming.sprinklers.length > 0) {
+    if (this.farming.sprinklers.length + this.farming.greenhouseSprinklers.length > 0) {
       this.pushToast(this.i18n.t('sprinklerMorningToast'), 'reward');
     }
     if (spouseBonus > 0) {
@@ -2850,6 +2956,8 @@ export class GameEngine {
       },
       farmPlots: this.farming.exportPlots(),
       sprinklers: this.farming.exportSprinklers(),
+      greenhousePlots: this.farming.exportGreenhousePlots(),
+      greenhouseSprinklers: this.farming.exportGreenhouseSprinklers(),
       beehiveDays: this.beehiveDaysElapsed,
       toolLevels: { ...this.toolLevels },
       craftingStations: this.crafting.exportState(),
@@ -2900,6 +3008,9 @@ export class GameEngine {
         totalFlowersHarvested: this.totalFlowersHarvested,
         totalAnimalProductsCollected: this.totalAnimalProductsCollected,
         totalAnimalsPetted: this.totalAnimalsPetted,
+        restoredTombstoneIds: Array.from(this.restoredTombstoneIds),
+        adoptedAnimals: [...this.adoptedAnimals],
+        waterfallDateDoneToday: this.waterfallDateDoneToday,
       },
       equipment: { ...this.equipment },
       settings: {
@@ -3001,7 +3112,17 @@ export class GameEngine {
       chestSlots: data.economy.chestSlots,
       plots: data.farmPlots ?? [],
       sprinklers: data.sprinklers ?? [],
+      greenhousePlots: data.greenhousePlots ?? [],
+      greenhouseSprinklers: data.greenhouseSprinklers ?? [],
     });
+    this.restoredTombstoneIds = new Set(data.progression.restoredTombstoneIds ?? []);
+    this.graveyardMap.syncRestoredTombstones(this.restoredTombstoneIds);
+    this.adoptedAnimals = [...(data.progression.adoptedAnimals ?? [])];
+    for (const sp of this.adoptedAnimals) {
+      this.farmMap.addAdoptedFarmAnimal(sp);
+    }
+    this.waterfallDateDoneToday = Boolean(data.progression.waterfallDateDoneToday);
+    this.stagecoachBonusDoneToday = false;
     this.toolLevels = {
       ...DEFAULT_TOOL_LEVELS,
       ...(data.toolLevels ?? {}),
@@ -3072,6 +3193,8 @@ export class GameEngine {
     this.woodsMap.respawnWoodsForage();
     this.dismountHorse(true);
     this.stewSpeedBuffMinutes = 0;
+    this.charismaBuffMinutes = 0;
+    this.coffeeSpeedBuffMinutes = 0;
 
     const safeMap: MapId =
       isValidMapId(data.currentMap) && data.currentMap !== 'mines' ? data.currentMap : 'farm';
@@ -3096,6 +3219,7 @@ export class GameEngine {
     this.worldMapOpen = false;
     this.chestOpen = false;
     this.cookingOpen = false;
+    this.salonOpen = false;
     this.ledgerOpen = false;
     this.shopOpen = false;
     this.craftingOpenStation = null;
@@ -3182,7 +3306,13 @@ export class GameEngine {
   }
 
   private tryStartFishing(): boolean {
-    if (this.currentMap !== 'beach') return false;
+    if (
+      this.currentMap !== 'beach' &&
+      this.currentMap !== 'quarry' &&
+      this.currentMap !== 'waterfall'
+    ) {
+      return false;
+    }
     const zone = this.map.getFishingZoneAt(this.player.x, this.player.y);
     if (!zone) return false;
 
@@ -3201,10 +3331,13 @@ export class GameEngine {
     }
 
     const timeSnap = this.timeManager.getSnapshot();
-    const isEveningOrNight = this.timeManager.isEveningFishWindow();
+    const isEveningOrNight =
+      this.timeManager.isEveningFishWindow() || this.currentMap === 'waterfall';
     const isShadowDay = timeSnap.weekdayIndex === 6;
     const catchingCard10 =
-      !this.cards.isUnlocked(10) && (isEveningOrNight || isShadowDay);
+      this.currentMap === 'beach' &&
+      !this.cards.isUnlocked(10) &&
+      (this.timeManager.isEveningFishWindow() || isShadowDay);
 
     this.fishingMouseHold = false;
     this.fishing.start({
@@ -4001,9 +4134,19 @@ export class GameEngine {
       }
     }
 
-    // 6d. Clicking Fishing waters at Mist Pier
-    if (this.currentMap === 'beach' && this.map.getFishingZoneAt(this.player.x, this.player.y)) {
+    // 6d. Clicking Fishing waters at Mist Pier, Quarry Alpine Lake, or Hidden Waterfall
+    if (
+      (this.currentMap === 'beach' ||
+        this.currentMap === 'quarry' ||
+        this.currentMap === 'waterfall') &&
+      this.map.getFishingZoneAt(this.player.x, this.player.y)
+    ) {
       if (this.tryStartFishing()) return;
+    }
+
+    // 6d-bis. Clicking Stage 11B-3 & Ateliê dedicated interactive zones
+    if (this.tryInteractStage11B3Zones(worldX, worldY)) {
+      return;
     }
 
     // 6e. Clicking inside Catacombs / Mines (Ladders, Elevator, Vault, Sword or Pickaxe)
@@ -4104,11 +4247,14 @@ export class GameEngine {
     }
 
     // 7. Outdoor Stage 11B-2 tools (Scythe, Milk Pail, Shears, Shovel, Hay, Sprinklers) & chop/mine
-    if (this.currentMap !== 'farm') {
+    if (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse') {
       if (this.tryUseStage11B2Tool()) {
         return;
       }
-      if (this.currentMap === 'woods' && this.tryChopOrMineOutdoor(worldX, worldY)) {
+      if (
+        (this.currentMap === 'woods' || this.currentMap === 'quarry') &&
+        this.tryChopOrMineOutdoor(worldX, worldY)
+      ) {
         return;
       }
       const slot = this.farming.inventory[this.farming.selectedSlot];
@@ -4118,7 +4264,7 @@ export class GameEngine {
       return;
     }
 
-    if (this.tryChopOrMineOutdoor(worldX, worldY)) {
+    if (this.currentMap === 'farm' && this.tryChopOrMineOutdoor(worldX, worldY)) {
       return;
     }
 
@@ -4263,7 +4409,6 @@ export class GameEngine {
 
       if (nextHp <= 0) {
         this.map.breakRockProp(rock);
-        const dropCopper = Math.random() < 0.35;
         const addedStone = this.farming.addItemToInventory('stone', 2);
         const lang = this.i18n.getLanguage();
         if (addedStone) {
@@ -4271,10 +4416,28 @@ export class GameEngine {
         } else {
           this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
         }
-        if (dropCopper && this.farming.addItemToInventory('copper_ore', 1)) {
-          this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.copper_ore.names[lang]}`, '#E8A849');
+        if (rock.oreKind === 'gold') {
+          if (this.farming.addItemToInventory('gold_ore', 1)) {
+            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.gold_ore.names[lang]}`, '#F5CC58');
+          }
+          this.grantSkillXp('mining', 18);
+        } else if (rock.oreKind === 'iron') {
+          if (this.farming.addItemToInventory('iron_ore', 1)) {
+            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.iron_ore.names[lang]}`, '#C8D4E6');
+          }
+          this.grantSkillXp('mining', 14);
+        } else if (rock.oreKind === 'copper') {
+          if (this.farming.addItemToInventory('copper_ore', 1)) {
+            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.copper_ore.names[lang]}`, '#E8A849');
+          }
+          this.grantSkillXp('mining', 12);
+        } else {
+          const dropCopper = Math.random() < 0.35;
+          if (dropCopper && this.farming.addItemToInventory('copper_ore', 1)) {
+            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.copper_ore.names[lang]}`, '#E8A849');
+          }
+          this.grantSkillXp('mining', 10);
         }
-        this.grantSkillXp('mining', 10);
       }
 
       this.emitSnapshot(true);
@@ -4333,11 +4496,13 @@ export class GameEngine {
   }
 
   private performUseItemOn(col: number, row: number): void {
+    const inGreenhouse = this.currentMap === 'interior_greenhouse';
     const res = this.farming.useEquippedOnTile(
       col,
       row,
       this.characterStats.getToolEnergyMultiplier(),
-      this.characterStats.hasProfession('botany_herbalist')
+      this.characterStats.hasProfession('botany_herbalist'),
+      inGreenhouse
     );
     if (res.outOfEnergy) {
       this.triggerEnergyWarning();
@@ -4452,7 +4617,11 @@ export class GameEngine {
     tiles: Array<{ col: number; row: number }>;
     tierColor: string;
   } {
-    if (!this.toolChargeActive || this.toolChargeTimer < 0.35 || this.currentMap !== 'farm') {
+    if (
+      !this.toolChargeActive ||
+      this.toolChargeTimer < 0.35 ||
+      (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse')
+    ) {
       return { tiles: [], tierColor: '#D9B45B' };
     }
     const equipped = this.farming.getEquippedSlot();
@@ -4486,6 +4655,7 @@ export class GameEngine {
   private fireChargedFarmTool(): void {
     const equipped = this.farming.getEquippedSlot();
     if (equipped.id !== 'hoe' && equipped.id !== 'watering_can') return;
+    const inGreenhouse = this.currentMap === 'interior_greenhouse';
     const level = this.toolLevels[equipped.id];
     const ahead = this.farming.getTargetTileAhead(
       this.player.x,
@@ -4507,7 +4677,8 @@ export class GameEngine {
       equipped.id,
       tiles,
       level,
-      this.characterStats.getToolEnergyMultiplier()
+      this.characterStats.getToolEnergyMultiplier(),
+      inGreenhouse
     );
     if (res.outOfEnergy) {
       this.triggerEnergyWarning();
@@ -4542,13 +4713,30 @@ export class GameEngine {
     const itemId = equipped.id;
     const lang = this.i18n.getLanguage();
 
-    // 1. Placeable Sprinklers (Farm only)
+    // 0. Farm Warp Totem (bought in Sewers Shadow Market -> instant return to Farm!)
+    if (itemId === 'farm_warp_totem') {
+      this.farming.consumeOneFromSlot(slotIdx);
+      this.farming.spawnBurst(this.player.x, this.player.y - 16, '#3FE0A0', '#D9B45B', 22);
+      this.playCardDiscoveryChime();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Totem de Retorno ativado! Voltando à Fazenda Raiz-Funda...'
+          : 'Farm Warp Totem activated! Returning to Deep-Root Farm...',
+        'reward'
+      );
+      this.beginMapTransition('farm', 11 * WORLD.TILE_SIZE, 8.6 * WORLD.TILE_SIZE, 'south', 6.5, false);
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    // 1. Placeable Sprinklers (Farm & Glass Greenhouse)
     if (
       itemId === 'sprinkler_basic' ||
       itemId === 'sprinkler_quality' ||
       itemId === 'sprinkler_mist'
     ) {
-      if (this.currentMap !== 'farm') return true;
+      const inGreenhouse = this.currentMap === 'interior_greenhouse';
+      if (this.currentMap !== 'farm' && !inGreenhouse) return true;
       const ahead =
         explicitCol !== undefined && explicitRow !== undefined
           ? { col: explicitCol, row: explicitRow }
@@ -4565,7 +4753,7 @@ export class GameEngine {
           : itemId === 'sprinkler_quality'
           ? 'quality'
           : 'basic';
-      const placed = this.farming.placeSprinkler(ahead.col, ahead.row, tier);
+      const placed = this.farming.placeSprinkler(ahead.col, ahead.row, tier, inGreenhouse);
       if (placed) {
         this.farming.consumeOneFromSlot(slotIdx);
         this.pushToast(this.i18n.t('sprinklerPlacedToast'), 'reward');
@@ -4957,7 +5145,12 @@ export class GameEngine {
       }
     }
 
-    // 6e. Harvestable Wild Flowers, 13 Live Animals & 10 Ambient Town Citizens
+    // 6e. Stage 11B-3 & Ateliê dedicated interactive zones (Mirror, Jukebox, Fountain, Coop/Barn, Crypt, Tombstones, Stagecoach, Waterfall Date, Sewer Manhole, Shadow Merchant)
+    if (this.tryInteractStage11B3Zones()) {
+      return;
+    }
+
+    // 6f. Harvestable Wild Flowers, 13 Live Animals & 10 Ambient Town Citizens
     const nearFlower = this.map.getNearestFlowerNode(this.player.x, this.player.y);
     if (nearFlower) {
       this.harvestWildFlower(nearFlower);
@@ -4974,8 +5167,9 @@ export class GameEngine {
       return;
     }
 
-    // 7. Harvest Mature (Stage 4) crop on the tile ahead (Farm only) — 0 Energy cost
-    if (this.currentMap !== 'farm') return;
+    // 7. Harvest Mature (Stage 4) crop on the tile ahead (Farm & Glass Greenhouse) — 0 Energy cost
+    const inGreenhouse = this.currentMap === 'interior_greenhouse';
+    if (this.currentMap !== 'farm' && !inGreenhouse) return;
 
     const ahead = this.farming.getTargetTileAhead(
       this.player.x,
@@ -4984,11 +5178,11 @@ export class GameEngine {
       this.map.cols,
       this.map.rows
     );
-    let result = this.farming.harvestTile(ahead.col, ahead.row, this.i18n.getLanguage());
+    let result = this.farming.harvestTile(ahead.col, ahead.row, this.i18n.getLanguage(), inGreenhouse);
     if (!result.harvested && !result.inventoryFull) {
       const underCol = Math.floor(this.player.x / WORLD.TILE_SIZE);
       const underRow = Math.floor((this.player.y - 6) / WORLD.TILE_SIZE);
-      result = this.farming.harvestTile(underCol, underRow, this.i18n.getLanguage());
+      result = this.farming.harvestTile(underCol, underRow, this.i18n.getLanguage(), inGreenhouse);
     }
 
     if (result.inventoryFull) {
@@ -5010,6 +5204,298 @@ export class GameEngine {
       }
       this.audio.playHarvest();
       this.emitSnapshot();
+    }
+  }
+
+  // ================= STAGE 11B-3 & HD EXPANSION INTERACTIONS =================
+
+  public openSalon(): void {
+    this.salonOpen = true;
+    this.radialOpen = false;
+    this.playTone(587.33, 0.07, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeSalon(): void {
+    if (!this.salonOpen) return;
+    this.salonOpen = false;
+    this.playTone(392, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public confirmSalonHaircut(hairStyle: HairStyleId, hairColor: HairColorId): void {
+    const lang = this.i18n.getLanguage();
+    if (this.farming.gold < SALON_HAIRCUT_COST) {
+      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+    this.farming.gold -= SALON_HAIRCUT_COST;
+    this.player.setAppearance({
+      ...this.player.appearance,
+      hairStyle,
+      hairColor,
+    });
+    this.salonOpen = false;
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#D9B45B', '#EFE4CE', 16);
+    this.audio.playCoins();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? 'Visual renovado no Espelho Dourado de Valentin!'
+        : "Fresh look styled at Valentin's Golden Mirror!",
+      'reward'
+    );
+    this.emitSnapshot(true);
+  }
+
+  private cycleTavernJukebox(): void {
+    const trackIdx = this.audio.cycleTavernTrack();
+    const lang = this.i18n.getLanguage();
+    const trackNames: Array<Record<Language, string>> = [
+      { 'pt-BR': 'Tema I — Valsa do Lampião', en: 'Theme I — Lantern Waltz' },
+      { 'pt-BR': 'Tema II — Crônica da Cevada', en: 'Theme II — Barley Ballad' },
+      { 'pt-BR': 'Tema III — Canção da Névoa', en: 'Theme III — Mist Shanty' },
+    ];
+    this.playTone(659.25, 0.07, 0.045);
+    this.pushToast(`♪ ${trackNames[trackIdx][lang]}`, 'affinity');
+    this.emitSnapshot(true);
+  }
+
+  private interactGreenhouseFountain(): void {
+    const watered = this.farming.waterAllGreenhouseTiles();
+    const lang = this.i18n.getLanguage();
+    const fz = this.map.greenhouseFountainZone;
+    if (fz) {
+      this.farming.spawnBurst(fz.x, fz.y - 8, '#6EC6E6', '#3FE0A0', 18);
+    }
+    this.audio.playWater();
+    if (watered > 0) {
+      this.grantSkillXp('farming', Math.min(24, watered * 2));
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `Fonte da Estufa ativada! ${watered} canteiros regados.`
+          : `Greenhouse Fountain activated! ${watered} soil plots watered.`,
+        'reward'
+      );
+    } else {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Água cristalina! Are a terra da Estufa para regar automaticamente.'
+          : 'Crystal clear spring! Till the Greenhouse soil to auto-water.',
+        'affinity'
+      );
+    }
+    this.emitSnapshot(true);
+  }
+
+  private interactAlistairCrypt(): void {
+    const unlockedCount = this.cards.getCount().unlocked;
+    const nextLocked = LEGEND_CARDS_CATALOG.find((c) => !this.cards.isUnlocked(c.id)) ?? null;
+    const nodes = buildCryptLoreDialogue(unlockedCount, nextLocked ? nextLocked.hint : null);
+    this.dialogue.start('alistair_crypt', nodes, 'crypt_1', this.getDialogueCallbacks());
+    this.playTone(329.63, 0.12, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  private interactTombstone(tomb: { id: string; x: number; y: number; radius: number }): void {
+    const lang = this.i18n.getLanguage();
+    if (this.restoredTombstoneIds.has(tomb.id)) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Esta lápide já floresce em paz sob velas acesas.'
+          : 'This tombstone already rests in peace with candles and blooms.',
+        'affinity'
+      );
+      this.playTone(440, 0.05, 0.03);
+      return;
+    }
+
+    const flowerIds: ItemId[] = [
+      'flower_lirio_bruma',
+      'flower_dente_ouro',
+      'flower_lavanda_cinza',
+      'flower_rosa_noturna',
+      'flower_mist_lotus',
+    ];
+    const ownedFlower = flowerIds.find((fid) => this.farming.getItemCount(fid) > 0) ?? null;
+    const hasStone = this.farming.getItemCount('stone') > 0;
+
+    if (!hasStone || !ownedFlower) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Requer 1 Pedra e 1 Flor colhida para restaurar a lápide.'
+          : 'Requires 1 Stone and 1 harvested Flower to restore this tombstone.',
+        'warning'
+      );
+      this.playTone(210, 0.09, 0.045);
+      return;
+    }
+
+    this.farming.consumeItemsById('stone', 1);
+    this.farming.consumeItemsById(ownedFlower, 1);
+    this.restoredTombstoneIds.add(tomb.id);
+    this.graveyardMap.syncRestoredTombstones(this.restoredTombstoneIds);
+    this.relationships.addReputation('benefactor', 15);
+    this.characterStats.addAttribute('wisdom', 10);
+    this.civic.civicSeals += 1;
+    this.farming.spawnBurst(tomb.x, tomb.y - 12, '#D9B45B', '#3FE0A0', 20);
+    this.playCardDiscoveryChime();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? 'Lápide restaurada! +15 Fé/Benfeitor, +10 Sabedoria, +1 Selo Cívico!'
+        : 'Tombstone restored! +15 Faith/Benefactor, +10 Wisdom, +1 Civic Seal!',
+      'reward'
+    );
+    this.emitSnapshot(true);
+  }
+
+  private interactStagecoach(): void {
+    const lang = this.i18n.getLanguage();
+    const sz = this.map.stagecoachZone;
+    if (this.stagecoachBonusDoneToday) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'A Diligência da Capital já partiu hoje. Volte amanhã para novas encomendas!'
+          : 'The Capital Stagecoach already departed today. Return tomorrow for express orders!',
+        'affinity'
+      );
+      this.playTone(360, 0.06, 0.035);
+      return;
+    }
+    this.stagecoachBonusDoneToday = true;
+    const bonusGold = 180;
+    this.farming.gold += bonusGold;
+    this.farming.dailyGoldEarned += bonusGold;
+    this.farming.addItemToInventory('bait_mist', 2);
+    if (sz) {
+      this.farming.spawnBurst(sz.x, sz.y - 16, '#D9B45B', '#E8A849', 16);
+    }
+    this.audio.playCoins();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Encomenda da Capital entregue! +${bonusGold}g e +2 Iscas da Névoa!`
+        : `Capital Express shipment received! +${bonusGold}g & +2 Mist Bait!`,
+      'reward'
+    );
+    this.emitSnapshot(true);
+  }
+
+  private interactWaterfallOverlook(): void {
+    const lang = this.i18n.getLanguage();
+    const relSnap = this.relationships.getSnapshot(this.player.appearance.gender);
+    const partnerId =
+      relSnap.spouseId ?? relSnap.npcs.find((n) => n.isDating)?.id ?? null;
+    if (!partnerId) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Um mirante romântico sob a cachoeira... Traga seu par ou cônjuge aqui!'
+          : 'A romantic waterfall overlook... Invite a dating partner or spouse here!',
+        'affinity'
+      );
+      this.playTone(440, 0.07, 0.04);
+      return;
+    }
+    if (this.waterfallDateDoneToday) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Vocês já apreciaram o pôr do sol na Cachoeira hoje.'
+          : 'You already shared a romantic moment by the Waterfall today.',
+        'affinity'
+      );
+      this.playTone(392, 0.06, 0.035);
+      return;
+    }
+    this.waterfallDateDoneToday = true;
+    this.relationships.addAffinity(partnerId, 50);
+    const wz = this.map.waterfallOverlookZone;
+    if (wz) {
+      this.farming.spawnBurst(wz.x, wz.y - 16, '#D9667B', '#E8A849', 22);
+    }
+    this.playCardDiscoveryChime();
+    const nodes = buildWaterfallDateDialogue(partnerId);
+    this.dialogue.start('waterfall_date', nodes, 'wf_1', this.getDialogueCallbacks());
+    this.emitSnapshot(true);
+  }
+
+  private interactShadowMerchant(): void {
+    const timeSnap = this.timeManager.getSnapshot();
+    const lang = this.i18n.getLanguage();
+    if (timeSnap.minutes < 18 * 60) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Uma voz nas sombras: "Volte após as 18:00... o Mercado Sombrio só abre à noite."'
+          : 'A whisper in the dark: "Return after 18:00... the Shadow Market opens only at night."',
+        'warning'
+      );
+      this.playTone(233, 0.1, 0.045);
+      return;
+    }
+    this.openShop('sewer');
+  }
+
+  private tryInteractStage11B3Zones(clickX?: number, clickY?: number): boolean {
+    const checkZone = (z: { x: number; y: number; radius: number } | null): boolean => {
+      if (!z) return false;
+      if (Math.hypot(this.player.x - z.x, this.player.y - z.y) > z.radius) return false;
+      if (clickX !== undefined && clickY !== undefined) {
+        return Math.hypot(clickX - z.x, clickY - z.y) <= Math.max(44, z.radius);
+      }
+      return true;
+    };
+
+    if (checkZone(this.map.salonMirrorZone)) {
+      this.openSalon();
+      return true;
+    }
+    if (checkZone(this.map.jukeboxZone)) {
+      this.cycleTavernJukebox();
+      return true;
+    }
+    if (checkZone(this.map.greenhouseFountainZone)) {
+      this.interactGreenhouseFountain();
+      return true;
+    }
+    if (checkZone(this.map.coopZone) || checkZone(this.map.barnLivestockZone)) {
+      this.openShop('livestock');
+      return true;
+    }
+    if (checkZone(this.map.cryptZone)) {
+      this.interactAlistairCrypt();
+      return true;
+    }
+    for (const tomb of this.map.tombstoneZones) {
+      if (checkZone(tomb)) {
+        this.interactTombstone(tomb);
+        return true;
+      }
+    }
+    if (checkZone(this.map.stagecoachZone)) {
+      this.interactStagecoach();
+      return true;
+    }
+    if (checkZone(this.map.waterfallOverlookZone)) {
+      this.interactWaterfallOverlook();
+      return true;
+    }
+    if (checkZone(this.map.sewerEntranceZone)) {
+      this.audio.playDoorOpen();
+      this.beginMapTransition('sewers', 15 * WORLD.TILE_SIZE, 4.4 * WORLD.TILE_SIZE, 'south', 6.5, false);
+      return true;
+    }
+    if (checkZone(this.map.shadowMerchantZone)) {
+      this.interactShadowMerchant();
+      return true;
+    }
+    return false;
+  }
+
+  private syncTavernEveningRoutine(minutes: number, weekdayIndex: number): void {
+    const isTavernParty = minutes >= 18 * 60 || weekdayIndex === 5;
+    if (this.lastTavernEveningState === isTavernParty) return;
+    this.lastTavernEveningState = isTavernParty;
+    const tavernMap = this.interiorMaps.get('interior_tavern');
+    if (tavernMap) {
+      tavernMap.syncTavernEveningGuests(isTavernParty);
     }
   }
 
@@ -5038,12 +5524,16 @@ export class GameEngine {
 
   private resolveAdaptiveMusicTheme(phase: string): MusicThemeId {
     if (this.gameState !== 'PLAYING') return 'title';
+    if (this.currentMap === 'interior_tavern') return 'tavern';
+    if (this.currentMap === 'interior_greenhouse') return 'farm_day';
     if (isInteriorMap(this.currentMap)) {
       return this.currentMap === 'house' ? 'farm_day' : 'town_church';
     }
     if (
       this.currentMap === 'mines' ||
       this.currentMap === 'woods' ||
+      this.currentMap === 'graveyard' ||
+      this.currentMap === 'sewers' ||
       phase === 'night' ||
       phase === 'twilight'
     ) {
@@ -5053,7 +5543,8 @@ export class GameEngine {
       this.currentMap === 'square' ||
       this.currentMap === 'church' ||
       this.currentMap === 'gym' ||
-      this.currentMap === 'beach'
+      this.currentMap === 'beach' ||
+      this.currentMap === 'quarry'
     ) {
       return 'town_church';
     }
@@ -5143,6 +5634,10 @@ export class GameEngine {
       this.updateHouseChestModal(input);
     } else if (this.cookingOpen) {
       this.updateFireplaceCookingModal(input);
+    } else if (this.salonOpen) {
+      if (input.justPressed.cancel || input.justPressed.start) {
+        this.closeSalon();
+      }
     } else if (this.worldMapOpen) {
       if (
         input.justPressed.cancel ||
@@ -5173,6 +5668,7 @@ export class GameEngine {
     this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime, dt);
 
     const timeSnap = this.timeManager.getSnapshot();
+    this.syncTavernEveningRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
     this.audio.setTheme(this.resolveAdaptiveMusicTheme(timeSnap.phase));
     this.audio.update(dt);
     const fogMultiplier =
@@ -5445,7 +5941,11 @@ export class GameEngine {
               : this.i18n.t('foragePromptKeyboard'),
           };
         }
-      } else if (this.currentMap === 'beach') {
+      } else if (
+        this.currentMap === 'beach' ||
+        this.currentMap === 'quarry' ||
+        this.currentMap === 'waterfall'
+      ) {
         const nearFish = this.map.getFishingZoneAt(this.player.x, this.player.y);
         if (nearFish) {
           worldPrompt = {
@@ -5500,6 +6000,90 @@ export class GameEngine {
               ? this.i18n.t('minesVaultPromptXbox')
               : this.i18n.t('minesVaultPromptKeyboard'),
           };
+        }
+      }
+      if (!worldPrompt && !nearNpcPrompt) {
+        const lang = this.i18n.getLanguage();
+        const keyBtn = isXbox ? '[A]' : '[E]';
+        const inZone = (z: { x: number; y: number; radius: number } | null): boolean =>
+          z !== null && Math.hypot(this.player.x - z.x, this.player.y - z.y) <= z.radius;
+        if (inZone(this.map.salonMirrorZone) && this.map.salonMirrorZone) {
+          worldPrompt = {
+            x: this.map.salonMirrorZone.x,
+            y: this.map.salonMirrorZone.y - 34,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Espelho Dourado (Cortar Cabelo · 50g)' : 'Golden Mirror (Hair Salon · 50g)'}`,
+          };
+        } else if (inZone(this.map.jukeboxZone) && this.map.jukeboxZone) {
+          worldPrompt = {
+            x: this.map.jukeboxZone.x,
+            y: this.map.jukeboxZone.y - 30,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Vitrola da Taberna (Trocar Música)' : 'Tavern Jukebox (Switch Music)'}`,
+          };
+        } else if (inZone(this.map.greenhouseFountainZone) && this.map.greenhouseFountainZone) {
+          worldPrompt = {
+            x: this.map.greenhouseFountainZone.x,
+            y: this.map.greenhouseFountainZone.y - 28,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Fonte da Estufa (Regar Tudo)' : 'Greenhouse Spring (Water All)'}`,
+          };
+        } else if (inZone(this.map.coopZone) && this.map.coopZone) {
+          worldPrompt = {
+            x: this.map.coopZone.x,
+            y: this.map.coopZone.y - 34,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Galinheiro (Adotar Animais)' : 'Coop (Adopt Livestock)'}`,
+          };
+        } else if (inZone(this.map.barnLivestockZone) && this.map.barnLivestockZone) {
+          worldPrompt = {
+            x: this.map.barnLivestockZone.x,
+            y: this.map.barnLivestockZone.y - 34,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Estábulo (Adotar Animais)' : 'Barn (Adopt Livestock)'}`,
+          };
+        } else if (inZone(this.map.cryptZone) && this.map.cryptZone) {
+          worldPrompt = {
+            x: this.map.cryptZone.x,
+            y: this.map.cryptZone.y - 40,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Cripta de Alistair Vane' : "Alistair Vane's Crypt"}`,
+          };
+        } else if (inZone(this.map.stagecoachZone) && this.map.stagecoachZone) {
+          worldPrompt = {
+            x: this.map.stagecoachZone.x,
+            y: this.map.stagecoachZone.y - 38,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Estação da Diligência' : 'Capital Stagecoach'}`,
+          };
+        } else if (inZone(this.map.waterfallOverlookZone) && this.map.waterfallOverlookZone) {
+          worldPrompt = {
+            x: this.map.waterfallOverlookZone.x,
+            y: this.map.waterfallOverlookZone.y - 30,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Mirante da Cachoeira' : 'Waterfall Overlook'}`,
+          };
+        } else if (inZone(this.map.sewerEntranceZone) && this.map.sewerEntranceZone) {
+          worldPrompt = {
+            x: this.map.sewerEntranceZone.x,
+            y: this.map.sewerEntranceZone.y - 28,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Descer aos Esgotos Urbanos' : 'Descend to Urban Sewers'}`,
+          };
+        } else if (inZone(this.map.shadowMerchantZone) && this.map.shadowMerchantZone) {
+          worldPrompt = {
+            x: this.map.shadowMerchantZone.x,
+            y: this.map.shadowMerchantZone.y - 38,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Mercador das Sombras' : 'Shadow Merchant'}`,
+          };
+        } else {
+          const nearTomb = this.map.tombstoneZones.find((t) => inZone(t)) ?? null;
+          if (nearTomb) {
+            worldPrompt = {
+              x: nearTomb.x,
+              y: nearTomb.y - 26,
+              text: `${keyBtn} ${
+                this.restoredTombstoneIds.has(nearTomb.id)
+                  ? lang === 'pt-BR'
+                    ? 'Lápide Restaurada'
+                    : 'Restored Tombstone'
+                  : lang === 'pt-BR'
+                  ? 'Restaurar Lápide (1 Pedra + 1 Flor)'
+                  : 'Restore Tombstone (1 Stone + 1 Flower)'
+              }`,
+            };
+          }
         }
       }
       if (!worldPrompt && !nearNpcPrompt) {
@@ -5626,11 +6210,76 @@ export class GameEngine {
             text: this.i18n.t('exitToBeachPrompt'),
           };
         }
-      } else if (this.currentMap === 'church' && this.player.y >= this.map.height - 4 * T) {
+      } else if (this.currentMap === 'woods' && this.player.x <= 4 * T && this.player.y >= 11 * T && this.player.y <= 18 * T) {
+        exitSignPrompt = {
+          x: 2.2 * T,
+          y: 14.5 * T,
+          text:
+            this.i18n.getLanguage() === 'pt-BR'
+              ? '← Cachoeira Escondida'
+              : '← Hidden Waterfall',
+        };
+      } else if (this.currentMap === 'church') {
+        if (this.player.y >= this.map.height - 4 * T) {
+          exitSignPrompt = {
+            x: 15 * T,
+            y: this.map.height - 1.8 * T,
+            text: this.i18n.t('exitToSquareSouthPrompt'),
+          };
+        } else if (this.player.x >= this.map.width - 5 * T && this.player.y >= 11 * T && this.player.y <= 17 * T) {
+          exitSignPrompt = {
+            x: this.map.width - 2.4 * T,
+            y: 14 * T,
+            text:
+              this.i18n.getLanguage() === 'pt-BR'
+                ? 'Cemitério Antigo →'
+                : 'Ancient Graveyard →',
+          };
+        } else if (this.player.y <= 4.5 * T && this.player.x >= 34 * T && this.player.x <= 43 * T) {
+          exitSignPrompt = {
+            x: 38.5 * T,
+            y: 2 * T,
+            text:
+              this.i18n.getLanguage() === 'pt-BR'
+                ? '↑ Pedreira do Norte'
+                : '↑ Northern Quarry',
+          };
+        }
+      } else if (this.currentMap === 'graveyard' && this.player.x <= 4.5 * T) {
+        exitSignPrompt = {
+          x: 2.2 * T,
+          y: 11 * T,
+          text:
+            this.i18n.getLanguage() === 'pt-BR'
+              ? '← Praça da Igreja'
+              : '← Church Square',
+        };
+      } else if (this.currentMap === 'quarry' && this.player.y >= this.map.height - 4 * T) {
         exitSignPrompt = {
           x: 15 * T,
           y: this.map.height - 1.8 * T,
-          text: this.i18n.t('exitToSquareSouthPrompt'),
+          text:
+            this.i18n.getLanguage() === 'pt-BR'
+              ? '↓ Praça da Igreja'
+              : '↓ Church Square',
+        };
+      } else if (this.currentMap === 'waterfall' && this.player.x >= this.map.width - 4.5 * T) {
+        exitSignPrompt = {
+          x: this.map.width - 2.2 * T,
+          y: 11 * T,
+          text:
+            this.i18n.getLanguage() === 'pt-BR'
+              ? 'Bosque Sussurrante →'
+              : 'Whispering Woods →',
+        };
+      } else if (this.currentMap === 'sewers' && this.player.y <= 4.5 * T) {
+        exitSignPrompt = {
+          x: 15 * T,
+          y: 2 * T,
+          text:
+            this.i18n.getLanguage() === 'pt-BR'
+              ? '↑ Subir para Praça Central'
+              : '↑ Climb to Cinzaverde Square',
         };
       } else if (this.currentMap === 'gym' && this.player.x <= 5 * T) {
         exitSignPrompt = {
@@ -5686,6 +6335,7 @@ export class GameEngine {
         chargeHighlightTiles: chargeVis.tiles,
         chargeTierColor: chargeVis.tierColor,
         hasMagnetRing: this.equipment.amulet === 'gear_magnet_ring',
+        equippedArmorId: this.equipment.armor,
       }
     );
 
@@ -6354,6 +7004,7 @@ export class GameEngine {
         ? 1.55
         : 1;
     const stewMult = this.stewSpeedBuffMinutes > 0 ? 1.1 : 1;
+    const coffeeMult = this.coffeeSpeedBuffMinutes > 0 ? 1.25 : 1;
     this.player.update(
       dt,
       input,
@@ -6361,7 +7012,8 @@ export class GameEngine {
       this.characterStats.getMoveSpeedMultiplier() *
         (1 + eqBonuses.speedBonusPct / 100) *
         horseMult *
-        stewMult,
+        stewMult *
+        coffeeMult,
       this.map.getSurfaceAt(this.player.x, this.player.y)
     );
 
@@ -6382,11 +7034,20 @@ export class GameEngine {
           return;
         }
       }
-    } else if (this.currentMap === 'woods' && this.map.southExitZone) {
-      const sz = this.map.southExitZone;
-      if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-        this.beginMapTransition('farm', 20.5 * T, 3.6 * T, 'south');
-        return;
+    } else if (this.currentMap === 'woods') {
+      if (this.map.southExitZone) {
+        const sz = this.map.southExitZone;
+        if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
+          this.beginMapTransition('farm', 20.5 * T, 3.6 * T, 'south');
+          return;
+        }
+      }
+      if (this.map.westExitZone) {
+        const wz = this.map.westExitZone;
+        if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
+          this.beginMapTransition('waterfall', this.waterfallMap.width - 2.6 * T, 11 * T, 'west');
+          return;
+        }
       }
     } else if (isInteriorMap(this.currentMap) && this.map.exitMatZone) {
       const mz = this.map.exitMatZone;
@@ -6423,10 +7084,55 @@ export class GameEngine {
           return;
         }
       }
-    } else if (this.currentMap === 'church' && this.map.southExitZone) {
+    } else if (this.currentMap === 'church') {
+      if (this.map.southExitZone) {
+        const sz = this.map.southExitZone;
+        if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
+          this.beginMapTransition('square', 12 * T, 2.4 * T, 'south');
+          return;
+        }
+      }
+      if (this.map.eastExitZone) {
+        const ez = this.map.eastExitZone;
+        if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
+          this.beginMapTransition('graveyard', 2.6 * T, 11 * T, 'east');
+          return;
+        }
+      }
+      if (this.map.northeastExitZone) {
+        const nez = this.map.northeastExitZone;
+        if (
+          this.player.y <= nez.y + nez.h &&
+          this.player.x >= nez.x &&
+          this.player.x <= nez.x + nez.w
+        ) {
+          this.beginMapTransition('quarry', 15 * T, this.quarryMap.height - 2.6 * T, 'north');
+          return;
+        }
+      }
+    } else if (this.currentMap === 'graveyard' && this.map.westExitZone) {
+      const wz = this.map.westExitZone;
+      if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
+        this.beginMapTransition('church', this.churchMap.width - 2.6 * T, 14 * T, 'west');
+        return;
+      }
+    } else if (this.currentMap === 'quarry' && this.map.southExitZone) {
       const sz = this.map.southExitZone;
       if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-        this.beginMapTransition('square', 12 * T, 2.4 * T, 'south');
+        this.beginMapTransition('church', 38.5 * T, 3.2 * T, 'south');
+        return;
+      }
+    } else if (this.currentMap === 'waterfall' && this.map.eastExitZone) {
+      const ez = this.map.eastExitZone;
+      if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
+        this.beginMapTransition('woods', 2.6 * T, 14.5 * T, 'east');
+        return;
+      }
+    } else if (this.currentMap === 'sewers' && this.map.northExitZone) {
+      const nz = this.map.northExitZone;
+      if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
+        this.audio.playDoorClose();
+        this.beginMapTransition('square', 40 * T, 23.2 * T, 'south', 6.5, false);
         return;
       }
     } else if (this.currentMap === 'gym' && this.map.westExitZone) {
@@ -6532,10 +7238,10 @@ export class GameEngine {
     const nearest = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
     this.nearNpcId = nearest ? nearest.id : null;
 
-    // 5d. Hold-to-charge Upgraded Hoe & Watering Can (Lv 2-5) on Farm
+    // 5d. Hold-to-charge Upgraded Hoe & Watering Can (Lv 2-5) on Farm & Glass Greenhouse
     const equippedNow = this.farming.getEquippedSlot();
     const isUpgradedFarmTool =
-      this.currentMap === 'farm' &&
+      (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') &&
       (equippedNow.id === 'hoe' || equippedNow.id === 'watering_can') &&
       this.toolLevels[equippedNow.id] >= 2;
 
@@ -6581,7 +7287,12 @@ export class GameEngine {
         return;
       }
 
-      if (this.currentMap === 'beach' && this.map.getFishingZoneAt(this.player.x, this.player.y)) {
+      if (
+        (this.currentMap === 'beach' ||
+          this.currentMap === 'quarry' ||
+          this.currentMap === 'waterfall') &&
+        this.map.getFishingZoneAt(this.player.x, this.player.y)
+      ) {
         if (this.tryStartFishing()) return;
       }
 
@@ -6618,11 +7329,11 @@ export class GameEngine {
           this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
           this.playTone(210, 0.08, 0.045);
         }
-      } else if (this.currentMap === 'farm') {
+      } else if (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') {
         if (this.tryUseStage11B2Tool()) {
           return;
         }
-        if (this.tryChopOrMineOutdoor()) {
+        if (this.currentMap === 'farm' && this.tryChopOrMineOutdoor()) {
           return;
         }
         if (isUpgradedFarmTool) {
@@ -6638,7 +7349,7 @@ export class GameEngine {
           this.map.rows
         );
         this.performUseItemOn(ahead.col, ahead.row);
-      } else if (this.currentMap === 'woods') {
+      } else if (this.currentMap === 'woods' || this.currentMap === 'quarry') {
         if (this.tryUseStage11B2Tool()) {
           return;
         }
@@ -6649,6 +7360,9 @@ export class GameEngine {
         if (slot?.id === 'axe') {
           this.player.triggerAction('axe');
           this.audio.playHoe();
+        } else if (slot?.id === 'iron_pickaxe') {
+          this.player.triggerAction('iron_pickaxe');
+          this.audio.playPickaxe(false);
         } else if (slot?.id && isEdibleItem(slot.kind)) {
           this.eatSelectedInventoryItem(this.farming.selectedSlot);
         }

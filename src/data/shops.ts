@@ -2,20 +2,34 @@ import type { Language } from '../game/config';
 import type { ItemId } from '../game/farming';
 import type { NpcId } from '../relationships';
 
-export type ShopId = 'bakery' | 'general' | 'furniture' | 'tailor' | 'beach' | 'forge';
+export type ShopId =
+  | 'bakery'
+  | 'general'
+  | 'furniture'
+  | 'tailor'
+  | 'beach'
+  | 'forge'
+  | 'atelier'
+  | 'tavern'
+  | 'sewer'
+  | 'livestock';
 
 export type FurnitureId =
   | 'rug_rustic'
   | 'bookshelf'
   | 'painting_cinzaverde'
   | 'table_lamp'
-  | 'wooden_crib';
+  | 'wooden_crib'
+  | 'atelier_painting_mist'
+  | 'atelier_painting_valley';
 
 export type OutfitId =
   | 'farm_default'
   | 'gothic_overcoat'
   | 'market_vest'
-  | 'navigator_cloak';
+  | 'navigator_cloak'
+  | 'atelier_gala'
+  | 'atelier_velvet';
 
 export interface FurnitureDef {
   id: FurnitureId;
@@ -37,7 +51,7 @@ export interface OutfitShopDef {
   swatchTrim: string;
 }
 
-export type ShopOfferKind = 'item' | 'backpack_upgrade' | 'furniture' | 'outfit';
+export type ShopOfferKind = 'item' | 'backpack_upgrade' | 'furniture' | 'outfit' | 'animal';
 
 export interface ShopOfferEntry {
   offerId: string;
@@ -46,6 +60,7 @@ export interface ShopOfferEntry {
   itemId?: ItemId;
   furnitureId?: FurnitureId;
   outfitId?: OutfitId;
+  animalSpecies?: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig';
   backpackTierTarget?: 2 | 3;
   names?: Record<Language, string>;
   descriptions?: Record<Language, string>;
@@ -116,6 +131,28 @@ export const FURNITURE_CATALOG: Record<FurnitureId, FurnitureDef> = {
     houseX: 18 * 32,
     houseY: 11 * 32,
   },
+  atelier_painting_mist: {
+    id: 'atelier_painting_mist',
+    price: 250,
+    names: { 'pt-BR': 'Quadro: Bruma da Torre (Valentin)', en: 'Canvas: Tower Mist (Valentin)' },
+    descriptions: {
+      'pt-BR': 'Obra exclusiva assinada por Valentin Pincel-Fino retratando a neblina esmeralda sobre a Praça.',
+      en: 'Exclusive painting signed by Valentin Fine-Brush depicting emerald mist over the Square.',
+    },
+    houseX: 252,
+    houseY: 84,
+  },
+  atelier_painting_valley: {
+    id: 'atelier_painting_valley',
+    price: 250,
+    names: { 'pt-BR': 'Quadro: Vale Dourado (Valentin)', en: 'Canvas: Golden Valley (Valentin)' },
+    descriptions: {
+      'pt-BR': 'Pintura a óleo em moldura dourada da Cachoeira Escondida ao pôr do sol. Decora sua casa.',
+      en: 'Gold-framed oil painting of the Hidden Waterfall at sunset. Decorates your farmhouse.',
+    },
+    houseX: 392,
+    houseY: 84,
+  },
 };
 
 export const OUTFIT_CATALOG: Record<OutfitId, OutfitShopDef> = {
@@ -166,6 +203,30 @@ export const OUTFIT_CATALOG: Record<OutfitId, OutfitShopDef> = {
     swatchCoat: '#1D4252',
     swatchScarf: '#3FE0A0',
     swatchTrim: '#D9B45B',
+  },
+  atelier_gala: {
+    id: 'atelier_gala',
+    price: 600,
+    names: { 'pt-BR': 'Traje de Gala / Casamento', en: 'Gala / Wedding Attire' },
+    descriptions: {
+      'pt-BR': 'Alta costura em seda marfim e detalhes dourados do Ateliê do Valentin. Concede +15 de Carisma!',
+      en: 'Ivory silk & gold-trimmed haute couture from Valentin’s Atelier. Grants +15 Charisma!',
+    },
+    swatchCoat: '#EFE7D6',
+    swatchScarf: '#D9B45B',
+    swatchTrim: '#241E1C',
+  },
+  atelier_velvet: {
+    id: 'atelier_velvet',
+    price: 400,
+    names: { 'pt-BR': 'Traje Artístico de Veludo', en: 'Artistic Velvet Ensemble' },
+    descriptions: {
+      'pt-BR': 'Sobretudo de veludo vinho com bordados prateados ideal para noites na Taberna. Concede +6 de Carisma!',
+      en: 'Crimson-plum velvet coat with silver embroidery for Tavern evenings. Grants +6 Charisma!',
+    },
+    swatchCoat: '#6B1F38',
+    swatchScarf: '#D9B45B',
+    swatchTrim: '#EFE4CE',
   },
 };
 
@@ -323,6 +384,133 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'forge_armor_plate', kind: 'item', itemId: 'gear_armor_plate', price: 550 },
       { offerId: 'forge_boots_iron', kind: 'item', itemId: 'gear_boots_iron', price: 300 },
       { offerId: 'forge_amulet_mist', kind: 'item', itemId: 'gear_amulet_mist', price: 420 },
+    ],
+  },
+  atelier: {
+    id: 'atelier',
+    keeperNpcId: 'valentin',
+    supportsSellTab: false,
+    titles: {
+      'pt-BR': 'Ateliê "Pincel & Seda"',
+      en: '"Brush & Silk" Atelier',
+    },
+    subtitles: {
+      'pt-BR': 'Valentin Pincel-Fino · Alta costura (+Carisma) e quadros exclusivos para a sua casa.',
+      en: 'Valentin Fine-Brush · Haute couture (+Charisma) and exclusive canvases for your home.',
+    },
+    offers: [
+      { offerId: 'atelier_gala_offer', kind: 'outfit', outfitId: 'atelier_gala', price: 600 },
+      { offerId: 'atelier_velvet_offer', kind: 'outfit', outfitId: 'atelier_velvet', price: 400 },
+      {
+        offerId: 'atelier_paint_mist',
+        kind: 'furniture',
+        furnitureId: 'atelier_painting_mist',
+        price: 250,
+      },
+      {
+        offerId: 'atelier_paint_valley',
+        kind: 'furniture',
+        furnitureId: 'atelier_painting_valley',
+        price: 250,
+      },
+    ],
+  },
+  tavern: {
+    id: 'tavern',
+    keeperNpcId: 'clara',
+    supportsSellTab: true,
+    titles: {
+      'pt-BR': 'Taberna "O Lampião Torto"',
+      en: '"The Crooked Lantern" Tavern',
+    },
+    subtitles: {
+      'pt-BR': 'Coração social noturno de Cinzaverde · Cidra (+Carisma), Sopa Quente e Café da Névoa (+25% Vel.).',
+      en: 'Cinzaverde’s evening hearth · Cider (+Charisma), Warm Soup, and Mist Coffee (+25% Speed).',
+    },
+    offers: [
+      { offerId: 'tavern_barley_cider', kind: 'item', itemId: 'food_barley_cider', price: 120 },
+      { offerId: 'tavern_lantern_soup', kind: 'item', itemId: 'food_lantern_soup', price: 180 },
+      { offerId: 'tavern_mist_coffee', kind: 'item', itemId: 'food_mist_coffee', price: 150 },
+      { offerId: 'tavern_clara_bread', kind: 'item', itemId: 'food_clara_bread', price: 290 },
+    ],
+  },
+  sewer: {
+    id: 'sewer',
+    keeperNpcId: 'silas',
+    supportsSellTab: true,
+    titles: {
+      'pt-BR': 'Mercador das Sombras · Esgotos',
+      en: 'Shadow Merchant · Urban Sewers',
+    },
+    subtitles: {
+      'pt-BR': 'Comércio noturno secreto · Aspersor da Bruma, Bombas, Lótus da Névoa e Totem de Retorno.',
+      en: 'Secret night market · Mist Sprinkler, Bombs, Mist Lotus, and Farm Warp Totem.',
+    },
+    offers: [
+      { offerId: 'sewer_sprinkler_mist', kind: 'item', itemId: 'sprinkler_mist', price: 780 },
+      { offerId: 'sewer_mine_bomb', kind: 'item', itemId: 'mine_bomb', price: 95 },
+      { offerId: 'sewer_mist_lotus', kind: 'item', itemId: 'flower_mist_lotus', price: 220 },
+      { offerId: 'sewer_warp_totem', kind: 'item', itemId: 'farm_warp_totem', price: 160 },
+      { offerId: 'sewer_corrosive_fert', kind: 'item', itemId: 'fert_corrosive_silas', price: 150 },
+    ],
+  },
+  livestock: {
+    id: 'livestock',
+    keeperNpcId: 'lucas',
+    supportsSellTab: false,
+    titles: {
+      'pt-BR': 'Galinheiro & Estábulo Raiz-Funda',
+      en: 'Deep-Root Coop & Barn Registry',
+    },
+    subtitles: {
+      'pt-BR': 'Adote novos animais de criação para ampliar sua produção diária de ovos, leite, lã e trufas.',
+      en: 'Adopt new farm animals to expand your daily production of eggs, milk, wool, and truffles.',
+    },
+    offers: [
+      {
+        offerId: 'adopt_chicken',
+        kind: 'animal',
+        animalSpecies: 'chicken',
+        price: 250,
+        names: { 'pt-BR': 'Adotar Galinha Poedeira', en: 'Adopt Laying Hen' },
+        descriptions: {
+          'pt-BR': 'Adiciona mais uma Galinha ao Galinheiro. Produz Ovos Frescos diariamente quando acariciada.',
+          en: 'Adds another Hen to your Coop. Produces Fresh Eggs daily when cared for.',
+        },
+      },
+      {
+        offerId: 'adopt_cow',
+        kind: 'animal',
+        animalSpecies: 'cow',
+        price: 550,
+        names: { 'pt-BR': 'Adotar Vaca Leiteira', en: 'Adopt Dairy Cow' },
+        descriptions: {
+          'pt-BR': 'Adiciona uma Vaca dócil ao Estábulo. Ordenhe com o Balde de Leite para fazer Queijo Artesanal!',
+          en: 'Adds a gentle Cow to your Barn. Milk with the Milk Pail to craft Artisan Cheese!',
+        },
+      },
+      {
+        offerId: 'adopt_sheep',
+        kind: 'animal',
+        animalSpecies: 'sheep',
+        price: 500,
+        names: { 'pt-BR': 'Adotar Ovelha Lanuda', en: 'Adopt Woolly Sheep' },
+        descriptions: {
+          'pt-BR': 'Adiciona uma Ovelha ao cercado. Tose com a Tesoura para obter Lã Macia e Tecido Fino.',
+          en: 'Adds a Sheep to the corral. Shear with Shears for Soft Wool and Fine Fabric.',
+        },
+      },
+      {
+        offerId: 'adopt_pig',
+        kind: 'animal',
+        animalSpecies: 'pig',
+        price: 750,
+        names: { 'pt-BR': 'Adotar Porco Farejador', en: 'Adopt Truffle Pig' },
+        descriptions: {
+          'pt-BR': 'Adiciona um Porco ao Estábulo capaz de desenterrar Trufas da Bruma valiosíssimas!',
+          en: 'Adds a Pig to the Barn capable of sniffing out high-value Mist Truffles!',
+        },
+      },
     ],
   },
 };

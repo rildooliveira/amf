@@ -102,6 +102,8 @@ export function getPortraitAssetKey(
       return 'sofiaNeutral';
     case 'arthur':
       return 'brunoNeutral';
+    case 'valentin':
+      return 'valentinNeutral';
     default:
       return null;
   }
@@ -895,6 +897,11 @@ export function buildGiftReactionDialogue(
             'HAHAHA!! Proteína, vigor e fibra de campeão! Isso sim faz o bigode arrepiar! Obrigado, {name}!',
           en: 'HAHAHA!! Pure champion vigor and grit! Now THAT curls the mustache! Thank you, {name}!',
         },
+        valentin: {
+          'pt-BR':
+            'Magnifique, {name}!! Que cores, que perfume! Você acaba de inspirar minha próxima obra-prima no Ateliê Pincel & Seda!',
+          en: 'Magnifique, {name}!! Such color, such grace! You just inspired my next masterpiece at Brush & Silk Atelier!',
+        },
       };
       return {
         gift: {
@@ -983,7 +990,8 @@ export type RomanceNpcId =
   | 'rafael'
   | 'beatriz'
   | 'sofia'
-  | 'arthur';
+  | 'arthur'
+  | 'valentin';
 
 /**
  * Dynamic bilingual barks for all 10 Romanceable Townsfolk across Cinzaverde.
@@ -1246,6 +1254,24 @@ export function buildRomanceNpcBark(
           'pt-BR':
             'Dizem que uma página arrancada de um grimório escorregou para baixo de um dos bancos de pedra mais afastados deste adro, {name}...',
           en: 'They say a torn page from an old grimoire slipped beneath one of the farthest stone benches in this churchyard, {name}...',
+        },
+      },
+    ],
+    valentin: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Bonjour, {dear} {name}! Sou Valentin Pincel-Fino, mestre retratista do Ateliê Pincel & Seda. Precisa de um corte novo no Espelho Dourado ou de um traje de gala digno da capital?',
+          en: 'Bonjour, {dear} {name}! I am Valentin Fine-Brush of Brush & Silk Atelier. Ready for a fresh hairstyle at my Golden Mirror or gala attire worthy of the capital?',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'A luz esmeralda da bruma sobre Cinzaverde é impossível de copiar com tintas comuns... mas seu rosto aqui no meu ateliê deixa qualquer tela mais viva, {name}.',
+          en: 'The emerald glow of Ashgreen mist is impossible to mix with ordinary pigment... yet seeing you in my atelier brings every canvas to life, {name}.',
         },
       },
     ],
@@ -1913,6 +1939,76 @@ export function buildCitizenDialogueNodes(
       speakerNameOverride: names,
       expression: 'happy',
       text: line,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildCryptLoreDialogue(
+  unlockedCount: number,
+  nextHint: Record<Language, string> | null
+): Record<string, DialogueNode> {
+  const hintPt = nextHint
+    ? `Um sussurro gravado na pedra indica a próxima Carta perdida: "${nextHint['pt-BR']}"`
+    : 'Todas as 12 Cartas de Alistair foram reunidas! O Pacto da Raiz-Funda brilha em plenitude sobre Cinzaverde.';
+  const hintEn = nextHint
+    ? `An inscription whispered in stone hints at your next missing Card: "${nextHint.en}"`
+    : 'All 12 of Alistair’s Cards have been reunited! The Deep-Root Pact shines in full glory over Cinzaverde.';
+
+  return {
+    crypt_1: {
+      id: 'crypt_1',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Cripta de Alistair Vane',
+        en: "Alistair Vane's Crypt",
+      },
+      expression: 'dark',
+      text: {
+        'pt-BR': `"Aqui repousa Alistair Vane, Guardião da Bruma e Fundador da Fazenda Raiz-Funda. A {poss} {heir} {name}: a terra jamais esquece quem cuida de suas raízes." (${unlockedCount}/12 Cartas descobertas)`,
+        en: `"Here rests Alistair Vane, Warden of the Mist and Founder of Deep-Root Farm. To {poss} {heir} {name}: the soil never forgets those who tend its roots." (${unlockedCount}/12 Cards discovered)`,
+      },
+      nextNodeId: 'crypt_2',
+    },
+    crypt_2: {
+      id: 'crypt_2',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Inscrição da Linhagem Vane',
+        en: 'Vane Lineage Inscription',
+      },
+      expression: 'neutral',
+      text: {
+        'pt-BR': hintPt,
+        en: hintEn,
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildWaterfallDateDialogue(partnerId: NpcId): Record<string, DialogueNode> {
+  return {
+    wf_1: {
+      id: 'wf_1',
+      speakerId: partnerId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Que lugar mágico, {dear} {name}... O som da Cachoeira Escondida e o perfume dos Lírios da Bruma fazem o mundo inteiro desacelerar. Obrigado por me trazer aqui!',
+        en: 'What a magical spot, {dear} {name}... The sound of the Hidden Waterfall and scent of Mist Lilies make the whole world slow down. Thank you for bringing me here!',
+      },
+      nextNodeId: 'wf_2',
+    },
+    wf_2: {
+      id: 'wf_2',
+      speakerId: partnerId,
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Vou guardar este pôr do sol na Cachoeira na memória para sempre, {name}. (+50 Afinidade!)',
+        en: 'I will treasure this moment by the Waterfall forever, {name}. (+50 Affinity!)',
+      },
       nextNodeId: null,
     },
   };

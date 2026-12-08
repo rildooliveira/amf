@@ -13,7 +13,10 @@ export type InteriorFloorTheme =
   | 'tailor_plum'
   | 'beach_weathered'
   | 'forge_stone'
-  | 'lab_stone';
+  | 'lab_stone'
+  | 'tavern_wood'
+  | 'greenhouse_soil'
+  | 'atelier_parquet';
 
 export interface BuildingDoorZone {
   id: string;
@@ -69,6 +72,9 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_beach',
   'interior_helena',
   'interior_silas',
+  'interior_tavern',
+  'interior_greenhouse',
+  'interior_atelier',
 ];
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
@@ -79,6 +85,10 @@ export const ALL_VALID_MAP_IDS: readonly MapId[] = [
   'beach',
   'woods',
   'mines',
+  'graveyard',
+  'quarry',
+  'waterfall',
+  'sewers',
   ...ALL_INTERIOR_MAP_IDS,
 ];
 
@@ -380,6 +390,84 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientG: 48,
     ambientB: 44,
     ambientAlpha: 0.04,
+  },
+  interior_tavern: {
+    id: 'interior_tavern',
+    names: {
+      'pt-BR': 'Taberna "O Lampião Torto"',
+      en: '"The Crooked Lantern" Tavern',
+    },
+    floorTheme: 'tavern_wood',
+    bgAssetKey: 'interiorTaberna',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 282,
+    exitMatRect: { x: 286, y: 298, w: 68, h: 36 },
+    returnMap: 'square',
+    returnX: 32.5 * T,
+    returnY: 16.5 * T,
+    wallMain: '#3D261C',
+    wallTrim: '#E8A849',
+    ambientR: 58,
+    ambientG: 34,
+    ambientB: 18,
+    ambientAlpha: 0.05,
+  },
+  interior_greenhouse: {
+    id: 'interior_greenhouse',
+    names: {
+      'pt-BR': 'Estufa de Vidro da Fazenda',
+      en: 'Deep-Root Glass Greenhouse',
+    },
+    floorTheme: 'greenhouse_soil',
+    bgAssetKey: 'interiorEstufa',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 294,
+    exitMatRect: { x: 286, y: 310, w: 68, h: 34 },
+    returnMap: 'farm',
+    returnX: 25.5 * T,
+    returnY: 8.8 * T,
+    wallMain: '#28453A',
+    wallTrim: '#3FE0A0',
+    ambientR: 30,
+    ambientG: 56,
+    ambientB: 42,
+    ambientAlpha: 0.03,
+  },
+  interior_atelier: {
+    id: 'interior_atelier',
+    names: {
+      'pt-BR': 'Ateliê "Pincel & Seda"',
+      en: '"Brush & Silk" Atelier',
+    },
+    floorTheme: 'atelier_parquet',
+    bgAssetKey: 'interiorAtelie',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 284,
+    exitMatRect: { x: 286, y: 298, w: 68, h: 36 },
+    returnMap: 'square',
+    returnX: 36.5 * T,
+    returnY: 9.8 * T,
+    wallMain: '#3E2938',
+    wallTrim: '#D9B45B',
+    ambientR: 54,
+    ambientG: 38,
+    ambientB: 46,
+    ambientAlpha: 0.03,
   },
 };
 

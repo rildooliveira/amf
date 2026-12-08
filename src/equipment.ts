@@ -194,6 +194,8 @@ export const OUTFIT_CHARISMA_BONUS: Record<OutfitId, number> = {
   market_vest: 2,
   gothic_overcoat: 3,
   navigator_cloak: 4,
+  atelier_gala: 15,
+  atelier_velvet: 6,
 };
 
 export interface ComputedEquipmentBonuses {
@@ -293,6 +295,10 @@ export type WorldMapRegionId =
   | 'woods'
   | 'beach'
   | 'mines'
+  | 'graveyard'
+  | 'quarry'
+  | 'waterfall'
+  | 'sewers'
   | 'capitalBridge'
   | 'sanctuaryGate'
   | 'mistIsland';
@@ -404,6 +410,46 @@ export const WORLD_MAP_MARKERS: readonly WorldMapMarkerDef[] = [
     },
   },
   {
+    id: 'waterfall',
+    xPct: 16,
+    yPct: 30,
+    names: { 'pt-BR': 'Cachoeira Escondida', en: 'Hidden Waterfall' },
+    subtitles: {
+      'pt-BR': 'Oeste do Bosque · Pesca Rara, Lírios & Mirante Romântico',
+      en: 'West of Woods · Rare Fishing, Lilies & Romantic Overlook',
+    },
+  },
+  {
+    id: 'quarry',
+    xPct: 74,
+    yPct: 14,
+    names: { 'pt-BR': 'Pedreira do Norte & Diligência', en: 'Northern Quarry & Stagecoach' },
+    subtitles: {
+      'pt-BR': 'Mineração Pacífica, Lago Alpino & Estação da Capital',
+      en: 'Safe Ore Mining, Alpine Lake & Capital Stagecoach Stop',
+    },
+  },
+  {
+    id: 'graveyard',
+    xPct: 77,
+    yPct: 28,
+    names: { 'pt-BR': 'Cemitério & Cripta de Alistair', en: "Graveyard & Alistair's Crypt" },
+    subtitles: {
+      'pt-BR': 'Leste da Igreja · 6 Lápides Restauráveis & Segredos Vane',
+      en: 'East of Church · 6 Restorable Graves & Vane Secrets',
+    },
+  },
+  {
+    id: 'sewers',
+    xPct: 63,
+    yPct: 62,
+    names: { 'pt-BR': 'Esgotos Urbanos', en: 'Urban Sewers' },
+    subtitles: {
+      'pt-BR': 'Bueiro da Praça · Mercador das Sombras à Noite',
+      en: 'Square Manhole · Nighttime Shadow Merchant',
+    },
+  },
+  {
     id: 'mistIsland',
     xPct: 84,
     yPct: 82,
@@ -420,6 +466,7 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
   switch (mapId) {
     case 'farm':
     case 'house':
+    case 'interior_greenhouse':
       return 'farm';
     case 'square':
     case 'interior_bakery':
@@ -428,10 +475,16 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'interior_furniture':
     case 'interior_tailor':
     case 'interior_helena':
+    case 'interior_tavern':
+    case 'interior_atelier':
       return 'square';
     case 'church':
     case 'interior_church':
       return 'church';
+    case 'graveyard':
+      return 'graveyard';
+    case 'quarry':
+      return 'quarry';
     case 'gym':
     case 'interior_gym':
       return 'gym';
@@ -441,6 +494,10 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'woods':
     case 'interior_silas':
       return 'woods';
+    case 'waterfall':
+      return 'waterfall';
+    case 'sewers':
+      return 'sewers';
     case 'mines':
       return 'mines';
   }

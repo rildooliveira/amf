@@ -194,6 +194,16 @@ export function ShopModal({
         badge: wearing ? t.shopEquippedBadge : owned ? t.shopOwnedBadge : null,
       };
     }
+    if (offer.kind === 'animal') {
+      return {
+        title: offer.names?.[lang] ?? '',
+        description: offer.descriptions?.[lang] ?? '',
+        category: lang === 'pt-BR' ? 'Criação da Fazenda' : 'Farm Livestock',
+        alreadyOwned: false,
+        isEquipped: false,
+        badge: null,
+      };
+    }
     const itemDef = offer.itemId ? ITEM_CATALOG[offer.itemId] : null;
     const isOwnedTool =
       itemDef?.kind === 'tool' &&
@@ -237,6 +247,9 @@ export function ShopModal({
           className={`${size} pixel-canvas`}
         />
       );
+    }
+    if (offer.kind === 'animal') {
+      return <Sparkles className={`${size} text-[#3FE0A0]`} aria-hidden="true" />;
     }
     if (offer.itemId) {
       return <HotbarItemIcon itemId={offer.itemId} className={`${size} pixel-canvas`} />;

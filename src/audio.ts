@@ -4,7 +4,7 @@ export interface AudioSettings {
   sfx: number; // 0..1
 }
 
-export type MusicThemeId = 'silent' | 'title' | 'farm_day' | 'town_church' | 'night_mines';
+export type MusicThemeId = 'silent' | 'title' | 'farm_day' | 'town_church' | 'night_mines' | 'tavern';
 
 export const AUDIO_SETTINGS_STORAGE_KEY = 'amf_settings_v1';
 
@@ -67,6 +67,7 @@ export class CozyGothicAudioEngine {
   private stepIndex = 0;
   private isFadingOut = false;
   private fadeTimer = 0;
+  private tavernTrackIndex = 0;
   private destroyed = false;
 
   // Melodic note tables in Hz
@@ -151,6 +152,15 @@ export class CozyGothicAudioEngine {
     82.41, // E2
     73.42, // D2
   ];
+
+  // 3 Cozy-Gothic Tavern Jukebox Tracks (Waltz, Hearth Folk, Mist Ballad)
+  private static readonly TAVERN_TRACKS: readonly (readonly number[])[] = [
+    [329.63, 392.0, 493.88, 523.25, 493.88, 392.0, 440.0, 392.0, 329.63, 293.66, 329.63, 392.0],
+    [293.66, 349.23, 440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 349.23, 440.0, 392.0, 329.63],
+    [261.63, 329.63, 392.0, 493.88, 440.0, 392.0, 329.63, 293.66, 261.63, 329.63, 392.0, 523.25],
+  ];
+
+  private static readonly TAVERN_BASS: readonly number[] = [130.81, 164.81, 146.83, 196.0];
 
   constructor(initialSettings?: Partial<AudioSettings>) {
     const saved = loadAudioSettings();
@@ -302,6 +312,36 @@ export class CozyGothicAudioEngine {
       this.stepTimer = 0.68;
       this.scheduleNightMinesStep(this.stepIndex);
       this.stepIndex = (this.stepIndex + 1) % CozyGothicAudioEngine.NIGHT_MINES_NOTES.length;
+    } else if (theme === 'tavern') {
+      const track = CozyGothicAudioEngine.TAVERN_TRACKS[this.tavernTrackIndex] ?? CozyGothicAudioEngine.TAVERN_TRACKS[0];
+      this.stepTimer = this.tavernTrackIndex === 2 ? 0.44 : 0.32;
+      this.scheduleTavernStep(this.stepIndex, track);
+      this.stepIndex = (this.stepIndex + 1) % track.length;
+    }
+  }
+
+  public cycleTavernTrack(): number {
+    this.tavernTrackIndex = (this.tavernTrackIndex + 1) % CozyGothicAudioEngine.TAVERN_TRACKS.length;
+    this.stepIndex = 0;
+    this.stepTimer = 0.05;
+    return this.tavernTrackIndex;
+  }
+
+  public getTavernTrackIndex(): number {
+    return this.tavernTrackIndex;
+  }
+
+  private scheduleTavernStep(step: number, track: readonly number[]): void {
+    if (!this.ctx || !this.musicThemeGain) return;
+    const now = this.ctx.currentTime;
+    const note = track[step % track.length];
+    if (note > 0) {
+      const wave: OscillatorType = this.tavernTrackIndex === 1 ? 'sawtooth' : 'triangle';
+      this.playMusicVoice(note, wave, now, 0.42, 0.14, 1300);
+    }
+    if (step % 3 === 0) {
+      const bass = CozyGothicAudioEngine.TAVERN_BASS[Math.floor(step / 3) % CozyGothicAudioEngine.TAVERN_BASS.length];
+      this.playMusicVoice(bass, 'sine', now, 0.72, 0.18, 480);
     }
   }
 
