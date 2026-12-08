@@ -228,6 +228,7 @@ export interface TranslationDictionary {
   skinWarm: string;
   skinOlive: string;
   skinDeep: string;
+  hairBald: string;
   hairShort: string;
   hairLong: string;
   hairCurly: string;
@@ -310,6 +311,8 @@ export interface TranslationDictionary {
   npcSofiaTitle: string;
   npcArthurName: string;
   npcArthurTitle: string;
+  npcValentinName: string;
+  npcValentinTitle: string;
   shopOpenAction: string;
   shopGeneralPromptXbox: string;
   shopGeneralPromptKeyboard: string;
@@ -368,6 +371,10 @@ export interface TranslationDictionary {
   // Stage 08C: Mist Pier Fishing, Whispering Woods, Catacombs/Mines, Combat, 12/12 Cards & JSON Save/Load
   locationWoodsName: string;
   locationMinesName: string;
+  locationGraveyardName: string;
+  locationQuarryName: string;
+  locationWaterfallName: string;
+  locationSewersName: string;
   mineFloorBadge: string;
   exitToWoodsPrompt: string;
   exitFromWoodsToFarmPrompt: string;
@@ -790,6 +797,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     skinWarm: 'Dourada',
     skinOlive: 'Oliva',
     skinDeep: 'Ébano',
+    hairBald: 'Careca',
     hairShort: 'Curto',
     hairLong: 'Longo',
     hairCurly: 'Cacheado',
@@ -871,6 +879,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcSofiaTitle: 'Comerciante do Cais',
     npcArthurName: 'Arthur Sombrio',
     npcArthurTitle: 'Cronista do Adro',
+    npcValentinName: 'Valentin Pincel-Fino',
+    npcValentinTitle: 'Pintor & Cabeleireiro do Ateliê',
     shopOpenAction: 'Abrir Loja',
     shopGeneralPromptXbox: '[A] Loja Geral',
     shopGeneralPromptKeyboard: '[E] Loja Geral',
@@ -928,6 +938,10 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     familyDaysUnitOf14: 'de 14',
     locationWoodsName: 'Bosque dos Sussurros',
     locationMinesName: 'Catacumbas Municipais',
+    locationGraveyardName: 'Cemitério Antigo',
+    locationQuarryName: 'Pedreira do Norte',
+    locationWaterfallName: 'Cachoeira Escondida',
+    locationSewersName: 'Esgotos Urbanos',
     mineFloorBadge: 'Andar',
     exitToWoodsPrompt: '↑ Bosque dos Sussurros',
     exitFromWoodsToFarmPrompt: '↓ Fazenda Raiz-Funda',
@@ -1345,6 +1359,7 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     skinWarm: 'Warm',
     skinOlive: 'Olive',
     skinDeep: 'Deep',
+    hairBald: 'Bald',
     hairShort: 'Short',
     hairLong: 'Long',
     hairCurly: 'Curly',
@@ -1426,6 +1441,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcSofiaTitle: 'Pier Tackle Keeper',
     npcArthurName: 'Arthur Dusk',
     npcArthurTitle: 'Churchyard Chronicler',
+    npcValentinName: 'Valentin Fine-Brush',
+    npcValentinTitle: 'Atelier Painter & Stylist',
     shopOpenAction: 'Open Shop',
     shopGeneralPromptXbox: '[A] General Store',
     shopGeneralPromptKeyboard: '[E] General Store',
@@ -1483,6 +1500,10 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     familyDaysUnitOf14: 'of 14',
     locationWoodsName: 'Whispering Woods',
     locationMinesName: 'Municipal Catacombs',
+    locationGraveyardName: 'Ancient Graveyard',
+    locationQuarryName: 'Northern Quarry',
+    locationWaterfallName: 'Hidden Waterfall',
+    locationSewersName: 'Urban Sewers',
     mineFloorBadge: 'Floor',
     exitToWoodsPrompt: '↑ Whispering Woods',
     exitFromWoodsToFarmPrompt: '↓ Deep-Root Farm',

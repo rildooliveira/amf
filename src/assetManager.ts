@@ -11,6 +11,7 @@ export type AssetCategory =
   | 'flowers'
   | 'animals'
   | 'machines'
+  | 'hair'
   | 'ui'
   | 'xbox_store';
 
@@ -120,6 +121,12 @@ export const ASSET_MANIFEST = {
   },
   sofiaNeutral: {
     path: '/assets/portraits/sofia_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  valentinNeutral: {
+    path: '/assets/portraits/valentin_neutral.png',
     category: 'portraits',
     frameWidth: 128,
     frameHeight: 128,
@@ -258,6 +265,38 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  playerBaseSheet: {
+    path: '/assets/sprites/player_base_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+
+  // ===== 4 Modular Paper-Doll Hair Strips (512x128: Down, Left, Right, Up) =====
+  hairShort: {
+    path: '/assets/hair/hair_short.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  hairLong: {
+    path: '/assets/hair/hair_long.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  hairCurly: {
+    path: '/assets/hair/hair_curly.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  hairBun: {
+    path: '/assets/hair/hair_bun.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== 16 NPC 4x4 Spritesheets (512x512 HD, 128x128 per frame) =====
   gideonSheet: {
@@ -352,6 +391,12 @@ export const ASSET_MANIFEST = {
   },
   sofiaSheet: {
     path: '/assets/sprites/sofia_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  valentinSheet: {
+    path: '/assets/sprites/valentin_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
@@ -630,6 +675,61 @@ export const ASSET_MANIFEST = {
     frameWidth: 192,
     frameHeight: 192,
   },
+  // ===== Stage 11B-3 & Ateliê: 9 New Exterior Buildings & Valley Landmarks =====
+  buildingTaberna: {
+    path: '/assets/buildings/taberna.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingAtelie: {
+    path: '/assets/buildings/atelie.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingEstufa: {
+    path: '/assets/buildings/estufa.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingGalinheiro: {
+    path: '/assets/buildings/galinheiro.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingEstabulo: {
+    path: '/assets/buildings/estabulo.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingCriptaAlistair: {
+    path: '/assets/buildings/cripta_alistair.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingLapideQuebrada: {
+    path: '/assets/buildings/lapide_quebrada.png',
+    category: 'buildings',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  buildingBueiroEsgoto: {
+    path: '/assets/buildings/bueiro_esgoto.png',
+    category: 'buildings',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  buildingEstacaoDiligencia: {
+    path: '/assets/buildings/estacao_diligencia.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
 
   // ===== 12 Interior & Farm Furniture PNGs =====
   furnitureBed: {
@@ -900,7 +1000,51 @@ export const ASSET_MANIFEST = {
     frameHeight: 96,
   },
 
-  // ===== 8 Dedicated 16:9 Pixel-Art Interior Scenes (640x360) =====
+  // ===== 7 Real 4x4 Animated Farm Animal Spritesheets (512x512 HD, 128x128/frame) =====
+  animalGalinhaSheet: {
+    path: '/assets/animals/galinha_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalVacaSheet: {
+    path: '/assets/animals/vaca_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalOvelhaSheet: {
+    path: '/assets/animals/ovelha_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalCavaloSheet: {
+    path: '/assets/animals/cavalo_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalPorcoSheet: {
+    path: '/assets/animals/porco_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalCachorroSheet: {
+    path: '/assets/animals/cachorro_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalGatoSheet: {
+    path: '/assets/animals/gato_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+
+  // ===== 11 Dedicated 16:9 Pixel-Art Interior Scenes (640x360) =====
   interiorCasa: {
     path: '/assets/interiors/interior_casa.jpg',
     category: 'interiors',
@@ -931,6 +1075,18 @@ export const ASSET_MANIFEST = {
   },
   interiorLoja: {
     path: '/assets/interiors/interior_loja.jpg',
+    category: 'interiors',
+  },
+  interiorTaberna: {
+    path: '/assets/interiors/interior_taberna.jpg',
+    category: 'interiors',
+  },
+  interiorEstufa: {
+    path: '/assets/interiors/interior_estufa.jpg',
+    category: 'interiors',
+  },
+  interiorAtelie: {
+    path: '/assets/interiors/interior_atelie.jpg',
     category: 'interiors',
   },
 

@@ -28,8 +28,22 @@ export type InteriorMapId =
   | 'interior_tailor'
   | 'interior_beach'
   | 'interior_helena'
-  | 'interior_silas';
-export type OutdoorMapId = 'farm' | 'square' | 'church' | 'gym' | 'beach' | 'woods' | 'mines';
+  | 'interior_silas'
+  | 'interior_tavern'
+  | 'interior_greenhouse'
+  | 'interior_atelier';
+export type OutdoorMapId =
+  | 'farm'
+  | 'square'
+  | 'church'
+  | 'gym'
+  | 'beach'
+  | 'woods'
+  | 'mines'
+  | 'graveyard'
+  | 'quarry'
+  | 'waterfall'
+  | 'sewers';
 export type MapId = OutdoorMapId | InteriorMapId;
 export type Language = 'pt-BR' | 'en';
 export type Direction = 'north' | 'south' | 'east' | 'west';
@@ -269,6 +283,14 @@ export interface GameSnapshot {
   beehiveMagical: boolean;
   placedSprinklersCount: number;
   hasMagnetRing: boolean;
+  // Stage 11B-3 & Ateliê Salon: New Valley Scenarios, Hair Salon & Buffs
+  salonOpen: boolean;
+  restoredTombstoneIds: string[];
+  tavernTrackIndex: number;
+  charismaBuffMinutes: number;
+  coffeeSpeedBuffMinutes: number;
+  greenhousePlotsCount: number;
+  waterfallDateDoneToday: boolean;
 }
 
 /**

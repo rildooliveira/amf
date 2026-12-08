@@ -42,6 +42,7 @@ import { NpcActionMenu } from './components/NpcActionMenu';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { ProfessionModal } from './components/ProfessionModal';
 import { RadialWheel } from './components/RadialWheel';
+import { SalonModal } from './components/SalonModal';
 import { ShopModal } from './components/ShopModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import { getAchievementDef } from './game/achievements';
@@ -97,6 +98,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     beatriz: null,
     sofia: null,
     arthur: null,
+    valentin: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -292,6 +294,13 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   beehiveMagical: true,
   placedSprinklersCount: 0,
   hasMagnetRing: false,
+  salonOpen: false,
+  restoredTombstoneIds: [],
+  tavernTrackIndex: 0,
+  charismaBuffMinutes: 0,
+  coffeeSpeedBuffMinutes: 0,
+  greenhousePlotsCount: 0,
+  waterfallDateDoneToday: false,
 };
 
 export default function App() {
@@ -392,6 +401,7 @@ export default function App() {
     snapshot.worldMapOpen ||
     snapshot.chestOpen ||
     snapshot.cookingOpen ||
+    snapshot.salonOpen ||
     snapshot.shopOpen ||
     snapshot.craftingOpenStation !== null ||
     snapshot.civicBoardOpen ||
@@ -603,6 +613,10 @@ export default function App() {
                         if (snapshot.currentMap === 'gym') return t.locationGymName;
                         if (snapshot.currentMap === 'beach') return t.locationBeachName;
                         if (snapshot.currentMap === 'woods') return t.locationWoodsName;
+                        if (snapshot.currentMap === 'graveyard') return t.locationGraveyardName;
+                        if (snapshot.currentMap === 'quarry') return t.locationQuarryName;
+                        if (snapshot.currentMap === 'waterfall') return t.locationWaterfallName;
+                        if (snapshot.currentMap === 'sewers') return t.locationSewersName;
                         if (snapshot.currentMap === 'mines') {
                           return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}`;
                         }
@@ -931,6 +945,30 @@ export default function App() {
                           <span>{t.stewSpeedBuffHudBadge}</span>
                           <span className="text-[#EFE4CE]/75 tabular-nums">
                             ({snapshot.stewSpeedBuffMinutes}m)
+                          </span>
+                        </div>
+                      )}
+
+                      {snapshot.coffeeSpeedBuffMinutes > 0 && (
+                        <div className="parchment-frame px-2.5 py-1 border border-[#E8A849]/85 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#E8A849] flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <Zap className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
+                          <span>
+                            {snapshot.language === 'pt-BR' ? '+25% Vel.' : '+25% Speed'}
+                          </span>
+                          <span className="text-[#EFE4CE]/75 tabular-nums">
+                            ({snapshot.coffeeSpeedBuffMinutes}m)
+                          </span>
+                        </div>
+                      )}
+
+                      {snapshot.charismaBuffMinutes > 0 && (
+                        <div className="parchment-frame px-2.5 py-1 border border-[#D9667B]/85 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#EFE4CE] flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <Sparkles className="w-3 h-3 text-[#D9667B]" aria-hidden="true" />
+                          <span>
+                            {snapshot.language === 'pt-BR' ? '+6 Carisma' : '+6 Charisma'}
+                          </span>
+                          <span className="text-[#EFE4CE]/75 tabular-nums">
+                            ({snapshot.charismaBuffMinutes}m)
                           </span>
                         </div>
                       )}
@@ -1411,6 +1449,20 @@ export default function App() {
                   onSelectIndex={(idx) => engineRef.current?.selectElevatorIndex(idx)}
                   onConfirmFloor={(floor) => engineRef.current?.confirmElevatorFloor(floor)}
                   onClose={() => engineRef.current?.closeElevatorModal()}
+                />
+              )}
+
+              {/* ================= VALENTIN GOLDEN MIRROR HAIR SALON MODAL ================= */}
+              {snapshot.salonOpen && (
+                <SalonModal
+                  appearance={snapshot.playerAppearance}
+                  equippedArmorId={snapshot.equipment.armor}
+                  gold={snapshot.gold}
+                  language={snapshot.language}
+                  onClose={() => engineRef.current?.closeSalon()}
+                  onConfirm={(style, color) =>
+                    engineRef.current?.confirmSalonHaircut(style, color)
+                  }
                 />
               )}
 

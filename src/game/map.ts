@@ -145,7 +145,21 @@ export type PropKind =
   | 'border-cliff'
   | 'mountain-rock'
   | 'dense-bush'
-  | 'flower-vase';
+  | 'flower-vase'
+  // Stage 11B-3 & HD Expansion Props
+  | 'valentin'
+  | 'taberna'
+  | 'atelie'
+  | 'estufa'
+  | 'galinheiro'
+  | 'estabulo'
+  | 'cripta-alistair'
+  | 'lapide-quebrada'
+  | 'bueiro-esgoto'
+  | 'estacao-diligencia'
+  | 'shadow-merchant'
+  | 'atelier-painting-mist'
+  | 'atelier-painting-valley';
 
 export interface WorldProp {
   id: string;
@@ -160,6 +174,8 @@ export interface WorldProp {
   treeStyle?: 'oak' | 'pine';
   choppable?: boolean;
   breakable?: boolean;
+  oreKind?: 'stone' | 'copper' | 'iron' | 'gold';
+  restored?: boolean;
   hp?: number;
   maxHp?: number;
   stump?: boolean;
@@ -190,7 +206,8 @@ export interface NpcEntity {
     | 'npcRafaelName'
     | 'npcBeatrizName'
     | 'npcSofiaName'
-    | 'npcArthurName';
+    | 'npcArthurName'
+    | 'npcValentinName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -207,7 +224,8 @@ export interface NpcEntity {
     | 'npcRafaelTitle'
     | 'npcBeatrizTitle'
     | 'npcSofiaTitle'
-    | 'npcArthurTitle';
+    | 'npcArthurTitle'
+    | 'npcValentinTitle';
   x: number;
   y: number;
   homeX: number;
@@ -360,6 +378,7 @@ export interface WorldAnimalEntity {
   species: AnimalSpecies;
   role: AnimalRole;
   assetKey: AssetKey;
+  sheetAssetKey?: AssetKey;
   names: Record<Language, string>;
   x: number;
   y: number;
@@ -370,8 +389,11 @@ export interface WorldAnimalEntity {
   targetY: number;
   waitTimer: number;
   speed: number;
+  dir: NpcDirection;
   facingLeft: boolean;
   isMoving: boolean;
+  animFrame: number;
+  animTimer: number;
   animTime: number;
   size: number;
   interactRadius: number;
@@ -381,6 +403,16 @@ export interface WorldAnimalEntity {
   collectedToday: boolean;
   mountedHidden?: boolean;
 }
+
+const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
+  galinha: 'animalGalinhaSheet',
+  vaca: 'animalVacaSheet',
+  ovelha: 'animalOvelhaSheet',
+  cavalo: 'animalCavaloSheet',
+  porco: 'animalPorcoSheet',
+  cachorro: 'animalCachorroSheet',
+  gato: 'animalGatoSheet',
+};
 
 export interface TownCitizenEntity {
   id: string;
@@ -448,10 +480,24 @@ export class GameMap {
   public exitMatZone: Rect | null = null;
   public ghostShipWaterSpot: { x: number; y: number } | null = null;
 
+  // Stage 11B-3 & HD Expansion interactive zones
+  public salonMirrorZone: ZonePoint | null = null;
+  public jukeboxZone: ZonePoint | null = null;
+  public greenhouseFountainZone: ZonePoint | null = null;
+  public coopZone: ZonePoint | null = null;
+  public barnLivestockZone: ZonePoint | null = null;
+  public cryptZone: ZonePoint | null = null;
+  public tombstoneZones: Array<{ id: string; x: number; y: number; radius: number; propRef: WorldProp }> = [];
+  public stagecoachZone: ZonePoint | null = null;
+  public waterfallOverlookZone: ZonePoint | null = null;
+  public sewerEntranceZone: ZonePoint | null = null;
+  public shadowMerchantZone: ZonePoint | null = null;
+
   // Map transition exit trigger boxes
   public eastExitZone: Rect | null = null;
   public westExitZone: Rect | null = null;
   public northExitZone: Rect | null = null;
+  public northeastExitZone: Rect | null = null;
   public southExitZone: Rect | null = null;
 
   // Civic Works dynamic state on Cinzaverde Square
@@ -490,6 +536,12 @@ export class GameMap {
       this.buildHelenaInterior();
     } else if (mapId === 'interior_silas') {
       this.buildSilasInterior();
+    } else if (mapId === 'interior_tavern') {
+      this.buildTavernInterior();
+    } else if (mapId === 'interior_greenhouse') {
+      this.buildGreenhouseInterior();
+    } else if (mapId === 'interior_atelier') {
+      this.buildAtelierInterior();
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -500,6 +552,14 @@ export class GameMap {
       this.buildWhisperingWoods();
     } else if (mapId === 'mines') {
       this.buildMinesChamber();
+    } else if (mapId === 'graveyard') {
+      this.buildGraveyard();
+    } else if (mapId === 'quarry') {
+      this.buildQuarry();
+    } else if (mapId === 'waterfall') {
+      this.buildWaterfall();
+    } else if (mapId === 'sewers') {
+      this.buildSewers();
     } else {
       this.buildCinzaverdeSquare();
     }
@@ -977,28 +1037,90 @@ export class GameMap {
     this.addGatePost(29, 16);
     this.addGatePost(29, 19);
 
+    // 9c. Stage 11B-3: Glass Greenhouse (estufa.png), Coop (galinheiro.png) & Livestock Barn (estabulo.png)
+    const ghX = 23 * T;
+    const ghY = 4 * T;
+    const ghW = 5 * T;
+    const ghH = 4 * T + 6;
+    this.props.push({
+      id: 'farm-greenhouse',
+      kind: 'estufa',
+      x: ghX,
+      y: ghY,
+      w: ghW,
+      h: ghH,
+      sortY: ghY + ghH - 4,
+    });
+    this.colliders.push({ x: ghX + 10, y: ghY + 40, w: ghW - 20, h: ghH - 46 });
+    this.doors.push({
+      id: 'door-greenhouse',
+      targetMap: 'interior_greenhouse',
+      x: 25.5 * T,
+      y: 8.8 * T,
+      radius: 54,
+      names: INTERIOR_DEFINITIONS.interior_greenhouse.names,
+    });
+    this.lights.push({
+      x: ghX + ghW * 0.5,
+      y: ghY + ghH * 0.55,
+      radius: 82,
+      color: 'rune',
+      intensity: 0.45,
+      flickerSpeed: 2.2,
+      phase: 1.1,
+    });
+
+    // Chicken Coop (galinheiro.png) north of the Animal Corral
+    const coopX = 31 * T;
+    const coopY = 5 * T + 18;
+    const coopW = 4 * T;
+    const coopH = 3.5 * T;
+    this.props.push({
+      id: 'farm-coop',
+      kind: 'galinheiro',
+      x: coopX,
+      y: coopY,
+      w: coopW,
+      h: coopH,
+      sortY: coopY + coopH - 4,
+    });
+    this.colliders.push({ x: coopX + 10, y: coopY + 34, w: coopW - 20, h: coopH - 40 });
+    this.coopZone = { x: coopX + coopW * 0.5, y: coopY + coopH + 10, radius: 56 };
+
+    // Livestock Stable / Barn (estabulo.png) beside the Coop
+    const stabX = 36 * T + 16;
+    const stabY = 5 * T + 8;
+    const stabW = 5 * T;
+    const stabH = 4 * T;
+    this.props.push({
+      id: 'farm-stable',
+      kind: 'estabulo',
+      x: stabX,
+      y: stabY,
+      w: stabW,
+      h: stabH,
+      sortY: stabY + stabH - 4,
+    });
+    this.colliders.push({ x: stabX + 12, y: stabY + 42, w: stabW - 24, h: stabH - 48 });
+    this.barnLivestockZone = { x: stabX + stabW * 0.5, y: stabY + stabH + 10, radius: 58 };
+
     // Breakable farm rocks (require Iron Pickaxe to mine Stone & occasional Copper Ore)
-    this.addRock(23 * T + 6, 5 * T + 8, 0, true);
-    this.addRock(24 * T + 10, 6 * T + 12, 1, true);
     this.addRock(3 * T + 8, 15 * T + 10, 1, true);
     this.addRock(5 * T + 14, 16 * T + 6, 0, true);
     this.addRock(23 * T + 18, 15 * T + 14, 1, true);
     this.addRock(10 * T + 12, 23 * T + 8, 0, true);
     this.addRock(18 * T + 10, 26 * T + 12, 1, true);
-    this.addRock(34 * T + 8, 6 * T + 10, 0, true);
+    this.addRock(28 * T + 10, 26 * T + 8, 0, true);
 
     // Reachable choppable Oak & Pine trees inside Deep-Root Farm clearings (require Axe!)
-    this.addTree(22 * T + 18, 6 * T + 22, 0, true, 'oak');
-    this.addTree(25 * T + 10, 5 * T + 16, 1, true, 'pine');
     this.addTree(25 * T + 12, 14 * T + 14, 0, true, 'oak');
     this.addTree(23 * T + 6, 16 * T + 4, 2, true, 'pine');
     this.addTree(3 * T + 6, 13 * T + 4, 0, true, 'oak');
     this.addTree(6 * T + 14, 19 * T + 18, 1, true, 'pine');
     this.addTree(14 * T + 10, 22 * T + 12, 0, true, 'oak');
     this.addTree(22 * T + 14, 25 * T + 8, 1, true, 'pine');
-    this.addTree(32 * T + 10, 5 * T + 12, 0, true, 'oak');
-    this.addTree(39 * T + 8, 6 * T + 14, 1, true, 'pine');
     this.addTree(32 * T + 16, 27 * T + 10, 0, true, 'oak');
+    this.addTree(42 * T + 6, 6 * T + 14, 1, true, 'pine');
 
     // 10. Dense Northern Forest, Mountain Rocks & Bushes Border (leaving ONLY cols 19..21 open for Woods!)
     for (let c = 0; c < this.cols; c += 3) {
@@ -1443,6 +1565,98 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_furniture.names,
     });
 
+    // 4) Tavern "O Lampião Torto" (taberna.png) — East-Central Square (cols 30..34, rows 12..15)
+    this.fillRectTiles(29, 12, 7, 6, TileType.Cobblestone);
+    const tavX = 30 * T;
+    const tavY = 12 * T;
+    const tavW = 5 * T;
+    const tavH = 4 * T;
+    this.props.push({
+      id: 'building-tavern',
+      kind: 'taberna',
+      x: tavX,
+      y: tavY,
+      w: tavW,
+      h: tavH,
+      sortY: tavY + tavH - 4,
+    });
+    this.colliders.push({ x: tavX + 10, y: tavY + 42, w: tavW - 20, h: tavH - 46 });
+    this.doors.push({
+      id: 'door-tavern',
+      targetMap: 'interior_tavern',
+      x: 32.5 * T,
+      y: 16.5 * T,
+      radius: 56,
+      names: INTERIOR_DEFINITIONS.interior_tavern.names,
+    });
+    this.lights.push({
+      x: tavX + tavW * 0.5,
+      y: tavY + tavH - 12,
+      radius: 96,
+      color: 'lamp',
+      intensity: 0.78,
+      flickerSpeed: 3.4,
+      phase: 0.8,
+    });
+
+    // 5) Ateliê "Pincel & Seda" (atelie.png) — North-East Square (cols 34..38, rows 5..9)
+    this.fillRectTiles(33, 6, 7, 5, TileType.Cobblestone);
+    const ateX = 34 * T;
+    const ateY = 5 * T + 16;
+    const ateW = 5 * T;
+    const ateH = 4 * T;
+    this.props.push({
+      id: 'building-atelier',
+      kind: 'atelie',
+      x: ateX,
+      y: ateY,
+      w: ateW,
+      h: ateH,
+      sortY: ateY + ateH - 4,
+    });
+    this.colliders.push({ x: ateX + 10, y: ateY + 40, w: ateW - 20, h: ateH - 44 });
+    this.doors.push({
+      id: 'door-atelier',
+      targetMap: 'interior_atelier',
+      x: 36.5 * T,
+      y: 9.8 * T,
+      radius: 56,
+      names: INTERIOR_DEFINITIONS.interior_atelier.names,
+    });
+    this.lights.push({
+      x: ateX + ateW * 0.5,
+      y: ateY + ateH - 12,
+      radius: 74,
+      color: 'lamp',
+      intensity: 0.58,
+      flickerSpeed: 2.6,
+      phase: 1.5,
+    });
+
+    // 6) Urban Sewers Manhole (bueiro_esgoto.png) — South-East Square (cols 39..40, rows 24..25)
+    this.fillRectTiles(38, 23, 4, 4, TileType.Cobblestone);
+    const sewX = 39 * T;
+    const sewY = 24 * T;
+    this.props.push({
+      id: 'square-sewer-manhole',
+      kind: 'bueiro-esgoto',
+      x: sewX,
+      y: sewY,
+      w: 58,
+      h: 58,
+      sortY: sewY + 12,
+    });
+    this.sewerEntranceZone = { x: sewX + 29, y: sewY + 29, radius: 48 };
+    this.lights.push({
+      x: sewX + 29,
+      y: sewY + 29,
+      radius: 54,
+      color: 'rune',
+      intensity: 0.52,
+      flickerSpeed: 2.1,
+      phase: 2.2,
+    });
+
     // 9. Wrought-Iron Street Lamps (poste_lampiao.png) + Flower Vases & Park Benches across 48x34 Square
     const ironLamps = [
       { col: 5, row: 9 },
@@ -1551,7 +1765,6 @@ export class GameMap {
     // Park ornamental trees inside expanded East & South gardens
     for (const [tc, tr] of [
       [30, 5],
-      [36, 6],
       [41, 6],
       [6, 25],
       [9, 28],
@@ -1644,6 +1857,17 @@ export class GameMap {
           targetInterior: 'interior_helena',
           doorPath: [{ x: 25 * T + 54, y: 3 * T + 66 }],
         };
+      case 'valentin':
+        return {
+          entityId: 'npc-valentin-sq',
+          propKind: 'valentin',
+          nameKey: 'npcValentinName',
+          titleKey: 'npcValentinTitle',
+          x: 36.5 * T,
+          y: 10.6 * T,
+          targetInterior: 'interior_atelier',
+          doorPath: [{ x: 36.5 * T, y: 9.6 * T }],
+        };
       default:
         return null;
     }
@@ -1661,12 +1885,19 @@ export class GameMap {
   }
 
   /**
-   * Synchronizes the 5 outdoor welcome NPCs on Cinzaverde Square according to who has already
+   * Synchronizes the 6 outdoor welcome NPCs on Cinzaverde Square according to who has already
    * walked inside their establishment.
    */
   public syncSquareWelcomeNpcs(enteredBuildingNpcs: Set<NpcId>): void {
     if (this.id !== 'square') return;
-    const welcomeIds: readonly NpcId[] = ['bartolomeu', 'clara', 'beatriz', 'lucas', 'helena'];
+    const welcomeIds: readonly NpcId[] = [
+      'bartolomeu',
+      'clara',
+      'beatriz',
+      'lucas',
+      'helena',
+      'valentin',
+    ];
     for (const npcId of welcomeIds) {
       const cfg = this.getSquareWelcomeConfig(npcId);
       if (!cfg) continue;
@@ -2428,8 +2659,160 @@ export class GameMap {
   }
 
   /**
-   * Places the purchased Wooden Crib PNG (crib.png) cleanly into the open upper-right floor corner
-   * of interior_casa.jpg without overlaying blocky procedural furniture on top of the pixel-art scene.
+   * 12) Taberna "O Lampião Torto" (public/assets/interiors/interior_taberna.jpg)
+   * Cozy evening gathering hall with Tavern Counter shop, Vitrola/Jukebox on top-right wall,
+   * and 5 evening guests (Helena, Mateus, Bruto, Bartolomeu & Camila) arriving after 18:00 or Saturday.
+   */
+  private buildTavernInterior(): void {
+    this.setupInteriorShell('interior_tavern', { left: 66, right: 574, top: 146, bottom: 304 });
+
+    this.colliders.push(
+      // Main wooden tavern bar counter (north-west / center)
+      { x: 96, y: 112, w: 280, h: 46 },
+      // Left drinking table
+      { x: 102, y: 212, w: 72, h: 42 },
+      // Right drinking table
+      { x: 454, y: 210, w: 76, h: 42 },
+      // Vintage Jukebox / Vitrola stand (north-east)
+      { x: 500, y: 118, w: 44, h: 36 }
+    );
+
+    this.shopZones.push({ shopId: 'tavern', x: 236, y: 170, radius: 74 });
+    this.jukeboxZone = { x: 520, y: 162, radius: 56 };
+
+    this.lights.push(
+      { x: 220, y: 126, radius: 130, color: 'lamp', intensity: 0.44, flickerSpeed: 3.6, phase: 0.2 },
+      { x: 430, y: 132, radius: 120, color: 'lamp', intensity: 0.4, flickerSpeed: 4.1, phase: 1.4 }
+    );
+
+    // Pre-register the 5 tavern evening regulars (visibility controlled live by syncTavernEveningGuests)
+    this.addNpcEntity(
+      'npc-tavern-helena',
+      'helena',
+      'helena',
+      'npcHelenaName',
+      'npcHelenaTitle',
+      188,
+      236,
+      { patrolSpeed: 16, patrolWaypoints: [{ x: 188, y: 236 }, { x: 210, y: 240 }] }
+    );
+    this.addNpcEntity(
+      'npc-tavern-mateus',
+      'mateus',
+      'mateus',
+      'npcMateusName',
+      'npcMateusTitle',
+      422,
+      234,
+      { patrolSpeed: 18, patrolWaypoints: [{ x: 422, y: 234 }, { x: 398, y: 242 }] }
+    );
+    this.addNpcEntity(
+      'npc-tavern-bruto',
+      'bruto',
+      'bruto',
+      'npcBrutoName',
+      'npcBrutoTitle',
+      146,
+      188,
+      { patrolSpeed: 16, patrolWaypoints: [{ x: 146, y: 188 }, { x: 176, y: 188 }] }
+    );
+    this.addNpcEntity(
+      'npc-tavern-bartolomeu',
+      'bartolomeu',
+      'bartolomeu',
+      'npcBartolomeuName',
+      'npcBartolomeuTitle',
+      332,
+      194,
+      { patrolSpeed: 15, patrolWaypoints: [{ x: 332, y: 194 }, { x: 364, y: 196 }] }
+    );
+    this.addNpcEntity(
+      'npc-tavern-camila',
+      'camila',
+      'camila',
+      'npcCamilaName',
+      'npcCamilaTitle',
+      478,
+      184,
+      { patrolSpeed: 22, patrolWaypoints: [{ x: 478, y: 184 }, { x: 454, y: 192 }] }
+    );
+    this.syncTavernEveningGuests(false);
+  }
+
+  public syncTavernEveningGuests(isEveningOrSaturday: boolean): void {
+    if (this.id !== 'interior_tavern') return;
+    for (const npc of this.npcs) {
+      npc.mapId = isEveningOrSaturday ? 'interior_tavern' : 'square';
+      npc.routineState = isEveningOrSaturday ? 'inside' : 'idle';
+    }
+  }
+
+  /**
+   * 13) Estufa de Vidro da Fazenda (public/assets/interiors/interior_estufa.jpg)
+   * Central year-round arable soil bed (cols 4..15, rows 5..8) + north-center Water Fountain.
+   */
+  private buildGreenhouseInterior(): void {
+    this.setupInteriorShell('interior_greenhouse', { left: 56, right: 584, top: 120, bottom: 316 });
+
+    this.colliders.push(
+      // North-center Water Fountain basin
+      { x: 286, y: 98, w: 68, h: 36 }
+    );
+
+    this.greenhouseFountainZone = { x: 320, y: 142, radius: 56 };
+
+    this.lights.push(
+      { x: 220, y: 160, radius: 145, color: 'rune', intensity: 0.24, flickerSpeed: 1.5, phase: 0.3 },
+      { x: 420, y: 160, radius: 145, color: 'rune', intensity: 0.24, flickerSpeed: 1.7, phase: 1.2 }
+    );
+  }
+
+  /**
+   * 14) Ateliê "Pincel & Seda" (public/assets/interiors/interior_atelie.jpg)
+   * Valentin Pincel-Fino's fine art studio & Golden Mirror Hair Salon.
+   */
+  private buildAtelierInterior(): void {
+    this.setupInteriorShell('interior_atelier', { left: 68, right: 572, top: 142, bottom: 304 });
+
+    this.colliders.push(
+      // Golden Salon Mirror & Vanity (north-west)
+      { x: 84, y: 108, w: 86, h: 46 },
+      // Central art & silk counter
+      { x: 236, y: 116, w: 168, h: 44 },
+      // Painter's easel & canvases (north-east)
+      { x: 462, y: 112, w: 92, h: 52 }
+    );
+
+    this.salonMirrorZone = { x: 128, y: 164, radius: 58 };
+    this.shopZones.push({ shopId: 'atelier', x: 320, y: 170, radius: 68 });
+
+    this.lights.push(
+      { x: 132, y: 122, radius: 105, color: 'lamp', intensity: 0.38, flickerSpeed: 2.2, phase: 0.4 },
+      { x: 320, y: 128, radius: 120, color: 'lamp', intensity: 0.36, flickerSpeed: 2.5, phase: 1.3 }
+    );
+
+    this.addNpcEntity(
+      'npc-valentin',
+      'valentin',
+      'valentin',
+      'npcValentinName',
+      'npcValentinTitle',
+      388,
+      204,
+      {
+        patrolSpeed: 22,
+        patrolWaypoints: [
+          { x: 388, y: 204 },
+          { x: 442, y: 214 },
+          { x: 356, y: 232 },
+        ],
+      }
+    );
+  }
+
+  /**
+   * Places the purchased Wooden Crib PNG (crib.png) and Valentin's exclusive wall paintings cleanly
+   * inside interior_casa.jpg without overlaying blocky procedural furniture on top of the pixel-art scene.
    */
   public applyHouseFurniture(ownedFurniture: FurnitureId[], hasChild: boolean): void {
     if (this.id !== 'house') return;
@@ -2460,6 +2843,30 @@ export class GameMap {
         });
       }
     }
+
+    if (ownedFurniture.includes('atelier_painting_mist')) {
+      this.props.push({
+        id: 'dyn-furn-painting-mist',
+        kind: 'atelier-painting-mist',
+        x: 184,
+        y: 66,
+        w: 48,
+        h: 36,
+        sortY: 96,
+      });
+    }
+
+    if (ownedFurniture.includes('atelier_painting_valley')) {
+      this.props.push({
+        id: 'dyn-furn-painting-valley',
+        kind: 'atelier-painting-valley',
+        x: 410,
+        y: 66,
+        w: 48,
+        h: 36,
+        sortY: 96,
+      });
+    }
   }
 
   /**
@@ -2485,27 +2892,33 @@ export class GameMap {
     this.fillRectTiles(13, 15, 4, 19, TileType.Cobblestone);
     this.fillRectTiles(5, 8, 20, 8, TileType.Cobblestone);
     this.fillRectTiles(10, 6, 10, 3, TileType.Cobblestone);
-    this.fillRectTiles(24, 11, 14, 3, TileType.Cobblestone);
+    this.fillRectTiles(24, 11, 24, 3, TileType.Cobblestone);
+    // North-East stone trail leading to Northern Quarry (cols 35..38, rows 0..11)
+    this.fillRectTiles(35, 0, 4, 12, TileType.Cobblestone);
     // Serene eastern meditation garden & southern overlook walkways
     this.fillRectTiles(34, 14, 3, 13, TileType.Cobblestone);
     this.fillRectTiles(16, 24, 20, 2, TileType.Cobblestone);
     // Quiet hilltop reflective pond in the eastern garden
     this.fillRectTiles(38, 17, 5, 5, TileType.Water);
 
-    // Boundaries leaving South exit (cols 13..16) open back to Square
+    // Boundaries leaving South exit (cols 13..16), East Graveyard exit (rows 11..13) & NE Quarry exit (cols 35..38) open
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
       { x: 0, y: this.height, w: this.width, h: 16 },
-      { x: 0, y: 0, w: this.width, h: 2 * T + 12 },
+      { x: 0, y: 0, w: 35 * T - 2, h: 2 * T + 12 },
+      { x: 39 * T + 2, y: 0, w: this.width - (39 * T + 2), h: 2 * T + 12 },
       { x: 0, y: 0, w: 2 * T + 8, h: this.height },
-      { x: 45 * T + 12, y: 0, w: 3 * T, h: this.height },
+      { x: 45 * T + 12, y: 0, w: 3 * T, h: 11 * T - 2 },
+      { x: 45 * T + 12, y: 14 * T + 2, w: 3 * T, h: this.height - (14 * T + 2) },
       { x: 0, y: 31 * T + 8, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 31 * T + 8, w: this.width, h: 3 * T },
       { x: 38 * T, y: 17 * T, w: 5 * T, h: 5 * T }
     );
     this.southExitZone = { x: 13 * T, y: this.height - 24, w: 4 * T, h: 24 };
+    this.eastExitZone = { x: this.width - 26, y: 11 * T - 4, w: 26, h: 3 * T + 8 };
+    this.northeastExitZone = { x: 35 * T, y: 0, w: 4 * T, h: 28 };
 
     // Ancient Stone Chapel (church.png — NO old rectangular bell-tower beside it!)
     const chapX = 10 * T;
@@ -2645,18 +3058,19 @@ export class GameMap {
       }
     );
 
-    // Organic Natural Hilltop Borders (Mountain Rocks, Dense Bushes & Pines/Oaks — ZERO gray walls!)
+    // Organic Natural Hilltop Borders (leaving NE Quarry trail & East Graveyard road open!)
     for (let c = 0; c < this.cols; c += 3) {
-      if (c >= 9 && c <= 19) continue;
+      if ((c >= 9 && c <= 19) || (c >= 34 && c <= 39)) continue;
       this.addMountainRock(c * T - 6, 1 * T + 4, c % 3, false);
     }
     for (let c = 0; c < this.cols; c += 2) {
-      if (c >= 9 && c <= 19) continue;
+      if ((c >= 9 && c <= 19) || (c >= 34 && c <= 39)) continue;
       this.addTree(c * T, 1 * T, c % 3, false, c % 3 === 0 ? 'oak' : 'pine');
     }
     for (let r = 3; r <= 30; r += 2) {
       this.addTree(0 * T + 6, r * T, r % 3, false, r % 2 === 0 ? 'pine' : 'oak');
       if (r % 4 === 1) this.addDenseBush(1 * T + 14, r * T + 8, r % 2, false);
+      if (r >= 10 && r <= 14) continue;
       this.addTree(45 * T + 16, r * T, (r + 1) % 3, false, r % 2 === 0 ? 'oak' : 'pine');
       if (r % 4 === 3) this.addMountainRock(44 * T + 14, r * T + 4, r % 3, false);
       else this.addDenseBush(44 * T + 18, r * T + 10, r % 2, false);
@@ -2669,7 +3083,6 @@ export class GameMap {
     // Serene garden trees inside expanded east & south lawns
     for (const [tc, tr] of [
       [28, 7],
-      [35, 7],
       [41, 8],
       [6, 20],
       [9, 27],
@@ -2995,21 +3408,25 @@ export class GameMap {
 
     // Mossy stone avenue heading North to the Sealed Ancient Gate (cols 13..16, rows 2..6)
     this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
+    // Secret mossy trail heading West to the Hidden Waterfall (cols 0..7, rows 14..16)
+    this.fillRectTiles(0, 14, 8, 3, TileType.GrassWild);
 
-    // World & forest perimeter colliders leaving South exit (cols 13..16) open back to Farm & North Gate alcove open
+    // World & forest perimeter colliders leaving South exit (cols 13..16) & West Waterfall exit (rows 14..16) open
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
       { x: 0, y: 0, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 0, w: this.width - (17 * T + 2), h: 3 * T },
-      { x: 0, y: 0, w: 2 * T + 10, h: this.height },
+      { x: 0, y: 0, w: 2 * T + 10, h: 14 * T - 2 },
+      { x: 0, y: 17 * T + 2, w: 2 * T + 10, h: this.height - (17 * T + 2) },
       { x: 45 * T + 14, y: 0, w: 3 * T, h: this.height },
       { x: 0, y: 31 * T + 4, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 31 * T + 4, w: this.width, h: 3 * T },
       { x: 39 * T, y: 15 * T, w: 5 * T, h: 11 * T }
     );
     this.southExitZone = { x: 13 * T, y: this.height - 28, w: 4 * T, h: 28 };
+    this.westExitZone = { x: 0, y: 14 * T - 4, w: 26, h: 3 * T + 8 };
 
     // Expansion Blockade #2: Sealed Ancient Gate with Glowing Green Runes at Extreme North of Woods
     const gateX = 13 * T + 4;
@@ -3154,9 +3571,11 @@ export class GameMap {
       this.addTree(c * T, 1 * T + 4, c % 3, false, 'pine');
     }
     for (let r = 3; r <= 30; r += 2) {
-      this.addTree(0 * T + 6, r * T, r % 3, false, 'pine');
-      this.addTree(1 * T + 10, r * T + 12, (r + 1) % 3, false, 'oak');
-      if (r % 4 === 0) this.addDenseBush(2 * T, r * T + 10, r % 2, false);
+      if (r < 13 || r > 17) {
+        this.addTree(0 * T + 6, r * T, r % 3, false, 'pine');
+        this.addTree(1 * T + 10, r * T + 12, (r + 1) % 3, false, 'oak');
+        if (r % 4 === 0) this.addDenseBush(2 * T, r * T + 10, r % 2, false);
+      }
       this.addTree(45 * T + 16, r * T, (r + 1) % 3, false, 'pine');
       this.addTree(46 * T + 12, r * T + 12, r % 3, false, 'oak');
       if (r % 4 === 2) this.addMountainRock(44 * T + 12, r * T + 4, r % 3, false);
@@ -3170,6 +3589,388 @@ export class GameMap {
     // Spawn daily forageable nodes & wildlife (Woodland Rabbits + Mist Deer)
     this.respawnWoodsForage();
     this.populateWoodsAnimals();
+  }
+
+  /**
+   * Stage 11B-3: Cemitério Antigo & Cripta de Alistair ("Ancient Graveyard") — 30x20 tiles
+   * Accessible east from Church Square. Features Alistair's Crypt north + 6 weathered tombstones
+   * restorable with 1 Stone + 1 Harvestable Flower for Faith/Benefactor, Wisdom & Civic Seals.
+   */
+  private buildGraveyard(): void {
+    const T = this.tileSize;
+    this.initBlankGrid(TileType.DarkForestFloor);
+
+    // Mossy stone paths across the solemn graveyard
+    this.fillRectTiles(0, 9, 15, 3, TileType.Cobblestone);
+    this.fillRectTiles(13, 6, 4, 11, TileType.Cobblestone);
+    this.fillRectTiles(6, 10, 18, 6, TileType.GrassWild);
+    this.fillRectTiles(13, 9, 4, 3, TileType.Cobblestone);
+
+    // Perimeter colliders leaving West exit (rows 9..11) open back to Church Square
+    this.colliders.push(
+      { x: -16, y: 0, w: 16, h: this.height },
+      { x: this.width, y: 0, w: 16, h: this.height },
+      { x: 0, y: -16, w: this.width, h: 16 },
+      { x: 0, y: this.height, w: this.width, h: 16 },
+      { x: 0, y: 0, w: this.width, h: 2 * T + 8 },
+      { x: 0, y: 17 * T + 8, w: this.width, h: 3 * T },
+      { x: 27 * T + 8, y: 0, w: 3 * T, h: this.height },
+      { x: 0, y: 0, w: 2 * T, h: 9 * T - 2 },
+      { x: 0, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) }
+    );
+    this.westExitZone = { x: 0, y: 9 * T - 4, w: 26, h: 3 * T + 8 };
+
+    // Alistair's Crypt (cripta_alistair.png) — North Center
+    const cryptX = 12 * T;
+    const cryptY = 2 * T + 2;
+    const cryptW = 6 * T;
+    const cryptH = 4 * T + 8;
+    this.props.push({
+      id: 'graveyard-crypt-alistair',
+      kind: 'cripta-alistair',
+      x: cryptX,
+      y: cryptY,
+      w: cryptW,
+      h: cryptH,
+      sortY: cryptY + cryptH - 4,
+    });
+    this.colliders.push({ x: cryptX + 12, y: cryptY + 46, w: cryptW - 24, h: cryptH - 52 });
+    this.cryptZone = { x: cryptX + cryptW * 0.5, y: cryptY + cryptH + 10, radius: 64 };
+    this.lights.push({
+      x: cryptX + cryptW * 0.5,
+      y: cryptY + cryptH - 16,
+      radius: 108,
+      color: 'rune',
+      intensity: 0.68,
+      flickerSpeed: 2.0,
+      phase: 0.5,
+    });
+
+    // 6 Weathered Tombstones (lapide_quebrada.png) — Restorable with 1 Stone + 1 Flower!
+    const tombCoords: Array<[string, number, number]> = [
+      ['tomb_1', 6, 7],
+      ['tomb_2', 9, 7],
+      ['tomb_3', 20, 7],
+      ['tomb_4', 23, 7],
+      ['tomb_5', 8, 13],
+      ['tomb_6', 21, 13],
+    ];
+    this.tombstoneZones = [];
+    for (const [id, col, row] of tombCoords) {
+      const tx = col * T;
+      const ty = row * T;
+      const prop: WorldProp = {
+        id: `prop-${id}`,
+        kind: 'lapide-quebrada',
+        x: tx,
+        y: ty,
+        w: 44,
+        h: 48,
+        sortY: ty + 42,
+        restored: false,
+      };
+      this.props.push(prop);
+      this.colliders.push({ x: tx + 10, y: ty + 24, w: 24, h: 18 });
+      this.tombstoneZones.push({
+        id,
+        x: tx + 22,
+        y: ty + 38,
+        radius: 50,
+        propRef: prop,
+      });
+    }
+
+    // Iron lamps & framing cypress/pines
+    this.addIronLamp(11, 8, 0);
+    this.addIronLamp(18, 8, 1);
+    this.addIronLamp(11, 14, 2);
+    this.addIronLamp(18, 14, 3);
+    for (let c = 1; c < this.cols - 1; c += 3) {
+      if (c >= 11 && c <= 19) continue;
+      this.addTree(c * T, 1 * T + 4, c % 3, false, 'pine');
+      this.addTree(c * T, 17 * T + 6, (c + 1) % 3, false, 'pine');
+    }
+    for (let r = 3; r <= 16; r += 3) {
+      this.addTree(27 * T + 6, r * T, r % 3, false, 'pine');
+      if (r < 8 || r > 12) this.addTree(0 * T + 6, r * T, r % 3, false, 'pine');
+    }
+  }
+
+  public syncRestoredTombstones(restoredIds: Set<string>): void {
+    if (this.id !== 'graveyard') return;
+    for (const tz of this.tombstoneZones) {
+      tz.propRef.restored = restoredIds.has(tz.id);
+    }
+  }
+
+  /**
+   * Stage 11B-3: Pedreira do Norte ("Northern Quarry") — 30x20 tiles
+   * Accessible northeast from Church Square. Safe ore-mining rocks (Stone/Copper/Iron/Gold — ZERO enemies),
+   * fishable Alpine Lake, and Capital Stagecoach Stop (estacao_diligencia.png).
+   */
+  private buildQuarry(): void {
+    const T = this.tileSize;
+    this.initBlankGrid(TileType.GrassWild);
+
+    // Crushed stone quarry floor & south road back to Church Square
+    this.fillRectTiles(4, 5, 22, 11, TileType.Cobblestone);
+    this.fillRectTiles(13, 15, 4, 5, TileType.Cobblestone);
+    // Crisp Alpine Lake in the northwest
+    this.fillRectTiles(3, 3, 7, 5, TileType.Water);
+
+    this.colliders.push(
+      { x: -16, y: 0, w: 16, h: this.height },
+      { x: this.width, y: 0, w: 16, h: this.height },
+      { x: 0, y: -16, w: this.width, h: 16 },
+      { x: 0, y: this.height, w: this.width, h: 16 },
+      { x: 0, y: 0, w: this.width, h: 2 * T + 8 },
+      { x: 0, y: 0, w: 2 * T, h: this.height },
+      { x: 27 * T + 12, y: 0, w: 3 * T, h: this.height },
+      { x: 0, y: 17 * T + 8, w: 13 * T - 2, h: 3 * T },
+      { x: 17 * T + 2, y: 17 * T + 8, w: this.width, h: 3 * T },
+      { x: 3 * T, y: 3 * T, w: 7 * T, h: 5 * T }
+    );
+    this.southExitZone = { x: 13 * T, y: this.height - 26, w: 4 * T, h: 26 };
+
+    // Fishable Alpine Lake shore zone
+    this.fishingZones.push({
+      x: 3 * T,
+      y: 8 * T - 6,
+      w: 7 * T,
+      h: 48,
+      waterX: 6.5 * T,
+      waterY: 6 * T,
+    });
+
+    // Capital Stagecoach Station (estacao_diligencia.png) — North-East Quarry
+    const stX = 19 * T;
+    const stY = 3 * T;
+    const stW = 6 * T;
+    const stH = 4 * T;
+    this.props.push({
+      id: 'quarry-stagecoach',
+      kind: 'estacao-diligencia',
+      x: stX,
+      y: stY,
+      w: stW,
+      h: stH,
+      sortY: stY + stH - 4,
+    });
+    this.colliders.push({ x: stX + 12, y: stY + 42, w: stW - 24, h: stH - 46 });
+    this.stagecoachZone = { x: stX + stW * 0.5, y: stY + stH + 12, radius: 64 };
+    this.lights.push({
+      x: stX + stW * 0.5,
+      y: stY + stH - 12,
+      radius: 86,
+      color: 'lamp',
+      intensity: 0.65,
+      flickerSpeed: 3.1,
+      phase: 0.4,
+    });
+
+    // Mountain framing along cliffs
+    for (let c = 1; c < this.cols - 1; c += 3) {
+      this.addMountainRock(c * T, 1 * T + 6, c % 3, false);
+    }
+    this.addIronLamp(12, 15, 0);
+    this.addIronLamp(17, 15, 1);
+
+    this.respawnQuarryRocks();
+  }
+
+  public respawnQuarryRocks(): void {
+    if (this.id !== 'quarry') return;
+    // Clear previously spawned quarry rocks & their colliders
+    for (const p of this.props) {
+      if (p.id.startsWith('quarry-ore-') && p.colliderRef) {
+        const idx = this.colliders.indexOf(p.colliderRef);
+        if (idx !== -1) this.colliders.splice(idx, 1);
+      }
+    }
+    this.props = this.props.filter((p) => !p.id.startsWith('quarry-ore-'));
+
+    const T = this.tileSize;
+    const spots: Array<[number, number, 'stone' | 'copper' | 'iron' | 'gold']> = [
+      [5, 11, 'stone'],
+      [7, 13, 'copper'],
+      [9, 10, 'copper'],
+      [11, 8, 'stone'],
+      [13, 6, 'iron'],
+      [16, 8, 'iron'],
+      [11, 13, 'copper'],
+      [18, 11, 'iron'],
+      [21, 10, 'gold'],
+      [24, 12, 'gold'],
+      [20, 14, 'copper'],
+      [15, 12, 'stone'],
+    ];
+    spots.forEach(([col, row, oreKind], idx) => {
+      const x = col * T + 4;
+      const y = row * T + 6;
+      const colRect: Rect = { x: x + 3, y: y + 6, w: 18, h: 10 };
+      this.props.push({
+        id: `quarry-ore-${idx}`,
+        kind: 'rock',
+        x,
+        y,
+        w: 24,
+        h: 18,
+        sortY: y + 14,
+        variant: idx % 2,
+        breakable: true,
+        oreKind,
+        hp: oreKind === 'gold' ? 3 : 2,
+        maxHp: oreKind === 'gold' ? 3 : 2,
+        shakeTimer: 0,
+        colliderRef: colRect,
+      });
+      this.colliders.push(colRect);
+    });
+  }
+
+  /**
+   * Stage 11B-3: Cachoeira Escondida ("Hidden Waterfall") — 30x20 tiles
+   * Accessible west from Whispering Woods. Shimmering cascading waterfall pool, rare fishing spot,
+   * wild Mist Lilies, and a romantic Scenic Overlook inviting the player's dating partner or spouse.
+   */
+  private buildWaterfall(): void {
+    const T = this.tileSize;
+    this.initBlankGrid(TileType.Grass);
+
+    // Emerald-moss clearing and sparkling waterfall basin
+    this.fillRectTiles(8, 3, 14, 7, TileType.Water);
+    this.fillRectTiles(11, 10, 8, 2, TileType.Sand);
+    this.fillRectTiles(19, 12, 11, 3, TileType.GrassWild);
+    this.fillRectTiles(8, 12, 12, 5, TileType.Grass);
+
+    this.colliders.push(
+      { x: -16, y: 0, w: 16, h: this.height },
+      { x: this.width, y: 0, w: 16, h: this.height },
+      { x: 0, y: -16, w: this.width, h: 16 },
+      { x: 0, y: this.height, w: this.width, h: 16 },
+      { x: 0, y: 0, w: this.width, h: 3 * T },
+      { x: 0, y: 0, w: 3 * T, h: this.height },
+      { x: 0, y: 17 * T + 8, w: this.width, h: 3 * T },
+      { x: 27 * T + 12, y: 0, w: 3 * T, h: 12 * T - 2 },
+      { x: 27 * T + 12, y: 15 * T + 2, w: 3 * T, h: this.height - (15 * T + 2) },
+      { x: 8 * T, y: 3 * T, w: 14 * T, h: 7 * T }
+    );
+    this.eastExitZone = { x: this.width - 26, y: 12 * T - 4, w: 26, h: 3 * T + 8 };
+
+    // Rare Fishing Zone along the crystalline waterfall shore
+    this.fishingZones.push({
+      x: 11 * T,
+      y: 10 * T - 4,
+      w: 8 * T,
+      h: 52,
+      waterX: 15 * T,
+      waterY: 8 * T,
+    });
+
+    // Scenic Romantic Overlook stone bench overlooking the falls
+    const ovX = 5 * T + 12;
+    const ovY = 12 * T + 8;
+    this.props.push({
+      id: 'waterfall-overlook-bench',
+      kind: 'stone-bench',
+      x: ovX,
+      y: ovY,
+      w: 52,
+      h: 24,
+      sortY: ovY + 20,
+    });
+    this.colliders.push({ x: ovX + 4, y: ovY + 8, w: 44, h: 12 });
+    this.waterfallOverlookZone = { x: ovX + 26, y: ovY + 26, radius: 60 };
+
+    // Shimmering waterfall lights
+    this.lights.push(
+      { x: 15 * T, y: 6 * T, radius: 130, color: 'rune', intensity: 0.56, flickerSpeed: 2.3, phase: 0.4 },
+      { x: ovX + 26, y: ovY + 8, radius: 74, color: 'lamp', intensity: 0.48, flickerSpeed: 2.0, phase: 1.1 }
+    );
+
+    // Wild Mist Lilies blooming beside the falls
+    const lilySpots: Array<[number, number]> = [
+      [5, 9],
+      [7, 14],
+      [21, 10],
+      [23, 15],
+    ];
+    this.flowerNodes = lilySpots.map(([c, r], idx) => ({
+      id: `wf-lily-${idx}`,
+      itemId: 'flower_lirio_bruma',
+      assetKey: 'flowerLirioBruma',
+      x: c * T + 16,
+      y: r * T + 16,
+      collected: false,
+      phase: idx * 1.1,
+    }));
+
+    // Framing cliffs & ancient grove trees
+    for (let c = 1; c < this.cols - 1; c += 3) {
+      this.addMountainRock(c * T, 1 * T + 8, c % 3, false);
+    }
+    for (let r = 3; r <= 16; r += 3) {
+      this.addTree(1 * T, r * T, r % 3, false, 'oak');
+      if (r < 11 || r > 15) this.addTree(27 * T + 4, r * T, (r + 1) % 3, false, 'pine');
+    }
+    for (let c = 3; c <= 25; c += 3) {
+      this.addTree(c * T, 17 * T + 4, c % 3, false, c % 2 === 0 ? 'oak' : 'pine');
+    }
+  }
+
+  /**
+   * Stage 11B-3: Esgotos Urbanos de Cinzaverde ("Urban Sewers") — 30x20 tiles
+   * Accessed via the manhole in Southeast Square. Emerald-mist subterranean stone vault
+   * housing the Mysterious Shadow Merchant (open after 18:00!).
+   */
+  private buildSewers(): void {
+    const T = this.tileSize;
+    this.initBlankGrid(TileType.DarkForestFloor);
+
+    // Stone walkways flanking glowing emerald drainage canals
+    this.fillRectTiles(5, 4, 20, 12, TileType.Cobblestone);
+    this.fillRectTiles(5, 6, 6, 3, TileType.Water);
+    this.fillRectTiles(19, 6, 6, 3, TileType.Water);
+    this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
+
+    this.colliders.push(
+      { x: -16, y: 0, w: 16, h: this.height },
+      { x: this.width, y: 0, w: 16, h: this.height },
+      { x: 0, y: -16, w: this.width, h: 16 },
+      { x: 0, y: this.height, w: this.width, h: 16 },
+      { x: 0, y: 0, w: 13 * T - 2, h: 4 * T },
+      { x: 17 * T + 2, y: 0, w: this.width - (17 * T + 2), h: 4 * T },
+      { x: 0, y: 0, w: 5 * T, h: this.height },
+      { x: 25 * T, y: 0, w: 5 * T, h: this.height },
+      { x: 0, y: 16 * T, w: this.width, h: 4 * T },
+      { x: 5 * T, y: 6 * T, w: 6 * T, h: 3 * T },
+      { x: 19 * T, y: 6 * T, w: 6 * T, h: 3 * T }
+    );
+    // North exit climbs ladder back up to Cinzaverde Square manhole
+    this.northExitZone = { x: 13 * T, y: 2 * T, w: 4 * T, h: 30 };
+
+    // Mysterious Shadow Merchant stall in the deep south-center alcove
+    const merX = 14 * T + 8;
+    const merY = 12 * T + 4;
+    this.props.push({
+      id: 'sewer-shadow-merchant',
+      kind: 'shadow-merchant',
+      x: merX,
+      y: merY,
+      w: 56,
+      h: 58,
+      sortY: merY + 50,
+    });
+    this.colliders.push({ x: merX + 6, y: merY + 26, w: 44, h: 24 });
+    this.shadowMerchantZone = { x: merX + 28, y: merY + 46, radius: 64 };
+
+    // Eerie emerald mist lights & amber torches
+    this.lights.push(
+      { x: 15 * T, y: 4 * T, radius: 96, color: 'lamp', intensity: 0.65, flickerSpeed: 3.8, phase: 0.1 },
+      { x: 8 * T, y: 7.5 * T, radius: 105, color: 'rune', intensity: 0.66, flickerSpeed: 2.1, phase: 0.7 },
+      { x: 22 * T, y: 7.5 * T, radius: 105, color: 'rune', intensity: 0.66, flickerSpeed: 2.4, phase: 1.8 },
+      { x: merX + 28, y: merY + 24, radius: 112, color: 'rune', intensity: 0.74, flickerSpeed: 2.7, phase: 1.2 }
+    );
   }
 
   public respawnWoodsForage(): void {
@@ -3658,6 +4459,7 @@ export class GameMap {
       species,
       role,
       assetKey,
+      sheetAssetKey: ANIMAL_SHEET_KEYS[species],
       names,
       x,
       y,
@@ -3668,8 +4470,11 @@ export class GameMap {
       targetY: y,
       waitTimer: 1.0 + Math.random() * 2.2,
       speed: opts?.speed ?? 24,
+      dir: 'down',
       facingLeft: false,
       isMoving: false,
+      animFrame: 0,
+      animTimer: 0,
       animTime: Math.random() * 6,
       size: opts?.size ?? 38,
       interactRadius: opts?.interactRadius ?? 48,
@@ -3678,6 +4483,107 @@ export class GameMap {
       pettedToday: false,
       collectedToday: false,
     };
+  }
+
+  public addAdoptedFarmAnimal(
+    species: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'
+  ): void {
+    if (this.id !== 'farm') return;
+    const T = this.tileSize;
+    const corralBounds = {
+      minX: 31 * T + 20,
+      maxX: 42 * T + 12,
+      minY: 14 * T + 24,
+      maxY: 24 * T + 10,
+    };
+    const count = this.animals.length;
+    const sx = 32 * T + ((count * 53) % (9 * T));
+    const sy = 15 * T + ((count * 41) % (8 * T));
+    if (species === 'chicken') {
+      this.animals.push(
+        this.createAnimal(
+          `animal-adopted-chicken-${count}`,
+          'galinha',
+          'livestock',
+          'animalGalinha',
+          { 'pt-BR': 'Galinha Adotada', en: 'Adopted Hen' },
+          sx,
+          sy,
+          corralBounds,
+          { speed: 22, size: 32, produceItemId: 'animal_egg' }
+        )
+      );
+    } else if (species === 'duck') {
+      this.animals.push(
+        this.createAnimal(
+          `animal-adopted-duck-${count}`,
+          'pato',
+          'livestock',
+          'animalPato',
+          { 'pt-BR': 'Pato Adotado', en: 'Adopted Duck' },
+          sx,
+          sy,
+          corralBounds,
+          { speed: 22, size: 32, produceItemId: 'animal_duck_egg' }
+        )
+      );
+    } else if (species === 'goat') {
+      this.animals.push(
+        this.createAnimal(
+          `animal-adopted-goat-${count}`,
+          'cabra',
+          'livestock',
+          'animalCabra',
+          { 'pt-BR': 'Cabra Adotada', en: 'Adopted Goat' },
+          sx,
+          sy,
+          corralBounds,
+          { speed: 19, size: 44, produceItemId: 'animal_milk' }
+        )
+      );
+    } else if (species === 'cow') {
+      this.animals.push(
+        this.createAnimal(
+          `animal-adopted-cow-${count}`,
+          'vaca',
+          'livestock',
+          'animalVaca',
+          { 'pt-BR': 'Vaca Adotada', en: 'Adopted Cow' },
+          sx,
+          sy,
+          corralBounds,
+          { speed: 16, size: 54, interactRadius: 54, produceItemId: 'animal_milk' }
+        )
+      );
+    } else if (species === 'sheep') {
+      this.animals.push(
+        this.createAnimal(
+          `animal-adopted-sheep-${count}`,
+          'ovelha',
+          'livestock',
+          'animalOvelha',
+          { 'pt-BR': 'Ovelha Adotada', en: 'Adopted Sheep' },
+          sx,
+          sy,
+          corralBounds,
+          { speed: 18, size: 44, produceItemId: 'animal_wool' }
+        )
+      );
+    } else {
+      this.animals.push(
+        this.createAnimal(
+          `animal-adopted-pig-${count}`,
+          'porco',
+          'livestock',
+          'animalPorco',
+          { 'pt-BR': 'Porco Adotado', en: 'Adopted Pig' },
+          sx,
+          sy,
+          corralBounds,
+          { speed: 20, size: 44, produceItemId: 'animal_mist_truffle' }
+        )
+      );
+    }
   }
 
   private populateFarmAnimals(): void {
@@ -3912,12 +4818,16 @@ export class GameMap {
       a.animTime += dt;
       if (frozen) {
         a.isMoving = false;
+        a.animFrame = 0;
+        a.animTimer = 0;
         continue;
       }
 
       if (a.waitTimer > 0) {
         a.waitTimer -= dt;
         a.isMoving = false;
+        a.animFrame = 0;
+        a.animTimer = 0;
         if (a.waitTimer <= 0) {
           a.targetX = a.bounds.minX + Math.random() * Math.max(8, a.bounds.maxX - a.bounds.minX);
           a.targetY = a.bounds.minY + Math.random() * Math.max(8, a.bounds.maxY - a.bounds.minY);
@@ -3930,6 +4840,8 @@ export class GameMap {
       const dist = Math.hypot(dx, dy);
       if (dist <= 4) {
         a.isMoving = false;
+        a.animFrame = 0;
+        a.animTimer = 0;
         a.waitTimer = 1.8 + Math.random() * 3.2;
         continue;
       }
@@ -3938,8 +4850,18 @@ export class GameMap {
       a.x += (dx / dist) * step;
       a.y += (dy / dist) * step;
       a.isMoving = true;
-      if (Math.abs(dx) > 1.5) {
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        a.dir = dx < 0 ? 'left' : 'right';
         a.facingLeft = dx < 0;
+      } else {
+        a.dir = dy < 0 ? 'up' : 'down';
+      }
+
+      // Real 4x4 spritesheet walk cycle (~6 FPS)
+      a.animTimer += dt;
+      if (a.animTimer >= 1 / 6) {
+        a.animTimer -= 1 / 6;
+        a.animFrame = (a.animFrame + 1) % 4;
       }
     }
   }

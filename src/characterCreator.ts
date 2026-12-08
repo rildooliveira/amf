@@ -3,7 +3,7 @@ import type { Direction, Language } from './game/config';
 export type GenderId = 'male' | 'female' | 'other';
 export type BodyTypeId = 'slim' | 'standard' | 'sturdy';
 export type SkinToneId = 'fair' | 'warm' | 'olive' | 'deep';
-export type HairStyleId = 'short' | 'long' | 'curly' | 'bun' | 'spiky';
+export type HairStyleId = 'bald' | 'short' | 'long' | 'curly' | 'bun';
 export type HairColorId = 'ebony' | 'chestnut' | 'auburn' | 'golden' | 'silver';
 export type StartingOutfitColorId = 'classic' | 'forest' | 'plum' | 'slate' | 'terracotta';
 
@@ -13,6 +13,7 @@ export type CreatorRowId =
   | 'bodyType'
   | 'skinTone'
   | 'outfitColor'
+  | 'hairStyle'
   | 'hairColor'
   | 'confirm';
 
@@ -100,12 +101,27 @@ export const STARTING_OUTFIT_COLOR_OPTIONS: readonly StartingOutfitColorId[] =
   STARTING_OUTFIT_COLORS.map((c) => c.id);
 
 export const HAIR_STYLE_OPTIONS: readonly HairStyleId[] = [
+  'bald',
   'short',
   'long',
   'curly',
   'bun',
-  'spiky',
 ];
+
+export const HAIR_STYLE_LABELS: Record<HairStyleId, Record<Language, string>> = {
+  bald: { 'pt-BR': 'Careca', en: 'Bald' },
+  short: { 'pt-BR': 'Curto', en: 'Short' },
+  long: { 'pt-BR': 'Longo', en: 'Long' },
+  curly: { 'pt-BR': 'Cacheado', en: 'Curly' },
+  bun: { 'pt-BR': 'Coque', en: 'Bun' },
+};
+
+export function normalizeHairStyle(style: unknown): HairStyleId {
+  if (style === 'bald' || style === 'short' || style === 'long' || style === 'curly' || style === 'bun') {
+    return style;
+  }
+  return 'short';
+}
 
 export const SKIN_TONE_PALETTES: readonly SkinPalette[] = [
   {
@@ -213,6 +229,24 @@ export const OUTFIT_PALETTES: Record<string, OutfitPalette> = {
     boots: '#2B211C',
     trim: '#D9B45B',
   },
+  atelier_gala: {
+    id: 'atelier_gala',
+    coat: '#EFE7D6',
+    coatLight: '#FFF8EB',
+    coatDark: '#BFB39E',
+    scarf: '#D9B45B',
+    boots: '#241E1C',
+    trim: '#D9B45B',
+  },
+  atelier_velvet: {
+    id: 'atelier_velvet',
+    coat: '#6B1F38',
+    coatLight: '#8E2D4C',
+    coatDark: '#471224',
+    scarf: '#D9B45B',
+    boots: '#241B1A',
+    trim: '#EFE4CE',
+  },
 };
 
 export const DEFAULT_APPEARANCE: PlayerAppearance = {
@@ -231,6 +265,7 @@ export const CREATOR_ROWS_ORDER: readonly CreatorRowId[] = [
   'bodyType',
   'skinTone',
   'outfitColor',
+  'hairStyle',
   'hairColor',
   'confirm',
 ];
@@ -415,6 +450,9 @@ function drawHairLayer(
   style: HairStyleId,
   hair: HairColorPalette
 ): void {
+  if (style === 'bald') {
+    return;
+  }
   // Base crown cap shared across styles
   r(-7, headY - 2, 14, 5, hair.dark);
   r(-6, headY - 2, 12, 4, hair.base);
@@ -502,29 +540,6 @@ function drawHairLayer(
         r(-7, headY + 1, 5, 6, hair.base);
       } else if (facing === 'west') {
         r(2, headY + 1, 5, 6, hair.base);
-      }
-      break;
-    }
-
-    case 'spiky': {
-      // Expressive upright spikes
-      r(-6, headY - 5, 3, 4, hair.dark);
-      r(-5, headY - 5, 2, 3, hair.base);
-      r(-1, headY - 6, 3, 5, hair.dark);
-      r(0, headY - 6, 2, 4, hair.highlight);
-      r(4, headY - 5, 3, 4, hair.dark);
-      r(4, headY - 4, 2, 3, hair.base);
-      if (facing === 'south') {
-        r(-7, headY + 1, 2, 5, hair.dark);
-        r(5, headY + 1, 2, 5, hair.dark);
-        r(-4, headY + 2, 3, 2, hair.base);
-        r(1, headY + 2, 3, 2, hair.base);
-      } else if (facing === 'east') {
-        r(-7, headY + 1, 6, 6, hair.base);
-        r(2, headY + 1, 5, 2, hair.base);
-      } else if (facing === 'west') {
-        r(1, headY + 1, 6, 6, hair.base);
-        r(-7, headY + 1, 5, 2, hair.base);
       }
       break;
     }

@@ -5,6 +5,7 @@ import {
   getBodyScaleX,
   getBodyScaleY,
   getCustomizedPlayerSheet,
+  getHairAssetKeyForStyle,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
 import { TimeSnapshot } from '../time';
@@ -83,6 +84,7 @@ export class Renderer {
   private currentRenderIsIndoor = false;
   private currentBeehiveReady = false;
   private currentBeehiveMagical = false;
+  private currentEquippedArmorId: string | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -949,11 +951,13 @@ export class Renderer {
       chargeHighlightTiles: Array<{ col: number; row: number }>;
       chargeTierColor: string;
       hasMagnetRing: boolean;
+      equippedArmorId?: string | null;
     }
   ): void {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     const isFarm = map.id === 'farm';
+    const isGreenhouse = map.id === 'interior_greenhouse';
     const isMines = map.id === 'mines';
     const isEveningWindow = gameState !== 'PLAYING' ? true : timeSnap.minutes >= 17 * 60;
     const isTwilightOrNight = isEveningWindow;
@@ -962,6 +966,7 @@ export class Renderer {
     this.currentRenderIsIndoor = isIndoor;
     this.currentBeehiveReady = stage11b2?.beehiveReady ?? false;
     this.currentBeehiveMagical = stage11b2?.beehiveMagical ?? false;
+    this.currentEquippedArmorId = stage11b2?.equippedArmorId ?? null;
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -998,9 +1003,11 @@ export class Renderer {
     ctx.translate(-this.camX, -this.camY);
 
     // 3. Dynamic tilled / watered soil tiles & animated rivers/brooks
-    if (isFarm) {
-      this.drawFarmRiverAnimation(ctx, map, time);
-      this.drawTilledPlots(ctx, farming);
+    if (isFarm || isGreenhouse) {
+      if (isFarm) {
+        this.drawFarmRiverAnimation(ctx, map, time);
+      }
+      this.drawTilledPlots(ctx, farming, isGreenhouse);
 
       // 4. Target tile highlight (subtle dotted #D9B45B 32x32 outline ahead of player, or multi-tile charge area)
       if (gameState === 'PLAYING') {
@@ -1024,19 +1031,29 @@ export class Renderer {
             ctx,
             target.col,
             target.row,
-            farming.isArable(target.col, target.row),
+            farming.isArable(target.col, target.row, isGreenhouse),
             time
           );
         }
       }
 
       // 5. Ground-level animated runic spill in front of the Ancient Barn door (#3FE0A0)
-      this.drawBarnGroundGlow(ctx, time);
+      if (isFarm) {
+        this.drawBarnGroundGlow(ctx, time);
+      }
     } else if (map.id === 'square') {
       this.drawFarmRiverAnimation(ctx, map, time);
       this.drawSquareDampSheen(ctx, time);
-    } else if (map.id === 'church' || map.id === 'woods') {
+    } else if (
+      map.id === 'church' ||
+      map.id === 'woods' ||
+      map.id === 'quarry' ||
+      map.id === 'sewers'
+    ) {
       this.drawFarmRiverAnimation(ctx, map, time);
+    } else if (map.id === 'waterfall') {
+      this.drawFarmRiverAnimation(ctx, map, time);
+      this.drawWaterfallCascade(ctx, time);
     } else if (map.id === 'beach') {
       this.drawBeachWaterAnimation(ctx, map, time, showGhostShipShimmer);
     } else if (isMines && mineFloorState) {
@@ -1115,9 +1132,11 @@ export class Renderer {
       });
     }
 
-    // Planted crops Y-sorted at bottom of their 32x32 tile (Farm only)
-    if (isFarm) {
-      farming.tiles.forEach((tile) => {
+    // Planted crops & sprinklers Y-sorted at bottom of their 32x32 tile (Farm & Greenhouse!)
+    if (isFarm || isGreenhouse) {
+      const activeTileMap = isGreenhouse ? farming.greenhouseTiles : farming.tiles;
+      const activeSprinklers = isGreenhouse ? farming.greenhouseSprinklers : farming.sprinklers;
+      activeTileMap.forEach((tile) => {
         if (!tile.crop) return;
         const tx = tile.col * WORLD.TILE_SIZE;
         const ty = tile.row * WORLD.TILE_SIZE;
@@ -1135,8 +1154,8 @@ export class Renderer {
         });
       });
 
-      // Placed Farm Automation Sprinklers (Y-sorted on their tile with morning water spray ring)
-      for (const sp of farming.sprinklers) {
+      // Placed Farm / Greenhouse Automation Sprinklers
+      for (const sp of activeSprinklers) {
         const sx = sp.col * WORLD.TILE_SIZE;
         const sy = sp.row * WORLD.TILE_SIZE;
         if (
@@ -1467,9 +1486,44 @@ export class Renderer {
    * - Adds subtle irregular organic furrows & earth grain, with rounded grass transition edges
    *   ONLY where a tile borders un-tilled grass.
    */
-  private drawTilledPlots(ctx: CanvasRenderingContext2D, farming: FarmingSystem): void {
+  private drawWaterfallCascade(ctx: CanvasRenderingContext2D, time: number): void {
     const T = WORLD.TILE_SIZE;
-    farming.tiles.forEach((tile) => {
+    const x0 = 11 * T;
+    const w = 8 * T;
+    const topY = 2 * T + 8;
+    const h = 4 * T;
+    ctx.save();
+    // Main shimmering curtain
+    ctx.fillStyle = 'rgba(130, 224, 218, 0.42)';
+    ctx.fillRect(x0, topY, w, h);
+    // Falling animated foam ribbons
+    for (let i = 0; i < 12; i++) {
+      const rx = x0 + 8 + i * 20;
+      const offset = Math.floor((time * 72 + i * 19) % h);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(235, 252, 255, 0.72)' : 'rgba(63, 224, 160, 0.48)';
+      ctx.fillRect(rx, topY + offset, 6, Math.min(26, h - offset));
+      if (offset > h - 26) {
+        ctx.fillRect(rx, topY, 6, 26 - (h - offset));
+      }
+    }
+    // Frothy splash pool ripples at the base of the cascade
+    const pulse = Math.sin(time * 5.2) * 3;
+    ctx.fillStyle = 'rgba(235, 252, 255, 0.65)';
+    for (let i = 0; i < 8; i++) {
+      const bx = x0 + 10 + i * 30 + Math.round(Math.sin(time * 3 + i) * 3);
+      ctx.fillRect(bx, topY + h - 4 + Math.round(pulse * 0.4), 18, 4);
+    }
+    ctx.restore();
+  }
+
+  private drawTilledPlots(
+    ctx: CanvasRenderingContext2D,
+    farming: FarmingSystem,
+    inGreenhouse = false
+  ): void {
+    const T = WORLD.TILE_SIZE;
+    const tileMap = inGreenhouse ? farming.greenhouseTiles : farming.tiles;
+    tileMap.forEach((tile) => {
       if (!tile.tilled) return;
       const x = tile.col * T;
       const y = tile.row * T;
@@ -1483,10 +1537,10 @@ export class Renderer {
         return;
       }
 
-      const hasN = Boolean(farming.getTile(tile.col, tile.row - 1)?.tilled);
-      const hasS = Boolean(farming.getTile(tile.col, tile.row + 1)?.tilled);
-      const hasW = Boolean(farming.getTile(tile.col - 1, tile.row)?.tilled);
-      const hasE = Boolean(farming.getTile(tile.col + 1, tile.row)?.tilled);
+      const hasN = Boolean(farming.getTile(tile.col, tile.row - 1, inGreenhouse)?.tilled);
+      const hasS = Boolean(farming.getTile(tile.col, tile.row + 1, inGreenhouse)?.tilled);
+      const hasW = Boolean(farming.getTile(tile.col - 1, tile.row, inGreenhouse)?.tilled);
+      const hasE = Boolean(farming.getTile(tile.col + 1, tile.row, inGreenhouse)?.tilled);
 
       // 1. Full 100% 32x32 rich continuous soil fill — zero green gaps between connected tiles!
       const baseSoil = tile.watered ? '#332016' : '#4A3528';
@@ -2336,6 +2390,190 @@ export class Renderer {
       case 'flower-vase':
         this.drawFlowerVase(ctx, prop.x, prop.y, prop.w, prop.h);
         break;
+      case 'valentin':
+        this.drawNpcSheetSprite(
+          ctx,
+          'valentinSheet',
+          'valentinNeutral',
+          prop.x,
+          prop.y,
+          time,
+          prop.x * 0.04,
+          npcEntity
+        );
+        break;
+      case 'taberna':
+        this.drawHdBuildingProp(ctx, 'buildingTaberna', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'atelie':
+        this.drawHdBuildingProp(ctx, 'buildingAtelie', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'estufa':
+        this.drawHdBuildingProp(ctx, 'buildingEstufa', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'galinheiro':
+        this.drawHdBuildingProp(ctx, 'buildingGalinheiro', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'estabulo':
+        this.drawHdBuildingProp(ctx, 'buildingEstabulo', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'cripta-alistair':
+        this.drawHdBuildingProp(ctx, 'buildingCriptaAlistair', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'lapide-quebrada':
+        this.drawGraveyardTombstone(ctx, prop, time);
+        break;
+      case 'bueiro-esgoto':
+        this.drawHdBuildingProp(ctx, 'buildingBueiroEsgoto', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'estacao-diligencia':
+        this.drawHdBuildingProp(ctx, 'buildingEstacaoDiligencia', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'shadow-merchant':
+        this.drawShadowMerchantProp(ctx, prop.x, prop.y, time);
+        break;
+      case 'atelier-painting-mist':
+        this.drawAtelierWallPainting(ctx, prop.x, prop.y, prop.w, prop.h, 'mist');
+        break;
+      case 'atelier-painting-valley':
+        this.drawAtelierWallPainting(ctx, prop.x, prop.y, prop.w, prop.h, 'valley');
+        break;
+    }
+  }
+
+  private drawHdBuildingProp(
+    ctx: CanvasRenderingContext2D,
+    assetKey: AssetKey,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    const img = this.assets.getImage(assetKey);
+    if (img && img.naturalWidth > 0) {
+      // Crisp 2px base contact shadow ONLY (zero floating oval shadows!)
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+      ctx.fillRect(Math.round(x + 8), Math.round(y + h - 3), Math.round(w - 16), 3);
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(x),
+        Math.round(y),
+        Math.round(w),
+        Math.round(h)
+      );
+      return;
+    }
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  private drawGraveyardTombstone(
+    ctx: CanvasRenderingContext2D,
+    prop: WorldProp,
+    time: number
+  ): void {
+    const img = this.assets.getImage('buildingLapideQuebrada');
+    if (img && img.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(prop.x),
+        Math.round(prop.y),
+        Math.round(prop.w),
+        Math.round(prop.h)
+      );
+    } else {
+      ctx.fillStyle = PALETTE.stone;
+      ctx.fillRect(prop.x + 8, prop.y + 8, 28, 36);
+    }
+    if (prop.restored) {
+      const flicker = Math.sin(time * 8 + prop.x) > 0 ? 1 : 0;
+      // Blooming wildflowers at the restored base
+      ctx.fillStyle = '#3E6B48';
+      ctx.fillRect(prop.x + 6, prop.y + prop.h - 10, 32, 6);
+      ctx.fillStyle = '#E8A849';
+      ctx.fillRect(prop.x + 10, prop.y + prop.h - 12, 4, 4);
+      ctx.fillStyle = '#3FE0A0';
+      ctx.fillRect(prop.x + 28, prop.y + prop.h - 12, 4, 4);
+      ctx.fillStyle = '#E06B98';
+      ctx.fillRect(prop.x + 19, prop.y + prop.h - 11, 4, 4);
+      // Two warm flickering vigil candles
+      ctx.fillStyle = '#EFE4CE';
+      ctx.fillRect(prop.x + 4, prop.y + prop.h - 15, 3, 7);
+      ctx.fillRect(prop.x + prop.w - 8, prop.y + prop.h - 15, 3, 7);
+      ctx.fillStyle = flicker ? '#FFE27A' : '#E8A849';
+      ctx.fillRect(prop.x + 4, prop.y + prop.h - 18, 3, 3);
+      ctx.fillRect(prop.x + prop.w - 8, prop.y + prop.h - 18, 3, 3);
+    }
+  }
+
+  private drawShadowMerchantProp(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const bob = Math.round(Math.sin(time * 2.4) * 1);
+    const pulse = 0.65 + 0.35 * Math.sin(time * 4.5);
+    // Wooden smuggler crates & lantern cloth
+    ctx.fillStyle = '#2A1D18';
+    ctx.fillRect(x + 2, y + 32, 52, 20);
+    ctx.fillStyle = '#4A3528';
+    ctx.fillRect(x + 4, y + 34, 48, 14);
+    ctx.fillStyle = '#3FE0A0';
+    ctx.fillRect(x + 10, y + 30, 8, 6);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(x + 36, y + 31, 7, 5);
+    // Cloaked Shadow Merchant silhouette behind crates
+    ctx.fillStyle = '#151B26';
+    ctx.fillRect(x + 16, y + 10 + bob, 24, 24);
+    ctx.fillStyle = '#222C3D';
+    ctx.fillRect(x + 18, y + 6 + bob, 20, 14);
+    // Glowing emerald eyes inside the hood
+    ctx.fillStyle = `rgba(63, 224, 160, ${pulse.toFixed(2)})`;
+    ctx.fillRect(x + 23, y + 14 + bob, 3, 2);
+    ctx.fillRect(x + 30, y + 14 + bob, 3, 2);
+  }
+
+  private drawAtelierWallPainting(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    theme: 'mist' | 'valley'
+  ): void {
+    // Ornate gilded frame
+    ctx.fillStyle = '#7A5422';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+    // Canvas interior
+    ctx.fillStyle = theme === 'mist' ? '#1B2A38' : '#2C4256';
+    ctx.fillRect(x + 5, y + 5, w - 10, h - 10);
+    if (theme === 'mist') {
+      ctx.fillStyle = '#3FE0A0';
+      ctx.fillRect(x + 8, y + 18, w - 16, 4);
+      ctx.fillStyle = '#E8A849';
+      ctx.fillRect(x + 28, y + 9, 6, 6);
+      ctx.fillStyle = '#244A3C';
+      ctx.fillRect(x + 7, y + 22, w - 14, 7);
+    } else {
+      ctx.fillStyle = '#E8A849';
+      ctx.fillRect(x + 10, y + 9, 8, 8);
+      ctx.fillStyle = '#3E6B48';
+      ctx.fillRect(x + 6, y + 19, w - 12, 10);
+      ctx.fillStyle = '#9D3B46';
+      ctx.fillRect(x + 22, y + 14, 10, 8);
     }
   }
 
@@ -3225,7 +3463,21 @@ export class Renderer {
     ctx.fillRect(x + 4, y + 2, 16, 11);
     ctx.fillStyle = PALETTE.stoneLight;
     ctx.fillRect(x + 5, y + 3, 8, 3);
-    if (variant === 0) {
+    if (prop.oreKind === 'copper') {
+      ctx.fillStyle = '#D97B3A';
+      ctx.fillRect(x + 6, y + 6, 4, 3);
+      ctx.fillRect(x + 14, y + 9, 3, 3);
+    } else if (prop.oreKind === 'iron') {
+      ctx.fillStyle = '#C7D3E3';
+      ctx.fillRect(x + 7, y + 5, 4, 3);
+      ctx.fillRect(x + 13, y + 9, 4, 3);
+    } else if (prop.oreKind === 'gold') {
+      ctx.fillStyle = '#F2C94C';
+      ctx.fillRect(x + 6, y + 5, 4, 3);
+      ctx.fillRect(x + 13, y + 8, 5, 3);
+      ctx.fillStyle = '#FFF6C4';
+      ctx.fillRect(x + 14, y + 8, 2, 2);
+    } else if (variant === 0) {
       ctx.fillStyle = PALETTE.grass;
       ctx.fillRect(x + 12, y + 3, 6, 3);
     }
@@ -5607,13 +5859,17 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    const sheetKey: AssetKey =
+    // Prefer modular bald base sheet (player_base_sheet.png) for 3-layer paper-doll compositing
+    const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
         ? 'playerFemaleSheet'
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
-    const sheetImg = this.assets.getImage(sheetKey);
+    const sheetImg =
+      this.assets.getImage('playerBaseSheet') ?? this.assets.getImage(fallbackGenderKey);
+    const hairAssetKey = getHairAssetKeyForStyle(player.appearance.hairStyle);
+    const hairStripImg = hairAssetKey ? this.assets.getImage(hairAssetKey) : null;
 
     const facingNorthAction =
       player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
@@ -5624,16 +5880,43 @@ export class Renderer {
     }
 
     const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
-    const gallopBob = isMounted && player.isMoving ? Math.round(Math.abs(Math.sin(time * 12)) * -3) : 0;
+    const gallopBob = isMounted && player.isMoving ? Math.round(Math.abs(Math.sin(time * 12)) * -2) : 0;
 
     if (isMounted) {
-      const horseImg = this.assets.getImage('animalCavalo');
-      if (horseImg && horseImg.naturalWidth > 0) {
-        ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
-        ctx.beginPath();
-        ctx.ellipse(footX, footY + 1, 20, 6, 0, 0, Math.PI * 2);
-        ctx.fill();
+      const horseSheet = this.assets.getImage('animalCavaloSheet');
+      const horseFallback = this.assets.getImage('animalCavalo');
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(footX, footY + 1, 20, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
 
+      if (horseSheet && horseSheet.naturalWidth > 0) {
+        const fw = Math.floor(horseSheet.naturalWidth / 4);
+        const fh = Math.floor(horseSheet.naturalHeight / 4);
+        const hRow =
+          player.facing === 'west'
+            ? 1
+            : player.facing === 'east'
+            ? 2
+            : player.facing === 'north'
+            ? 3
+            : 0;
+        const hCol = player.isMoving ? Math.floor(time * 10) % 4 : 0;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          horseSheet,
+          hCol * fw,
+          hRow * fh,
+          fw,
+          fh,
+          Math.round(footX - 32),
+          Math.round(footY - 56),
+          64,
+          60
+        );
+        ctx.restore();
+      } else if (horseFallback && horseFallback.naturalWidth > 0) {
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         ctx.translate(footX, footY + gallopBob);
@@ -5641,11 +5924,11 @@ export class Renderer {
           ctx.scale(-1, 1);
         }
         ctx.drawImage(
-          horseImg,
+          horseFallback,
           0,
           0,
-          horseImg.naturalWidth,
-          horseImg.naturalHeight,
+          horseFallback.naturalWidth,
+          horseFallback.naturalHeight,
           -30,
           -52,
           60,
@@ -5656,7 +5939,12 @@ export class Renderer {
     }
 
     if (sheetImg && sheetImg.naturalWidth > 0) {
-      const customSheet = getCustomizedPlayerSheet(sheetImg, player.appearance);
+      const customSheet = getCustomizedPlayerSheet(
+        sheetImg,
+        player.appearance,
+        hairStripImg,
+        this.currentEquippedArmorId
+      );
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
       const bodyScaleY = getBodyScaleY(player.appearance.bodyType);
       const baseSize = this.currentRenderIsIndoor ? 74 : 58;
@@ -8680,8 +8968,10 @@ export class Renderer {
   ): void {
     const footX = Math.round(animal.x);
     const footY = Math.round(animal.y);
+    const sheetImg = animal.sheetAssetKey ? this.assets.getImage(animal.sheetAssetKey) : null;
+    const has4x4Sheet = Boolean(sheetImg && sheetImg.naturalWidth > 0);
     const img = this.assets.getImage(animal.assetKey);
-    const hop = animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.5 : 0;
+    const hop = !has4x4Sheet && animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.5 : 0;
     const isFlyingBird = animal.species === 'gaivota' || animal.species === 'corvo';
     const bob = isFlyingBird ? Math.sin(time * 3.6 + animal.homeX) * 1.4 : 0;
 
@@ -8693,7 +8983,35 @@ export class Renderer {
     ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (img) {
+    if (has4x4Sheet && sheetImg) {
+      // Real 4x4 spritesheet frame-by-frame animation (512x512, 128x128/frame: Row 0=Down, 1=Left, 2=Right, 3=Up)
+      const fw = Math.floor(sheetImg.naturalWidth / 4);
+      const fh = Math.floor(sheetImg.naturalHeight / 4);
+      const row =
+        animal.dir === 'left'
+          ? 1
+          : animal.dir === 'right'
+          ? 2
+          : animal.dir === 'up'
+          ? 3
+          : 0;
+      const col = animal.isMoving ? animal.animFrame % 4 : 0;
+      const drawSize = Math.round(animal.size * 1.15);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        sheetImg,
+        col * fw,
+        row * fh,
+        fw,
+        fh,
+        Math.round(footX - drawSize * 0.5),
+        Math.round(footY - drawSize + 6),
+        drawSize,
+        drawSize
+      );
+      ctx.restore();
+    } else if (img) {
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.translate(footX, Math.round(footY - hop + bob));

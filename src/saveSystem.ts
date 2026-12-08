@@ -91,6 +91,8 @@ export interface SaveGameData {
   };
   farmPlots: SavedFarmPlot[];
   sprinklers?: PlacedSprinkler[];
+  greenhousePlots?: SavedFarmPlot[];
+  greenhouseSprinklers?: PlacedSprinkler[];
   craftingStations: SavedCraftingStation[];
   beehiveDays?: number;
   toolLevels?: ToolUpgradeLevels;
@@ -130,6 +132,9 @@ export interface SaveGameData {
     totalFlowersHarvested?: number;
     totalAnimalProductsCollected?: number;
     totalAnimalsPetted?: number;
+    restoredTombstoneIds?: string[];
+    adoptedAnimals?: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'>;
+    waterfallDateDoneToday?: boolean;
   };
   equipment?: EquipmentLoadout;
   settings?: {

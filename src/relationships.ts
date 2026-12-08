@@ -18,7 +18,8 @@ export type NpcId =
   | 'rafael'
   | 'beatriz'
   | 'sofia'
-  | 'arthur';
+  | 'arthur'
+  | 'valentin';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -91,6 +92,7 @@ export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = [
   'beatriz',
   'sofia',
   'arthur',
+  'valentin',
 ];
 
 export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
@@ -334,6 +336,21 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
       en: 'Reserved poet transcribing ancient chronicles beneath the churchyard lamps. Enchanted by fragrant ash-fennel and glowing mist-turnips.',
     },
   },
+  valentin: {
+    id: 'valentin',
+    gender: 'male',
+    romanceEligible: true,
+    names: { 'pt-BR': 'Valentin Pincel-Fino', en: 'Valentin Fine-Brush' },
+    roles: {
+      'pt-BR': 'Mestre Retratista & Estilista · Ateliê Pincel & Seda',
+      en: 'Master Portraitist & Stylist · Brush & Silk Atelier',
+    },
+    bio: {
+      'pt-BR':
+        'Artista charmoso recém-chegado à Praça Central. Pinta quadros exclusivos de Cinzaverde, confecciona trajes de gala e transforma penteados diante do seu espelho dourado.',
+      en: 'Charming artist newly arrived at Central Square. Paints exclusive Cinzaverde canvases, tailors gala attire, and styles hair before his golden mirror.',
+    },
+  },
 };
 
 export function isRomanceCompatible(playerGender: GenderId, npcId: NpcId): boolean {
@@ -472,6 +489,26 @@ export function evaluateGiftPreference(
     return { tier: 'neutral', affinityDelta: 20 };
   }
 
+  if (npcId === 'valentin') {
+    if (
+      itemId === 'flower_rosa_noturna' ||
+      itemId === 'flower_lirio_bruma' ||
+      itemId === 'flower_mist_lotus' ||
+      itemId === 'food_strawberry_jam'
+    ) {
+      return { tier: 'love', affinityDelta: 90 };
+    }
+    if (
+      itemId === 'flower_lavanda_cinza' ||
+      itemId === 'flower_dente_ouro' ||
+      itemId === 'food_barley_cider' ||
+      itemId === 'food_mist_coffee'
+    ) {
+      return { tier: 'like', affinityDelta: 50 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
+  }
+
   if (npcId === 'tenorio' || npcId === 'maria_helena') {
     if (itemId === 'food_clara_bread' || itemId === 'crop_ash_fennel') {
       return { tier: 'love', affinityDelta: 75 };
@@ -517,6 +554,7 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     beatriz: value,
     sofia: value,
     arthur: value,
+    valentin: value,
   };
 }
 

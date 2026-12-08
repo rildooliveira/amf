@@ -16,7 +16,10 @@ import {
   GENDER_OPTIONS,
   GenderId,
   HAIR_COLOR_PALETTES,
+  HAIR_STYLE_LABELS,
+  HAIR_STYLE_OPTIONS,
   HairColorId,
+  HairStyleId,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
   SkinToneId,
@@ -56,10 +59,13 @@ interface CharacterCreatorModalProps {
 
 const PREVIEW_DIRECTIONS: readonly Direction[] = ['south', 'west', 'east', 'north'];
 
-const PREVIEW_SHEET_URLS: Record<GenderId, string> = {
-  male: '/assets/sprites/player_male_sheet.png',
-  female: '/assets/sprites/player_female_sheet.png',
-  other: '/assets/sprites/player_other_sheet.png',
+const PAPER_DOLL_BASE_URL = '/assets/sprites/player_base_sheet.png';
+
+const HAIR_STRIP_URLS: Record<Exclude<HairStyleId, 'bald'>, string> = {
+  short: '/assets/hair/hair_short.png',
+  long: '/assets/hair/hair_long.png',
+  curly: '/assets/hair/hair_curly.png',
+  bun: '/assets/hair/hair_bun.png',
 };
 
 const PREVIEW_DIR_ROW: Record<Direction, number> = {
@@ -97,40 +103,55 @@ export function CharacterCreatorModal({
 }: CharacterCreatorModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const sheetCacheRef = useRef<Partial<Record<GenderId, HTMLImageElement>>>({});
+  const baseSheetRef = useRef<HTMLImageElement | null>(null);
+  const hairCacheRef = useRef<Partial<Record<Exclude<HairStyleId, 'bald'>, HTMLImageElement>>>({});
   const [sheetReadyTick, setSheetReadyTick] = useState(0);
   const [selectedDirIdx, setSelectedDirIdx] = useState(0);
   const [autoRotate, setAutoRotate] = useState(true);
 
-  // Preload all 3 real 4x4 protagonist spritesheets for instant crisp 3x preview switching
+  // Preload 512x512 modular paper-doll base + all 4 tinted hair strips
   useEffect(() => {
     let mounted = true;
-    (Object.keys(PREVIEW_SHEET_URLS) as GenderId[]).forEach((gender) => {
-      if (sheetCacheRef.current[gender]) return;
+    if (!baseSheetRef.current) {
+      const baseImg = new Image();
+      baseImg.onload = () => {
+        if (!mounted) return;
+        baseSheetRef.current = baseImg;
+        setSheetReadyTick((n) => n + 1);
+      };
+      baseImg.src = PAPER_DOLL_BASE_URL;
+    }
+
+    (Object.keys(HAIR_STRIP_URLS) as Array<Exclude<HairStyleId, 'bald'>>).forEach((style) => {
+      if (hairCacheRef.current[style]) return;
       const img = new Image();
       img.onload = () => {
         if (!mounted) return;
-        sheetCacheRef.current[gender] = img;
+        hairCacheRef.current[style] = img;
         setSheetReadyTick((n) => n + 1);
       };
-      img.src = PREVIEW_SHEET_URLS[gender];
+      img.src = HAIR_STRIP_URLS[style];
     });
     return () => {
       mounted = false;
     };
   }, []);
 
-  // Live 3x animated pixel-art preview using the real customized 4x4 spritesheet (64x64 * 3 = 192x192)
+  // Live 3x animated pixel-art preview using the 3-layer modular paper-doll sheet
   useEffect(() => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const baseSheet = sheetCacheRef.current[appearance.gender];
+    const baseSheet = baseSheetRef.current;
+    const hairStrip =
+      appearance.hairStyle === 'bald'
+        ? null
+        : hairCacheRef.current[appearance.hairStyle] ?? null;
     const customSheet =
       baseSheet && baseSheet.complete && baseSheet.naturalWidth >= 256
-        ? getCustomizedPlayerSheet(baseSheet, appearance)
+        ? getCustomizedPlayerSheet(baseSheet, appearance, hairStrip, null)
         : null;
     const bodyScaleX = getBodyScaleX(appearance.bodyType);
     const bodyScaleY = getBodyScaleY(appearance.bodyType);
@@ -213,6 +234,10 @@ export function CharacterCreatorModal({
   const skinLabel = (id: SkinToneId): string => {
     const pal = SKIN_TONE_PALETTES.find((p) => p.id === id);
     return pal ? pal.labels[language] : id;
+  };
+
+  const hairStyleLabel = (id: HairStyleId): string => {
+    return HAIR_STYLE_LABELS[id]?.[language] ?? id;
   };
 
   const hairColorLabel = (id: HairColorId): string => {
@@ -654,7 +679,66 @@ export function CharacterCreatorModal({
                   </div>
                 </div>
 
-                {/* 5. Hair Color */}
+                {/* 5. Hair Style (Modular Paper-Doll Layer) */}
+                <div
+                  onMouseEnter={() => onFocusRow('hairStyle')}
+                  className={rowBoxClass('hairStyle')}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-pixel text-[10px] sm:text-xs text-[#D9B45B]">
+                      {t.creatorRowHairStyle}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="Previous hair style"
+                        onClick={() => {
+                          onFocusRow('hairStyle');
+                          onCycleOption('hairStyle', -1);
+                        }}
+                        className="cursor-pointer p-0.5 text-[#EFE4CE]/75 hover:text-[#D9B45B]"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="font-pixel text-[10px] sm:text-xs text-[#EFE4CE] min-w-[64px] text-center">
+                        {hairStyleLabel(appearance.hairStyle)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Next hair style"
+                        onClick={() => {
+                          onFocusRow('hairStyle');
+                          onCycleOption('hairStyle', 1);
+                        }}
+                        className="cursor-pointer p-0.5 text-[#EFE4CE]/75 hover:text-[#D9B45B]"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {HAIR_STYLE_OPTIONS.map((styleId) => (
+                      <button
+                        key={styleId}
+                        type="button"
+                        aria-pressed={appearance.hairStyle === styleId}
+                        onClick={() => {
+                          onFocusRow('hairStyle');
+                          onSetField({ hairStyle: styleId });
+                        }}
+                        className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] transition-colors truncate ${
+                          appearance.hairStyle === styleId
+                            ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
+                            : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
+                        }`}
+                      >
+                        {hairStyleLabel(styleId)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 6. Hair Color */}
                 <div
                   onMouseEnter={() => onFocusRow('hairColor')}
                   className={rowBoxClass('hairColor')}
