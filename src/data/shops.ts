@@ -13,7 +13,8 @@ export type ShopId =
   | 'tavern'
   | 'sewer'
   | 'livestock'
-  | 'clinic';
+  | 'clinic'
+  | 'witch';
 
 export type FurnitureId =
   | 'rug_rustic'
@@ -555,6 +556,27 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'clinic_elixir_vigor', kind: 'item', itemId: 'elixir_vigor_clinic', price: 210 },
       { offerId: 'clinic_flower_tea', kind: 'item', itemId: 'food_flower_tea', price: 120 },
       { offerId: 'clinic_turnip_soup', kind: 'item', itemId: 'food_turnip_soup', price: 95 },
+    ],
+  },
+  witch: {
+    id: 'witch',
+    keeperNpcId: 'vespera',
+    supportsSellTab: true,
+    titles: {
+      'pt-BR': 'Caldeirão da Bruxa Vespera',
+      en: "Witch Vespera's Cauldron",
+    },
+    subtitles: {
+      'pt-BR': 'Poções mágicas, sementes raras e compra de Cogumelos do Pântano, Pinhas & Frutas Silvestres.',
+      en: 'Magic potions, rare seeds, and trade for Swamp Mushrooms, Pinecones & Wild Berries.',
+    },
+    offers: [
+      { offerId: 'witch_swamp_vigor', kind: 'item', itemId: 'potion_swamp_vigor', price: 130 },
+      { offerId: 'witch_mist_clarity', kind: 'item', itemId: 'potion_mist_clarity', price: 175 },
+      { offerId: 'witch_seed_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 75 },
+      { offerId: 'witch_seed_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
+      { offerId: 'witch_fert_organic', kind: 'item', itemId: 'fert_organic_bio', price: 65 },
+      { offerId: 'witch_warp_totem', kind: 'item', itemId: 'farm_warp_totem', price: 140 },
     ],
   },
 };

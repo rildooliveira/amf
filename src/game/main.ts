@@ -1,7 +1,8 @@
-import { AssetManager } from '../assetManager';
+import { AssetKey, AssetManager } from '../assetManager';
 import { AudioSettings, CozyGothicAudioEngine, MusicThemeId } from '../audio';
 import {
   BODY_TYPE_OPTIONS,
+  BodyTypeId,
   CREATOR_ROWS_ORDER,
   CreatorRowId,
   DEFAULT_APPEARANCE,
@@ -40,6 +41,7 @@ import {
 import {
   buildBarnScene03Nodes,
   buildBartolomeuBark,
+  buildBentoBark,
   buildChurchOrGymNpcBark,
   buildCitizenDialogueNodes,
   buildClaraBark,
@@ -53,12 +55,14 @@ import {
   buildHenriqueBark,
   buildMariaCardHintDialogue,
   buildMariaTaskDialogue,
+  buildNpcProgressiveStoryDialogue,
   buildPrologueScene01,
   buildRomanceNpcBark,
   buildSamiraBark,
   buildSquareScene02,
   buildTenorioCharityDialogue,
   buildTenorioStudyDialogue,
+  buildVesperaBark,
   buildWaterfallDateDialogue,
   buildWeddingScene,
   DialogueCallbacks,
@@ -220,6 +224,7 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
   helena: 'forge',
   valentin: 'atelier',
   henrique: 'clinic',
+  vespera: 'witch',
 };
 
 const PAUSE_OPTIONS: readonly PauseOptionId[] = [
@@ -252,6 +257,7 @@ export class GameEngine {
   public readonly quarryMap: GameMap;
   public readonly waterfallMap: GameMap;
   public readonly sewersMap: GameMap;
+  public readonly swampMap: GameMap;
   public map: GameMap;
   public readonly player: Player;
   public readonly farming: FarmingSystem;
@@ -348,7 +354,12 @@ export class GameEngine {
     samira: 0,
     henrique: 0,
     joselia: 0,
+    bento: 0,
+    vespera: 0,
   };
+  private animalFriendship: Record<string, number> = {};
+  private claimedNpcStoryMilestones = new Set<string>();
+  private activeCitizenPortraitOverride: AssetKey | null = null;
   private toasts: ActiveToast[] = [];
   private nextToastId = 1;
 
@@ -451,6 +462,7 @@ export class GameEngine {
     this.quarryMap = new GameMap('quarry');
     this.waterfallMap = new GameMap('waterfall');
     this.sewersMap = new GameMap('sewers');
+    this.swampMap = new GameMap('swamp');
     this.syncAllWelcomeNpcLocations();
     this.map = this.farmMap;
     this.player = new Player();
@@ -620,7 +632,10 @@ export class GameEngine {
 
     let dialoguePortraitUrl: string | null = null;
     if (dialogueSnap) {
-      const portraitKey = getPortraitAssetKey(dialogueSnap.speakerId, dialogueSnap.expression);
+      const portraitKey =
+        dialogueSnap.scriptId === 'citizen_chat' && this.activeCitizenPortraitOverride
+          ? this.activeCitizenPortraitOverride
+          : getPortraitAssetKey(dialogueSnap.speakerId, dialogueSnap.expression);
       if (portraitKey) {
         dialoguePortraitUrl = this.assets.getImageUrl(portraitKey);
       }
@@ -665,6 +680,8 @@ export class GameEngine {
         joselia:
           this.assets.getImageUrl('joseliaNeutral') ??
           this.assets.getImageUrl('claraNeutral'),
+        bento: this.assets.getImageUrl('bentoNeutral'),
+        vespera: this.assets.getImageUrl('vesperaNeutral'),
       },
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
@@ -785,6 +802,8 @@ export class GameEngine {
       placedHousePlushies: this.placedHousePlushies.map((p) => ({ ...p })),
       arcadeHighScores: { ...this.arcadeHighScores },
       faintOverlayMessage: this.faintOverlayMessage,
+      animalFriendship: { ...this.animalFriendship },
+      claimedNpcStoryMilestones: Array.from(this.claimedNpcStoryMilestones),
     };
   }
 
@@ -1100,6 +1119,8 @@ export class GameEngine {
         return this.waterfallMap;
       case 'sewers':
         return this.sewersMap;
+      case 'swamp':
+        return this.swampMap;
     }
   }
 
@@ -1534,6 +1555,37 @@ export class GameEngine {
     const timeSnap = this.timeManager.getSnapshot();
     const unlockedCardsCount = this.cards.getCount().unlocked;
 
+    // Stage 2C: Daily talk awards +15 Friendship (and unlocks Hidden Love Bar at 3♥ on the 6 secret NPCs!)
+    const talkRes = this.relationships.recordDailyTalk(npcId);
+    const lang = this.i18n.getLanguage();
+    const npcDisplayName = NPC_CATALOG[npcId]?.names[lang] ?? npcId;
+    if (talkRes.firstTalkToday) {
+      this.pushToast(`+15 ♥ ${npcDisplayName}`, 'affinity');
+    }
+    if (talkRes.unlockedLove) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `♥ Algo especial floresceu no olhar de ${npcDisplayName}... (Amor Secreto despertado!)`
+          : `♥ Something special blossomed in ${npcDisplayName}'s eyes... (Secret Love awakened!)`,
+        'reward'
+      );
+      this.playCardDiscoveryChime();
+    }
+
+    // Check 4-Stage Progressive NPC Story Milestone (Stages II, III, IV with one-time lore & gift!)
+    const storyStage = this.relationships.getStoryStage(npcId);
+    const milestoneKey = `${npcId}:${storyStage}`;
+    if (storyStage >= 2 && !this.claimedNpcStoryMilestones.has(milestoneKey)) {
+      const storyNodes = buildNpcProgressiveStoryDialogue(npcId, storyStage, true);
+      if (storyNodes) {
+        this.claimedNpcStoryMilestones.add(milestoneKey);
+        this.dialogue.start(`${npcId}_story_${storyStage}`, storyNodes, 'story_0', this.getDialogueCallbacks());
+        this.playTone(523.25, 0.07, 0.045);
+        this.emitSnapshot(true);
+        return;
+      }
+    }
+
     if (npcId === 'gideon') {
       if (!this.prologueCompleted) {
         this.startPrologueScene01();
@@ -1576,6 +1628,12 @@ export class GameEngine {
     } else if (npcId === 'henrique') {
       const nodes = buildHenriqueBark(this.barkCounters.henrique++);
       this.dialogue.start('henrique_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'bento') {
+      const nodes = buildBentoBark(this.barkCounters.bento++);
+      this.dialogue.start('bento_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'vespera') {
+      const nodes = buildVesperaBark(this.barkCounters.vespera++);
+      this.dialogue.start('vespera_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else {
       const nodes = buildRomanceNpcBark(npcId as RomanceNpcId, {
         barkCounter: this.barkCounters[npcId]++,
@@ -2030,10 +2088,23 @@ export class GameEngine {
     const consumed = this.farming.consumeOneFromSlot(this.farming.selectedSlot);
     if (!consumed) return;
 
+    const wasLoveUnlocked = this.relationships.isLoveUnlocked(npcId);
     const { tier, affinityDelta } = evaluateGiftPreference(npcId, itemId);
     this.relationships.markGiftedToday(npcId);
     const callbacks = this.getDialogueCallbacks();
     callbacks.onAffinityChange(npcId, affinityDelta);
+
+    if (!wasLoveUnlocked && this.relationships.isLoveUnlocked(npcId)) {
+      const lang = this.i18n.getLanguage();
+      const npcDisplayName = NPC_CATALOG[npcId]?.names[lang] ?? npcId;
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `♥ Algo especial floresceu no olhar de ${npcDisplayName}... (Amor Secreto despertado!)`
+          : `♥ Something special blossomed in ${npcDisplayName}'s eyes... (Secret Love awakened!)`,
+        'reward'
+      );
+      this.playCardDiscoveryChime();
+    }
 
     const npcEntity = this.map.npcs.find((n) => n.npcId === npcId);
     if (npcEntity) {
@@ -2975,6 +3046,7 @@ export class GameEngine {
     this.beachMap.respawnDailyFlowers();
     this.graveyardMap.respawnDailyFlowers();
     this.waterfallMap.respawnDailyFlowers();
+    this.swampMap.respawnDailyFlowers();
     this.quarryMap.respawnQuarryRocks();
     this.farmMap.respawnDailyTallGrass();
     this.woodsMap.respawnDailyTallGrass();
@@ -2985,7 +3057,8 @@ export class GameEngine {
     this.churchMap.resetAnimalsDaily();
     this.woodsMap.resetAnimalsDaily();
     this.beachMap.resetAnimalsDaily();
-    // Regrow harvested berry bushes, apple trees & pinecone pines after 2 in-game days
+    this.swampMap.resetAnimalsDaily();
+    // Regrow harvested berry bushes, apple trees, pinecone pines & swamp mushrooms after 2 in-game days
     this.farmMap.advanceHarvestRegrowthDay();
     this.woodsMap.advanceHarvestRegrowthDay();
     this.squareMap.advanceHarvestRegrowthDay();
@@ -2993,6 +3066,7 @@ export class GameEngine {
     this.beachMap.advanceHarvestRegrowthDay();
     this.graveyardMap.advanceHarvestRegrowthDay();
     this.waterfallMap.advanceHarvestRegrowthDay();
+    this.swampMap.advanceHarvestRegrowthDay();
     this.dismountHorse(true);
     this.stewSpeedBuffMinutes = 0;
     this.charismaBuffMinutes = 0;
@@ -3112,6 +3186,8 @@ export class GameEngine {
           met: n.met,
           points: n.points,
           giftedToday: n.giftedToday,
+          talkedToday: n.talkedToday,
+          lovePoints: n.lovePoints,
           isDating: n.isDating,
         })),
         benefactor: relSnap.benefactor,
@@ -3157,6 +3233,8 @@ export class GameEngine {
         unlockedPlushieIds: Array.from(this.unlockedPlushieIds),
         placedHousePlushies: this.placedHousePlushies.map((p) => ({ ...p })),
         arcadeHighScores: { ...this.arcadeHighScores },
+        animalFriendship: { ...this.animalFriendship },
+        claimedNpcStoryMilestones: Array.from(this.claimedNpcStoryMilestones),
       },
       equipment: { ...this.equipment },
       settings: {
@@ -3276,6 +3354,8 @@ export class GameEngine {
       ? data.progression.placedHousePlushies.map((p) => ({ ...p }))
       : [];
     this.arcadeHighScores = { ...(data.progression.arcadeHighScores ?? {}) };
+    this.animalFriendship = { ...(data.progression.animalFriendship ?? {}) };
+    this.claimedNpcStoryMilestones = new Set(data.progression.claimedNpcStoryMilestones ?? []);
     this.pendingClinicFaint = false;
     this.faintOverlayMessage = null;
     this.pendingClinicWakeDialogue = null;
@@ -3799,6 +3879,7 @@ export class GameEngine {
       this.graveyardMap,
       this.quarryMap,
       this.waterfallMap,
+      this.swampMap,
     ];
     for (const m of outdoorMaps) {
       const found = m.animals.find((a) => a.role === 'mount');
@@ -3939,11 +4020,13 @@ export class GameEngine {
         ? 'forage_wild_berries'
         : prop.harvestKind === 'pinecone'
         ? 'forage_pinecone'
+        : prop.harvestKind === 'swamp_mushroom'
+        ? 'forage_swamp_mushroom'
         : 'forage_apple';
     const qty =
       prop.harvestKind === 'berries'
         ? 1 + Math.floor(Math.random() * 3) // 1–3 Frutas Silvestres
-        : 1 + Math.floor(Math.random() * 2); // 1–2 Pinhas ou Maçãs
+        : 1 + Math.floor(Math.random() * 2); // 1–2 Pinhas, Maçãs ou Cogumelos do Pântano
 
     const added = this.farming.addItemToInventory(itemId, qty);
     if (!added) {
@@ -3963,8 +4046,10 @@ export class GameEngine {
         ? '#D94B6A'
         : prop.harvestKind === 'pinecone'
         ? '#C28B4E'
+        : prop.harvestKind === 'swamp_mushroom'
+        ? '#3FE0A0'
         : '#E05252';
-    const burstSecondary = '#4E8B5A';
+    const burstSecondary = prop.harvestKind === 'swamp_mushroom' ? '#A8F5D4' : '#4E8B5A';
     const itemName = ITEM_CATALOG[itemId].names[lang];
 
     this.farming.spawnBurst(cx, cy, burstPrimary, burstSecondary, 11);
@@ -3975,19 +4060,31 @@ export class GameEngine {
         : `Gathered +${qty} ${itemName}!`,
       'reward'
     );
-    this.grantSkillXp('botany', 10);
+    this.grantSkillXp('botany', prop.harvestKind === 'swamp_mushroom' ? 14 : 10);
     this.audio.playHarvest();
     this.emitSnapshot(true);
+  }
+
+  private addAnimalFriendship(species: string, delta: number): number {
+    const prev = this.animalFriendship[species] ?? 0;
+    const next = Math.min(100, prev + delta);
+    this.animalFriendship[species] = next;
+    return Math.min(5, Math.floor(next / 20));
   }
 
   private interactWithAnimal(animal: WorldAnimalEntity): void {
     const lang = this.i18n.getLanguage();
     const animalName = animal.names[lang];
 
+    // Strict rule: ALL animals remain 100% silent (hearts + persistent Animal Friendship bar only, NEVER dialogue!)
     if (animal.role === 'mount') {
       if (isInteriorMap(this.currentMap) || this.currentMap === 'mines') {
         this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'warning');
         return;
+      }
+      if (!animal.pettedToday) {
+        animal.pettedToday = true;
+        this.addAnimalFriendship(animal.species, 10);
       }
       this.player.isMountedOnHorse = true;
       animal.mountedHidden = true;
@@ -4008,10 +4105,12 @@ export class GameEngine {
       }
       animal.pettedToday = true;
       this.totalAnimalsPetted += 1;
-      this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 5);
+      const hearts = this.addAnimalFriendship(animal.species, 12);
+      const energyBoost = hearts >= 3 ? 8 : 5;
+      this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + energyBoost);
       this.farming.spawnBurst(animal.x, animal.y - 16, '#D65A6D', '#EFE4CE', 10);
-      this.farming.spawnFloatingText(animal.x, animal.y - 34, '♥ +5', '#3FE0A0');
-      this.pushToast(`${animalName} · ${this.i18n.t('petEnergizedToast')}`, 'affinity');
+      this.farming.spawnFloatingText(animal.x, animal.y - 34, `♥ +${energyBoost}`, '#3FE0A0');
+      this.pushToast(`${animalName} (${hearts}/5 ♥) · ${this.i18n.t('petEnergizedToast')}`, 'affinity');
       this.playTone(587.33, 0.06, 0.045);
       setTimeout(() => this.playTone(783.99, 0.08, 0.04), 60);
       this.emitSnapshot(true);
@@ -4030,7 +4129,10 @@ export class GameEngine {
           ? animal.altProduceItemId
           : animal.produceItemId;
       if (!produceId) return;
-      const added = this.farming.addItemToInventory(produceId, 1);
+      const hearts = this.addAnimalFriendship(animal.species, 12);
+      // Loyal Animal Friendship Bonus: 3+ hearts grants bonus produce quality (+1 extra product!)
+      const yieldQty = hearts >= 3 ? 2 : 1;
+      const added = this.farming.addItemToInventory(produceId, yieldQty);
       if (!added) {
         this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
         this.playTone(210, 0.08, 0.05);
@@ -4038,33 +4140,49 @@ export class GameEngine {
       }
       animal.collectedToday = true;
       animal.pettedToday = true;
-      this.totalAnimalProductsCollected += 1;
+      this.totalAnimalProductsCollected += yieldQty;
       this.totalAnimalsPetted += 1;
       const itemName = ITEM_CATALOG[produceId].names[lang];
       this.farming.spawnBurst(animal.x, animal.y - 16, '#D9B45B', '#3FE0A0', 12);
-      this.farming.spawnFloatingText(animal.x, animal.y - 34, `+1 ${itemName}`, '#D9B45B');
-      this.pushToast(`${animalName} · ${this.i18n.t('animalCollectedToast')}: +1 ${itemName}`, 'reward');
-      this.grantSkillXp('farming', 14);
+      this.farming.spawnFloatingText(animal.x, animal.y - 34, `♥ +${yieldQty} ${itemName}`, '#D9B45B');
+      this.pushToast(
+        `${animalName} (${hearts}/5 ♥) · ${this.i18n.t('animalCollectedToast')}: +${yieldQty} ${itemName}`,
+        'reward'
+      );
+      this.grantSkillXp('farming', hearts >= 3 ? 18 : 14);
       this.playTone(587.33, 0.07, 0.05);
       setTimeout(() => this.playTone(880, 0.09, 0.04), 65);
       this.emitSnapshot(true);
       return;
     }
 
-    // Wildlife reaction (Coelho, Cervo, Gaivota, Corvo)
-    const wildReaction =
-      lang === 'pt-BR'
-        ? `${animalName} observa você curiosamente e salta pela bruma.`
-        : `${animalName} watches you curiously and hops through the mist.`;
-    this.farming.spawnFloatingText(animal.x, animal.y - 32, '✦', '#3FE0A0');
-    this.pushToast(wildReaction, 'affinity');
-    this.playTone(698.46, 0.05, 0.035);
+    // Silent Wildlife & Swamp Animals (Sapo, Jacaré, Garça, Coelho, Cervo, Raposa, Coruja)
+    if (!animal.pettedToday) {
+      animal.pettedToday = true;
+      this.totalAnimalsPetted += 1;
+      const hearts = this.addAnimalFriendship(animal.species, 10);
+      this.farming.spawnBurst(animal.x, animal.y - 14, '#3FE0A0', '#D9B45B', 9);
+      this.farming.spawnFloatingText(animal.x, animal.y - 32, '♥', '#3FE0A0');
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `${animalName} (${hearts}/5 ♥) apreciou teu gesto silencioso.`
+          : `${animalName} (${hearts}/5 ♥) appreciated your quiet kindness.`,
+        'affinity'
+      );
+      this.playTone(698.46, 0.055, 0.04);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    this.farming.spawnFloatingText(animal.x, animal.y - 32, '♥', '#3FE0A0');
+    this.playTone(698.46, 0.045, 0.03);
   }
 
   private interactWithCitizen(citizen: TownCitizenEntity): void {
     this.map.faceCitizenToward(citizen, this.player.x, this.player.y);
     const line = citizen.lines[citizen.nextLineIndex % citizen.lines.length];
     citizen.nextLineIndex = (citizen.nextLineIndex + 1) % citizen.lines.length;
+    this.activeCitizenPortraitOverride = citizen.portraitAssetKey ?? null;
     const nodes = buildCitizenDialogueNodes(citizen.portraitNpcId, citizen.names, line);
     this.dialogue.start('citizen_chat', nodes, 'citizen_line', this.getDialogueCallbacks());
     this.playTone(523.25, 0.055, 0.04);
@@ -5591,7 +5709,11 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
-  public confirmSalonHaircut(hairStyle: HairStyleId, hairColor: HairColorId): void {
+  public confirmSalonHaircut(
+    hairStyle: HairStyleId,
+    hairColor: HairColorId,
+    bodyType?: BodyTypeId
+  ): void {
     const lang = this.i18n.getLanguage();
     if (this.farming.gold < SALON_HAIRCUT_COST) {
       this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
@@ -5603,6 +5725,7 @@ export class GameEngine {
       ...this.player.appearance,
       hairStyle,
       hairColor,
+      bodyType: bodyType ?? this.player.appearance.bodyType,
     });
     this.salonOpen = false;
     this.farming.spawnBurst(this.player.x, this.player.y - 24, '#D9B45B', '#EFE4CE', 16);
@@ -7935,6 +8058,13 @@ export class GameEngine {
           return;
         }
       }
+      if (this.map.swampExitZone) {
+        const sw = this.map.swampExitZone;
+        if (this.player.y >= sw.y && this.player.x >= sw.x && this.player.x <= sw.x + sw.w) {
+          this.beginMapTransition('swamp', 24 * T, 2.6 * T, 'south');
+          return;
+        }
+      }
     } else if (this.currentMap === 'church') {
       if (this.map.southExitZone) {
         const sz = this.map.southExitZone;
@@ -7983,7 +8113,7 @@ export class GameEngine {
       const nz = this.map.northExitZone;
       if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
         this.audio.playDoorClose();
-        this.beginMapTransition('square', 40 * T, 23.2 * T, 'south', 6.5, false);
+        this.beginMapTransition('square', 39.5 * T, 22.8 * T, 'south', 6.5, false);
         return;
       }
     } else if (this.currentMap === 'gym' && this.map.westExitZone) {
@@ -7992,11 +8122,35 @@ export class GameEngine {
         this.beginMapTransition('square', this.squareMap.width - 2.4 * T, 11 * T, 'west');
         return;
       }
-    } else if (this.currentMap === 'beach' && this.map.northExitZone) {
-      const nz = this.map.northExitZone;
-      if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-        this.beginMapTransition('square', 15 * T, this.squareMap.height - 2.4 * T, 'north');
-        return;
+    } else if (this.currentMap === 'beach') {
+      if (this.map.northExitZone) {
+        const nz = this.map.northExitZone;
+        if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
+          this.beginMapTransition('square', 15 * T, this.squareMap.height - 2.4 * T, 'north');
+          return;
+        }
+      }
+      if (this.map.eastExitZone) {
+        const ez = this.map.eastExitZone;
+        if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
+          this.beginMapTransition('swamp', 2.6 * T, 26 * T, 'east');
+          return;
+        }
+      }
+    } else if (this.currentMap === 'swamp') {
+      if (this.map.northExitZone) {
+        const nz = this.map.northExitZone;
+        if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
+          this.beginMapTransition('square', 38.5 * T, this.squareMap.height - 2.6 * T, 'north');
+          return;
+        }
+      }
+      if (this.map.westExitZone) {
+        const wz = this.map.westExitZone;
+        if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
+          this.beginMapTransition('beach', this.beachMap.width - 2.6 * T, 11 * T, 'west');
+          return;
+        }
       }
     }
 

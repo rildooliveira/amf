@@ -150,6 +150,24 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  bentoNeutral: {
+    path: '/assets/portraits/bento_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  vesperaNeutral: {
+    path: '/assets/portraits/bruxa_vespera_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  clariceNeutral: {
+    path: '/assets/portraits/clarice_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== 16 NPC Sprites + 3 Protagonist Sprites (64x64) =====
   gideon: {
@@ -303,7 +321,50 @@ export const ASSET_MANIFEST = {
     frameHeight: 128,
   },
 
-  // ===== 4 Modular Paper-Doll 4-Direction Hair Strips (512x128: Down, Left, Right, Up) =====
+  playerBodyEsguio: {
+    path: '/assets/sprites/player/body_esguio_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  playerBodyForte: {
+    path: '/assets/sprites/player/body_forte_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  playerBodyGordo: {
+    path: '/assets/sprites/player/body_gordo_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  // ===== 4 Complete 4-Direction Heads with Integrated Hair (512x128: Down, Left, Right, Up) =====
+  playerHeadShort: {
+    path: '/assets/sprites/player/head_short_4dir.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  playerHeadLong: {
+    path: '/assets/sprites/player/head_long_4dir.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  playerHeadCurly: {
+    path: '/assets/sprites/player/head_curly_4dir.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  playerHeadBun: {
+    path: '/assets/sprites/player/head_bun_4dir.png',
+    category: 'hair',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  // Legacy hair strips retained for fallback compatibility
   hairShort: {
     path: '/assets/sprites/player/hair_short_4dir.png',
     category: 'hair',
@@ -446,6 +507,24 @@ export const ASSET_MANIFEST = {
   },
   joseliaSheet: {
     path: '/assets/sprites/npcs/joselia_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  bentoSheet: {
+    path: '/assets/sprites/npcs/bento_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  vesperaSheet: {
+    path: '/assets/sprites/npcs/bruxa_vespera_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  clariceSheet: {
+    path: '/assets/sprites/npcs/clarice_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
@@ -805,6 +884,18 @@ export const ASSET_MANIFEST = {
     frameWidth: 192,
     frameHeight: 192,
   },
+  buildingCabanaBruxa: {
+    path: '/assets/buildings/cabana_bruxa.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingEsgotoSaidaRio: {
+    path: '/assets/buildings/esgoto_saida_rio.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
 
   // ===== 12 Interior & Farm Furniture PNGs =====
   furnitureBed: {
@@ -997,6 +1088,49 @@ export const ASSET_MANIFEST = {
     category: 'nature',
     frameWidth: 128,
     frameHeight: 160,
+  },
+  natureSalgueiroPantano: {
+    path: '/assets/nature/salgueiro_pantano.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 160,
+  },
+  natureCiprestePantano: {
+    path: '/assets/nature/cipreste_pantano.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 160,
+  },
+  natureCogumeloPantano: {
+    path: '/assets/nature/cogumelo_pantano.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  // ===== Stage 2C: HD Urban Props =====
+  propBancoPraca: {
+    path: '/assets/props/banco_praca.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 96,
+  },
+  propAtrilManuscritos: {
+    path: '/assets/props/atril_manuscritos.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 128,
+  },
+  propLuminariaPedra: {
+    path: '/assets/props/luminaria_pedra.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 128,
+  },
+  propQuadroAvisos: {
+    path: '/assets/props/quadro_avisos.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
   },
   itemFrutasSilvestres: {
     path: '/assets/items/frutas_silvestres.png',
@@ -1217,8 +1351,26 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  animalSapoSheet: {
+    path: '/assets/sprites/animals/sapo_pantano_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalJacareSheet: {
+    path: '/assets/sprites/animals/jacare_pantano_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalGarcaSheet: {
+    path: '/assets/sprites/animals/garca_pantano_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
-  // ===== 11 Dedicated 16:9 Pixel-Art Interior Scenes (640x360) =====
+  // ===== Dedicated 16:9 Pixel-Art Interior Scenes (640x360) =====
   interiorCasa: {
     path: '/assets/interiors/interior_casa.jpg',
     category: 'interiors',
@@ -1273,6 +1425,10 @@ export const ASSET_MANIFEST = {
   },
   interiorClinica: {
     path: '/assets/interiors/interior_clinica.jpg',
+    category: 'interiors',
+  },
+  interiorBruxa: {
+    path: '/assets/interiors/interior_bruxa.jpg',
     category: 'interiors',
   },
 

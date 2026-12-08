@@ -135,6 +135,10 @@ export type ItemId =
   // Stage 2B: Medical Clinic Tonics & 20 Claw Machine Collectible Plushies
   | 'tonic_energy_clinic'
   | 'elixir_vigor_clinic'
+  // Stage 2C: Mist Swamp Mushroom & Witch Vespera Magic Potions
+  | 'forage_swamp_mushroom'
+  | 'potion_swamp_vigor'
+  | 'potion_mist_clarity'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -1314,6 +1318,39 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     },
     sellPrice: 110,
     energyRestore: 140,
+  },
+  forage_swamp_mushroom: {
+    id: 'forage_swamp_mushroom',
+    kind: 'forage',
+    names: { 'pt-BR': 'Cogumelo do Pântano', en: 'Swamp Mushroom' },
+    descriptions: {
+      'pt-BR': 'Cogumelo bioluminescente colhido no Pântano da Bruma. Muito procurado pela Bruxa Vespera para poções e pistas das 12 Cartas.',
+      en: 'Bioluminescent mushroom foraged in Mist Swamp. Prized by Witch Vespera for potions and 12-Card lore.',
+    },
+    sellPrice: 48,
+    energyRestore: 30,
+  },
+  potion_swamp_vigor: {
+    id: 'potion_swamp_vigor',
+    kind: 'food',
+    names: { 'pt-BR': 'Poção de Vigor do Pântano', en: 'Swamp Vigor Potion' },
+    descriptions: {
+      'pt-BR': 'Caldo alquímico preparado pela Bruxa Vespera com cogumelos da bruma. Restaura +120 de Energia na hora!',
+      en: 'Alchemical brew steeped by Witch Vespera with mist mushrooms. Instantly restores +120 Energy!',
+    },
+    sellPrice: 95,
+    energyRestore: 120,
+  },
+  potion_mist_clarity: {
+    id: 'potion_mist_clarity',
+    kind: 'food',
+    names: { 'pt-BR': 'Elixir de Clareza da Bruma', en: 'Mist Clarity Elixir' },
+    descriptions: {
+      'pt-BR': 'Infusão esmeralda cintilante da Cabana da Bruxa. Restaura +90 de Energia e aguça a sorte nas cavernas e rios.',
+      en: 'Shimmering emerald infusion from the Witch Hut. Restores +90 Energy and sharpens luck in mines and rivers.',
+    },
+    sellPrice: 130,
+    energyRestore: 90,
   },
   ...(Object.fromEntries(
     PLUSHIE_CATALOG.map((p) => [

@@ -1,9 +1,9 @@
 import type { Direction, Language } from './game/config';
 
 export type GenderId = 'male' | 'female' | 'other';
-export type BodyTypeId = 'slim' | 'standard' | 'sturdy';
+export type BodyTypeId = 'slim' | 'corpulento' | 'forte' | 'gordo';
 export type SkinToneId = 'fair' | 'warm' | 'olive' | 'deep';
-export type HairStyleId = 'bald' | 'short' | 'long' | 'curly' | 'bun';
+export type HairStyleId = 'short' | 'long' | 'curly' | 'bun';
 export type HairColorId = 'ebony' | 'chestnut' | 'auburn' | 'golden' | 'silver';
 export type StartingOutfitColorId = 'classic' | 'forest' | 'plum' | 'slate' | 'terracotta';
 
@@ -56,7 +56,22 @@ export interface OutfitPalette {
 }
 
 export const GENDER_OPTIONS: readonly GenderId[] = ['male', 'female', 'other'];
-export const BODY_TYPE_OPTIONS: readonly BodyTypeId[] = ['slim', 'standard', 'sturdy'];
+export const BODY_TYPE_OPTIONS: readonly BodyTypeId[] = ['slim', 'corpulento', 'forte', 'gordo'];
+export const BODY_TYPE_LABELS: Record<BodyTypeId, Record<Language, string>> = {
+  slim: { 'pt-BR': 'Esguio', en: 'Slim' },
+  corpulento: { 'pt-BR': 'Corpulento', en: 'Broad' },
+  forte: { 'pt-BR': 'Forte', en: 'Strong' },
+  gordo: { 'pt-BR': 'Gordo', en: 'Heavy' },
+};
+
+export function normalizeBodyType(bodyType: unknown): BodyTypeId {
+  if (bodyType === 'slim' || bodyType === 'corpulento' || bodyType === 'forte' || bodyType === 'gordo') {
+    return bodyType;
+  }
+  if (bodyType === 'standard') return 'corpulento';
+  if (bodyType === 'sturdy') return 'forte';
+  return 'slim';
+}
 export interface StartingOutfitColorSwatch {
   id: StartingOutfitColorId;
   base: string;
@@ -101,7 +116,6 @@ export const STARTING_OUTFIT_COLOR_OPTIONS: readonly StartingOutfitColorId[] =
   STARTING_OUTFIT_COLORS.map((c) => c.id);
 
 export const HAIR_STYLE_OPTIONS: readonly HairStyleId[] = [
-  'bald',
   'short',
   'long',
   'curly',
@@ -109,7 +123,6 @@ export const HAIR_STYLE_OPTIONS: readonly HairStyleId[] = [
 ];
 
 export const HAIR_STYLE_LABELS: Record<HairStyleId, Record<Language, string>> = {
-  bald: { 'pt-BR': 'Careca', en: 'Bald' },
   short: { 'pt-BR': 'Curto', en: 'Short' },
   long: { 'pt-BR': 'Longo', en: 'Long' },
   curly: { 'pt-BR': 'Cacheado', en: 'Curly' },
@@ -117,7 +130,7 @@ export const HAIR_STYLE_LABELS: Record<HairStyleId, Record<Language, string>> = 
 };
 
 export function normalizeHairStyle(style: unknown): HairStyleId {
-  if (style === 'bald' || style === 'short' || style === 'long' || style === 'curly' || style === 'bun') {
+  if (style === 'short' || style === 'long' || style === 'curly' || style === 'bun') {
     return style;
   }
   return 'short';
@@ -251,7 +264,7 @@ export const OUTFIT_PALETTES: Record<string, OutfitPalette> = {
 
 export const DEFAULT_APPEARANCE: PlayerAppearance = {
   gender: 'male',
-  bodyType: 'standard',
+  bodyType: 'slim',
   skinTone: 'warm',
   hairStyle: 'short',
   hairColor: 'chestnut',
@@ -317,12 +330,13 @@ export function drawLayeredPlayerSprite(
   const stride = isMoving ? (animFrame === 1 ? 2 : animFrame === 3 ? -2 : 0) : 0;
 
   // Body-type proportions in base pixel units (32x48 sprite frame)
+  const bodyNorm = normalizeBodyType(appearance.bodyType);
   const torsoHalfW =
-    appearance.bodyType === 'slim' ? 6 : appearance.bodyType === 'sturdy' ? 9 : 7;
+    bodyNorm === 'slim' ? 6 : bodyNorm === 'corpulento' ? 7 : bodyNorm === 'forte' ? 9 : 10;
   const legOffset =
-    appearance.bodyType === 'slim' ? 3 : appearance.bodyType === 'sturdy' ? 5 : 4;
+    bodyNorm === 'slim' ? 3 : bodyNorm === 'corpulento' ? 4 : bodyNorm === 'forte' ? 5 : 5;
   const shoulderW = torsoHalfW * 2;
-  const armW = appearance.bodyType === 'sturdy' ? 4 : 3;
+  const armW = bodyNorm === 'forte' || bodyNorm === 'gordo' ? 4 : 3;
 
   ctx.save();
   ctx.translate(Math.round(centerX), Math.round(feetY));
@@ -450,9 +464,6 @@ function drawHairLayer(
   style: HairStyleId,
   hair: HairColorPalette
 ): void {
-  if (style === 'bald') {
-    return;
-  }
   // Base crown cap shared across styles
   r(-7, headY - 2, 14, 5, hair.dark);
   r(-6, headY - 2, 12, 4, hair.base);

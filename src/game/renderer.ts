@@ -5,8 +5,9 @@ import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../int
 import {
   getBodyScaleX,
   getBodyScaleY,
+  getBodySheetKey,
   getCustomizedPlayerSheet,
-  getHairAssetKeyForStyle,
+  getHeadAssetKeyForStyle,
   getPlayerBaseSheetKey,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
@@ -1083,7 +1084,8 @@ export class Renderer {
       map.id === 'church' ||
       map.id === 'woods' ||
       map.id === 'quarry' ||
-      map.id === 'sewers'
+      map.id === 'sewers' ||
+      map.id === 'swamp'
     ) {
       this.drawFarmRiverAnimation(ctx, map, time);
     } else if (map.id === 'waterfall') {
@@ -1530,26 +1532,32 @@ export class Renderer {
         ) {
           continue;
         }
+        const isSwamp = map.id === 'swamp';
+        if (isSwamp) {
+          // Murky emerald-teal bog tint over swamp river waters
+          ctx.fillStyle = 'rgba(28, 76, 58, 0.34)';
+          ctx.fillRect(x, y, T, T);
+        }
         // Soft sandy/mossy river bank edge where water meets grass
         if (r > 0 && map.tiles[r - 1]?.[c] !== TileType.Water) {
-          ctx.fillStyle = '#3B5C47';
+          ctx.fillStyle = isSwamp ? '#2D4D38' : '#3B5C47';
           ctx.fillRect(x, y, T, 4);
-          ctx.fillStyle = 'rgba(218, 240, 244, 0.34)';
+          ctx.fillStyle = isSwamp ? 'rgba(138, 224, 178, 0.30)' : 'rgba(218, 240, 244, 0.34)';
           const foam = Math.round(Math.sin(time * 2.2 + c * 0.9) * 1.5);
           ctx.fillRect(x + 2, y + 4 + foam, T - 4, 2);
         }
         if (c < map.cols - 1 && map.tiles[r]?.[c + 1] !== TileType.Water) {
-          ctx.fillStyle = '#3B5C47';
+          ctx.fillStyle = isSwamp ? '#2D4D38' : '#3B5C47';
           ctx.fillRect(x + T - 4, y, 4, T);
-          ctx.fillStyle = 'rgba(218, 240, 244, 0.32)';
+          ctx.fillStyle = isSwamp ? 'rgba(138, 224, 178, 0.28)' : 'rgba(218, 240, 244, 0.32)';
           const foamX = Math.round(Math.cos(time * 2.1 + r * 0.8) * 1.5);
           ctx.fillRect(x + T - 6 + foamX, y + 2, 2, T - 4);
         }
         // Flowing current shimmer lines
-        const drift = Math.floor((time * 18 + c * 9 + r * 7) % 24);
-        ctx.fillStyle = 'rgba(164, 216, 223, 0.45)';
+        const drift = Math.floor((time * (isSwamp ? 12 : 18) + c * 9 + r * 7) % 24);
+        ctx.fillStyle = isSwamp ? 'rgba(118, 212, 158, 0.38)' : 'rgba(164, 216, 223, 0.45)';
         ctx.fillRect(x + drift, y + 10 + ((c + r) % 3) * 4, 8, 2);
-        ctx.fillStyle = 'rgba(232, 248, 250, 0.32)';
+        ctx.fillStyle = isSwamp ? 'rgba(196, 248, 212, 0.26)' : 'rgba(232, 248, 250, 0.32)';
         ctx.fillRect(x + ((drift + 14) % 22), y + 21, 5, 1);
       }
     }
@@ -2566,6 +2574,91 @@ export class Renderer {
           npcEntity
         );
         break;
+      case 'bento':
+        this.drawNpcSheetSprite(
+          ctx,
+          'bentoSheet',
+          'bentoNeutral',
+          prop.x,
+          prop.y,
+          time,
+          prop.x * 0.04,
+          npcEntity
+        );
+        break;
+      case 'vespera':
+        this.drawNpcSheetSprite(
+          ctx,
+          'vesperaSheet',
+          'vesperaNeutral',
+          prop.x,
+          prop.y,
+          time,
+          prop.x * 0.04,
+          npcEntity
+        );
+        break;
+      case 'cabana-bruxa':
+        this.drawHdBuildingProp(ctx, 'buildingCabanaBruxa', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'esgoto-saida-rio': {
+        this.drawHdBuildingProp(ctx, 'buildingEsgotoSaidaRio', prop.x, prop.y, prop.w, prop.h);
+        // Animated turquoise sewer discharge spilling down into the east river
+        const streamX = Math.round(prop.x + prop.w * 0.38);
+        const streamY = Math.round(prop.y + prop.h - 14);
+        const ripple = Math.sin(time * 7.2) * 2;
+        ctx.fillStyle = 'rgba(72, 186, 172, 0.72)';
+        ctx.fillRect(streamX, streamY, 18, 18);
+        ctx.fillStyle = 'rgba(176, 244, 232, 0.85)';
+        ctx.fillRect(streamX + 3, streamY + ((Math.floor(time * 24) % 10)), 4, 6);
+        ctx.fillRect(streamX + 11, streamY + ((Math.floor(time * 24 + 5) % 10)), 4, 6);
+        ctx.fillStyle = 'rgba(212, 252, 246, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(streamX + 9, streamY + 18, 12 + ripple * 0.6, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'cogumelo-pantano': {
+        if (prop.harvested) break;
+        const mushImg = this.assets.getImage('natureCogumeloPantano');
+        const pulse = 0.25 + 0.18 * Math.sin(time * 3.1 + prop.x * 0.08);
+        // Subtle luminescent swamp spore glow
+        const grad = ctx.createRadialGradient(
+          prop.x + 15,
+          prop.y + 14,
+          2,
+          prop.x + 15,
+          prop.y + 14,
+          18
+        );
+        grad.addColorStop(0, `rgba(92, 245, 182, ${pulse.toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(prop.x + 15, prop.y + 14, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (mushImg && mushImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            mushImg,
+            0,
+            0,
+            mushImg.naturalWidth,
+            mushImg.naturalHeight,
+            Math.round(prop.x - 2),
+            Math.round(prop.y - 4),
+            34,
+            34
+          );
+        } else {
+          ctx.fillStyle = '#E8DFC8';
+          ctx.fillRect(prop.x + 11, prop.y + 15, 6, 10);
+          ctx.fillStyle = '#3FE0A0';
+          ctx.fillRect(prop.x + 6, prop.y + 8, 16, 8);
+        }
+        break;
+      }
     }
   }
 
@@ -3410,7 +3503,11 @@ export class Renderer {
 
     const style = prop.treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
     const treeAssetKey: AssetKey =
-      style === 'pinecone'
+      style === 'willow'
+        ? 'natureSalgueiroPantano'
+        : style === 'cypress'
+        ? 'natureCiprestePantano'
+        : style === 'pinecone'
         ? prop.harvested
           ? 'natureTreePine'
           : 'naturePinheiroPinhas'
@@ -3423,12 +3520,15 @@ export class Renderer {
         : 'natureTreePine';
     const treeImg =
       this.assets.getImage(treeAssetKey) ??
-      this.assets.getImage(style === 'oak' || style === 'apple' ? 'natureTreeOak' : 'natureTreePine');
+      this.assets.getImage(
+        style === 'oak' || style === 'apple' || style === 'willow' ? 'natureTreeOak' : 'natureTreePine'
+      );
 
     if (treeImg) {
-      // Crisp pixel-art 128x160 tree planted flush on ground (zero detached gray oval shadow)
-      const drawW = 88;
-      const drawH = 110;
+      // Crisp pixel-art tree planted flush on ground (zero detached gray oval shadow)
+      const isSwampGiant = style === 'willow' || style === 'cypress';
+      const drawW = isSwampGiant ? 96 : 88;
+      const drawH = isSwampGiant ? 118 : 110;
       const drawX = Math.round(cx - drawW * 0.5 + shakeX);
       const drawY = Math.round(trunkBaseY - drawH + 8);
       AssetManager.drawCrisp(
@@ -3627,16 +3727,17 @@ export class Renderer {
     time: number,
     lit: boolean
   ): void {
-    const lampImg = this.assets.getImage('naturePosteLampiao');
+    const lampImg =
+      this.assets.getImage('propLuminariaPedra') ?? this.assets.getImage('naturePosteLampiao');
     if (lampImg && lampImg.naturalWidth > 0) {
       if (lit) {
         const pulse = 0.24 + 0.08 * Math.sin(time * 4.2 + x * 0.1);
-        const grad = ctx.createRadialGradient(x + 16, y + 8, 2, x + 16, y + 8, 26);
-        grad.addColorStop(0, `rgba(255, 224, 130, ${(pulse * 2.2).toFixed(2)})`);
+        const grad = ctx.createRadialGradient(x + 16, y + 10, 2, x + 16, y + 10, 28);
+        grad.addColorStop(0, `rgba(255, 224, 130, ${(pulse * 2.25).toFixed(2)})`);
         grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(x + 16, y + 8, 26, 0, Math.PI * 2);
+        ctx.arc(x + 16, y + 10, 28, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -3647,9 +3748,9 @@ export class Renderer {
         0,
         lampImg.naturalWidth,
         lampImg.naturalHeight,
-        Math.round(x - 1),
+        Math.round(x - 2),
         Math.round(y - 6),
-        34,
+        36,
         52
       );
       return;
@@ -3807,6 +3908,22 @@ export class Renderer {
   }
 
   private drawNoticeBoard(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const boardImg = this.assets.getImage('propQuadroAvisos');
+    if (boardImg && boardImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        boardImg,
+        0,
+        0,
+        boardImg.naturalWidth,
+        boardImg.naturalHeight,
+        Math.round(x - 6),
+        Math.round(y - 10),
+        48,
+        46
+      );
+      return;
+    }
     ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
     ctx.fillRect(x + 3, y + 28, 30, 6);
 
@@ -5315,6 +5432,22 @@ export class Renderer {
   }
 
   private drawStoneBench(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const benchImg = this.assets.getImage('propBancoPraca');
+    if (benchImg && benchImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        benchImg,
+        0,
+        0,
+        benchImg.naturalWidth,
+        benchImg.naturalHeight,
+        Math.round(x - 2),
+        Math.round(y - 8),
+        68,
+        38
+      );
+      return;
+    }
     ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
     ctx.fillRect(x + 4, y + 22, 56, 7);
     ctx.fillStyle = PALETTE.stoneDark;
@@ -5348,6 +5481,27 @@ export class Renderer {
   }
 
   private drawChapelLectern(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const lecternImg = this.assets.getImage('propAtrilManuscritos');
+    if (lecternImg && lecternImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        lecternImg,
+        0,
+        0,
+        lecternImg.naturalWidth,
+        lecternImg.naturalHeight,
+        Math.round(x - 4),
+        Math.round(y - 6),
+        40,
+        48
+      );
+      const flick = Math.sin(time * 7.5) > 0 ? 0.34 : 0.22;
+      ctx.fillStyle = `rgba(255, 224, 134, ${flick.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(x + 16, y + 8, 9, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 6, y + 36, 20, 6);
     ctx.fillStyle = PALETTE.woodDark;
@@ -5947,13 +6101,15 @@ export class Renderer {
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
+    const bodySheetKey = getBodySheetKey(player.appearance.bodyType);
     const baseGenderKey = getPlayerBaseSheetKey(player.appearance.gender);
     const sheetImg =
+      this.assets.getImage(bodySheetKey) ??
       this.assets.getImage(baseGenderKey) ??
       this.assets.getImage('playerBaseSheet') ??
       this.assets.getImage(fallbackGenderKey);
-    const hairAssetKey = getHairAssetKeyForStyle(player.appearance.hairStyle);
-    const hairStripImg = hairAssetKey ? this.assets.getImage(hairAssetKey) : null;
+    const headAssetKey = getHeadAssetKeyForStyle(player.appearance.hairStyle);
+    const headStripImg = this.assets.getImage(headAssetKey);
 
     const facingNorthAction =
       player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
@@ -5971,7 +6127,7 @@ export class Renderer {
       const horseFallback = this.assets.getImage('animalCavalo');
       ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
       ctx.beginPath();
-      ctx.ellipse(footX, footY + 1, 20, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(footX, footY + 1, 21, 6, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (horseSheet && horseSheet.naturalWidth > 0) {
@@ -5994,9 +6150,9 @@ export class Renderer {
           hRow * fh,
           fw,
           fh,
-          Math.round(footX - 32),
+          Math.round(footX - 33),
           Math.round(footY - 56),
-          64,
+          66,
           60
         );
         ctx.restore();
@@ -6026,7 +6182,7 @@ export class Renderer {
       const customSheet = getCustomizedPlayerSheet(
         sheetImg,
         player.appearance,
-        hairStripImg,
+        headStripImg,
         this.currentEquippedArmorId
       );
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
@@ -6058,33 +6214,72 @@ export class Renderer {
       const col = isMounted ? 0 : player.isMoving ? player.animFrame % 4 : 0;
 
       // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
-      const drawW = Math.round(baseSize * bodyScaleX * (isMounted ? 0.9 : 1));
-      const drawH = Math.round(baseSize * bodyScaleY * (isMounted ? 0.88 : 1));
-      const riderLiftY = isMounted ? 16 - gallopBob : 0;
-      const saddleShiftX = isMounted
-        ? player.facing === 'west'
-          ? 2
-          : player.facing === 'east'
-          ? -2
-          : 0
-        : 0;
-      const drawX = Math.round(footX - drawW * 0.5 + saddleShiftX);
-      const drawY = Math.round(footY - drawH + 3 - riderLiftY);
+      const drawW = Math.round(baseSize * bodyScaleX * (isMounted ? 0.88 : 1));
+      const drawH = Math.round(baseSize * bodyScaleY * (isMounted ? 0.86 : 1));
 
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(
-        customSheet,
-        col * frameW,
-        row * frameH,
-        frameW,
-        frameH,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
-      ctx.restore();
+      if (isMounted) {
+        // Seat the protagonist snugly INSIDE the horse saddle:
+        // crop the standing lower legs cleanly at 76% height so the rider sits firmly on the saddle!
+        const srcSeatedH = Math.floor(frameH * 0.76);
+        const dstSeatedH = Math.round(drawH * 0.76);
+        const saddleShiftX =
+          player.facing === 'west'
+            ? 4
+            : player.facing === 'east'
+            ? -4
+            : 0;
+        const saddleSeatY = Math.round(footY - 26 + gallopBob);
+        const drawX = Math.round(footX - drawW * 0.5 + saddleShiftX);
+        const drawY = Math.round(saddleSeatY - dstSeatedH);
+
+        // Subtle dark leather saddle cushion beneath the rider's waist
+        ctx.fillStyle = '#4A2E1B';
+        ctx.fillRect(Math.round(footX + saddleShiftX - 7), saddleSeatY - 3, 14, 5);
+        ctx.fillStyle = '#734B2E';
+        ctx.fillRect(Math.round(footX + saddleShiftX - 5), saddleSeatY - 2, 10, 2);
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          customSheet,
+          col * frameW,
+          row * frameH,
+          frameW,
+          srcSeatedH,
+          drawX,
+          drawY,
+          drawW,
+          dstSeatedH
+        );
+        ctx.restore();
+
+        // Riding boot tucked neatly into the side stirrup when riding East/West
+        if (player.facing === 'west' || player.facing === 'east') {
+          const bootX = Math.round(footX + saddleShiftX + (player.facing === 'east' ? -1 : -3));
+          ctx.fillStyle = '#2A1B12';
+          ctx.fillRect(bootX, saddleSeatY + 1, 5, 6);
+          ctx.fillStyle = '#C8A252';
+          ctx.fillRect(bootX + 1, saddleSeatY + 6, 3, 2);
+        }
+      } else {
+        const drawX = Math.round(footX - drawW * 0.5);
+        const drawY = Math.round(footY - drawH + 3);
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          customSheet,
+          col * frameW,
+          row * frameH,
+          frameW,
+          frameH,
+          drawX,
+          drawY,
+          drawW,
+          drawH
+        );
+        ctx.restore();
+      }
     } else {
       const staticKey: AssetKey =
         player.appearance.gender === 'female'
@@ -6315,17 +6510,18 @@ export class Renderer {
   }
 
   private drawFireflies(ctx: CanvasRenderingContext2D, map: GameMap, time: number): void {
+    const isSwamp = map.id === 'swamp';
     for (const f of this.fireflies) {
-      // Barn runic motes only belong on Deep-Root Farm
-      if (f.isRune && map.id !== 'farm') continue;
+      // Barn runic motes only belong on Deep-Root Farm & Mist Swamp
+      if (f.isRune && map.id !== 'farm' && !isSwamp) continue;
       const x = Math.round(f.baseX + Math.cos(time * f.speed + f.phase) * f.radiusX);
       const y = Math.round(f.baseY + Math.sin(time * f.speed * 1.3 + f.phase) * f.radiusY);
       const glow = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.1 + f.phase));
 
-      if (f.isRune) {
-        ctx.fillStyle = `rgba(63, 224, 160, ${(glow * 0.35).toFixed(2)})`;
-        ctx.fillRect(x - 1, y - 1, 4, 4);
-        ctx.fillStyle = `rgba(166, 255, 224, ${glow.toFixed(2)})`;
+      if (f.isRune || isSwamp) {
+        ctx.fillStyle = `rgba(63, 224, 160, ${(glow * 0.42).toFixed(2)})`;
+        ctx.fillRect(x - 1, y - 1, 5, 5);
+        ctx.fillStyle = `rgba(182, 255, 210, ${glow.toFixed(2)})`;
         ctx.fillRect(x, y, 2, 2);
       } else {
         ctx.fillStyle = `rgba(232, 168, 73, ${(glow * 0.3).toFixed(2)})`;
@@ -9177,7 +9373,10 @@ export class Renderer {
     const baseImg = this.assets.getImage(citizen.sheetKey);
     if (!baseImg || baseImg.naturalWidth <= 0) return;
 
-    const tintedCanvas = getTintedCitizenSheet(baseImg, citizen.tintHex);
+    const sourceSheet: HTMLImageElement | HTMLCanvasElement =
+      citizen.tintHex && citizen.tintHex.trim().length > 0
+        ? getTintedCitizenSheet(baseImg, citizen.tintHex)
+        : baseImg;
     const drawSize = this.currentRenderIsIndoor ? 74 : 58;
     const footX = Math.round(citizen.x);
     const footY = Math.round(citizen.y);
@@ -9197,8 +9396,10 @@ export class Renderer {
         ? 3
         : 0;
     const frame = citizen.isMoving ? citizen.animFrame % 4 : 0;
-    const frameW = Math.floor(tintedCanvas.width / 4);
-    const frameH = Math.floor(tintedCanvas.height / 4);
+    const sheetW = sourceSheet instanceof HTMLImageElement ? sourceSheet.naturalWidth : sourceSheet.width;
+    const sheetH = sourceSheet instanceof HTMLImageElement ? sourceSheet.naturalHeight : sourceSheet.height;
+    const frameW = Math.floor(sheetW / 4);
+    const frameH = Math.floor(sheetH / 4);
 
     const drawX = Math.round(footX - drawSize * 0.5);
     const drawY = Math.round(footY - drawSize + 3);
@@ -9206,7 +9407,7 @@ export class Renderer {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(
-      tintedCanvas,
+      sourceSheet,
       frame * frameW,
       row * frameH,
       frameW,

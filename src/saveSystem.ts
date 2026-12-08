@@ -48,7 +48,9 @@ export interface SavedNpcRelation {
   met: boolean;
   points: number;
   giftedToday: boolean;
+  talkedToday?: boolean;
   isDating: boolean;
+  lovePoints?: number;
 }
 
 export interface SavedSkillState {
@@ -142,6 +144,8 @@ export interface SaveGameData {
     unlockedPlushieIds?: PlushieItemId[];
     placedHousePlushies?: PlacedHousePlushie[];
     arcadeHighScores?: Record<string, number>;
+    animalFriendship?: Record<string, number>;
+    claimedNpcStoryMilestones?: string[];
   };
   equipment?: EquipmentLoadout;
   settings?: {

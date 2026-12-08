@@ -9,6 +9,7 @@ import {
   User,
 } from 'lucide-react';
 import {
+  BODY_TYPE_LABELS,
   BODY_TYPE_OPTIONS,
   BodyTypeId,
   CreatorRowId,
@@ -20,6 +21,8 @@ import {
   HAIR_STYLE_OPTIONS,
   HairColorId,
   HairStyleId,
+  normalizeBodyType,
+  normalizeHairStyle,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
   SkinToneId,
@@ -36,8 +39,9 @@ import {
 import {
   getBodyScaleX,
   getBodyScaleY,
+  getBodySheetUrl,
   getCustomizedPlayerSheet,
-  getPlayerBaseSheetUrl,
+  getHeadStripUrl,
 } from '../playerCustomizer';
 import { ControlPromptBadge } from './ControlPrompts';
 
@@ -64,17 +68,18 @@ interface CharacterCreatorModalProps {
 
 const PREVIEW_DIRECTIONS: readonly Direction[] = ['south', 'west', 'east', 'north'];
 
-const PAPER_DOLL_BASE_URLS: Record<GenderId, string> = {
-  male: getPlayerBaseSheetUrl('male'),
-  female: getPlayerBaseSheetUrl('female'),
-  other: getPlayerBaseSheetUrl('other'),
+const BODY_SHEET_URLS: Record<BodyTypeId, string> = {
+  slim: getBodySheetUrl('slim'),
+  corpulento: getBodySheetUrl('corpulento'),
+  forte: getBodySheetUrl('forte'),
+  gordo: getBodySheetUrl('gordo'),
 };
 
-const HAIR_STRIP_URLS: Record<Exclude<HairStyleId, 'bald'>, string> = {
-  short: '/assets/sprites/player/hair_short_4dir.png',
-  long: '/assets/sprites/player/hair_long_4dir.png',
-  curly: '/assets/sprites/player/hair_curly_4dir.png',
-  bun: '/assets/sprites/player/hair_bun_4dir.png',
+const HEAD_STRIP_URLS: Record<HairStyleId, string> = {
+  short: getHeadStripUrl('short'),
+  long: getHeadStripUrl('long'),
+  curly: getHeadStripUrl('curly'),
+  bun: getHeadStripUrl('bun'),
 };
 
 const PREVIEW_DIR_ROW: Record<Direction, number> = {
@@ -112,62 +117,61 @@ export function CharacterCreatorModal({
 }: CharacterCreatorModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const baseSheetCacheRef = useRef<Partial<Record<GenderId, HTMLImageElement>>>({});
-  const hairCacheRef = useRef<Partial<Record<Exclude<HairStyleId, 'bald'>, HTMLImageElement>>>({});
+  const bodySheetCacheRef = useRef<Partial<Record<BodyTypeId, HTMLImageElement>>>({});
+  const headCacheRef = useRef<Partial<Record<HairStyleId, HTMLImageElement>>>({});
   const [sheetReadyTick, setSheetReadyTick] = useState(0);
   const [selectedDirIdx, setSelectedDirIdx] = useState(0);
   const [autoRotate, setAutoRotate] = useState(true);
 
-  // Preload all 3 distinct gender 512x512 paper-doll bases + all 4 tinted hair strips
+  // Preload all 4 headless body biotipos + all 4 complete 4-direction heads with integrated hair
   useEffect(() => {
     let mounted = true;
-    (Object.keys(PAPER_DOLL_BASE_URLS) as GenderId[]).forEach((genderId) => {
-      if (baseSheetCacheRef.current[genderId]) return;
-      const baseImg = new Image();
-      baseImg.onload = () => {
+    (Object.keys(BODY_SHEET_URLS) as BodyTypeId[]).forEach((bodyId) => {
+      if (bodySheetCacheRef.current[bodyId]) return;
+      const bodyImg = new Image();
+      bodyImg.onload = () => {
         if (!mounted) return;
-        baseSheetCacheRef.current[genderId] = baseImg;
+        bodySheetCacheRef.current[bodyId] = bodyImg;
         setSheetReadyTick((n) => n + 1);
       };
-      baseImg.src = PAPER_DOLL_BASE_URLS[genderId];
+      bodyImg.src = BODY_SHEET_URLS[bodyId];
     });
 
-    (Object.keys(HAIR_STRIP_URLS) as Array<Exclude<HairStyleId, 'bald'>>).forEach((style) => {
-      if (hairCacheRef.current[style]) return;
+    (Object.keys(HEAD_STRIP_URLS) as HairStyleId[]).forEach((style) => {
+      if (headCacheRef.current[style]) return;
       const img = new Image();
       img.onload = () => {
         if (!mounted) return;
-        hairCacheRef.current[style] = img;
+        headCacheRef.current[style] = img;
         setSheetReadyTick((n) => n + 1);
       };
-      img.src = HAIR_STRIP_URLS[style];
+      img.src = HEAD_STRIP_URLS[style];
     });
     return () => {
       mounted = false;
     };
   }, []);
 
-  // Live 3x animated pixel-art preview using the 3-layer modular paper-doll sheet
+  // Live 3x animated pixel-art preview using the modular headless body + full 4-dir head sheet
   useEffect(() => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const baseSheet =
-      baseSheetCacheRef.current[appearance.gender] ??
-      baseSheetCacheRef.current.male ??
+    const normBody = normalizeBodyType(appearance.bodyType);
+    const normHead = normalizeHairStyle(appearance.hairStyle);
+    const bodySheet =
+      bodySheetCacheRef.current[normBody] ??
+      bodySheetCacheRef.current.slim ??
       null;
-    const hairStrip =
-      appearance.hairStyle === 'bald'
-        ? null
-        : hairCacheRef.current[appearance.hairStyle] ?? null;
+    const headStrip = headCacheRef.current[normHead] ?? headCacheRef.current.short ?? null;
     const customSheet =
-      baseSheet && baseSheet.complete && baseSheet.naturalWidth >= 256
-        ? getCustomizedPlayerSheet(baseSheet, appearance, hairStrip, null)
+      bodySheet && bodySheet.complete && bodySheet.naturalWidth >= 256
+        ? getCustomizedPlayerSheet(bodySheet, appearance, headStrip, null)
         : null;
-    const bodyScaleX = getBodyScaleX(appearance.bodyType);
-    const bodyScaleY = getBodyScaleY(appearance.bodyType);
+    const bodyScaleX = getBodyScaleX(normBody);
+    const bodyScaleY = getBodyScaleY(normBody);
 
     let rafId = 0;
     const startTs = performance.now();
@@ -234,9 +238,8 @@ export function CharacterCreatorModal({
   };
 
   const bodyLabel = (id: BodyTypeId): string => {
-    if (id === 'slim') return t.bodySlim;
-    if (id === 'sturdy') return t.bodySturdy;
-    return t.bodyStandard;
+    const norm = normalizeBodyType(id);
+    return BODY_TYPE_LABELS[norm]?.[language] ?? norm;
   };
 
   const outfitColorLabel = (id: StartingOutfitColorId): string => {
@@ -530,18 +533,18 @@ export function CharacterCreatorModal({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1">
+                  <div className="grid grid-cols-4 gap-1">
                     {BODY_TYPE_OPTIONS.map((b) => (
                       <button
                         key={b}
                         type="button"
-                        aria-pressed={appearance.bodyType === b}
+                        aria-pressed={normalizeBodyType(appearance.bodyType) === b}
                         onClick={() => {
                           onFocusRow('bodyType');
                           onSetField({ bodyType: b });
                         }}
-                        className={`cursor-pointer py-0.5 px-1.5 font-pixel text-[10px] sm:text-[11px] transition-colors ${
-                          appearance.bodyType === b
+                        className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] transition-colors truncate ${
+                          normalizeBodyType(appearance.bodyType) === b
                             ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
                             : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
                         }`}
@@ -729,18 +732,18 @@ export function CharacterCreatorModal({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-5 gap-1">
+                  <div className="grid grid-cols-4 gap-1">
                     {HAIR_STYLE_OPTIONS.map((styleId) => (
                       <button
                         key={styleId}
                         type="button"
-                        aria-pressed={appearance.hairStyle === styleId}
+                        aria-pressed={normalizeHairStyle(appearance.hairStyle) === styleId}
                         onClick={() => {
                           onFocusRow('hairStyle');
                           onSetField({ hairStyle: styleId });
                         }}
                         className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] transition-colors truncate ${
-                          appearance.hairStyle === styleId
+                          normalizeHairStyle(appearance.hairStyle) === styleId
                             ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
                             : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
                         }`}
