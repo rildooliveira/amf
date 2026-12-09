@@ -1114,6 +1114,43 @@ export const ASSET_MANIFEST = {
     frameWidth: 64,
     frameHeight: 64,
   },
+  // ===== Stage 3A-FIX: HD World Collectibles, Farm Debris, Pier Props & Sea Water =====
+  itemCartaMistica: {
+    path: '/assets/items/carta_mistica.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  naturePedraFazenda: {
+    path: '/assets/nature/pedra_fazenda.png',
+    category: 'nature',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  natureGalhosTocoFazenda: {
+    path: '/assets/nature/galhos_toco_fazenda.png',
+    category: 'nature',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  propPlacaCais: {
+    path: '/assets/props/placa_cais.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  tileMarAgua: {
+    path: '/assets/tiles/mar_agua_ondas.png',
+    category: 'tiles',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  vehicleBarcoLeste: {
+    path: '/assets/vehicles/barco_leste.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 96,
+  },
   // ===== 20 Arcade Claw Machine Plushies =====
   plush01: { path: '/assets/items/plushies/plush_01.png', category: 'items', frameWidth: 64, frameHeight: 64 },
   plush02: { path: '/assets/items/plushies/plush_02.png', category: 'items', frameWidth: 64, frameHeight: 64 },
@@ -1400,6 +1437,119 @@ export const ASSET_MANIFEST = {
   interiorBruxa: {
     path: '/assets/interiors/interior_bruxa.jpg',
     category: 'interiors',
+  },
+  // ===== Stage 3B: Mines Interior, Ores, Relics, Crystal Slime, 4 Master Tools, 4 Automation Machines, Artisan Foods & Moss Golem =====
+  interiorMinaAndar: {
+    path: '/assets/interiors/interior_mina_andar.jpg',
+    category: 'interiors',
+  },
+  oreCobre: {
+    path: '/assets/items/ores/minerio_cobre.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  oreFerro: {
+    path: '/assets/items/ores/minerio_ferro.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  oreOuro: {
+    path: '/assets/items/ores/minerio_ouro.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  oreCristalBruma: {
+    path: '/assets/items/ores/cristal_bruma.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  relicFossilBruma: {
+    path: '/assets/items/relics/fossil_bruma.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  relicSolAntigo: {
+    path: '/assets/items/relics/reliquia_sol_antigo.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  enemySlimeCristalSheet: {
+    path: '/assets/sprites/monsters/slime_cristal_sheet.png',
+    category: 'enemies',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  toolEnxadaDourada: {
+    path: '/assets/items/tools/enxada_dourada.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolRegadorEsmeralda: {
+    path: '/assets/items/tools/regador_esmeralda.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolPicaretaArcana: {
+    path: '/assets/items/tools/picareta_arcana.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolMachadoObsidiana: {
+    path: '/assets/items/tools/machado_obsidiana.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  machineFornalhaMinerios: {
+    path: '/assets/machines/fornalha_minerios.png',
+    category: 'machines',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  machineAspersorAutomatico: {
+    path: '/assets/machines/aspersor_automatico.png',
+    category: 'machines',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  machinePrensaQueijoGeleia: {
+    path: '/assets/machines/prensa_queijo_geleia.png',
+    category: 'machines',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  machineBarrilHidromel: {
+    path: '/assets/machines/barril_hidromel.png',
+    category: 'machines',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  foodQueijoArtesanal: {
+    path: '/assets/items/food/queijo_artesanal.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  foodHidromelReal: {
+    path: '/assets/items/food/hidromel_real.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  helperGolemMusgoSheet: {
+    path: '/assets/sprites/helpers/golem_musgo_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
   },
 
   // ===== Title Screen Atmospheric Hero Art =====

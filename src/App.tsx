@@ -6,6 +6,7 @@ import {
   Cake,
   Calendar,
   Compass,
+  Droplets,
   Flame,
   Gamepad2,
   Heart,
@@ -27,6 +28,7 @@ import {
   computeEquipmentBonuses,
   DEFAULT_EQUIPMENT,
   DEFAULT_UNLOCKED_EXPANSIONS,
+  getToolDisplayName,
 } from './equipment';
 import { getInteriorDefinition } from './interiors';
 import { CalendarModal, WeatherGlyph } from './components/CalendarModal';
@@ -40,6 +42,7 @@ import { DialogueBox } from './components/DialogueBox';
 import { ElevatorModal } from './components/ElevatorModal';
 import { FireplaceCookingModal } from './components/FireplaceCookingModal';
 import { FishingModal } from './components/FishingModal';
+import { GolemModal, PlacedMachineModal } from './components/GolemAndMachineModal';
 import { HotbarItemIcon } from './components/HotbarIcons';
 import { HouseChestModal } from './components/HouseChestModal';
 import { LedgerBookModal } from './components/LedgerBookModal';
@@ -55,11 +58,24 @@ import { WorldMapModal } from './components/WorldMapModal';
 import { getAchievementDef } from './game/achievements';
 import { LEGEND_CARDS_CATALOG } from './game/cards';
 import { SKILL_ORDER } from './game/characterStats';
-import { DEFAULT_TOOL_LEVELS, GameSnapshot, InventorySlotSnapshot, SCREEN } from './game/config';
-import { CHEST_SIZE, CROP_CATALOG, ENERGY_CONFIG, ITEM_CATALOG } from './game/farming';
+import {
+  DEFAULT_TOOL_LEVELS,
+  GameSnapshot,
+  InventorySlotSnapshot,
+  SCREEN,
+  UpgradableToolId,
+} from './game/config';
+import { CHEST_SIZE, CROP_CATALOG, ENERGY_CONFIG, ITEM_CATALOG, ItemId } from './game/farming';
 import { DICTIONARY } from './game/i18n';
 import { GameEngine } from './game/main';
 import { NPC_CATALOG, NpcId } from './relationships';
+
+const UPGRADABLE_TOOL_IDS: ReadonlySet<string> = new Set<UpgradableToolId>([
+  'hoe',
+  'watering_can',
+  'axe',
+  'iron_pickaxe',
+]);
 
 const INITIAL_INVENTORY: InventorySlotSnapshot[] = [
   { index: 0, id: 'hoe', kind: 'tool', quantity: null },
@@ -333,6 +349,14 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   faintOverlayMessage: null,
   animalFriendship: {},
   claimedNpcStoryMilestones: [],
+  placedMachines: [],
+  mossGolems: [],
+  golemModalMode: null,
+  golemModalTargetId: null,
+  activePlacedMachineId: null,
+  chargedToolMode: false,
+  wateringCanWater: 40,
+  wateringCanMaxWater: 40,
 };
 
 export default function App() {
@@ -387,10 +411,31 @@ export default function App() {
   const weekdayLabel = t.civicWeekdays[snapshot.weekdayIndex] ?? t.civicWeekdays[0];
   const isNightPhase = snapshot.dayPhase === 'twilight' || snapshot.dayPhase === 'night';
 
+  const getToolLevelForItem = (itemId: ItemId | null): number | undefined => {
+    if (!itemId || !UPGRADABLE_TOOL_IDS.has(itemId)) return undefined;
+    return snapshot.toolLevels[itemId as UpgradableToolId] ?? 1;
+  };
+
   const activeSlot = snapshot.hotbarSlots[snapshot.selectedSlot];
+  const activeToolLevel = getToolLevelForItem(activeSlot?.id ?? null);
+  const canToggleChargedMode =
+    (activeSlot?.id === 'hoe' || activeSlot?.id === 'watering_can') &&
+    (activeToolLevel ?? 1) >= 2;
   const activeItemLabel = (() => {
     if (!activeSlot || !activeSlot.id) return t.inventoryEmptySlot;
     const def = ITEM_CATALOG[activeSlot.id];
+    if (activeToolLevel !== undefined) {
+      const upgradedName = getToolDisplayName(
+        activeSlot.id as UpgradableToolId,
+        activeToolLevel,
+        snapshot.language,
+        def.names[snapshot.language]
+      );
+      if (activeSlot.id === 'watering_can') {
+        return `${upgradedName} (${snapshot.wateringCanWater}/${snapshot.wateringCanMaxWater})`;
+      }
+      return upgradedName;
+    }
     if (activeSlot.kind === 'seed' && activeSlot.cropId) {
       const cropDef = CROP_CATALOG[activeSlot.cropId];
       const regrowInfo = cropDef.regrowDays
@@ -427,6 +472,10 @@ export default function App() {
     ? LEGEND_CARDS_CATALOG.find((c) => c.id === snapshot.cardLoreModalId) ?? null
     : null;
 
+  const activePlacedMachine = snapshot.activePlacedMachineId
+    ? snapshot.placedMachines.find((m) => m.id === snapshot.activePlacedMachineId) ?? null
+    : null;
+
   const anyBlockingModal =
     snapshot.dialogue !== null ||
     snapshot.ledgerOpen ||
@@ -446,7 +495,9 @@ export default function App() {
     snapshot.characterStats.pendingProfessionSkill !== null ||
     snapshot.pauseOpen ||
     snapshot.elevatorModalOpen ||
-    snapshot.fishing !== null;
+    snapshot.fishing !== null ||
+    snapshot.golemModalMode !== null ||
+    activePlacedMachine !== null;
 
   return (
     <main className="w-screen h-screen bg-[#1B2A38] flex items-center justify-center overflow-hidden">
@@ -1145,8 +1196,33 @@ export default function App() {
               {/* Bottom-Center: 6-Slot Quick Hotbar + Dynamic Xbox/Keyboard Legend */}
               {!anyBlockingModal && (
                 <footer className="flex flex-col items-center gap-1.5 w-full">
-                  <div className="font-pixel text-[#EFE4CE] text-[clamp(0.6rem,0.95vw,0.78rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] whitespace-nowrap">
-                    {activeItemLabel}
+                  <div className="flex items-center gap-2">
+                    <div className="font-pixel text-[#EFE4CE] text-[clamp(0.6rem,0.95vw,0.78rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] whitespace-nowrap flex items-center gap-1.5">
+                      {activeSlot?.id === 'watering_can' && (
+                        <Droplets className="w-3.5 h-3.5 text-[#58C7E8] shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{activeItemLabel}</span>
+                    </div>
+
+                    {canToggleChargedMode && (
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.toggleChargedToolMode()}
+                        className={`pointer-events-auto cursor-pointer px-2 py-0.5 font-pixel text-[10px] border transition-colors whitespace-nowrap ${
+                          snapshot.chargedToolMode
+                            ? 'bg-[#253B2E] border-[#3FE0A0] text-[#3FE0A0]'
+                            : 'bg-[#241E1C]/90 border-[#D9B45B]/65 text-[#EFE4CE]/85 hover:border-[#D9B45B]'
+                        }`}
+                      >
+                        {snapshot.chargedToolMode
+                          ? snapshot.language === 'pt-BR'
+                            ? `Modo Área (${(activeToolLevel ?? 2) >= 3 ? '3×3' : '3×1'})`
+                            : `Area Mode (${(activeToolLevel ?? 2) >= 3 ? '3×3' : '3×1'})`
+                          : snapshot.language === 'pt-BR'
+                          ? 'Modo 1×1 · Trocar'
+                          : '1×1 Mode · Toggle'}
+                      </button>
+                    )}
                   </div>
 
                   <div
@@ -1158,6 +1234,7 @@ export default function App() {
                       const isSelected = snapshot.selectedSlot === idx;
                       const qty = slot.quantity;
                       const isDepleted = qty !== null && qty <= 0;
+                      const slotToolLevel = getToolLevelForItem(slot.id);
 
                       return (
                         <button
@@ -1175,8 +1252,18 @@ export default function App() {
                             {idx + 1}
                           </span>
 
+                          {slotToolLevel && slotToolLevel > 1 && (
+                            <span
+                              className={`absolute top-0.5 right-1 font-pixel text-[8px] leading-none font-bold ${
+                                slotToolLevel >= 4 ? 'text-[#3FE0A0]' : 'text-[#D9B45B]'
+                              }`}
+                            >
+                              {slotToolLevel >= 4 ? '★' : `N${slotToolLevel}`}
+                            </span>
+                          )}
+
                           {slot.id ? (
-                            <HotbarItemIcon itemId={slot.id} />
+                            <HotbarItemIcon itemId={slot.id} toolLevel={slotToolLevel} />
                           ) : (
                             <span className="font-pixel text-[10px] text-[#EFE4CE]/20">—</span>
                           )}
@@ -1428,6 +1515,33 @@ export default function App() {
                   onAskToDate={(npcId) => engineRef.current?.askNpcToDate(npcId)}
                   onPropose={(npcId) => engineRef.current?.proposeToNpc(npcId)}
                   onStartFamilyQuest={(npcId) => engineRef.current?.startFamilyQuest(npcId)}
+                  onCraftMachine={(recipeId) => engineRef.current?.craftMachineRecipe(recipeId)}
+                />
+              )}
+
+              {/* ================= MOSS GOLEM AWAKENING & CONFIGURATION MODAL ================= */}
+              {snapshot.golemModalMode !== null && (
+                <GolemModal
+                  mode={snapshot.golemModalMode}
+                  golemId={snapshot.golemModalTargetId}
+                  snapshot={snapshot}
+                  t={t}
+                  onAwaken={() => engineRef.current?.awakenMossGolem()}
+                  onSetTask={(golemId, task) => engineRef.current?.setMossGolemTask(golemId, task)}
+                  onClose={() => engineRef.current?.closeGolemModal()}
+                />
+              )}
+
+              {/* ================= PLACED FARM AUTOMATION MACHINE MODAL ================= */}
+              {activePlacedMachine !== null && (
+                <PlacedMachineModal
+                  machine={activePlacedMachine}
+                  snapshot={snapshot}
+                  t={t}
+                  onStartRecipe={(machineId, recipeId) =>
+                    engineRef.current?.startPlacedMachineRecipe(machineId, recipeId)
+                  }
+                  onClose={() => engineRef.current?.closePlacedMachineModal()}
                 />
               )}
 

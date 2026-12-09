@@ -17,6 +17,7 @@ import type {
   UnlockedExpansions,
 } from '../equipment';
 import type { SavedGameSummary } from '../saveSystem';
+import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 
 export type GameState = 'TITLE_MENU' | 'CHARACTER_CREATOR' | 'PLAYING';
 export type InteriorMapId =
@@ -81,6 +82,7 @@ export type PauseOptionId =
   | 'language';
 export type LedgerTab =
   | 'inventory'
+  | 'crafting'
   | 'character'
   | 'map'
   | 'cards'
@@ -123,6 +125,7 @@ export type NpcMenuOptionId =
   | 'talk'
   | 'gift'
   | 'shop'
+  | 'awaken_golem'
   | 'date'
   | 'propose'
   | 'family'
@@ -339,6 +342,15 @@ export interface GameSnapshot {
   todayBirthdayNpcIds: NpcId[];
   todayFestivalId: SeasonalFestivalId | null;
   festivalCompletedThisSeason: boolean;
+  // Stage 3B: Placeable Automation Machines, Moss Golems, Master Tool Charged Mode & Watering Can Tank
+  placedMachines: PlacedFarmMachine[];
+  mossGolems: MossGolemEntity[];
+  golemModalMode: 'awaken' | 'configure' | null;
+  golemModalTargetId: string | null;
+  activePlacedMachineId: string | null;
+  chargedToolMode: boolean;
+  wateringCanWater: number;
+  wateringCanMaxWater: number;
 }
 
 /**

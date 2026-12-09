@@ -130,10 +130,12 @@ export const GEAR_STATS_CATALOG: Partial<Record<ItemId, GearStatsDef>> = {
 };
 
 export interface ToolUpgradeTierDef {
-  level: 1 | 2 | 3 | 4 | 5;
+  level: 1 | 2 | 3 | 4;
   costGold: number;
   materialId: ItemId | null;
   materialQty: number;
+  secondaryMaterialId?: ItemId;
+  secondaryMaterialQty?: number;
   names: Record<Language, string>;
   areaSummary: Record<Language, string>;
   strikeSummary: Record<Language, string>;
@@ -146,55 +148,194 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
     costGold: 0,
     materialId: null,
     materialQty: 0,
-    names: { 'pt-BR': 'Básico', en: 'Basic' },
-    areaSummary: { 'pt-BR': '1 bloco por uso', en: '1 tile per use' },
+    names: { 'pt-BR': 'Básica', en: 'Basic' },
+    areaSummary: { 'pt-BR': '1 tile por uso', en: '1 tile per use' },
     strikeSummary: { 'pt-BR': 'Poder padrão', en: 'Standard power' },
     accentColor: '#808A99',
   },
   {
     level: 2,
-    costGold: 200,
+    costGold: 220,
     materialId: 'bar_copper',
     materialQty: 2,
     names: { 'pt-BR': 'Cobre', en: 'Copper' },
-    areaSummary: { 'pt-BR': 'Segure [X]: 3 blocos em linha', en: 'Hold [X]: 3 tiles in a line' },
+    areaSummary: {
+      'pt-BR': 'Modo Carregado (segure [X] ou [Q]/LB): 3×1 tiles em linha',
+      en: 'Charged Mode (hold [X] or [Q]/LB): 3×1 tiles in a line',
+    },
     strikeSummary: { 'pt-BR': '+1 poder de corte/mineração', en: '+1 chop/mining power' },
     accentColor: '#D9824B',
   },
   {
     level: 3,
-    costGold: 500,
+    costGold: 520,
     materialId: 'bar_iron',
     materialQty: 3,
     names: { 'pt-BR': 'Ferro', en: 'Iron' },
-    areaSummary: { 'pt-BR': 'Segure [X]: 5 blocos em linha', en: 'Hold [X]: 5 tiles in a line' },
-    strikeSummary: { 'pt-BR': '+2 poder · -1 energia', en: '+2 power · -1 energy' },
+    areaSummary: {
+      'pt-BR': 'Modo Carregado ([Q]/LB): 3×2 / 5×1 tiles · -1 Energia',
+      en: 'Charged Mode ([Q]/LB): 3×2 / 5×1 tiles · -1 Energy',
+    },
+    strikeSummary: { 'pt-BR': '+2 poder · quebra rochas médias rápido', en: '+2 power · faster rock/tree breaking' },
     accentColor: '#B8C4D4',
   },
   {
     level: 4,
-    costGold: 1000,
+    costGold: 950,
     materialId: 'bar_gold',
     materialQty: 3,
-    names: { 'pt-BR': 'Ouro', en: 'Gold' },
-    areaSummary: { 'pt-BR': 'Segure [X]: área 3×3 (9 blocos!)', en: 'Hold [X]: 3×3 area (9 tiles!)' },
-    strikeSummary: { 'pt-BR': '+3 poder · -1 energia', en: '+3 power · -1 energy' },
-    accentColor: '#E8A849',
-  },
-  {
-    level: 5,
-    costGold: 2000,
-    materialId: 'emerald_crystal',
-    materialQty: 3,
-    names: { 'pt-BR': 'Bruma Esmeralda', en: 'Emerald Mist' },
-    areaSummary: { 'pt-BR': 'Segure [X]: 3×3 mágico · -50% Energia', en: 'Hold [X]: 3×3 arcane · -50% Energy' },
-    strikeSummary: { 'pt-BR': '+4 poder · -2 energia', en: '+4 power · -2 energy' },
+    secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 2,
+    names: { 'pt-BR': 'Mestra', en: 'Master' },
+    areaSummary: {
+      'pt-BR': 'Área 3×3 (9 tiles!) · Modo Carregado [Q]/LB · Bônus Mestre',
+      en: '3×3 area (9 tiles!) · Charged Mode [Q]/LB · Master Bonus',
+    },
+    strikeSummary: {
+      'pt-BR': 'Poder Mestre Lendário nas Minas e Fazenda',
+      en: 'Legendary Master Power across Mines & Farm',
+    },
     accentColor: '#3FE0A0',
   },
 ];
 
+export const MASTER_TOOL_META: Record<
+  'hoe' | 'watering_can' | 'iron_pickaxe' | 'axe',
+  {
+    names: Record<Language, string>;
+    summary: Record<Language, string>;
+    accentColor: string;
+    costGold: number;
+    materialId: ItemId;
+    materialQty: number;
+    secondaryMaterialId?: ItemId;
+    secondaryMaterialQty?: number;
+  }
+> = {
+  hoe: {
+    names: { 'pt-BR': 'Enxada Dourada', en: 'Golden Hoe' },
+    summary: {
+      'pt-BR': 'Segure [X]/[Espaço] ou aperte [Q]/LB para arar 3×3 tiles de uma só vez!',
+      en: 'Hold [X]/[Space] or press [Q]/LB to till 3×3 tiles at once!',
+    },
+    accentColor: '#E8A849',
+    costGold: 900,
+    materialId: 'bar_gold',
+    materialQty: 3,
+  },
+  watering_can: {
+    names: { 'pt-BR': 'Regador Esmeralda', en: 'Emerald Watering Can' },
+    summary: {
+      'pt-BR': 'Rega 3×3 tiles de uma vez (segure [X] ou [Q]/LB) e possui o DOBRO de capacidade de água (80)!',
+      en: 'Waters 3×3 tiles at once (hold [X] or [Q]/LB) and holds DOUBLE water capacity (80)!',
+    },
+    accentColor: '#3FE0A0',
+    costGold: 950,
+    materialId: 'bar_gold',
+    materialQty: 2,
+    secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 2,
+  },
+  iron_pickaxe: {
+    names: { 'pt-BR': 'Picareta Arcana', en: 'Arcane Pickaxe' },
+    summary: {
+      'pt-BR': 'Quebra pedras grandes e rochas de Ouro/Cristal em 1 golpe e causa o DOBRO de dano em Slimes!',
+      en: 'Shatters large stones & Gold/Crystal rocks in 1 strike and deals DOUBLE damage to Slimes!',
+    },
+    accentColor: '#66E8C6',
+    costGold: 1000,
+    materialId: 'bar_gold',
+    materialQty: 2,
+    secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 3,
+  },
+  axe: {
+    names: { 'pt-BR': 'Machado de Obsidiana', en: 'Obsidian Axe' },
+    summary: {
+      'pt-BR': 'Derruba qualquer árvore em 2 golpes e limpa tocos e galhos instantaneamente (1 golpe)!',
+      en: 'Fells any tree in 2 hits and clears stumps & farm twigs instantly (1 hit)!',
+    },
+    accentColor: '#C48BFF',
+    costGold: 1000,
+    materialId: 'bar_iron',
+    materialQty: 3,
+    secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 2,
+  },
+};
+
 export function getToolTierDef(level: number): ToolUpgradeTierDef {
-  return TOOL_UPGRADE_TIERS[Math.max(0, Math.min(4, level - 1))] ?? TOOL_UPGRADE_TIERS[0];
+  return TOOL_UPGRADE_TIERS[Math.max(0, Math.min(3, level - 1))] ?? TOOL_UPGRADE_TIERS[0];
+}
+
+export function getToolUpgradeRecipe(
+  toolId: 'hoe' | 'watering_can' | 'iron_pickaxe' | 'axe',
+  targetLevel: number
+): ToolUpgradeTierDef | null {
+  if (targetLevel < 2 || targetLevel > 4) return null;
+  if (targetLevel === 4) {
+    const m = MASTER_TOOL_META[toolId];
+    return {
+      level: 4,
+      costGold: m.costGold,
+      materialId: m.materialId,
+      materialQty: m.materialQty,
+      secondaryMaterialId: m.secondaryMaterialId,
+      secondaryMaterialQty: m.secondaryMaterialQty,
+      names: m.names,
+      areaSummary: m.summary,
+      strikeSummary: m.summary,
+      accentColor: m.accentColor,
+    };
+  }
+  return TOOL_UPGRADE_TIERS[targetLevel - 1] ?? null;
+}
+
+export function getToolDisplayName(
+  toolId: ItemId,
+  level: number | undefined,
+  lang: Language,
+  fallbackName: string
+): string {
+  const lv = Math.max(1, Math.min(4, level ?? 1));
+  if (
+    toolId !== 'hoe' &&
+    toolId !== 'watering_can' &&
+    toolId !== 'iron_pickaxe' &&
+    toolId !== 'axe'
+  ) {
+    return fallbackName;
+  }
+  if (lv >= 4) {
+    return MASTER_TOOL_META[toolId].names[lang];
+  }
+  if (lv === 1) return fallbackName;
+  const tierName = getToolTierDef(lv).names[lang];
+  return lang === 'pt-BR' ? `${fallbackName} (${tierName})` : `${tierName} ${fallbackName}`;
+}
+
+export function getToolTooltipDescription(
+  toolId: ItemId,
+  level: number | undefined,
+  lang: Language,
+  fallbackDesc: string
+): string {
+  const lv = Math.max(1, Math.min(4, level ?? 1));
+  if (
+    toolId !== 'hoe' &&
+    toolId !== 'watering_can' &&
+    toolId !== 'iron_pickaxe' &&
+    toolId !== 'axe'
+  ) {
+    return fallbackDesc;
+  }
+  if (lv >= 4) {
+    return MASTER_TOOL_META[toolId].summary[lang];
+  }
+  if (lv === 1) return fallbackDesc;
+  const tier = getToolTierDef(lv);
+  const extra = toolId === 'hoe' || toolId === 'watering_can' ? tier.areaSummary[lang] : tier.strikeSummary[lang];
+  return `${fallbackDesc} · Nv.${lv} ${tier.names[lang]}: ${extra}`;
 }
 
 export const OUTFIT_CHARISMA_BONUS: Record<OutfitId, number> = {

@@ -13,7 +13,6 @@ import {
   BODY_TYPE_OPTIONS,
   BodyTypeId,
   CreatorRowId,
-  drawLayeredPlayerSprite,
   GENDER_OPTIONS,
   GenderId,
   HAIR_COLOR_PALETTES,
@@ -123,6 +122,8 @@ export function CharacterCreatorModal({
       img.src = url;
     };
 
+    // Preload default starter sheet and active sheet immediately so the HD sprite appears cleanly
+    ensureLoaded('/assets/sprites/player/complete/player_m_curto_castanho.png');
     ensureLoaded(activeSheetUrl);
     // Warm the 5 hair colors for the currently chosen gender & length for instant clicks
     for (const pal of HAIR_COLOR_PALETTES) {
@@ -203,7 +204,16 @@ export function CharacterCreatorModal({
           drawH
         );
       } else {
-        drawLayeredPlayerSprite(ctx, 96, 166, facing, true, animFrame, elapsed, appearance, 4);
+        // Subtle golden loading aura on the pedestal while the HD spritesheet finishes loading
+        const shimmer = 0.25 + 0.2 * Math.sin(elapsed * 4.5);
+        const aura = ctx.createRadialGradient(96, 152, 6, 96, 152, 46);
+        aura.addColorStop(0, `rgba(217, 180, 91, ${shimmer.toFixed(2)})`);
+        aura.addColorStop(0.55, `rgba(63, 224, 160, ${(shimmer * 0.45).toFixed(2)})`);
+        aura.addColorStop(1, 'rgba(217, 180, 91, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.ellipse(96, 156, 46, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       rafId = requestAnimationFrame(renderFrame);

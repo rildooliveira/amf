@@ -7,6 +7,7 @@ import {
   Dumbbell,
   Footprints,
   Gift,
+  Hammer,
   Heart,
   Landmark,
   Lock,
@@ -31,8 +32,11 @@ import {
   EquipSlotId,
   formatGearBonusSummary,
   GEAR_STATS_CATALOG,
+  getToolDisplayName,
+  getToolTooltipDescription,
 } from '../equipment';
 import { ACHIEVEMENTS_CATALOG } from '../game/achievements';
+import { MACHINE_CRAFT_RECIPES } from '../game/automation';
 import { LEGEND_CARDS_CATALOG } from '../game/cards';
 import {
   ATTRIBUTE_CATALOG,
@@ -40,8 +44,8 @@ import {
   getProfessionDef,
   SKILL_CATALOG,
 } from '../game/characterStats';
-import { GameSnapshot, LedgerTab } from '../game/config';
-import { HOTBAR_SIZE, ITEM_CATALOG } from '../game/farming';
+import { GameSnapshot, LedgerTab, UpgradableToolId } from '../game/config';
+import { HOTBAR_SIZE, ITEM_CATALOG, ItemId } from '../game/farming';
 import { TranslationDictionary } from '../game/i18n';
 import { formatDialogue, resolveDisplayName } from '../pronouns';
 import { NPC_CATALOG, NpcId, RELATIONSHIP_CONFIG } from '../relationships';
@@ -50,6 +54,13 @@ import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
 import { PortraitView } from './PortraitView';
 import { WorldMapView } from './WorldMapModal';
+
+const UPGRADABLE_TOOL_IDS: ReadonlySet<string> = new Set<UpgradableToolId>([
+  'hoe',
+  'watering_can',
+  'axe',
+  'iron_pickaxe',
+]);
 
 interface LedgerBookModalProps {
   snapshot: GameSnapshot;
@@ -65,13 +76,11 @@ interface LedgerBookModalProps {
   onAskToDate: (npcId: NpcId) => void;
   onPropose: (npcId: NpcId) => void;
   onStartFamilyQuest: (npcId: NpcId) => void;
+  onCraftMachine: (recipeId: string) => void;
 }
 
 /**
- * "Livro-Caixa" — Unified 3-Tab Cozy-Gothic Player Ledger Modal (strictly inside 90% Title-Safe Area).
- * Tab 1: 12-Slot Inventory (4x3 grid + detail panel + Eat [X]/[C] + Equip/Swap [A]/[Enter]).
- * Tab 2: 12-Card Album (Alistair Vane's Legend — illuminated unlocked cards + locked hints).
- * Tab 3: Relationships (Known NPCs, 0-10 Affinity Hearts, and Benefactor vs. Tycoon Civic Reputation).
+ * "Livro-Caixa" — Unified Cozy-Gothic Player Ledger Modal (strictly inside 90% Title-Safe Area).
  */
 export function LedgerBookModal({
   snapshot,
@@ -87,13 +96,28 @@ export function LedgerBookModal({
   onAskToDate,
   onPropose,
   onStartFamilyQuest,
+  onCraftMachine,
 }: LedgerBookModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
 
+  const getToolLevelForItem = (itemId: ItemId | null): number | undefined => {
+    if (!itemId || !UPGRADABLE_TOOL_IDS.has(itemId)) return undefined;
+    return snapshot.toolLevels[itemId as UpgradableToolId] ?? 1;
+  };
+
+  const countOwnedItem = (itemId: ItemId): number => {
+    let total = 0;
+    for (const slot of snapshot.inventorySlots) {
+      if (slot.id === itemId && slot.quantity !== null) total += slot.quantity;
+    }
+    return total;
+  };
+
   const focusedInvSlot =
     snapshot.inventorySlots[snapshot.inventorySelectedIndex] ?? snapshot.inventorySlots[0];
   const focusedItemDef = focusedInvSlot?.id ? ITEM_CATALOG[focusedInvSlot.id] : null;
+  const focusedToolLevel = getToolLevelForItem(focusedItemDef?.id ?? null);
   const isFocusedEdible =
     focusedItemDef !== null &&
     focusedItemDef.energyRestore !== null &&
@@ -163,6 +187,21 @@ export function LedgerBookModal({
                   ? `Mochila (${snapshot.inventorySlots.length})`
                   : `Bag (${snapshot.inventorySlots.length})`}
               </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'crafting'}
+              onClick={() => onSelectTab('crafting')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'crafting'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{lang === 'pt-BR' ? 'Fabricação' : 'Crafting'}</span>
             </button>
 
             <button
@@ -366,6 +405,7 @@ export function LedgerBookModal({
                     {slot.id ? (
                       <HotbarItemIcon
                         itemId={slot.id}
+                        toolLevel={getToolLevelForItem(slot.id)}
                         className="w-7 h-7 sm:w-8 sm:h-8 pixel-canvas"
                       />
                     ) : (
@@ -388,7 +428,11 @@ export function LedgerBookModal({
                 <div className="flex flex-col gap-2">
                   <div className="flex items-start gap-3">
                     <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B]/70 flex items-center justify-center">
-                      <HotbarItemIcon itemId={focusedItemDef.id} className="w-8 h-8 pixel-canvas" />
+                      <HotbarItemIcon
+                        itemId={focusedItemDef.id}
+                        toolLevel={focusedToolLevel}
+                        className="w-8 h-8 pixel-canvas"
+                      />
                     </div>
                     <div className="min-w-0">
                       <div className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B] leading-none mb-1">
@@ -415,16 +459,31 @@ export function LedgerBookModal({
                           : focusedItemDef.kind === 'gear'
                           ? t.inventoryCategoryGear
                           : t.inventoryCategoryCrop}
+                        {focusedToolLevel && focusedToolLevel > 1 ? ` · Nv.${focusedToolLevel}` : ''}
                         {isFocusedInHotbar ? ` · ${t.inventoryEquippedBadge}` : ''}
                       </div>
                       <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
-                        {focusedItemDef.names[lang]}
+                        {focusedToolLevel
+                          ? getToolDisplayName(
+                              focusedItemDef.id as UpgradableToolId,
+                              focusedToolLevel,
+                              lang,
+                              focusedItemDef.names[lang]
+                            )
+                          : focusedItemDef.names[lang]}
                       </h3>
                     </div>
                   </div>
 
                   <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
-                    {focusedItemDef.descriptions[lang]}
+                    {focusedToolLevel
+                      ? getToolTooltipDescription(
+                          focusedItemDef.id as UpgradableToolId,
+                          focusedToolLevel,
+                          lang,
+                          focusedItemDef.descriptions[lang]
+                        )
+                      : focusedItemDef.descriptions[lang]}
                   </p>
 
                   <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-xs">
@@ -519,6 +578,115 @@ export function LedgerBookModal({
                   </p>
                 )}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 1B: FABRICAÇÃO / FARM AUTOMATION MACHINES ================= */}
+        {snapshot.ledgerTab === 'crafting' && (
+          <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1D1816] border border-[#4A3528] px-3 py-2">
+              <div className="min-w-0">
+                <div className="font-gothic font-bold text-[#D9B45B] text-xs sm:text-sm">
+                  {lang === 'pt-BR'
+                    ? 'Oficina de Máquinas de Automação da Fazenda'
+                    : 'Farm Automation Machine Crafting'}
+                </div>
+                <p className="font-ui text-[11px] text-[#EFE4CE]/75">
+                  {lang === 'pt-BR'
+                    ? 'Fabrique máquinas artesanais e equipe-as na Hotbar para posicionar livremente na sua Fazenda.'
+                    : 'Craft artisan machines, then equip them in your Hotbar to place freely on your Farm.'}
+                </p>
+              </div>
+              <span className="font-pixel text-[10px] sm:text-xs text-[#3FE0A0] whitespace-nowrap">
+                {lang === 'pt-BR'
+                  ? `Instaladas: ${snapshot.placedMachines.length} · Golens: ${snapshot.mossGolems.length}/2`
+                  : `Placed: ${snapshot.placedMachines.length} · Golems: ${snapshot.mossGolems.length}/2`}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {MACHINE_CRAFT_RECIPES.map((recipe) => {
+                const canCraft = recipe.ingredients.every(
+                  (ing) => countOwnedItem(ing.itemId) >= ing.quantity
+                );
+                const ownedMachineCount = countOwnedItem(recipe.outputItemId);
+
+                return (
+                  <div
+                    key={recipe.id}
+                    className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B]/75 flex items-center justify-center">
+                        <HotbarItemIcon
+                          itemId={recipe.outputItemId}
+                          className="w-9 h-9 pixel-canvas"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm leading-tight truncate">
+                            {recipe.names[lang]}
+                          </h3>
+                          {ownedMachineCount > 0 && (
+                            <span className="font-pixel text-[10px] text-[#D9B45B] shrink-0">
+                              {lang === 'pt-BR' ? `Mochila: ${ownedMachineCount}` : `Bag: ${ownedMachineCount}`}
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-ui text-[11px] text-[#EFE4CE]/78 leading-snug mt-1">
+                          {recipe.descriptions[lang]}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#4A3528]/80">
+                      {recipe.ingredients.map((ing) => {
+                        const owned = countOwnedItem(ing.itemId);
+                        const ok = owned >= ing.quantity;
+                        return (
+                          <span
+                            key={ing.itemId}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 bg-[#151110] border font-pixel text-[10px] tabular-nums ${
+                              ok
+                                ? 'border-[#3FE0A0]/60 text-[#3FE0A0]'
+                                : 'border-[#9E2A2B]/65 text-[#E87A7A]'
+                            }`}
+                          >
+                            <HotbarItemIcon itemId={ing.itemId} className="w-3.5 h-3.5 pixel-canvas" />
+                            <span>
+                              {ITEM_CATALOG[ing.itemId].names[lang]}: {owned}/{ing.quantity}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canCraft}
+                      onClick={() => onCraftMachine(recipe.id)}
+                      className={`w-full py-2 px-3 flex items-center justify-center gap-1.5 font-pixel text-xs ${
+                        canCraft
+                          ? 'parchment-cta cursor-pointer'
+                          : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                      }`}
+                    >
+                      <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {canCraft
+                          ? lang === 'pt-BR'
+                            ? 'Fabricar Máquina'
+                            : 'Craft Machine'
+                          : lang === 'pt-BR'
+                          ? 'Materiais Insuficientes'
+                          : 'Missing Materials'}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

@@ -1,5 +1,4 @@
 import { AssetKey, AssetManager } from '../assetManager';
-import { drawLayeredPlayerSprite } from '../characterCreator';
 import { getPlushieDef } from '../data/plushies';
 import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
 import {
@@ -10,6 +9,7 @@ import {
   getTintedCitizenSheet,
 } from '../playerCustomizer';
 import { TimeSnapshot } from '../time';
+import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
   CraftingStationSnapshot,
@@ -622,41 +622,36 @@ export class Renderer {
     g: CanvasRenderingContext2D,
     x: number,
     y: number,
-    seed: number,
+    _seed: number,
     row = 14
   ): void {
-    // 3-depth-band petrol-teal ocean water: shallow turquoise -> mid teal -> deep petrol blue
+    // Seamless unified base water tone (zero horizontal bands or tile seams; animated HD patterns layer cleanly on top)
     const isShallow = row <= 14;
     const isMid = row >= 15 && row <= 16;
-    const base = isShallow ? '#2B6C7D' : isMid ? '#1E4F66' : '#143347';
-    const bandLight = isShallow ? '#388192' : isMid ? '#265E76' : '#1A4057';
-    const bandDeep = isShallow ? '#22596B' : isMid ? '#184257' : '#10293B';
-
-    g.fillStyle = base;
+    g.fillStyle = isShallow ? '#266577' : isMid ? '#1E5066' : '#173E54';
     g.fillRect(x, y, 32, 32);
-    g.fillStyle = bandLight;
-    g.fillRect(x, y + 4, 32, 8);
-    g.fillStyle = bandDeep;
-    g.fillRect(x, y + 20, 32, 9);
-
-    // Subtle sunlit/moonlit water ripple highlights
-    const wx = x + Math.floor(seed * 18) + 2;
-    const wy = y + Math.floor((seed * 73) % 22) + 4;
-    g.fillStyle = isShallow ? '#5EA5B3' : '#3C6F87';
-    g.fillRect(wx, wy, 10, 2);
-    g.fillStyle = isShallow ? '#A4D8DF' : '#7FB2C4';
-    g.fillRect(wx + 2, wy, 4, 1);
   }
 
   private drawForestFloorTile(g: CanvasRenderingContext2D, x: number, y: number, seed: number): void {
+    // Lush dark mossy forest floor with zero dark horizontal bands!
     g.fillStyle = PALETTE.grassDeep;
     g.fillRect(x, y, 32, 32);
-    g.fillStyle = PALETTE.night;
-    g.fillRect(x, y, 32, 10);
-    if (seed > 0.4) {
+
+    const p1 = Math.floor((seed * 83) % 20);
+    const p2 = Math.floor((seed * 47) % 20);
+    g.fillStyle = '#233F2E';
+    g.fillRect(x + p1, y + p2, 9, 5);
+    g.fillRect(x + ((p1 + 13) % 22), y + ((p2 + 15) % 22), 7, 4);
+
+    if (seed > 0.35) {
       g.fillStyle = PALETTE.grassDark;
-      g.fillRect(x + Math.floor(seed * 18) + 4, y + 16, 4, 2);
-      g.fillRect(x + Math.floor(seed * 12) + 8, y + 24, 5, 2);
+      g.fillRect(x + Math.floor(seed * 18) + 4, y + 10, 5, 3);
+      g.fillRect(x + Math.floor(seed * 12) + 8, y + 22, 6, 3);
+    }
+    if (seed > 0.72) {
+      g.fillStyle = '#3B6345';
+      g.fillRect(x + ((p1 + 5) % 24) + 2, y + ((p2 + 7) % 22) + 3, 2, 3);
+      g.fillRect(x + ((p1 + 8) % 24) + 2, y + ((p2 + 9) % 22) + 3, 2, 2);
     }
   }
 
@@ -981,6 +976,8 @@ export class Renderer {
       hasMagnetRing: boolean;
       equippedArmorId?: string | null;
       placedHousePlushies?: PlacedHousePlushie[];
+      placedMachines?: PlacedFarmMachine[];
+      mossGolems?: MossGolemEntity[];
     }
   ): void {
     const ctx = this.ctx;
@@ -1025,6 +1022,18 @@ export class Renderer {
     if (interiorBgImg) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+    } else if (isMines) {
+      const mineBg = this.assets.getImage('interiorMinaAndar');
+      if (mineBg && mineBg.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(mineBg, -this.camX, -this.camY, map.width, map.height);
+        ctx.imageSmoothingEnabled = false;
+        // Subtle dark cavern veil so ore glow & warm player halo shine crisply
+        ctx.fillStyle = 'rgba(14, 18, 28, 0.36)';
+        ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+      } else {
+        ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
+      }
     } else if (map.id === 'interior_salon') {
       this.drawSalonInteriorFallback(ctx, time);
     } else if (map.id === 'interior_arcade') {
@@ -1068,7 +1077,9 @@ export class Renderer {
             ctx,
             target.col,
             target.row,
-            farming.isArable(target.col, target.row, isGreenhouse),
+            isGreenhouse
+              ? farming.isArable(target.col, target.row, true)
+              : map.canTillFarmTile(target.col, target.row),
             time
           );
         }
@@ -1115,6 +1126,11 @@ export class Renderer {
       this.drawChurchFloorLightBeams(ctx, time);
     } else if (map.id === 'interior_tavern') {
       this.drawTavernGameHotspots(ctx, time);
+    }
+
+    // 5a. Subtle luminous directional trail arrows on all open outdoor map exits
+    if (!isIndoor && !isMines) {
+      this.drawMapExitIndicators(ctx, map, time);
     }
 
     // 5b. Daily upturned-earth Dig Spots (Farm, Woods, Beach) drawn flat on the ground
@@ -1225,6 +1241,44 @@ export class Renderer {
           sortY: sy + 22,
           draw: () => this.drawPlacedSprinkler(ctx, sp, farming.sprinklerSprayTimer, time),
         });
+      }
+
+      // Stage 3B: Player-placed Automation Machines (Ore Furnace, Cheese & Jam Press, Mead Barrel)
+      if (isFarm && stage11b2?.placedMachines?.length) {
+        for (const machine of stage11b2.placedMachines) {
+          const mx = machine.col * WORLD.TILE_SIZE;
+          const my = machine.row * WORLD.TILE_SIZE;
+          if (
+            mx + 40 < this.camX - 32 ||
+            mx > this.camX + SCREEN.WIDTH + 32 ||
+            my + 40 < this.camY - 32 ||
+            my > this.camY + SCREEN.HEIGHT + 32
+          ) {
+            continue;
+          }
+          renderItems.push({
+            sortY: my + 28,
+            draw: () => this.drawPlacedFarmMachine(ctx, machine, time),
+          });
+        }
+      }
+
+      // Stage 3B: Autonomous Moss Golem Farm Helpers (4x4 spritesheet / handcrafted fallback)
+      if (isFarm && stage11b2?.mossGolems?.length) {
+        for (const golem of stage11b2.mossGolems) {
+          if (
+            golem.x < this.camX - 64 ||
+            golem.x > this.camX + SCREEN.WIDTH + 64 ||
+            golem.y < this.camY - 64 ||
+            golem.y > this.camY + SCREEN.HEIGHT + 64
+          ) {
+            continue;
+          }
+          renderItems.push({
+            sortY: golem.y + 4,
+            draw: () => this.drawMossGolem(ctx, golem, time),
+          });
+        }
       }
     }
 
@@ -1540,6 +1594,87 @@ export class Renderer {
    * Southward-Flowing Current (`rio_agua_correnteza.png`), and HD Stone-and-Wood Crossing Bridges
    * (`rio_ponte_madeira_pedra.png`) across Waterfall -> Woods -> Square -> Swamp -> Beach -> Sea!
    */
+  private drawMapExitIndicators(ctx: CanvasRenderingContext2D, map: GameMap, time: number): void {
+    const pulse = 0.52 + 0.36 * Math.sin(time * 3.2);
+    const bob = Math.sin(time * 3.2) * 3;
+    const drawChevron = (cx: number, cy: number, dir: 'north' | 'south' | 'east' | 'west') => {
+      if (
+        cx < this.camX - 32 ||
+        cx > this.camX + SCREEN.WIDTH + 32 ||
+        cy < this.camY - 32 ||
+        cy > this.camY + SCREEN.HEIGHT + 32
+      ) {
+        return;
+      }
+      ctx.save();
+      const ox = dir === 'east' ? bob : dir === 'west' ? -bob : 0;
+      const oy = dir === 'south' ? bob : dir === 'north' ? -bob : 0;
+      ctx.translate(cx + ox, cy + oy);
+      if (dir === 'south') ctx.rotate(Math.PI);
+      else if (dir === 'east') ctx.rotate(Math.PI * 0.5);
+      else if (dir === 'west') ctx.rotate(-Math.PI * 0.5);
+
+      // Soft warm golden glow beneath chevron
+      const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 16);
+      grad.addColorStop(0, `rgba(217, 180, 91, ${(0.38 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(217, 180, 91, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Double luminous chevron arrow pointing into the open passage
+      ctx.strokeStyle = `rgba(255, 240, 184, ${(0.88 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-7, 2);
+      ctx.lineTo(0, -5);
+      ctx.lineTo(7, 2);
+      ctx.moveTo(-5, 7);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(5, 7);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    if (map.northExitZone) {
+      drawChevron(map.northExitZone.x + map.northExitZone.w * 0.5, map.northExitZone.y + 20, 'north');
+    }
+    if (map.northeastExitZone) {
+      drawChevron(
+        map.northeastExitZone.x + map.northeastExitZone.w * 0.5,
+        map.northeastExitZone.y + 20,
+        'north'
+      );
+    }
+    if (map.southExitZone) {
+      drawChevron(
+        map.southExitZone.x + map.southExitZone.w * 0.5,
+        map.southExitZone.y + map.southExitZone.h - 20,
+        'south'
+      );
+    }
+    if (map.swampExitZone) {
+      drawChevron(
+        map.swampExitZone.x + map.swampExitZone.w * 0.5,
+        map.swampExitZone.y + map.swampExitZone.h - 20,
+        'south'
+      );
+    }
+    if (map.eastExitZone) {
+      drawChevron(
+        map.eastExitZone.x + map.eastExitZone.w - 18,
+        map.eastExitZone.y + map.eastExitZone.h * 0.5,
+        'east'
+      );
+    }
+    if (map.westExitZone) {
+      drawChevron(map.westExitZone.x + 18, map.westExitZone.y + map.westExitZone.h * 0.5, 'west');
+    }
+  }
+
   private drawFarmRiverAnimation(
     ctx: CanvasRenderingContext2D,
     map: GameMap,
@@ -1552,65 +1687,98 @@ export class Renderer {
     const leftBankImg = this.assets.getImage('tileRioMargemEsq');
     const rightBankImg = this.assets.getImage('tileRioMargemDir');
     const bridgeImg = this.assets.getImage('tileRioPonte');
-    const hasWaterTile = Boolean(waterImg && waterImg.naturalWidth > 0);
-    const scrollPx = Math.floor((time * (isSwamp ? 18 : 28)) % T);
 
-    for (let r = 0; r < map.rows; r++) {
-      // On Beach, only apply HD river rendering to the east river mouth (rows 0..13, cols 41..47)
+    // Collect all visible river water tiles in one pass
+    const minC = Math.max(0, Math.floor(this.camX / T) - 1);
+    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + SCREEN.WIDTH) / T) + 1);
+    const minR = Math.max(0, Math.floor(this.camY / T) - 1);
+    const maxR = Math.min(map.rows - 1, Math.ceil((this.camY + SCREEN.HEIGHT) / T) + 1);
+
+    const waterCells: Array<{ c: number; r: number; x: number; y: number }> = [];
+    for (let r = minR; r <= maxR; r++) {
       if (isBeach && r >= 14) continue;
-      for (let c = 0; c < map.cols; c++) {
+      for (let c = minC; c <= maxC; c++) {
         if (isBeach && c < 41) continue;
         if (map.tiles[r]?.[c] !== TileType.Water) continue;
-        const x = c * T;
-        const y = r * T;
+        waterCells.push({ c, r, x: c * T, y: r * T });
+      }
+    }
+
+    if (waterCells.length > 0) {
+      // 1. Continuous world-coordinate CanvasPattern fill (North -> South current) with ZERO grid seams!
+      ctx.save();
+      ctx.beginPath();
+      for (const cell of waterCells) {
+        ctx.rect(cell.x, cell.y, T, T);
+      }
+      ctx.clip();
+
+      if (waterImg && waterImg.naturalWidth > 0) {
+        const pattern = ctx.createPattern(waterImg, 'repeat');
+        if (pattern) {
+          const texScale = 0.5; // crisp 64x64 world pattern repeat across tiles with zero seams
+          const driftY = (time * (isSwamp ? 16 : 26)) % (waterImg.naturalHeight * texScale);
+          const swayX = Math.sin(time * 0.8) * 3.5;
+          ctx.imageSmoothingEnabled = true;
+          ctx.translate(swayX, driftY);
+          ctx.scale(texScale, texScale);
+          ctx.fillStyle = pattern;
+          const pad = 128;
+          ctx.fillRect(
+            (this.camX - pad - swayX) / texScale,
+            (this.camY - pad - driftY) / texScale,
+            (SCREEN.WIDTH + pad * 2) / texScale,
+            (SCREEN.HEIGHT + pad * 2) / texScale
+          );
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+      }
+
+      // Restore world camera transform is preserved automatically on ctx.restore()
+      ctx.restore();
+
+      // Subtle dynamic shimmer streaks + swamp moss tint inside the clipped water body
+      ctx.save();
+      ctx.beginPath();
+      for (const cell of waterCells) {
+        ctx.rect(cell.x, cell.y, T, T);
+      }
+      ctx.clip();
+
+      if (isSwamp) {
+        ctx.fillStyle = 'rgba(22, 68, 50, 0.24)';
+        ctx.fillRect(this.camX - 16, this.camY - 16, SCREEN.WIDTH + 32, SCREEN.HEIGHT + 32);
+      }
+
+      // Soft organic animated specular current glints (world-space continuous, no tile grid!)
+      const glintColor = isSwamp ? 'rgba(176, 245, 206, 0.22)' : 'rgba(232, 248, 252, 0.26)';
+      ctx.fillStyle = glintColor;
+      const speed = isSwamp ? 16 : 26;
+      for (let i = 0; i < 24; i++) {
+        const gx = ((i * 89 + 37) % Math.max(64, map.width));
+        const gy = ((i * 71 + time * speed) % Math.max(64, map.height));
         if (
-          x + T < this.camX - T ||
-          x > this.camX + SCREEN.WIDTH + T ||
-          y + T < this.camY - T ||
-          y > this.camY + SCREEN.HEIGHT + T
+          gx < this.camX - 24 ||
+          gx > this.camX + SCREEN.WIDTH + 24 ||
+          gy < this.camY - 24 ||
+          gy > this.camY + SCREEN.HEIGHT + 24
         ) {
           continue;
         }
+        const waveW = 5 + Math.sin(time * 2.3 + i) * 2.5;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, waveW, 1.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
 
-        const isLeftBank = c > 0 && map.tiles[r]?.[c - 1] !== TileType.Water;
-        const isRightBank = c < map.cols - 1 && map.tiles[r]?.[c + 1] !== TileType.Water;
+      // 2. Smooth HD Left & Right Riverbanks (grass, roots, stones, cattails & white foam)
+      for (const cell of waterCells) {
+        const isLeftBank = cell.c > 0 && map.tiles[cell.r]?.[cell.c - 1] !== TileType.Water;
+        const isRightBank =
+          cell.c < map.cols - 1 && map.tiles[cell.r]?.[cell.c + 1] !== TileType.Water;
+        const isTopBank = cell.r > 0 && map.tiles[cell.r - 1]?.[cell.c] !== TileType.Water;
 
-        // 1. Center flowing current using seamlessly vertically scrolled rio_agua_correnteza.png
-        if (hasWaterTile && waterImg) {
-          const sw = waterImg.naturalWidth;
-          const sh = waterImg.naturalHeight;
-          const frac = scrollPx / T;
-          const splitSrcY = Math.max(0, Math.min(sh, Math.round(sh * (1 - frac))));
-          ctx.imageSmoothingEnabled = false;
-          if (scrollPx > 0 && splitSrcY < sh) {
-            ctx.drawImage(
-              waterImg,
-              0,
-              splitSrcY,
-              sw,
-              sh - splitSrcY,
-              x,
-              y,
-              T,
-              scrollPx
-            );
-          }
-          if (scrollPx < T && splitSrcY > 0) {
-            ctx.drawImage(
-              waterImg,
-              0,
-              0,
-              sw,
-              splitSrcY,
-              x,
-              y + scrollPx,
-              T,
-              T - scrollPx
-            );
-          }
-        }
-
-        // 2. Worked HD Left & Right Riverbanks (grass, roots, stones, cattails & white foam)
         if (isLeftBank && leftBankImg && leftBankImg.naturalWidth > 0) {
           AssetManager.drawCrisp(
             ctx,
@@ -1619,8 +1787,8 @@ export class Renderer {
             0,
             leftBankImg.naturalWidth,
             leftBankImg.naturalHeight,
-            x,
-            y,
+            cell.x,
+            cell.y,
             T,
             T
           );
@@ -1632,33 +1800,17 @@ export class Renderer {
             0,
             rightBankImg.naturalWidth,
             rightBankImg.naturalHeight,
-            x,
-            y,
+            cell.x,
+            cell.y,
             T,
             T
           );
-        } else if (!hasWaterTile) {
-          // Procedural fallback if tile textures are still loading
-          if (r > 0 && map.tiles[r - 1]?.[c] !== TileType.Water) {
-            ctx.fillStyle = isSwamp ? '#2D4D38' : '#3B5C47';
-            ctx.fillRect(x, y, T, 4);
-          }
-          const drift = Math.floor((time * (isSwamp ? 12 : 18) + c * 9 + r * 7) % 24);
-          ctx.fillStyle = isSwamp ? 'rgba(118, 212, 158, 0.38)' : 'rgba(164, 216, 223, 0.45)';
-          ctx.fillRect(x + drift, y + 10 + ((c + r) % 3) * 4, 8, 2);
-        }
-
-        // Subtle emerald-moss bog overlay for the Mist Swamp river
-        if (isSwamp) {
-          ctx.fillStyle = 'rgba(24, 72, 54, 0.22)';
-          ctx.fillRect(x, y, T, T);
-        }
-
-        // Soft animated specular glint on the center flowing channel
-        if (!isLeftBank && !isRightBank) {
-          const glintY = Math.floor((time * (isSwamp ? 18 : 28) + c * 11 + r * 17) % (T - 4));
-          ctx.fillStyle = isSwamp ? 'rgba(176, 245, 206, 0.24)' : 'rgba(232, 248, 252, 0.30)';
-          ctx.fillRect(x + 6 + ((c * 7 + r * 5) % 14), y + glintY, 6, 2);
+        } else if (isTopBank) {
+          // Soft grassy/foamy northern bank lip so river edges blend organically
+          ctx.fillStyle = isSwamp ? 'rgba(38, 66, 48, 0.72)' : 'rgba(54, 86, 62, 0.7)';
+          ctx.fillRect(cell.x, cell.y, T, 4);
+          ctx.fillStyle = 'rgba(220, 244, 248, 0.34)';
+          ctx.fillRect(cell.x, cell.y + 4, T, 2);
         }
       }
     }
@@ -2387,61 +2539,59 @@ export class Renderer {
     time: number
   ): void {
     const cx = Math.round(pickup.x);
-    const bob = Math.round(Math.sin(time * 2.8) * 2);
-    const cy = Math.round(pickup.y - 10 + bob);
+    const bob = Math.sin(time * 2.8) * 2.6;
+    const cy = Math.round(pickup.y - 12 + bob);
     const pulse = 0.65 + 0.35 * Math.sin(time * 3.6);
+    const cardImg = this.assets.getImage('itemCartaMistica');
+    const isSubtle = pickup.proximityRevealRadius !== undefined;
+    const auraR = isSubtle ? 15 : 22;
 
-    // Cards #03 and #04 use a subtle, mysterious golden micro-glint (rather than a loud beacon)
-    if (pickup.proximityRevealRadius !== undefined) {
-      ctx.save();
-      const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 12);
-      grad.addColorStop(0, `rgba(217, 180, 91, ${(0.42 * pulse).toFixed(2)})`);
-      grad.addColorStop(0.6, `rgba(63, 224, 160, ${(0.18 * pulse).toFixed(2)})`);
-      grad.addColorStop(1, 'rgba(217, 180, 91, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(cx - 12, cy - 12, 24, 24);
-      ctx.restore();
+    // Soft golden & emerald mystic aura behind the floating card
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, auraR);
+    grad.addColorStop(0, `rgba(217, 180, 91, ${((isSubtle ? 0.48 : 0.56) * pulse).toFixed(2)})`);
+    grad.addColorStop(0.55, `rgba(63, 224, 160, ${((isSubtle ? 0.2 : 0.3) * pulse).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(217, 180, 91, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-      // Subtle tucked card corner + delicate 4-point pixel sparkle
-      ctx.fillStyle = PALETTE.uiGold;
-      ctx.fillRect(cx - 4, cy - 5, 8, 11);
-      ctx.fillStyle = PALETTE.uiBg;
-      ctx.fillRect(cx - 3, cy - 4, 6, 9);
-      ctx.fillStyle = pickup.cardId === 4 ? PALETTE.lamp : PALETTE.uiGold;
-      ctx.fillRect(cx - 1, cy - 2, 2, 5);
-      // Twinkling micro-glint star
-      if (pulse > 0.72) {
+    // Ground shadow
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx, Math.round(pickup.y + 2), isSubtle ? 6 : 8, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // HD Mystic Tarot Card PNG sprite (carta_mistica.png)
+    if (cardImg && cardImg.naturalWidth > 0) {
+      const size = isSubtle ? 22 : 28;
+      AssetManager.drawCrisp(
+        ctx,
+        cardImg,
+        0,
+        0,
+        cardImg.naturalWidth,
+        cardImg.naturalHeight,
+        Math.round(cx - size * 0.5),
+        Math.round(cy - size * 0.5),
+        size,
+        size
+      );
+      if (pulse > 0.78) {
         ctx.fillStyle = PALETTE.lampCore;
-        ctx.fillRect(cx + 3, cy - 6, 1, 5);
-        ctx.fillRect(cx + 1, cy - 4, 5, 1);
+        ctx.fillRect(cx + Math.round(size * 0.32), cy - Math.round(size * 0.36), 1, 5);
+        ctx.fillRect(cx + Math.round(size * 0.32) - 2, cy - Math.round(size * 0.36) + 2, 5, 1);
       }
       return;
     }
 
-    // Ethereal emerald/gold aura beneath floating card (#01 and nocturnal #02)
-    ctx.save();
-    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 18);
-    grad.addColorStop(0, `rgba(63, 224, 160, ${(0.45 * pulse).toFixed(2)})`);
-    grad.addColorStop(0.55, `rgba(217, 180, 91, ${(0.22 * pulse).toFixed(2)})`);
-    grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(cx - 18, cy - 18, 36, 36);
-    ctx.restore();
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
-    ctx.fillRect(cx - 5, Math.round(pickup.y + 1), 10, 3);
-
-    // Pixel Tarot Card (#241E1C parchment, #D9B45B Civic Gold rim, #3FE0A0 rune sigil)
+    // Minimal golden sparkle fallback while PNG finishes decoding
     ctx.fillStyle = PALETTE.uiGold;
-    ctx.fillRect(cx - 6, cy - 8, 12, 16);
-    ctx.fillStyle = PALETTE.uiBg;
-    ctx.fillRect(cx - 5, cy - 7, 10, 14);
-    ctx.fillStyle = PALETTE.rune;
-    ctx.fillRect(cx - 1, cy - 4, 2, 8);
-    ctx.fillRect(cx - 3, cy - 1, 6, 2);
-    ctx.fillStyle = PALETTE.runeCore;
-    ctx.fillRect(cx - 1, cy - 1, 2, 2);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawFloatingTexts(ctx: CanvasRenderingContext2D, farming: FarmingSystem): void {
@@ -2582,6 +2732,9 @@ export class Renderer {
         break;
       case 'rock':
         this.drawRock(ctx, prop);
+        break;
+      case 'farm-twig':
+        this.drawFarmTwig(ctx, prop);
         break;
       case 'shipping-box':
         this.drawShippingBox(ctx, prop.x, prop.y, time);
@@ -2882,6 +3035,9 @@ export class Renderer {
         break;
       case 'bueiro-esgoto':
         this.drawHdBuildingProp(ctx, 'buildingBueiroEsgoto', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'mine-entrance':
+        this.drawMountainMineEntrance(ctx, prop.x, prop.y, prop.w, prop.h, time);
         break;
       case 'estacao-diligencia':
         this.drawHdBuildingProp(ctx, 'buildingEstacaoDiligencia', prop.x, prop.y, prop.w, prop.h);
@@ -4051,33 +4207,88 @@ export class Renderer {
         : 0;
     const x = prop.x + shakeX;
     const y = prop.y;
-    const variant = prop.variant ?? 0;
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.35)';
-    ctx.fillRect(x + 2, y + 12, 20, 5);
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 2, y + 4, 20, 12);
-    ctx.fillStyle = PALETTE.stone;
-    ctx.fillRect(x + 4, y + 2, 16, 11);
-    ctx.fillStyle = PALETTE.stoneLight;
-    ctx.fillRect(x + 5, y + 3, 8, 3);
+    const rockImg = this.assets.getImage('naturePedraFazenda');
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(x + 12, y + 14, 11, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (rockImg && rockImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        rockImg,
+        0,
+        0,
+        rockImg.naturalWidth,
+        rockImg.naturalHeight,
+        Math.round(x - 3),
+        Math.round(y - 7),
+        30,
+        26
+      );
+    } else {
+      ctx.fillStyle = PALETTE.stoneDark;
+      ctx.fillRect(x + 2, y + 4, 20, 12);
+      ctx.fillStyle = PALETTE.stone;
+      ctx.fillRect(x + 4, y + 2, 16, 11);
+      ctx.fillStyle = PALETTE.stoneLight;
+      ctx.fillRect(x + 5, y + 3, 8, 3);
+    }
+
+    // Metallic ore vein glints for Quarry copper/iron/gold nodes
     if (prop.oreKind === 'copper') {
       ctx.fillStyle = '#D97B3A';
-      ctx.fillRect(x + 6, y + 6, 4, 3);
-      ctx.fillRect(x + 14, y + 9, 3, 3);
+      ctx.fillRect(x + 6, y + 5, 4, 3);
+      ctx.fillRect(x + 14, y + 8, 3, 3);
     } else if (prop.oreKind === 'iron') {
       ctx.fillStyle = '#C7D3E3';
       ctx.fillRect(x + 7, y + 5, 4, 3);
-      ctx.fillRect(x + 13, y + 9, 4, 3);
+      ctx.fillRect(x + 13, y + 8, 4, 3);
     } else if (prop.oreKind === 'gold') {
       ctx.fillStyle = '#F2C94C';
       ctx.fillRect(x + 6, y + 5, 4, 3);
       ctx.fillRect(x + 13, y + 8, 5, 3);
       ctx.fillStyle = '#FFF6C4';
       ctx.fillRect(x + 14, y + 8, 2, 2);
-    } else if (variant === 0) {
-      ctx.fillStyle = PALETTE.grass;
-      ctx.fillRect(x + 12, y + 3, 6, 3);
     }
+  }
+
+  private drawFarmTwig(ctx: CanvasRenderingContext2D, prop: WorldProp): void {
+    const shakeX =
+      prop.shakeTimer && prop.shakeTimer > 0
+        ? Math.round(Math.sin(prop.shakeTimer * 54) * 2.5)
+        : 0;
+    const x = prop.x + shakeX;
+    const y = prop.y;
+    const twigImg = this.assets.getImage('natureGalhosTocoFazenda');
+
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(x + 14, y + 18, 12, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (twigImg && twigImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        twigImg,
+        0,
+        0,
+        twigImg.naturalWidth,
+        twigImg.naturalHeight,
+        Math.round(x - 3),
+        Math.round(y - 6),
+        34,
+        30
+      );
+      return;
+    }
+
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 4, y + 8, 20, 10);
+    ctx.fillStyle = PALETTE.woodMid;
+    ctx.fillRect(x + 6, y + 6, 16, 8);
   }
 
   private drawHedgeWall(ctx: CanvasRenderingContext2D, x: number, y: number): void {
@@ -6685,18 +6896,27 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        drawLayeredPlayerSprite(
-          ctx,
-          footX,
-          footY + 1,
-          player.facing,
-          player.isMoving,
-          player.animFrame,
-          time,
-          player.appearance,
-          1
-        );
+        // Subtle golden loading shimmer while complete protagonist spritesheet finishes loading (zero blocky fallback!)
+        const shimmer = 0.25 + 0.2 * Math.sin(time * 4.5);
+        ctx.fillStyle = `rgba(217, 180, 91, ${shimmer.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(footX, footY - 4, 14, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
+    }
+
+    // Subtle resting sparkle / star indicator while seated on any bench recovering Energy
+    if (player.isSeatedOnBench) {
+      const restPulse = 0.55 + 0.45 * Math.sin(time * 3.4);
+      const starY = Math.round(footY - 56 - Math.sin(time * 2.2) * 3);
+      ctx.save();
+      ctx.fillStyle = `rgba(217, 180, 91, ${restPulse.toFixed(2)})`;
+      ctx.fillRect(footX + 10, starY - 3, 1, 7);
+      ctx.fillRect(footX + 7, starY, 7, 1);
+      ctx.fillStyle = `rgba(63, 224, 160, ${(0.8 * restPulse).toFixed(2)})`;
+      ctx.fillRect(footX + 15, starY - 8, 1, 5);
+      ctx.fillRect(footX + 13, starY - 6, 5, 1);
+      ctx.restore();
     }
 
     // Draw held PNG tool in front for south / east / west actions
@@ -7379,29 +7599,83 @@ export class Renderer {
     showGhostShipShimmer: boolean
   ): void {
     const T = map.tileSize;
+    const seaImg = this.assets.getImage('tileMarAgua');
     ctx.save();
+
+    // 0. Seamless World-Space Sea Water Pattern (mar_agua_ondas.png) across all ocean tiles (row >= 14) with ZERO grid seams!
+    const minC = Math.max(0, Math.floor(this.camX / T) - 1);
+    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + SCREEN.WIDTH) / T) + 1);
+    const minR = Math.max(14, Math.floor(this.camY / T) - 1);
+    const maxR = Math.min(map.rows - 1, Math.ceil((this.camY + SCREEN.HEIGHT) / T) + 1);
+
+    if (minR <= maxR) {
+      ctx.save();
+      ctx.beginPath();
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          if (map.tiles[r]?.[c] !== TileType.Water) continue;
+          ctx.rect(c * T, r * T, T, T);
+        }
+      }
+      ctx.clip();
+
+      if (seaImg && seaImg.naturalWidth > 0) {
+        const pattern = ctx.createPattern(seaImg, 'repeat');
+        if (pattern) {
+          const texScale = 0.65;
+          const swayX = Math.sin(time * 0.85) * 10 + ((time * 6) % (seaImg.naturalWidth * texScale));
+          const swayY = Math.cos(time * 0.72) * 4.5;
+          ctx.imageSmoothingEnabled = true;
+          ctx.translate(swayX, swayY);
+          ctx.scale(texScale, texScale);
+          ctx.fillStyle = pattern;
+          const pad = 128;
+          ctx.fillRect(
+            (this.camX - pad - swayX) / texScale,
+            (this.camY - pad - swayY) / texScale,
+            (SCREEN.WIDTH + pad * 2) / texScale,
+            (SCREEN.HEIGHT + pad * 2) / texScale
+          );
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+      }
+      ctx.restore();
+
+      // Smooth continuous vertical ocean depth shading (shallow shore -> deep coastal sea, zero harsh horizontal lines)
+      ctx.save();
+      ctx.beginPath();
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          if (map.tiles[r]?.[c] !== TileType.Water) continue;
+          ctx.rect(c * T, r * T, T, T);
+        }
+      }
+      ctx.clip();
+      const depthGrad = ctx.createLinearGradient(0, 14 * T, 0, map.height);
+      depthGrad.addColorStop(0, 'rgba(92, 188, 200, 0.16)');
+      depthGrad.addColorStop(0.35, 'rgba(24, 86, 112, 0.10)');
+      depthGrad.addColorStop(1, 'rgba(10, 32, 52, 0.36)');
+      ctx.fillStyle = depthGrad;
+      ctx.fillRect(this.camX - 16, 14 * T, SCREEN.WIDTH + 32, map.height - 14 * T);
+      ctx.restore();
+    }
 
     // 1. Animated white shoreline wave foam advancing & receding smoothly along row 14
     const shoreY = 14 * T;
-    for (let c = 0; c < map.cols; c++) {
+    for (let c = minC; c <= maxC; c++) {
       if (map.tiles[14]?.[c] !== TileType.Water) continue;
       const sx = c * T;
-      const surge = Math.sin(time * 2.1 + c * 0.72) * 4.2;
+      const surge = Math.sin(time * 1.9 + c * 0.65) * 3.8;
       const fy = Math.round(shoreY + surge);
-      const foamAlpha = 0.55 + 0.25 * Math.sin(time * 2.1 + c * 0.72);
+      const foamAlpha = 0.52 + 0.24 * Math.sin(time * 1.9 + c * 0.65);
 
-      // Wet turquoise wash right behind the white foam crest
-      ctx.fillStyle = `rgba(116, 198, 210, ${(foamAlpha * 0.45).toFixed(2)})`;
+      ctx.fillStyle = `rgba(116, 198, 210, ${(foamAlpha * 0.4).toFixed(2)})`;
       ctx.fillRect(sx, fy - 2, T, 6);
-      // Crisp pixel-art white wave foam crest
       ctx.fillStyle = `rgba(244, 248, 245, ${foamAlpha.toFixed(2)})`;
-      ctx.fillRect(sx + 1, fy, T - 2, 3);
+      ctx.fillRect(sx, fy, T, 3);
       ctx.fillStyle = `rgba(255, 255, 255, ${(foamAlpha * 0.85).toFixed(2)})`;
       ctx.fillRect(sx + 5, fy - 1, 10, 2);
       ctx.fillRect(sx + 19, fy, 8, 2);
-      // Trailing bubbly seafoam dots
-      ctx.fillStyle = `rgba(239, 228, 206, ${(foamAlpha * 0.55).toFixed(2)})`;
-      ctx.fillRect(sx + ((c * 7) % 24) + 3, fy + 5, 3, 1);
     }
 
     // 2. Sturdy weathered timber pilings supporting the four jetties in the water
@@ -7413,33 +7687,26 @@ export class Renderer {
       ctx.fillRect(px, py - 2, 10, 14);
       ctx.fillStyle = '#4A382B';
       ctx.fillRect(px + 2, py - 2, 5, 12);
-      // Tiny animated lapping water ring around each piling
       const ringW = 14 + Math.round(Math.sin(time * 2.4 + pc) * 2);
       ctx.fillStyle = 'rgba(215, 240, 244, 0.48)';
       ctx.fillRect(Math.round(px + 5 - ringW * 0.5), py + 9, ringW, 2);
     }
 
-    // 3. Shimmering animated water reflections across all 3 ocean depth bands (rows 14..19)
-    for (let i = 0; i < 28; i++) {
+    // 3. Soft sunlit/moonlit wave glints scattered organically across the sea
+    for (let i = 0; i < 24; i++) {
       const band = i % 3;
-      const speed = band === 0 ? 11 : band === 1 ? 8 : 6;
-      const wx = ((i * 53 + Math.round(time * speed)) % (map.width - 48)) + 16;
-      const wy = shoreY + 18 + band * 54 + ((i * 19) % 34) + Math.round(Math.sin(time * 1.9 + i) * 2.5);
-      // Skip drawing water glint on top of wooden pier tiles
+      const speed = band === 0 ? 10 : band === 1 ? 7 : 5;
+      const wx = ((i * 59 + Math.round(time * speed)) % (map.width - 48)) + 16;
+      const wy = shoreY + 18 + band * 56 + ((i * 23) % 38) + Math.round(Math.sin(time * 1.8 + i) * 2.5);
       const tileCol = Math.floor(wx / T);
       const tileRow = Math.floor(wy / T);
       if (map.tiles[tileRow]?.[tileCol] !== TileType.Water) continue;
 
-      const alpha = 0.28 + 0.26 * Math.sin(time * 2.6 + i * 1.3);
-      ctx.fillStyle =
-        band === 0
-          ? `rgba(164, 224, 232, ${alpha.toFixed(2)})`
-          : band === 1
-          ? `rgba(127, 194, 212, ${(alpha * 0.9).toFixed(2)})`
-          : `rgba(98, 160, 186, ${(alpha * 0.8).toFixed(2)})`;
-      ctx.fillRect(wx, wy, 14 - band * 2, 2);
-      ctx.fillStyle = `rgba(246, 240, 224, ${(alpha * 0.72).toFixed(2)})`;
-      ctx.fillRect(wx + 3, wy, 5, 1);
+      const alpha = 0.24 + 0.22 * Math.sin(time * 2.4 + i * 1.3);
+      ctx.fillStyle = `rgba(220, 246, 250, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, 7 - band, 1.3, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // 4. Ghost Ship Card #10 emerald shimmer in water off the main pier (night >=18:00 or Sunday)
@@ -7605,7 +7872,47 @@ export class Renderer {
     floor: MineFloorState,
     time: number
   ): void {
-    // Up Ladder (wooden escape ladder back to Deep-Root Farm)
+    // Twinkling cavern crystals along perimeter walls (intensifying with depth)
+    const T = WORLD.TILE_SIZE;
+    const crystalColor =
+      floor.floor >= 9
+        ? '#3FE0A0'
+        : floor.floor >= 7
+        ? '#E8C55A'
+        : floor.floor >= 4
+        ? '#9AB4D6'
+        : '#D97B48';
+    const wallCrystals = [
+      { x: 3.5 * T, y: 2.3 * T },
+      { x: 8.5 * T, y: 2.2 * T },
+      { x: 21.5 * T, y: 2.3 * T },
+      { x: 26.2 * T, y: 2.4 * T },
+      { x: 2.3 * T, y: 9.5 * T },
+      { x: 27.6 * T, y: 11.2 * T },
+      { x: 4.5 * T, y: 17.6 * T },
+      { x: 25.0 * T, y: 17.4 * T },
+    ];
+    for (let i = 0; i < wallCrystals.length; i++) {
+      const c = wallCrystals[i];
+      const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.8 + i * 1.4 + floor.floor));
+      ctx.save();
+      const grad = ctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, 18);
+      grad.addColorStop(0, crystalColor);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.34 * pulse;
+      ctx.fillStyle = grad;
+      ctx.fillRect(c.x - 18, c.y - 18, 36, 36);
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = crystalColor;
+      ctx.fillRect(Math.round(c.x - 3), Math.round(c.y - 6), 3, 9);
+      ctx.fillRect(Math.round(c.x + 1), Math.round(c.y - 9), 3, 12);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.globalAlpha = pulse;
+      ctx.fillRect(Math.round(c.x + 2), Math.round(c.y - 7), 1, 3);
+      ctx.restore();
+    }
+
+    // Up Ladder (wooden escape ladder back to Quarry / Deep-Root Farm)
     const ux = Math.round(floor.upLadder.x) - 12;
     const uy = Math.round(floor.upLadder.y) - 16;
     ctx.fillStyle = PALETTE.night;
@@ -7666,45 +7973,89 @@ export class Renderer {
     const flash = rock.hitFlash > 0;
 
     // Ground shadow
-    ctx.fillStyle = 'rgba(15, 22, 32, 0.55)';
-    ctx.fillRect(cx - 12, cy + 5, 24, 6);
+    ctx.fillStyle = 'rgba(12, 18, 28, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 7, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    if (rock.kind === 'card11') {
-      const pulse = 0.6 + 0.4 * Math.sin(time * 4.2);
+    // Colored ore glow halo according to mineral vein
+    const glowSpec =
+      rock.kind === 'card11' || rock.kind === 'emerald'
+        ? { rgba: '63, 224, 160', rad: 22, base: 0.45 }
+        : rock.kind === 'gold'
+        ? { rgba: '232, 184, 73', rad: 19, base: 0.34 }
+        : rock.kind === 'iron'
+        ? { rgba: '164, 196, 232', rad: 17, base: 0.24 }
+        : rock.kind === 'copper'
+        ? { rgba: '224, 124, 68', rad: 17, base: 0.28 }
+        : rock.kind === 'quartz'
+        ? { rgba: '148, 212, 236', rad: 17, base: 0.26 }
+        : null;
+
+    if (glowSpec) {
+      const pulse = 0.65 + 0.35 * Math.sin(time * 3.6 + cx * 0.1 + cy * 0.05);
       ctx.save();
-      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
-      grad.addColorStop(0, `rgba(63, 224, 160, ${(0.55 * pulse).toFixed(2)})`);
-      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      const grad = ctx.createRadialGradient(cx, cy - 2, 2, cx, cy - 2, glowSpec.rad);
+      grad.addColorStop(0, `rgba(${glowSpec.rgba}, ${(glowSpec.base * pulse).toFixed(2)})`);
+      grad.addColorStop(1, `rgba(${glowSpec.rgba}, 0)`);
       ctx.fillStyle = grad;
-      ctx.fillRect(cx - 22, cy - 22, 44, 44);
+      ctx.fillRect(cx - glowSpec.rad, cy - 2 - glowSpec.rad, glowSpec.rad * 2, glowSpec.rad * 2);
       ctx.restore();
     }
 
-    // Rock body
-    ctx.fillStyle = flash ? PALETTE.uiText : PALETTE.stoneDark;
-    ctx.fillRect(cx - 12, cy - 10, 24, 18);
-    ctx.fillStyle = flash ? PALETTE.lampCore : PALETTE.stone;
-    ctx.fillRect(cx - 10, cy - 12, 20, 17);
-    ctx.fillStyle = flash ? '#FFFFFF' : PALETTE.stoneLight;
-    ctx.fillRect(cx - 8, cy - 11, 14, 5);
+    // Use HD pedra_fazenda.png sprite base when loaded, else handcrafted pixel rock
+    const rockImg = this.assets.getImage('naturePedraFazenda');
+    if (rockImg && rockImg.naturalWidth > 0) {
+      ctx.save();
+      if (flash) {
+        ctx.filter = 'brightness(2.3)';
+      }
+      AssetManager.drawCrisp(
+        ctx,
+        rockImg,
+        0,
+        0,
+        rockImg.naturalWidth,
+        rockImg.naturalHeight,
+        cx - 14,
+        cy - 16,
+        28,
+        26
+      );
+      ctx.restore();
+    } else {
+      ctx.fillStyle = flash ? PALETTE.uiText : PALETTE.stoneDark;
+      ctx.fillRect(cx - 12, cy - 10, 24, 18);
+      ctx.fillStyle = flash ? PALETTE.lampCore : PALETTE.stone;
+      ctx.fillRect(cx - 10, cy - 12, 20, 17);
+      ctx.fillStyle = flash ? '#FFFFFF' : PALETTE.stoneLight;
+      ctx.fillRect(cx - 8, cy - 11, 14, 5);
+    }
 
-    // Ore / crystal veins
+    // Luminous Ore / Mist Crystal veins layered cleanly over the stone
     if (!flash) {
+      const sparkle = Math.sin(time * 5.2 + cx) > 0.55;
       if (rock.kind === 'copper') {
-        ctx.fillStyle = '#A65238';
+        ctx.fillStyle = '#B85D34';
         ctx.fillRect(cx - 6, cy - 6, 5, 4);
-        ctx.fillStyle = '#E8A849';
-        ctx.fillRect(cx + 2, cy - 4, 4, 4);
+        ctx.fillStyle = '#F29A52';
+        ctx.fillRect(cx + 2, cy - 4, 5, 4);
+        if (sparkle) {
+          ctx.fillStyle = '#FFE4B8';
+          ctx.fillRect(cx + 3, cy - 3, 2, 2);
+        }
       } else if (rock.kind === 'iron') {
-        ctx.fillStyle = '#B8C4D4';
-        ctx.fillRect(cx - 5, cy - 7, 5, 4);
-        ctx.fillRect(cx + 2, cy - 3, 5, 4);
+        ctx.fillStyle = '#9FB3CC';
+        ctx.fillRect(cx - 6, cy - 7, 5, 4);
+        ctx.fillStyle = '#DCE8F7';
+        ctx.fillRect(cx + 2, cy - 4, 5, 4);
       } else if (rock.kind === 'gold') {
-        ctx.fillStyle = '#D9B45B';
+        ctx.fillStyle = '#D9A73E';
         ctx.fillRect(cx - 6, cy - 7, 5, 5);
         ctx.fillRect(cx + 2, cy - 5, 5, 4);
-        ctx.fillStyle = '#FFF0B8';
+        ctx.fillStyle = '#FFF3BD';
         ctx.fillRect(cx - 5, cy - 6, 2, 2);
+        if (sparkle) ctx.fillRect(cx + 3, cy - 4, 2, 2);
       } else if (rock.kind === 'quartz') {
         ctx.fillStyle = '#7FB2C4';
         ctx.fillRect(cx - 5, cy - 9, 4, 8);
@@ -7712,20 +8063,24 @@ export class Renderer {
         ctx.fillRect(cx + 1, cy - 10, 4, 9);
       } else if (rock.kind === 'emerald' || rock.kind === 'card11') {
         ctx.fillStyle = PALETTE.rune;
-        ctx.fillRect(cx - 5, cy - 9, 4, 8);
-        ctx.fillRect(cx + 1, cy - 11, 5, 10);
+        ctx.fillRect(cx - 6, cy - 10, 4, 9);
+        ctx.fillRect(cx + 1, cy - 12, 5, 11);
         ctx.fillStyle = PALETTE.runeCore;
-        ctx.fillRect(cx + 2, cy - 9, 2, 5);
+        ctx.fillRect(cx + 2, cy - 10, 2, 6);
+        if (sparkle) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(cx - 5, cy - 9, 2, 2);
+        }
       }
     }
 
-    // Small damage pips if partially mined
+    // Small damage bar if partially mined
     if (rock.hp < rock.maxHp) {
       const ratio = Math.max(0, rock.hp / rock.maxHp);
       ctx.fillStyle = PALETTE.night;
-      ctx.fillRect(cx - 10, cy - 16, 20, 3);
+      ctx.fillRect(cx - 10, cy - 18, 20, 3);
       ctx.fillStyle = PALETTE.uiGold;
-      ctx.fillRect(cx - 9, cy - 15, Math.round(18 * ratio), 1);
+      ctx.fillRect(cx - 9, cy - 17, Math.round(18 * ratio), 1);
     }
   }
 
@@ -7927,6 +8282,56 @@ export class Renderer {
     );
     ctx.fill();
 
+    // Stage 3B: Crystal Slime 4x4 animated spritesheet (slime_cristal_sheet.png) with crystalline glow
+    const crystalSlimeSheet =
+      enemy.kind === 'slime' ? this.assets.getImage('enemySlimeCristalSheet') : null;
+    if (enemy.kind === 'slime') {
+      const pulse = 0.55 + 0.45 * Math.sin(time * 4.5 + enemy.hopPhase);
+      ctx.save();
+      const aura = ctx.createRadialGradient(cx, footY - 12 - hop, 2, cx, footY - 12 - hop, 22);
+      aura.addColorStop(0, `rgba(63, 224, 160, ${(0.36 * pulse).toFixed(2)})`);
+      aura.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(cx - 22, footY - 34 - hop, 44, 44);
+      ctx.restore();
+    }
+
+    if (crystalSlimeSheet && crystalSlimeSheet.naturalWidth >= 128 && crystalSlimeSheet.naturalHeight >= 128) {
+      const fw = Math.floor(crystalSlimeSheet.naturalWidth / 4);
+      const fh = Math.floor(crystalSlimeSheet.naturalHeight / 4);
+      const col = enemy.isMoving ? Math.floor(enemy.walkTimer * 1.4) % 4 : 0;
+      const row = enemy.facingDir ?? 0;
+      const size = 38;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (flash) {
+        ctx.filter = 'brightness(2.5) contrast(1.1)';
+      }
+      ctx.translate(cx, footY - hop);
+      ctx.rotate(tilt);
+      ctx.scale(scaleX, scaleY);
+      ctx.drawImage(
+        crystalSlimeSheet,
+        col * fw,
+        row * fh,
+        fw,
+        fh,
+        -size * 0.5,
+        -size + 4,
+        size,
+        size
+      );
+      ctx.restore();
+
+      const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
+      const barY = Math.round(footY - hop - size - 1);
+      ctx.fillStyle = PALETTE.night;
+      ctx.fillRect(cx - 12, barY, 24, 4);
+      ctx.fillStyle = '#3FE0A0';
+      ctx.fillRect(cx - 11, barY + 1, Math.round(22 * hpRatio), 2);
+      return;
+    }
+
     const enemyAssetKey: AssetKey =
       enemy.kind === 'golem'
         ? 'enemyGolem'
@@ -7944,7 +8349,7 @@ export class Renderer {
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       if (flash) {
-        ctx.filter = 'brightness(2.2) contrast(1.1)';
+        ctx.filter = 'brightness(2.4) contrast(1.1)';
       }
       ctx.translate(cx, footY - hop);
       ctx.rotate(tilt);
@@ -7967,7 +8372,7 @@ export class Renderer {
       const barY = Math.round(footY - hop - size - 2);
       ctx.fillStyle = PALETTE.night;
       ctx.fillRect(cx - 12, barY, 24, 4);
-      ctx.fillStyle = '#9E2A2B';
+      ctx.fillStyle = enemy.kind === 'slime' ? '#3FE0A0' : '#9E2A2B';
       ctx.fillRect(cx - 11, barY + 1, Math.round(22 * hpRatio), 2);
 
       // Orbiting golden Stun Stars when stunned by the War Hammer
@@ -8381,7 +8786,9 @@ export class Renderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(cx - 8.5, cy + 1.5, 17, 6);
 
-    const img = this.assets.getImage('machineAspersor');
+    const img =
+      this.assets.getImage('machineAspersorAutomatico') ??
+      this.assets.getImage('machineAspersor');
     if (img) {
       AssetManager.drawCrisp(
         ctx,
@@ -8402,10 +8809,18 @@ export class Renderer {
       ctx.fillRect(cx - 3, cy - 9, 6, 5);
     }
 
-    // Animated morning droplet spray jets when newly woken
-    if (sprayTimer > 0) {
-      const spread = sp.tier === 'mist' ? 38 : sp.tier === 'quality' ? 28 : 22;
-      const dirs = 8;
+    // Animated morning droplet spray jets (plus gentle periodic mist shimmer)
+    const showJets = sprayTimer > 0 || Math.sin(time * 0.9 + sp.col + sp.row) > 0.72;
+    if (showJets) {
+      const spread =
+        sprayTimer > 0
+          ? sp.tier === 'mist'
+            ? 38
+            : sp.tier === 'quality'
+            ? 28
+            : 22
+          : 15;
+      const dirs = sprayTimer > 0 ? 8 : 4;
       ctx.save();
       for (let i = 0; i < dirs; i++) {
         const ang = (i * Math.PI * 2) / dirs + time * 4.5;
@@ -8417,6 +8832,306 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  /**
+   * Stage 3B: Northern Mountain Mine Entrance arch in Quarry with timbered beams,
+   * minecart rails, and glowing emerald crystal lanterns.
+   */
+  private drawMountainMineEntrance(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const cx = Math.round(x + w * 0.5);
+    const baseY = Math.round(y + h);
+
+    // Rock mound backing
+    ctx.fillStyle = '#2B313C';
+    ctx.fillRect(x + 4, y + 10, w - 8, h - 12);
+    ctx.fillStyle = '#3C4452';
+    ctx.fillRect(x + 12, y + 4, w - 24, h - 14);
+    ctx.fillStyle = '#505B6E';
+    ctx.fillRect(x + 20, y + 6, w - 40, 12);
+
+    // Dark cavern mouth
+    ctx.fillStyle = '#0D131C';
+    ctx.fillRect(cx - 26, baseY - 50, 52, 48);
+
+    // Heavy timbered mine frame
+    ctx.fillStyle = '#4A3122';
+    ctx.fillRect(cx - 32, baseY - 56, 8, 54);
+    ctx.fillRect(cx + 24, baseY - 56, 8, 54);
+    ctx.fillRect(cx - 36, baseY - 60, 72, 9);
+    ctx.fillStyle = '#6E4B35';
+    ctx.fillRect(cx - 34, baseY - 59, 68, 3);
+
+    // Minecart tracks leading out of the entrance
+    ctx.fillStyle = '#7C8798';
+    ctx.fillRect(cx - 11, baseY - 24, 3, 28);
+    ctx.fillRect(cx + 8, baseY - 24, 3, 28);
+    ctx.fillStyle = '#523A2B';
+    for (let ty = baseY - 20; ty <= baseY; ty += 6) {
+      ctx.fillRect(cx - 14, ty, 28, 2);
+    }
+
+    // Glowing hanging emerald crystal lantern & warm sconce
+    const pulse = 0.65 + 0.35 * Math.sin(time * 3.4);
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, baseY - 46, 3, cx, baseY - 46, 32);
+    grad.addColorStop(0, `rgba(63, 224, 160, ${(0.5 * pulse).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 32, baseY - 78, 64, 64);
+    ctx.restore();
+
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(cx - 3, baseY - 51, 6, 2);
+    ctx.fillStyle = '#3FE0A0';
+    ctx.fillRect(cx - 3, baseY - 49, 6, 7);
+    ctx.fillStyle = '#A6FFE0';
+    ctx.fillRect(cx - 1, baseY - 48, 2, 4);
+  }
+
+  /**
+   * Stage 3B: Player-placed Automation Machines on the Farm with HD sprites, animated
+   * furnace embers & rising smoke, floating progress bar, and luminous ready indicator.
+   */
+  private drawPlacedFarmMachine(
+    ctx: CanvasRenderingContext2D,
+    machine: PlacedFarmMachine,
+    time: number
+  ): void {
+    const cx = machine.col * WORLD.TILE_SIZE + 16;
+    const cy = machine.row * WORLD.TILE_SIZE + 22;
+
+    // Grounded shadow
+    ctx.fillStyle = 'rgba(15, 22, 32, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 4, 14, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const wobble =
+      machine.status === 'processing' ? Math.sin(time * 14 + machine.col) * 0.9 : 0;
+
+    let sprite: HTMLImageElement | null = null;
+    if (machine.kind === 'ore_furnace') {
+      sprite =
+        this.assets.getImage('machineFornalhaMinerios') ??
+        this.assets.getImage('machineFornalha');
+    } else if (machine.kind === 'cheese_jam_press') {
+      sprite = this.assets.getImage('machinePrensaQueijoGeleia');
+    } else {
+      sprite = this.assets.getImage('machineBarrilHidromel');
+    }
+
+    if (sprite && sprite.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        sprite,
+        0,
+        0,
+        sprite.naturalWidth,
+        sprite.naturalHeight,
+        Math.round(cx - 17 + wobble * 0.4),
+        Math.round(cy - 30),
+        34,
+        36
+      );
+    } else if (machine.kind === 'ore_furnace') {
+      // Handcrafted Cozy-Gothic Ore Furnace fallback
+      ctx.fillStyle = '#2B303A';
+      ctx.fillRect(cx - 12, cy - 22, 24, 26);
+      ctx.fillStyle = '#4B5566';
+      ctx.fillRect(cx - 10, cy - 26, 20, 6);
+      ctx.fillStyle = '#363D4A';
+      ctx.fillRect(cx - 6, cy - 32, 12, 8);
+      // Firebox
+      ctx.fillStyle = machine.status === 'processing' ? '#FF7B29' : '#181414';
+      ctx.fillRect(cx - 6, cy - 10, 12, 10);
+      if (machine.status === 'processing') {
+        ctx.fillStyle = '#FFE37A';
+        ctx.fillRect(cx - 4, cy - 7, 8, 6);
+      }
+    } else if (machine.kind === 'cheese_jam_press') {
+      // Handcrafted Cheese & Jam Press fallback
+      ctx.fillStyle = '#4A3122';
+      ctx.fillRect(cx - 12, cy - 22, 24, 26);
+      ctx.fillStyle = '#755640';
+      ctx.fillRect(cx - 10, cy - 20, 20, 22);
+      ctx.fillStyle = '#D9B45B';
+      ctx.fillRect(cx - 2, cy - 30, 4, 14);
+      ctx.fillRect(cx - 9, cy - 30, 18, 3);
+      ctx.fillStyle = '#EFE4CE';
+      ctx.fillRect(cx - 7, cy - 12, 14, 7);
+    } else {
+      // Handcrafted Mead Barrel fallback
+      ctx.fillStyle = '#4A3122';
+      ctx.fillRect(cx - 11, cy - 24, 22, 27);
+      ctx.fillStyle = '#6E4B35';
+      ctx.fillRect(cx - 9, cy - 22, 18, 23);
+      ctx.fillStyle = '#D9B45B';
+      ctx.fillRect(cx - 11, cy - 18, 22, 3);
+      ctx.fillRect(cx - 11, cy - 7, 22, 3);
+      ctx.fillStyle = '#E8A849';
+      ctx.fillRect(cx - 2, cy - 13, 4, 4);
+    }
+
+    // Active Furnace embers + rising smoke / artisan steam when processing
+    if (machine.status === 'processing') {
+      if (machine.kind === 'ore_furnace') {
+        const pulse = 0.55 + 0.45 * Math.sin(time * 10 + machine.col);
+        ctx.save();
+        const grad = ctx.createRadialGradient(cx, cy - 6, 2, cx, cy - 6, 18);
+        grad.addColorStop(0, `rgba(255, 148, 56, ${(0.55 * pulse).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(255, 148, 56, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(cx - 18, cy - 24, 36, 36);
+        ctx.restore();
+      }
+      // Rising smoke / fermentation puffs
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 0.9 + i * 0.33 + machine.col * 0.17) % 1;
+        const sx = Math.round(cx + Math.sin(time * 3 + i * 2) * 3);
+        const sy = Math.round(cy - 30 - phase * 18);
+        ctx.save();
+        ctx.globalAlpha = (1 - phase) * 0.65;
+        ctx.fillStyle = machine.kind === 'ore_furnace' ? '#C4B7AA' : '#EFE4CE';
+        ctx.fillRect(sx - 2, sy - 2, 4 + Math.round(phase * 3), 4 + Math.round(phase * 2));
+        ctx.restore();
+      }
+
+      // Floating progress bar above machine
+      const pct =
+        machine.totalMinutes > 0
+          ? Math.max(0, Math.min(1, machine.elapsedMinutes / machine.totalMinutes))
+          : 0;
+      ctx.fillStyle = 'rgba(20, 18, 24, 0.86)';
+      ctx.fillRect(cx - 13, cy - 39, 26, 5);
+      ctx.fillStyle = '#D9B45B';
+      ctx.fillRect(cx - 12, cy - 38, Math.round(24 * pct), 3);
+    } else if (machine.status === 'ready') {
+      // Luminous pulsing ready beacon above machine!
+      const bob = Math.round(Math.sin(time * 5.2 + machine.col) * 2.5);
+      const by = cy - 42 + bob;
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, by, 2, cx, by, 14);
+      grad.addColorStop(0, 'rgba(63, 224, 160, 0.75)');
+      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - 14, by - 14, 28, 28);
+      ctx.restore();
+
+      ctx.fillStyle = '#1B2A38';
+      ctx.fillRect(cx - 7, by - 7, 14, 14);
+      ctx.strokeStyle = '#3FE0A0';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cx - 7, by - 7, 14, 14);
+      ctx.fillStyle = '#FFE488';
+      ctx.fillRect(cx - 3, by - 3, 6, 6);
+    }
+  }
+
+  /**
+   * Stage 3B: Autonomous Moss Golem Farm Helper (4x4 golem_musgo_sheet.png or
+   * handcrafted stone-and-moss runic fallback) with floating task glyph.
+   */
+  private drawMossGolem(
+    ctx: CanvasRenderingContext2D,
+    golem: MossGolemEntity,
+    time: number
+  ): void {
+    const cx = Math.round(golem.x);
+    const footY = Math.round(golem.y + 4);
+    const bob = golem.isMoving ? Math.abs(Math.sin(golem.animTime)) * 2.6 : Math.sin(time * 2.2) * 1;
+
+    // Soft shadow + faint runic aura
+    ctx.fillStyle = 'rgba(15, 22, 32, 0.44)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pulse = 0.55 + 0.45 * Math.sin(time * 3.4);
+    ctx.save();
+    const aura = ctx.createRadialGradient(cx, footY - 14, 2, cx, footY - 14, 20);
+    aura.addColorStop(0, `rgba(63, 224, 160, ${(0.28 * pulse).toFixed(2)})`);
+    aura.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(cx - 20, footY - 34, 40, 40);
+    ctx.restore();
+
+    const sheet = this.assets.getImage('helperGolemMusgoSheet');
+    if (sheet && sheet.naturalWidth >= 128 && sheet.naturalHeight >= 128) {
+      const fw = Math.floor(sheet.naturalWidth / 4);
+      const fh = Math.floor(sheet.naturalHeight / 4);
+      const col = golem.isMoving ? Math.floor(golem.animTime) % 4 : 0;
+      const row = golem.facingDir;
+      const size = 44;
+      AssetManager.drawCrisp(
+        ctx,
+        sheet,
+        col * fw,
+        row * fh,
+        fw,
+        fh,
+        Math.round(cx - size * 0.5),
+        Math.round(footY - size + 4 - bob),
+        size,
+        size
+      );
+    } else {
+      // Handcrafted Cozy-Gothic Moss Stone Golem fallback
+      const gy = Math.round(footY - bob);
+      // Legs
+      const step = golem.isMoving ? Math.round(Math.sin(golem.animTime) * 2.5) : 0;
+      ctx.fillStyle = '#3A424E';
+      ctx.fillRect(cx - 7, gy - 8 + step, 5, 8);
+      ctx.fillRect(cx + 2, gy - 8 - step, 5, 8);
+      // Rounded mossy boulder torso
+      ctx.fillStyle = '#4B5565';
+      ctx.fillRect(cx - 11, gy - 26, 22, 19);
+      ctx.fillStyle = '#627084';
+      ctx.fillRect(cx - 9, gy - 24, 18, 13);
+      // Lush emerald moss cap & shoulder vines
+      ctx.fillStyle = '#3E6B48';
+      ctx.fillRect(cx - 11, gy - 28, 22, 7);
+      ctx.fillStyle = '#5CA064';
+      ctx.fillRect(cx - 9, gy - 29, 14, 4);
+      // Tiny sprout on head
+      ctx.fillStyle = '#3FE0A0';
+      ctx.fillRect(cx - 1, gy - 33, 2, 5);
+      ctx.fillRect(cx + 1, gy - 32, 3, 2);
+      // Glowing runic eyes (hidden when facing north/back)
+      if (golem.facingDir !== 3) {
+        const eyeShift = golem.facingDir === 1 ? -3 : golem.facingDir === 2 ? 3 : 0;
+        ctx.fillStyle = '#A6FFE0';
+        ctx.fillRect(cx - 4 + eyeShift, gy - 19, 3, 3);
+        ctx.fillRect(cx + 2 + eyeShift, gy - 19, 3, 3);
+      }
+      // Stone arms
+      ctx.fillStyle = '#3E4756';
+      ctx.fillRect(cx - 14, gy - 21 - step, 4, 11);
+      ctx.fillRect(cx + 10, gy - 21 + step, 4, 11);
+    }
+
+    // Subtle floating task badge above Golem head
+    const badgeY = Math.round(footY - 40 - bob);
+    const badgeColor =
+      golem.task === 'water'
+        ? '#6EC6E6'
+        : golem.task === 'harvest'
+        ? '#D9B45B'
+        : '#E8A849';
+    ctx.fillStyle = 'rgba(20, 26, 34, 0.85)';
+    ctx.fillRect(cx - 5, badgeY - 5, 10, 10);
+    ctx.strokeStyle = badgeColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 5, badgeY - 5, 10, 10);
+    ctx.fillStyle = badgeColor;
+    ctx.fillRect(cx - 2, badgeY - 2, 4, 4);
   }
 
   private drawTallGrassTuft(
@@ -9396,49 +10111,122 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const bob = Math.round(Math.sin(time * 2.1) * 2);
-    // Swirl of coastal mist around the hull
+    const bob = Math.sin(time * 2.1) * 2.4;
+    const signImg = this.assets.getImage('propPlacaCais');
+    const boatImg = this.assets.getImage('vehicleBarcoLeste');
+
+    // Swirl of coastal mist & gentle wake around the moored hull
     const mistAlpha = 0.22 + 0.12 * Math.sin(time * 1.7);
     ctx.fillStyle = `rgba(166, 255, 224, ${mistAlpha.toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(x + w * 0.58, y + h - 8 + bob, 32, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + w * 0.62, y + h - 6 + bob, 36, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Wooden pier plaque post on left side of dock edge
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(x + 2, y + 10, 4, 24);
-    ctx.fillRect(x - 2, y + 6, 16, 12);
-    ctx.fillStyle = PALETTE.woodMid;
-    ctx.fillRect(x, y + 8, 12, 8);
-    ctx.fillStyle = PALETTE.uiGold;
-    ctx.fillRect(x + 2, y + 10, 8, 2);
-    ctx.fillRect(x + 2, y + 13, 6, 2);
+    // 1. Pier Signpost (HD PNG placa_cais.png + warm glowing lantern halo!)
+    const signCx = x + 4;
+    const signCy = y + 10;
+    const lanternPulse = 0.65 + 0.35 * Math.sin(time * 3.8);
+    ctx.save();
+    const halo = ctx.createRadialGradient(signCx + 4, signCy + 2, 2, signCx + 4, signCy + 2, 24);
+    halo.addColorStop(0, `rgba(232, 168, 73, ${(0.45 * lanternPulse).toFixed(2)})`);
+    halo.addColorStop(1, 'rgba(232, 168, 73, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(signCx + 4, signCy + 2, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-    // Moored wooden boat hull bobbing on the water
-    const bx = x + 18;
-    const by = y + 14 + bob;
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(bx + 2, by + 16, 46, 16);
-    ctx.fillRect(bx + 8, by + 30, 34, 6);
-    ctx.fillStyle = PALETTE.woodPlank;
-    ctx.fillRect(bx + 4, by + 18, 42, 12);
-    ctx.fillStyle = PALETTE.soilDark;
-    ctx.fillRect(bx + 10, by + 20, 30, 8);
-    // Boat benches & coiled rope
-    ctx.fillStyle = PALETTE.woodTrim;
-    ctx.fillRect(bx + 16, by + 18, 4, 11);
-    ctx.fillRect(bx + 30, by + 18, 4, 11);
-    // Furled cream sail & mast with warm bow lantern
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(bx + 23, by - 8, 4, 28);
-    ctx.fillStyle = PALETTE.uiText;
-    ctx.fillRect(bx + 27, by - 4, 14, 18);
-    ctx.fillStyle = PALETTE.fog;
-    ctx.fillRect(bx + 29, by, 10, 12);
-    // Glowing bow lantern
+    if (signImg && signImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        signImg,
+        0,
+        0,
+        signImg.naturalWidth,
+        signImg.naturalHeight,
+        Math.round(x - 14),
+        Math.round(y - 8),
+        38,
+        42
+      );
+    } else {
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(x + 2, y + 10, 4, 24);
+      ctx.fillRect(x - 2, y + 6, 16, 12);
+      ctx.fillStyle = PALETTE.uiGold;
+      ctx.fillRect(x + 2, y + 10, 8, 2);
+    }
+
+    // 2. Moored East Boat (HD PNG barco_leste.png when present, or smooth sculpted curved coastal boat)
+    const bx = Math.round(x + 18);
+    const by = Math.round(y + 8 + bob);
+    if (boatImg && boatImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        boatImg,
+        0,
+        0,
+        boatImg.naturalWidth,
+        boatImg.naturalHeight,
+        bx - 4,
+        by - 12,
+        74,
+        56
+      );
+      return;
+    }
+
+    // Sculpted curved wooden sloop (no crude blocky rectangles) with gentle bobbing & bow lantern
+    ctx.save();
+    // Rippling water reflection beneath hull
+    ctx.strokeStyle = 'rgba(215, 242, 246, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(bx + 26, by + 35, 30, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Curved timber hull silhouette
+    ctx.fillStyle = '#3B281E';
+    ctx.beginPath();
+    ctx.moveTo(bx + 2, by + 20);
+    ctx.quadraticCurveTo(bx + 26, by + 16, bx + 54, by + 18);
+    ctx.quadraticCurveTo(bx + 48, by + 36, bx + 26, by + 36);
+    ctx.quadraticCurveTo(bx + 6, by + 35, bx + 2, by + 20);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner deck planking & benches
+    ctx.fillStyle = '#6A4A35';
+    ctx.beginPath();
+    ctx.moveTo(bx + 6, by + 21);
+    ctx.quadraticCurveTo(bx + 26, by + 18, bx + 48, by + 20);
+    ctx.quadraticCurveTo(bx + 42, by + 31, bx + 26, by + 31);
+    ctx.quadraticCurveTo(bx + 10, by + 30, bx + 6, by + 21);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#8F6A4A';
+    ctx.fillRect(bx + 16, by + 20, 4, 10);
+    ctx.fillRect(bx + 32, by + 20, 4, 10);
+
+    // Tapered mast & billowing furled cream canvas sail
+    ctx.fillStyle = '#3B281E';
+    ctx.fillRect(bx + 24, by - 10, 3, 30);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.beginPath();
+    ctx.moveTo(bx + 27, by - 7);
+    ctx.quadraticCurveTo(bx + 46, by + 1, bx + 42, by + 15);
+    ctx.quadraticCurveTo(bx + 34, by + 13, bx + 27, by + 15);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm brass bow lantern
     const flick = Math.sin(time * 5.2) > 0 ? PALETTE.lampCore : PALETTE.lamp;
     ctx.fillStyle = flick;
-    ctx.fillRect(bx + 45, by + 14, 4, 5);
+    ctx.beginPath();
+    ctx.arc(bx + 51, by + 17, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   /**

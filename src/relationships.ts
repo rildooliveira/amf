@@ -454,6 +454,30 @@ export function evaluateGiftPreference(
     return { tier: 'love', affinityDelta: 90 };
   }
 
+  // FASE 3B: Hidromel Real é um presente amado por todos os moradores adultos do vale!
+  if (itemId === 'food_royal_mead') {
+    return { tier: 'love', affinityDelta: 85 };
+  }
+
+  // FASE 3B: Relíquias antigas da Mina encantam historiadores, místicos e moradores curiosos
+  if (itemId === 'relic_fossil_bruma' || itemId === 'relic_sol_antigo') {
+    if (
+      npcId === 'gideon' ||
+      npcId === 'bartolomeu' ||
+      npcId === 'vespera' ||
+      npcId === 'henrique' ||
+      npcId === 'bento'
+    ) {
+      return { tier: 'love', affinityDelta: 90 };
+    }
+    return { tier: 'like', affinityDelta: 55 };
+  }
+
+  // FASE 3B: Produtos artesanais da Prensa (Geleia Artesanal e Queijo)
+  if (itemId === 'food_artisan_jam' || itemId === 'proc_artisan_cheese') {
+    return { tier: 'like', affinityDelta: 55 };
+  }
+
   if (npcId === 'henrique') {
     if (itemId === 'food_flower_tea' || itemId === 'rare_herb' || itemId === 'flower_lavanda_cinza') {
       return { tier: 'love', affinityDelta: 85 };

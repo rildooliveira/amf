@@ -117,6 +117,28 @@ export function NpcActionMenu({
             </button>
           )}
 
+          {menu.availableOptions.includes('awaken_golem') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'awaken_golem'}
+              onMouseEnter={() => onSelectOption('awaken_golem')}
+              onClick={() => onConfirm('awaken_golem')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'awaken_golem'
+                  ? 'bg-[#1E3A2E] border-2 border-[#3FE0A0] text-[#3FE0A0]'
+                  : 'bg-[#17241E] border border-[#3FE0A0]/45 text-[#3FE0A0]/90 hover:border-[#3FE0A0]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-[#3FE0A0]" aria-hidden="true" />
+                <span>
+                  {language === 'pt-BR' ? 'Despertar Golem de Musgo' : 'Awaken Moss Golem'}
+                </span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
           {menu.availableOptions.includes('church_charity') && (
             <button
               type="button"

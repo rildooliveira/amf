@@ -27,8 +27,10 @@ import {
 import {
   formatGearBonusSummary,
   GEAR_STATS_CATALOG,
+  getToolDisplayName,
   getToolTierDef,
-  TOOL_UPGRADE_TIERS,
+  getToolTooltipDescription,
+  getToolUpgradeRecipe,
 } from '../equipment';
 import { TranslationDictionary } from '../game/i18n';
 import { NPC_CATALOG } from '../relationships';
@@ -602,20 +604,26 @@ export function ShopModal({
             </div>
           </div>
         ) : snapshot.shopTab === 'upgrades' && isForge ? (
-          /* ================= STAGE 11B-2: 5-LEVEL TOOL UPGRADES TAB ================= */
+          /* ================= STAGE 3B: 4-LEVEL MASTER TOOL UPGRADES TAB ================= */
           <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
             <div className="flex flex-col gap-1.5">
               {UPGRADABLE_TOOLS.map((toolId, idx) => {
                 const def = ITEM_CATALOG[toolId];
-                const curLevel = snapshot.toolLevels[toolId] ?? 1;
+                const curLevel = Math.min(4, snapshot.toolLevels[toolId] ?? 1);
                 const curTier = getToolTierDef(curLevel);
-                const nextTier = curLevel < 5 ? TOOL_UPGRADE_TIERS[curLevel] : null;
+                const nextTier = getToolUpgradeRecipe(toolId, curLevel + 1);
                 const isFocused = snapshot.shopSelectedIndex === idx;
                 const matCount = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
+                const secCount = nextTier?.secondaryMaterialId
+                  ? countOwnedItem(nextTier.secondaryMaterialId)
+                  : 0;
                 const canAfford =
                   nextTier !== null &&
                   snapshot.gold >= nextTier.costGold &&
-                  (!nextTier.materialId || matCount >= nextTier.materialQty);
+                  (!nextTier.materialId || matCount >= nextTier.materialQty) &&
+                  (!nextTier.secondaryMaterialId ||
+                    secCount >= (nextTier.secondaryMaterialQty ?? 0));
+                const displayName = getToolDisplayName(toolId, curLevel, lang, def.names[lang]);
 
                 return (
                   <button
@@ -634,19 +642,23 @@ export function ShopModal({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center">
-                        <HotbarItemIcon itemId={toolId} className="w-7 h-7 pixel-canvas" />
+                        <HotbarItemIcon
+                          itemId={toolId}
+                          toolLevel={curLevel}
+                          className="w-7 h-7 pixel-canvas"
+                        />
                       </div>
                       <div className="min-w-0">
                         <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
-                          {def.names[lang]}
+                          {displayName}
                         </div>
-                        <div className="font-pixel text-[10px] mt-0.5 flex items-center gap-1.5">
+                        <div className="font-pixel text-[10px] mt-0.5 flex items-center gap-1.5 truncate">
                           <span style={{ color: curTier.accentColor }}>
-                            Nv.{curLevel} {curTier.names[lang]}
+                            Nv.{curLevel}/4
                           </span>
                           {nextTier && (
-                            <span className="text-[#EFE4CE]/65">
-                              → Nv.{nextTier.level} {nextTier.names[lang]}
+                            <span className="text-[#EFE4CE]/70 truncate">
+                              → {nextTier.names[lang]}
                             </span>
                           )}
                         </div>
@@ -663,7 +675,7 @@ export function ShopModal({
                       </span>
                     ) : (
                       <span className="font-pixel font-bold text-[10px] text-[#3FE0A0] whitespace-nowrap">
-                        MAX
+                        ★ MAX
                       </span>
                     )}
                   </button>
@@ -674,44 +686,63 @@ export function ShopModal({
             {(() => {
               const focusToolId = UPGRADABLE_TOOLS[snapshot.shopSelectedIndex] ?? UPGRADABLE_TOOLS[0];
               const def = ITEM_CATALOG[focusToolId];
-              const curLevel = snapshot.toolLevels[focusToolId] ?? 1;
+              const curLevel = Math.min(4, snapshot.toolLevels[focusToolId] ?? 1);
               const curTier = getToolTierDef(curLevel);
-              const nextTier = curLevel < 5 ? TOOL_UPGRADE_TIERS[curLevel] : null;
+              const nextTier = getToolUpgradeRecipe(focusToolId, curLevel + 1);
               const isAreaTool = focusToolId === 'hoe' || focusToolId === 'watering_can';
               const matDef = nextTier?.materialId ? ITEM_CATALOG[nextTier.materialId] : null;
               const matOwned = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
+              const secDef = nextTier?.secondaryMaterialId
+                ? ITEM_CATALOG[nextTier.secondaryMaterialId]
+                : null;
+              const secOwned = nextTier?.secondaryMaterialId
+                ? countOwnedItem(nextTier.secondaryMaterialId)
+                : 0;
               const canUpgrade =
                 nextTier !== null &&
                 snapshot.gold >= nextTier.costGold &&
-                (!nextTier.materialId || matOwned >= nextTier.materialQty);
+                (!nextTier.materialId || matOwned >= nextTier.materialQty) &&
+                (!nextTier.secondaryMaterialId ||
+                  secOwned >= (nextTier.secondaryMaterialQty ?? 0));
+              const displayName = getToolDisplayName(focusToolId, curLevel, lang, def.names[lang]);
+              const currentDesc = getToolTooltipDescription(
+                focusToolId,
+                curLevel,
+                lang,
+                isAreaTool ? curTier.areaSummary[lang] : curTier.strikeSummary[lang]
+              );
 
               return (
                 <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
                   <div className="flex flex-col gap-2">
                     <div className="flex items-start gap-2.5">
                       <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#3FE0A0]/70 flex items-center justify-center">
-                        <HotbarItemIcon itemId={focusToolId} className="w-8 h-8 pixel-canvas" />
+                        <HotbarItemIcon
+                          itemId={focusToolId}
+                          toolLevel={nextTier ? nextTier.level : curLevel}
+                          className="w-8 h-8 pixel-canvas"
+                        />
                       </div>
                       <div className="min-w-0">
                         <div
                           className="font-pixel text-[10px] font-bold mb-0.5"
                           style={{ color: curTier.accentColor }}
                         >
-                          {t.toolUpgradeCurrentLabel}: Nv.{curLevel} {curTier.names[lang]}
+                          {t.toolUpgradeCurrentLabel}: Nv.{curLevel}/4 {curTier.names[lang]}
                         </div>
                         <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
-                          {def.names[lang]}
+                          {displayName}
                         </h3>
                       </div>
                     </div>
 
                     <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
-                      {isAreaTool ? curTier.areaSummary[lang] : curTier.strikeSummary[lang]}
+                      {currentDesc}
                     </p>
 
                     {nextTier ? (
                       <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-[11px]">
-                        <div className="text-[#3FE0A0] font-bold">
+                        <div className="font-bold" style={{ color: nextTier.accentColor }}>
                           {t.toolUpgradeNextLabel}: Nv.{nextTier.level} {nextTier.names[lang]}
                         </div>
                         <div className="text-[#EFE4CE]/85 font-ui text-xs">
@@ -743,10 +774,24 @@ export function ShopModal({
                             </span>
                           </div>
                         )}
+                        {secDef && nextTier.secondaryMaterialQty && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#EFE4CE]/75 truncate">{secDef.names[lang]}</span>
+                            <span
+                              className={`font-bold tabular-nums ${
+                                secOwned >= nextTier.secondaryMaterialQty
+                                  ? 'text-[#3FE0A0]'
+                                  : 'text-[#E87A7A]'
+                              }`}
+                            >
+                              {secOwned} / {nextTier.secondaryMaterialQty}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="pt-2 border-t border-[#4A3528]/80 font-pixel text-xs text-[#3FE0A0]">
-                        {t.toolUpgradeMaxBadge}
+                        ★ {t.toolUpgradeMaxBadge}
                       </div>
                     )}
                   </div>

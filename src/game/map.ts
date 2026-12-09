@@ -60,6 +60,7 @@ export type PropKind =
   | 'lantern-post'
   | 'iron-lamp'
   | 'rock'
+  | 'farm-twig'
   | 'shipping-box'
   | 'town-hall'
   | 'notice-board'
@@ -174,7 +175,9 @@ export type PropKind =
   | 'vespera'
   | 'cabana-bruxa'
   | 'esgoto-saida-rio'
-  | 'cogumelo-pantano';
+  | 'cogumelo-pantano'
+  // Stage 3B: Mountain Mine Shaft Entrance
+  | 'mine-entrance';
 
 export interface WorldProp {
   id: string;
@@ -542,6 +545,7 @@ export class GameMap {
   public waterfallOverlookZone: ZonePoint | null = null;
   public sewerEntranceZone: ZonePoint | null = null;
   public shadowMerchantZone: ZonePoint | null = null;
+  public mineEntranceZone: ZonePoint | null = null;
 
   // 3 Social Hubs Interactive Zones (Samira's Salon Chairs, Tavern 3 Games, Arcade 2.0 6 Machines + Claw + Prizes)
   public salonChairZones: ZonePoint[] = [];
@@ -714,23 +718,8 @@ export class GameMap {
       this.tileSeeds.push(rowSeeds);
     }
 
-    // 2. Central prepared fertile soil area (13x6 = 78 farmable plots)
-    const soilStartC = 6;
-    const soilStartR = 10;
-    const soilW = 13;
-    const soilH = 6;
-    for (let r = soilStartR; r < soilStartR + soilH; r++) {
-      for (let c = soilStartC; c < soilStartC + soilW; c++) {
-        this.setTile(c, r, TileType.Soil);
-        this.farmPlots.set(`${c},${r}`, {
-          col: c,
-          row: r,
-          tilled: true,
-          watered: false,
-          cropId: null,
-        });
-      }
-    }
+    // 2. Open Stardew-style Farm Meadow (players can hoe & plant on ANY unobstructed grass tile!)
+    // A clean 6x6 grass clearing (cols 8..13, rows 8..13) stays obstacle-free in front of the Farmhouse door.
 
     // 3. Cobblestone road network (#363D4A) + Craft Yard apron beside the Barn + Expanded East Road to Square
     this.fillRectTiles(2, 8, 3, 4, TileType.Cobblestone);
@@ -1098,17 +1087,7 @@ export class GameMap {
     this.addIronLamp(38, 9, 2);
     this.addLanternPost(5, 10);
 
-    // 9b. Spacious East Farm Wooden Corral (cols 30..43, rows 13..25) with wide West gate (rows 17..18)
-    for (let c = 30; c <= 43; c++) {
-      this.addHorizontalFence(c, 13);
-      this.addHorizontalFence(c, 25);
-    }
-    for (let r = 14; r <= 24; r++) {
-      if (r !== 17 && r !== 18) {
-        this.addVerticalFence(30, r);
-      }
-      this.addVerticalFence(43, r);
-    }
+    // 9b. Open Meadow Pasture (wooden corral fences removed so the entire Farm meadow is free-form arable!)
     this.addGatePost(29, 16);
     this.addGatePost(29, 19);
 
@@ -1179,13 +1158,48 @@ export class GameMap {
     this.colliders.push({ x: stabX + 12, y: stabY + 42, w: stabW - 24, h: stabH - 48 });
     this.barnLivestockZone = { x: stabX + stabW * 0.5, y: stabY + stabH + 10, radius: 58 };
 
-    // Breakable farm rocks (require Iron Pickaxe to mine Stone & occasional Copper Ore)
-    this.addRock(3 * T + 8, 15 * T + 10, 1, true);
-    this.addRock(5 * T + 14, 16 * T + 6, 0, true);
-    this.addRock(23 * T + 18, 15 * T + 14, 1, true);
-    this.addRock(10 * T + 12, 23 * T + 8, 0, true);
-    this.addRock(18 * T + 10, 26 * T + 12, 1, true);
-    this.addRock(28 * T + 10, 26 * T + 8, 0, true);
+    // Breakable Stardew-style Farm Rocks (pedra_fazenda.png — 2 Pickaxe hits -> +2 Stone & sparks)
+    // Strictly outside the 6x6 Farmhouse door clearing (cols 8..13, rows 8..13) & roads
+    const farmRocks: Array<[number, number, number]> = [
+      [3, 15, 1],
+      [5, 16, 0],
+      [7, 15, 1],
+      [15, 13, 0],
+      [17, 16, 1],
+      [23, 15, 1],
+      [10, 23, 0],
+      [18, 26, 1],
+      [28, 26, 0],
+      [32, 16, 1],
+      [36, 19, 0],
+      [39, 14, 1],
+      [34, 23, 0],
+      [15, 20, 1],
+    ];
+    for (const [rc, rr, rv] of farmRocks) {
+      this.addRock(rc * T + 4, rr * T + 6, rv, true);
+    }
+
+    // Breakable Stardew-style Farm Twigs & Stumps (galhos_toco_fazenda.png — 2 Axe hits -> +2 Wood)
+    const farmTwigs: Array<[number, number, number]> = [
+      [6, 14, 0],
+      [14, 15, 1],
+      [16, 12, 0],
+      [19, 16, 1],
+      [8, 19, 0],
+      [12, 20, 1],
+      [21, 18, 0],
+      [26, 22, 1],
+      [31, 14, 0],
+      [35, 16, 1],
+      [38, 21, 0],
+      [41, 15, 1],
+      [15, 25, 0],
+      [25, 27, 1],
+    ];
+    for (const [tc, tr, tv] of farmTwigs) {
+      this.addFarmTwig(tc * T + 4, tr * T + 4, tv);
+    }
 
     // Reachable choppable Oak, Pine & Fruit trees inside Deep-Root Farm clearings (dense lush valley!)
     this.addTree(25 * T + 12, 14 * T + 14, 0, true, 'apple');
@@ -4227,8 +4241,38 @@ export class GameMap {
       phase: 0.4,
     });
 
-    // Mountain framing along cliffs
+    // Stage 3B: Mountain Mine Entrance (Minas de Cinzaverde — 10 Procedural Floors + Elevator)
+    const mineX = 12 * T;
+    const mineY = 1.5 * T;
+    const mineW = 4 * T;
+    const mineH = 3 * T;
+    this.props.push({
+      id: 'quarry-mine-entrance',
+      kind: 'mine-entrance',
+      x: mineX,
+      y: mineY,
+      w: mineW,
+      h: mineH,
+      sortY: mineY + mineH - 4,
+    });
+    this.mineEntranceZone = {
+      x: mineX + mineW * 0.5,
+      y: mineY + mineH + 14,
+      radius: 56,
+    };
+    this.lights.push({
+      x: mineX + mineW * 0.5,
+      y: mineY + mineH - 16,
+      radius: 96,
+      color: 'rune',
+      intensity: 0.72,
+      flickerSpeed: 2.6,
+      phase: 1.2,
+    });
+
+    // Mountain framing along cliffs (leave Mine Entrance arch cols 11..16 clear!)
     for (let c = 1; c < this.cols - 1; c += 3) {
+      if (c >= 10 && c <= 17) continue;
       this.addMountainRock(c * T, 1 * T + 6, c % 3, false);
     }
     this.addIronLamp(12, 15, 0);
@@ -4678,7 +4722,33 @@ export class GameMap {
     });
   }
 
+  /**
+   * Strict water/riverbank/bridge guard preventing any tree, bush, rock, or debris
+   * from ever spawning inside river water, ocean waves, wooden bridges, or river edges.
+   */
+  private isTileNearWaterOrBridge(col: number, row: number, checkNeighbors: boolean): boolean {
+    const tile = this.tiles[row]?.[col];
+    if (tile === TileType.Water || tile === TileType.WoodFloor) return true;
+    if (checkNeighbors) {
+      const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+      for (const [dc, dr] of dirs) {
+        const nt = this.tiles[row + dr]?.[col + dc];
+        if (nt === TileType.Water) return true;
+      }
+    }
+    return false;
+  }
+
   private addRock(x: number, y: number, variant: number, breakable = false): void {
+    const tc = Math.floor((x + 12) / this.tileSize);
+    const tr = Math.floor((y + 10) / this.tileSize);
+    if (this.isTileNearWaterOrBridge(tc, tr, true)) return;
+
     const col: Rect = {
       x: x + 3,
       y: y + 6,
@@ -4686,7 +4756,7 @@ export class GameMap {
       h: 10,
     };
     this.props.push({
-      id: `rock-${x}-${y}`,
+      id: `rock-${x}-${y}-${this.props.length}`,
       kind: 'rock',
       x,
       y,
@@ -4703,13 +4773,47 @@ export class GameMap {
     this.colliders.push(col);
   }
 
+  private addFarmTwig(x: number, y: number, variant: number): void {
+    const tc = Math.floor((x + 14) / this.tileSize);
+    const tr = Math.floor((y + 14) / this.tileSize);
+    if (this.isTileNearWaterOrBridge(tc, tr, true)) return;
+
+    const col: Rect = {
+      x: x + 4,
+      y: y + 8,
+      w: 20,
+      h: 12,
+    };
+    this.props.push({
+      id: `twig-${x}-${y}-${this.props.length}`,
+      kind: 'farm-twig',
+      x,
+      y,
+      w: 28,
+      h: 24,
+      sortY: y + 18,
+      variant,
+      breakable: true,
+      hp: 2,
+      maxHp: 2,
+      shakeTimer: 0,
+      colliderRef: col,
+    });
+    this.colliders.push(col);
+  }
+
   private addTree(
     x: number,
     y: number,
     variant: number,
-    choppable = false,
+    _choppable = true,
     treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress'
   ): void {
+    // Strict river/sea/bridge check on trunk tile AND its 4 orthogonal neighbors
+    const trunkCol = Math.floor((x + 22) / this.tileSize);
+    const trunkRow = Math.floor((y + 22) / this.tileSize);
+    if (this.isTileNearWaterOrBridge(trunkCol, trunkRow, true)) return;
+
     const resolvedStyle: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress' =
       treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
     // EVERY tree has a solid compact trunk-base collider so nobody walks through trunks,
@@ -4723,6 +4827,7 @@ export class GameMap {
     this.colliders.push(col);
 
     const isFruitTree = resolvedStyle === 'pinecone' || resolvedStyle === 'apple';
+    // Global Axe Rule: EVERY tree across all outdoor maps is choppable (4 hits -> stump -> 2 hits remove stump)!
     this.props.push({
       id: `tree-${x}-${y}-${this.props.length}`,
       kind: 'tree',
@@ -4736,9 +4841,9 @@ export class GameMap {
       harvestKind: isFruitTree ? resolvedStyle : undefined,
       harvested: isFruitTree ? false : undefined,
       regrowDaysLeft: isFruitTree ? 0 : undefined,
-      choppable,
-      hp: choppable ? 4 : undefined,
-      maxHp: choppable ? 4 : undefined,
+      choppable: true,
+      hp: 4,
+      maxHp: 4,
       stump: false,
       shakeTimer: 0,
       colliderRef: col,
@@ -4746,6 +4851,10 @@ export class GameMap {
   }
 
   private addSwampMushroom(x: number, y: number, variant = 0): void {
+    const tc = Math.floor((x + 18) / this.tileSize);
+    const tr = Math.floor((y + 18) / this.tileSize);
+    if (this.isTileNearWaterOrBridge(tc, tr, false)) return;
+
     this.props.push({
       id: `swamp-mush-${x}-${y}-${this.props.length}`,
       kind: 'cogumelo-pantano',
@@ -5087,6 +5196,11 @@ export class GameMap {
     solid = false,
     _harvestable = true
   ): void {
+    // Strict river/sea/bridge guard so bushes never invade water
+    const tc = Math.floor((x + 28) / this.tileSize);
+    const tr = Math.floor((y + 26) / this.tileSize);
+    if (this.isTileNearWaterOrBridge(tc, tr, true)) return;
+
     // Stage 2B: 100% of ALL berry bushes across every map are harvestable!
     let col: Rect | undefined;
     if (solid) {
@@ -6008,12 +6122,46 @@ export class GameMap {
     let best: WorldProp | null = null;
     let bestDist = Infinity;
     for (const p of this.props) {
-      if (p.kind !== 'tree' || !p.choppable || p.stump) continue;
+      if (p.kind !== 'tree' || !p.choppable) continue;
       const trunkX = p.x + 22;
       const trunkY = p.sortY - 4;
       const distToTarget = Math.hypot(tx - trunkX, ty - trunkY);
       const distToPlayer = Math.hypot(px - trunkX, py - trunkY);
-      if (distToTarget <= 44 && distToPlayer <= 74 && distToTarget < bestDist) {
+      if (distToTarget <= 46 && distToPlayer <= 78 && distToTarget < bestDist) {
+        best = p;
+        bestDist = distToTarget;
+      }
+    }
+    return best;
+  }
+
+  public findTargetFarmTwig(
+    px: number,
+    py: number,
+    facing: 'north' | 'south' | 'east' | 'west',
+    explicitX?: number,
+    explicitY?: number
+  ): WorldProp | null {
+    const offset =
+      facing === 'north'
+        ? { x: 0, y: -22 }
+        : facing === 'south'
+        ? { x: 0, y: 18 }
+        : facing === 'west'
+        ? { x: -24, y: -4 }
+        : { x: 24, y: -4 };
+    const tx = explicitX ?? px + offset.x;
+    const ty = explicitY ?? py + offset.y;
+
+    let best: WorldProp | null = null;
+    let bestDist = Infinity;
+    for (const p of this.props) {
+      if (p.kind !== 'farm-twig' || !p.breakable) continue;
+      const cx = p.x + p.w * 0.5;
+      const cy = p.y + p.h * 0.55;
+      const distToTarget = Math.hypot(tx - cx, ty - cy);
+      const distToPlayer = Math.hypot(px - cx, py - cy);
+      if (distToTarget <= 34 && distToPlayer <= 62 && distToTarget < bestDist) {
         best = p;
         bestDist = distToTarget;
       }
@@ -6057,16 +6205,36 @@ export class GameMap {
 
   public fellTreeProp(prop: WorldProp): void {
     prop.stump = true;
-    prop.choppable = false;
-    prop.hp = 0;
+    // Keep stump choppable for 2 extra Axe hits so players can clear it completely!
+    prop.choppable = true;
+    prop.hp = 2;
+    prop.maxHp = 2;
     prop.shakeTimer = 0;
     if (prop.colliderRef) {
-      // Shrink stump collider slightly so walking around it feels effortless
-      prop.colliderRef.x += 3;
-      prop.colliderRef.y += 3;
-      prop.colliderRef.w = Math.max(8, prop.colliderRef.w - 6);
-      prop.colliderRef.h = Math.max(6, prop.colliderRef.h - 4);
+      const cIdx = this.colliders.indexOf(prop.colliderRef);
+      if (cIdx >= 0) this.colliders.splice(cIdx, 1);
+      prop.colliderRef = undefined;
     }
+  }
+
+  public removeTreeStumpProp(prop: WorldProp): void {
+    if (prop.colliderRef) {
+      const cIdx = this.colliders.indexOf(prop.colliderRef);
+      if (cIdx >= 0) this.colliders.splice(cIdx, 1);
+      prop.colliderRef = undefined;
+    }
+    const pIdx = this.props.indexOf(prop);
+    if (pIdx >= 0) this.props.splice(pIdx, 1);
+  }
+
+  public breakFarmTwigProp(prop: WorldProp): void {
+    if (prop.colliderRef) {
+      const cIdx = this.colliders.indexOf(prop.colliderRef);
+      if (cIdx >= 0) this.colliders.splice(cIdx, 1);
+      prop.colliderRef = undefined;
+    }
+    const pIdx = this.props.indexOf(prop);
+    if (pIdx >= 0) this.props.splice(pIdx, 1);
   }
 
   public breakRockProp(prop: WorldProp): void {
@@ -6076,6 +6244,112 @@ export class GameMap {
     }
     const pIdx = this.props.indexOf(prop);
     if (pIdx >= 0) this.props.splice(pIdx, 1);
+  }
+
+  /**
+   * Free-form Farm Tilling validator: allows hoeing & planting on ANY open Farm grass tile
+   * not occupied by buildings, water, stone paths, trees, colliders, or debris.
+   */
+  public canTillFarmTile(col: number, row: number): boolean {
+    if (this.id !== 'farm') return false;
+    if (col < 2 || col >= this.cols - 2 || row < 3 || row >= this.rows - 3) return false;
+    const tile = this.tiles[row]?.[col];
+    if (tile !== TileType.Grass && tile !== TileType.GrassWild && tile !== TileType.Soil) {
+      return false;
+    }
+    const T = this.tileSize;
+    const box: Rect = { x: col * T + 5, y: row * T + 5, w: T - 10, h: T - 10 };
+    for (const c of this.colliders) {
+      if (box.x < c.x + c.w && box.x + box.w > c.x && box.y < c.y + c.h && box.y + box.h > c.y) {
+        return false;
+      }
+    }
+    for (const d of this.doors) {
+      if (Math.hypot(col * T + 16 - d.x, row * T + 16 - d.y) < 30) {
+        return false;
+      }
+    }
+    for (const g of this.tallGrassNodes) {
+      if (!g.cut && Math.floor(g.x / T) === col && Math.floor(g.y / T) === row) {
+        return false;
+      }
+    }
+    for (const p of this.props) {
+      if (p.kind === 'dense-bush' || p.kind === 'tree' || p.kind === 'rock' || p.kind === 'farm-twig') {
+        const px = p.x + p.w * 0.5;
+        const py = p.sortY - 6;
+        if (Math.hypot(col * T + 16 - px, row * T + 16 - py) < 22) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Finds the nearest interactive park/church/waterfall bench (`banco_praca.png`) for `[E] Sentar`.
+   */
+  public getNearestBench(px: number, py: number, radius = 56): WorldProp | null {
+    let best: WorldProp | null = null;
+    let bestDist = Infinity;
+    for (const p of this.props) {
+      if (p.kind !== 'stone-bench') continue;
+      const cx = p.x + p.w * 0.5;
+      const cy = p.y + p.h * 0.6;
+      const dist = Math.hypot(px - cx, py - cy);
+      if (dist <= radius && dist < bestDist) {
+        best = p;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Guarantees a 100% walkable, non-colliding spawn point on map entry (at least `marginTiles`
+   * inside outdoor borders so the player never spawns on a trigger edge, tree, or water tile).
+   */
+  public findSafeWalkableSpawn(
+    targetX: number,
+    targetY: number,
+    isInterior = false
+  ): { x: number; y: number } {
+    const T = this.tileSize;
+    const minX = isInterior ? 48 : 2.2 * T;
+    const maxX = isInterior ? this.width - 48 : this.width - 2.2 * T;
+    const minY = isInterior ? 96 : 2.2 * T;
+    const maxY = isInterior ? this.height - 32 : this.height - 2.2 * T;
+    const baseX = Math.max(minX, Math.min(maxX, targetX));
+    const baseY = Math.max(minY, Math.min(maxY, targetY));
+
+    const isFree = (cx: number, cy: number): boolean => {
+      if (cx < minX || cx > maxX || cy < minY || cy > maxY) return false;
+      const col = Math.floor(cx / T);
+      const row = Math.floor((cy - 4) / T);
+      if (!isInterior) {
+        const tile = this.tiles[row]?.[col];
+        if (tile === TileType.Water) return false;
+      }
+      const hb: Rect = { x: cx - 7, y: cy - 10, w: 14, h: 10 };
+      for (const c of this.colliders) {
+        if (hb.x < c.x + c.w && hb.x + hb.w > c.x && hb.y < c.y + c.h && hb.y + hb.h > c.y) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    if (isFree(baseX, baseY)) return { x: baseX, y: baseY };
+
+    for (let rad = 16; rad <= 220; rad += 16) {
+      for (let step = 0; step < 16; step++) {
+        const angle = (step / 16) * Math.PI * 2;
+        const nx = baseX + Math.cos(angle) * rad;
+        const ny = baseY + Math.sin(angle) * rad;
+        if (isFree(nx, ny)) return { x: nx, y: ny };
+      }
+    }
+    return { x: baseX, y: baseY };
   }
 
   /**
@@ -6521,18 +6795,30 @@ export class GameMap {
     const T = this.tileSize;
     this.tallGrassNodes = [];
     if (this.id === 'farm') {
+      // 22 Stardew-style Tall Grass / Weed tufts scattered across open Farm grass
+      // (strictly outside the 6x6 clean Farmhouse door clearing cols 8..13, rows 8..13)
       const spots: Array<[number, number]> = [
+        [6, 15],
         [7, 17],
         [8, 18],
         [10, 17],
         [12, 18],
         [15, 17],
         [17, 18],
+        [18, 14],
+        [20, 15],
         [22, 15],
         [24, 16],
         [23, 21],
         [14, 22],
+        [16, 24],
         [27, 22],
+        [29, 19],
+        [31, 18],
+        [33, 20],
+        [35, 14],
+        [37, 17],
+        [40, 19],
         [28, 8],
       ];
       spots.forEach(([c, r], idx) => {

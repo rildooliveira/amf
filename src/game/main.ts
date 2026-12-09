@@ -102,9 +102,10 @@ import {
   EQUIP_SLOT_ORDER,
   EquipmentLoadout,
   getGearDef,
+  getToolDisplayName,
   getToolTierDef,
+  getToolUpgradeRecipe,
   isEquippableGear,
-  TOOL_UPGRADE_TIERS,
   UnlockedExpansions,
 } from '../equipment';
 import {
@@ -137,6 +138,13 @@ import {
 } from '../pronouns';
 import { TimeManager } from '../time';
 import { AchievementId, AchievementsSystem } from './achievements';
+import {
+  FarmAutomationSystem,
+  getMachineKindTitle,
+  MACHINE_CRAFT_RECIPES,
+  MossGolemTask,
+  PlaceableMachineKind,
+} from './automation';
 import { CardCollectionSystem, LEGEND_CARDS_CATALOG } from './cards';
 import {
   ATTRIBUTE_CATALOG,
@@ -194,12 +202,13 @@ import {
   ExpansionBlockadeZone,
   GameMap,
   NpcEntity,
+  TileType,
   TownCitizenEntity,
   WildFlowerNode,
   WorldAnimalEntity,
   WorldProp,
 } from './map';
-import { MINE_CONFIG, MinesSystem } from './mines';
+import { ELEVATOR_CHECKPOINTS, MINE_CONFIG, MinesSystem } from './mines';
 import { Player } from './player';
 import { Renderer } from './renderer';
 
@@ -214,6 +223,7 @@ interface ActiveToast extends NotificationToast {
 
 const LEDGER_TABS_ORDER: LedgerTab[] = [
   'inventory',
+  'crafting',
   'character',
   'map',
   'cards',
@@ -246,7 +256,7 @@ const PAUSE_OPTIONS: readonly PauseOptionId[] = [
   'import',
   'language',
 ];
-const ELEVATOR_FLOORS: readonly number[] = [1, 5, 10];
+const ELEVATOR_FLOORS: readonly number[] = ELEVATOR_CHECKPOINTS;
 
 export class GameEngine {
   public readonly assets: AssetManager;
@@ -279,6 +289,7 @@ export class GameEngine {
   public readonly dialogue: DialogueManager;
   public readonly fishing: FishingMinigameSystem;
   public readonly mines: MinesSystem;
+  public readonly automation: FarmAutomationSystem;
   public readonly renderer: Renderer;
 
   private gameState: GameState = 'TITLE_MENU';
@@ -376,6 +387,8 @@ export class GameEngine {
   private scene02Completed = false;
   private mapFadePhase: MapFadePhase = 'none';
   private mapFadeSpeed = 4.5;
+  private mapTransitionCooldown = 0;
+  private benchEnergyAccum = 0;
   private pendingMapTarget: {
     mapId: MapId;
     spawnX: number;
@@ -441,6 +454,12 @@ export class GameEngine {
   // Stage 3A: Monthly Calendar, 4 Seasonal Festivals, NPC Birthdays & Storm Thunder Timer
   private calendarOpen = false;
   private completedFestivalKeys = new Set<string>();
+  // Stage 3B: Automation Machines, Moss Golems, Master Tool Charged Mode & Quarry Mine Origin
+  private golemModalMode: 'awaken' | 'configure' | null = null;
+  private golemModalTargetId: string | null = null;
+  private activePlacedMachineId: string | null = null;
+  private chargedToolMode = false;
+  private mineEntryOrigin: 'farm' | 'quarry' = 'farm';
   private thunderTimer = 14;
   private morningRainWateredCount = 0;
 
@@ -491,6 +510,7 @@ export class GameEngine {
     this.dialogue = new DialogueManager();
     this.fishing = new FishingMinigameSystem();
     this.mines = new MinesSystem();
+    this.automation = new FarmAutomationSystem();
     this.renderer = new Renderer(canvas, this.map, this.assets);
     this.titleFocus = initialLanguage === 'pt-BR' ? 'lang-pt' : 'lang-en';
     this.playerName = getDefaultPlayerName(initialLanguage);
@@ -828,6 +848,14 @@ export class GameEngine {
       faintOverlayMessage: this.faintOverlayMessage,
       animalFriendship: { ...this.animalFriendship },
       claimedNpcStoryMilestones: Array.from(this.claimedNpcStoryMilestones),
+      placedMachines: this.automation.machines.map((m) => ({ ...m })),
+      mossGolems: this.automation.golems.map((g) => ({ ...g })),
+      golemModalMode: this.golemModalMode,
+      golemModalTargetId: this.golemModalTargetId,
+      activePlacedMachineId: this.activePlacedMachineId,
+      chargedToolMode: this.chargedToolMode,
+      wateringCanWater: this.farming.wateringCanWater,
+      wateringCanMaxWater: this.farming.getWateringCanMaxWater(this.toolLevels.watering_can),
     };
   }
 
@@ -979,6 +1007,13 @@ export class GameEngine {
         .map(([k, v]) => `${k}:${v}`)
         .join(','),
       snap.faintOverlayMessage ?? '',
+      snap.placedMachines.map((m) => `${m.id}:${m.status}:${Math.floor(m.elapsedMinutes)}`).join(','),
+      snap.mossGolems.map((g) => `${g.id}:${g.task}:${g.itemsProcessedToday}`).join(','),
+      snap.golemModalMode ?? 'none',
+      snap.golemModalTargetId ?? 'none',
+      snap.activePlacedMachineId ?? 'none',
+      snap.chargedToolMode ? '1' : '0',
+      `${snap.wateringCanWater}/${snap.wateringCanMaxWater}`,
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1033,6 +1068,8 @@ export class GameEngine {
       this.craftingOpenStation !== null ||
       this.civicBoardOpen ||
       this.npcActionMenu !== null ||
+      this.golemModalMode !== null ||
+      this.activePlacedMachineId !== null ||
       this.sleepPromptOpen ||
       this.cardLoreModalId !== null ||
       this.sleepFadePhase !== 'none' ||
@@ -1254,12 +1291,19 @@ export class GameEngine {
       this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * speed);
       if (this.fadeAlpha >= 1 && this.pendingMapTarget) {
         const target = this.pendingMapTarget;
+        this.player.standUpFromBench();
         this.switchActiveMap(target.mapId);
-        this.player.x = target.spawnX;
-        this.player.y = target.spawnY;
+        const safePos = this.map.findSafeWalkableSpawn(
+          target.spawnX,
+          target.spawnY,
+          isInteriorMap(target.mapId)
+        );
+        this.player.x = safePos.x;
+        this.player.y = safePos.y;
         this.player.facing = target.facing;
         this.player.dustParticles = [];
         this.pendingMapTarget = null;
+        this.mapTransitionCooldown = 0.6;
         this.mapFadePhase = 'fading_in';
         if (speed < 6) {
           this.playTone(523.25, 0.08, 0.04);
@@ -1271,6 +1315,7 @@ export class GameEngine {
       if (this.fadeAlpha <= 0) {
         this.fadeAlpha = 0;
         this.mapFadePhase = 'none';
+        this.mapTransitionCooldown = Math.max(this.mapTransitionCooldown, 0.6);
         // Auto-trigger Scene 02 on very first arrival in Praça Central de Cinzaverde
         // ONLY while physically on square and both outdoor intro NPCs are present!
         if (this.currentMap === 'square' && !this.scene02Completed) {
@@ -1504,6 +1549,12 @@ export class GameEngine {
     this.completedFestivalKeys.clear();
     this.shopOpen = false;
     this.craftingOpenStation = null;
+    this.golemModalMode = null;
+    this.golemModalTargetId = null;
+    this.activePlacedMachineId = null;
+    if (!this.prologueCompleted) {
+      this.automation.reset();
+    }
     this.civicBoardOpen = false;
     this.npcActionMenu = null;
     this.radialOpen = false;
@@ -1706,6 +1757,9 @@ export class GameEngine {
 
     const availableOptions: NpcMenuOptionId[] = ['talk'];
     if (shopId && introDone) availableOptions.push('shop');
+    if (npc.npcId === 'vespera') {
+      availableOptions.push('awaken_golem');
+    }
     if (npc.npcId === 'tenorio') {
       availableOptions.push('church_charity', 'church_study');
     }
@@ -1769,6 +1823,8 @@ export class GameEngine {
       }
       const shopId = SHOPKEEPER_MAP[npcId];
       if (shopId) this.openShop(shopId);
+    } else if (option === 'awaken_golem') {
+      this.openAwakenGolemModal();
     } else if (option === 'church_charity') {
       this.doTenorioCharity();
     } else if (option === 'church_study') {
@@ -2293,37 +2349,231 @@ export class GameEngine {
 
   public upgradeTool(toolId: UpgradableToolId): void {
     const curLevel = this.toolLevels[toolId];
-    if (curLevel >= 5) return;
+    if (curLevel >= 4) return;
     const nextLevel = (curLevel + 1) as ToolLevel;
-    const nextTier = TOOL_UPGRADE_TIERS.find((t) => t.level === nextLevel);
-    if (!nextTier) return;
+    const recipe = getToolUpgradeRecipe(toolId, nextLevel);
+    if (!recipe) return;
 
     const lang = this.i18n.getLanguage();
-    if (this.farming.gold < nextTier.costGold) {
+    if (this.farming.gold < recipe.costGold) {
       this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
       this.playTone(190, 0.1, 0.055);
       return;
     }
 
-    if (nextTier.materialId && nextTier.materialQty > 0) {
-      const owned = this.farming.getItemCount(nextTier.materialId);
-      if (owned < nextTier.materialQty) {
+    if (recipe.materialId && recipe.materialQty > 0) {
+      if (this.farming.getItemCount(recipe.materialId) < recipe.materialQty) {
         this.pushToast(this.i18n.t('toolUpgradeMissingToast'), 'warning');
         this.playTone(190, 0.1, 0.055);
         return;
       }
-      this.farming.consumeItemsById(nextTier.materialId, nextTier.materialQty);
+    }
+    if (recipe.secondaryMaterialId && recipe.secondaryMaterialQty) {
+      if (this.farming.getItemCount(recipe.secondaryMaterialId) < recipe.secondaryMaterialQty) {
+        this.pushToast(this.i18n.t('toolUpgradeMissingToast'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
     }
 
-    this.farming.gold -= nextTier.costGold;
+    if (recipe.materialId && recipe.materialQty > 0) {
+      this.farming.consumeItemsById(recipe.materialId, recipe.materialQty);
+    }
+    if (recipe.secondaryMaterialId && recipe.secondaryMaterialQty) {
+      this.farming.consumeItemsById(recipe.secondaryMaterialId, recipe.secondaryMaterialQty);
+    }
+
+    this.farming.gold -= recipe.costGold;
     this.toolLevels[toolId] = nextLevel;
-    const toolName = ITEM_CATALOG[toolId].names[lang];
-    const tierName = nextTier.names[lang];
+    if (toolId === 'watering_can') {
+      this.farming.refillWateringCan(nextLevel);
+    }
+    const upgradedName = getToolDisplayName(
+      toolId,
+      nextLevel,
+      lang,
+      ITEM_CATALOG[toolId].names[lang]
+    );
     this.pushToast(
-      `${this.i18n.t('toolUpgradeSuccessToast')}: ${toolName} → ${tierName} (Nv.${nextLevel})!`,
+      `${this.i18n.t('toolUpgradeSuccessToast')}: ${upgradedName} (Nv.${nextLevel})!`,
       'reward'
     );
     this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  // ================= STAGE 3B: MASTER TOOLS, AUTOMATION MACHINES & MOSS GOLEMS =================
+
+  public toggleChargedToolMode(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.chargedToolMode = !this.chargedToolMode;
+    const lang = this.i18n.getLanguage();
+    this.pushToast(
+      this.chargedToolMode
+        ? lang === 'pt-BR'
+          ? 'Modo Carregado ATIVADO (área 3×1 / 3×3 para Enxada e Regador melhorados!)'
+          : 'Charged Tool Mode ON (3×1 / 3×3 area for upgraded Hoe & Watering Can!)'
+        : lang === 'pt-BR'
+        ? 'Modo Carregado DESATIVADO (1 tile por uso)'
+        : 'Charged Tool Mode OFF (single tile)',
+      'affinity'
+    );
+    this.playTone(this.chargedToolMode ? 659.25 : 440, 0.06, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public craftMachineRecipe(recipeId: string): void {
+    const recipe = MACHINE_CRAFT_RECIPES.find((r) => r.id === recipeId);
+    if (!recipe) return;
+    const lang = this.i18n.getLanguage();
+    for (const ing of recipe.ingredients) {
+      if (this.farming.getItemCount(ing.itemId) < ing.quantity) {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Materiais insuficientes para fabricar esta máquina!'
+            : 'Not enough materials to craft this machine!',
+          'warning'
+        );
+        this.playTone(190, 0.09, 0.05);
+        return;
+      }
+    }
+    if (!this.farming.addItemToInventory(recipe.outputItemId, 1)) {
+      this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+    for (const ing of recipe.ingredients) {
+      this.farming.consumeItemsById(ing.itemId, ing.quantity);
+    }
+    this.grantSkillXp('farming', 14);
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Fabricado: ${recipe.names['pt-BR']}! Equipe na barra e use [X]/[Espaço] na Fazenda.`
+        : `Crafted: ${recipe.names.en}! Equip on hotbar and press [X]/[Space] on the Farm.`,
+      'reward'
+    );
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  public openAwakenGolemModal(): void {
+    this.golemModalMode = 'awaken';
+    this.golemModalTargetId = null;
+    this.playTone(523.25, 0.07, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public openConfigureGolemModal(golemId: string): void {
+    this.golemModalMode = 'configure';
+    this.golemModalTargetId = golemId;
+    this.playTone(523.25, 0.06, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeGolemModal(): void {
+    if (!this.golemModalMode) return;
+    this.golemModalMode = null;
+    this.golemModalTargetId = null;
+    this.playTone(380, 0.05, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public awakenMossGolem(): void {
+    const lang = this.i18n.getLanguage();
+    const check = this.automation.canAwakenGolem(this.farming);
+    if (!check.ok) {
+      this.pushToast(
+        check.reason === 'max'
+          ? lang === 'pt-BR'
+            ? 'Você já despertou o máximo de 2 Golens de Musgo ativos!'
+            : 'You already have the maximum of 2 active Moss Golems!'
+          : lang === 'pt-BR'
+          ? 'Faltam materiais (3× Cristal da Bruma, 10× Madeira e 10× Pedra)!'
+          : 'Missing materials (3× Mist Crystal, 10× Wood, and 10× Stone)!',
+        'warning'
+      );
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+    const golem = this.automation.awakenGolem(this.farming, lang);
+    if (!golem) return;
+    this.golemModalMode = null;
+    this.golemModalTargetId = null;
+    this.grantSkillXp('botany', 25);
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `🌿 ${golem.name} despertou! Ele já está trabalhando na sua Fazenda!`
+        : `🌿 ${golem.name} awakened! It is already working on your Farm!`,
+      'reward'
+    );
+    this.playCardDiscoveryChime();
+    this.emitSnapshot(true);
+  }
+
+  public setMossGolemTask(golemId: string, task: MossGolemTask): void {
+    if (!this.automation.setGolemTask(golemId, task)) return;
+    const lang = this.i18n.getLanguage();
+    const taskLabel =
+      task === 'water'
+        ? lang === 'pt-BR'
+          ? 'Regar Plantações'
+          : 'Water Crops'
+        : task === 'harvest'
+        ? lang === 'pt-BR'
+          ? 'Colher Maduros (Baú)'
+          : 'Harvest Mature Crops'
+        : lang === 'pt-BR'
+        ? 'Coletar Produtos Animais'
+        : 'Collect Animal Products';
+    this.pushToast(
+      lang === 'pt-BR' ? `Golem configurado: ${taskLabel}!` : `Golem assigned: ${taskLabel}!`,
+      'reward'
+    );
+    this.golemModalMode = null;
+    this.golemModalTargetId = null;
+    this.playTone(659.25, 0.07, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public openPlacedMachineModal(machineId: string): void {
+    this.activePlacedMachineId = machineId;
+    this.playTone(493.88, 0.06, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public closePlacedMachineModal(): void {
+    if (!this.activePlacedMachineId) return;
+    this.activePlacedMachineId = null;
+    this.playTone(380, 0.05, 0.035);
+    this.emitSnapshot(true);
+  }
+
+  public startPlacedMachineRecipe(machineId: string, recipeId: string): void {
+    const lang = this.i18n.getLanguage();
+    const res = this.automation.startMachineRecipe(machineId, recipeId, this.farming);
+    if (!res.started) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? res.reason === 'busy'
+            ? 'Esta máquina já está trabalhando!'
+            : 'Ingredientes insuficientes na mochila!'
+          : res.reason === 'busy'
+          ? 'This machine is already running!'
+          : 'Not enough ingredients in your backpack!',
+        'warning'
+      );
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+    this.activePlacedMachineId = null;
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Processando: ${res.recipe?.names['pt-BR'] ?? ''}!`
+        : `Processing: ${res.recipe?.names.en ?? ''}!`,
+      'reward'
+    );
+    this.playTone(587.33, 0.07, 0.05);
     this.emitSnapshot(true);
   }
 
@@ -2713,12 +2963,21 @@ export class GameEngine {
       this.coffeeSpeedBuffMinutes = Math.max(0, this.coffeeSpeedBuffMinutes - delta);
     }
     const newlyReady = this.crafting.advanceMinutes(delta);
-    if (newlyReady.length > 0) {
+    const newlyReadyMachines = this.automation.advanceMinutes(delta);
+    if (newlyReady.length > 0 || newlyReadyMachines.length > 0) {
       const lang = this.i18n.getLanguage();
       const readyText = this.i18n.t('stationCollectPromptKeyboard').replace(/^\[E\]\s*/, '');
       for (const stationId of newlyReady) {
         const stationDef = getStationDef(stationId);
         this.pushToast(`${stationDef.names[lang]} · ${readyText}`, 'reward');
+      }
+      for (const machine of newlyReadyMachines) {
+        this.pushToast(
+          `${getMachineKindTitle(machine.kind, lang)} · ${
+            lang === 'pt-BR' ? 'Pronto para coletar!' : 'Ready to collect!'
+          }`,
+          'reward'
+        );
       }
       this.playTone(659.25, 0.07, 0.045);
       setTimeout(() => this.playTone(783.99, 0.09, 0.04), 70);
@@ -3207,6 +3466,8 @@ export class GameEngine {
   private advanceWorldDaySystems(): number {
     this.timeManager.advanceDay();
     this.crafting.completeAllOvernight();
+    this.automation.completeAllOvernight();
+    this.farming.refillWateringCan(this.toolLevels.watering_can);
     const spouseBonus =
       this.relationships.spouseId !== null
         ? RELATIONSHIP_CONFIG.SPOUSE_MORNING_ENERGY_BONUS
@@ -3409,6 +3670,9 @@ export class GameEngine {
       beehiveDays: this.beehiveDaysElapsed,
       toolLevels: { ...this.toolLevels },
       craftingStations: this.crafting.exportState(),
+      placedMachines: this.automation.exportMachines(),
+      mossGolems: this.automation.exportGolems(),
+      wateringCanWater: this.farming.wateringCanWater,
       civic: {
         completedDecreeIds: this.civic.getCompletedDecreeIds(),
         completedWorkIds: this.civic.getCompletedWorkIds(),
@@ -3609,6 +3873,19 @@ export class GameEngine {
         : ['farm_default'];
 
     this.crafting.restoreState(data.craftingStations ?? []);
+    this.automation.restoreMachines(data.placedMachines);
+    this.automation.restoreGolems(data.mossGolems);
+    this.farming.wateringCanWater =
+      typeof data.wateringCanWater === 'number'
+        ? Math.min(
+            this.farming.getWateringCanMaxWater(this.toolLevels.watering_can),
+            Math.max(0, data.wateringCanWater)
+          )
+        : this.farming.getWateringCanMaxWater(this.toolLevels.watering_can);
+    this.golemModalMode = null;
+    this.golemModalTargetId = null;
+    this.activePlacedMachineId = null;
+    this.chargedToolMode = false;
     this.civic.restoreState({
       civicSeals: data.economy.civicSeals ?? 0,
       completedDecreeIds: data.civic?.completedDecreeIds ?? [],
@@ -3881,7 +4158,14 @@ export class GameEngine {
     }
   }
 
-  public enterMineFloor(floor: number): void {
+  public enterMineFloor(floor: number, origin?: 'farm' | 'quarry'): void {
+    if (origin) {
+      this.mineEntryOrigin = origin;
+    } else if (this.currentMap === 'quarry') {
+      this.mineEntryOrigin = 'quarry';
+    } else if (this.currentMap === 'farm') {
+      this.mineEntryOrigin = 'farm';
+    }
     if (this.player.isMountedOnHorse) {
       this.dismountHorse(true);
       this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
@@ -4554,6 +4838,49 @@ export class GameEngine {
     const targetY = explicitY ?? this.player.y + offset.y;
 
     const pickLevel = this.toolLevels.iron_pickaxe;
+    const equippedId = this.farming.getEquippedSlot().id;
+    const toolKind: 'iron_pickaxe' | 'axe' = equippedId === 'axe' ? 'axe' : 'iron_pickaxe';
+    const toolLevel = toolKind === 'axe' ? this.toolLevels.axe : pickLevel;
+
+    // Stage 3B: Allow Pickaxe & Axe to directly strike Crystal Slimes and Mine enemies!
+    const combatHit = this.mines.strikeEnemiesWithTool(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      toolKind === 'axe' ? 'axe' : 'pickaxe',
+      toolLevel,
+      this.characterStats.attributes.strength
+    );
+    if (combatHit && combatHit.hitCount > 0) {
+      this.player.triggerAction(toolKind, targetX, targetY);
+      this.renderer.triggerCameraShake(combatHit.defeated.length > 0 ? 3.2 : 1.8, 0.14);
+      this.audio.playSword(true, combatHit.defeated.length > 0);
+      const lang = this.i18n.getLanguage();
+      this.farming.spawnBurst(targetX, targetY, '#3FE0A0', '#A6FFE0', 10);
+      for (const enemy of combatHit.defeated) {
+        this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, 1, 0);
+        this.mines.spawnDrop(enemy.x + 6, enemy.y, null, 0, enemy.bonusGold);
+        this.grantSkillXp('mining', enemy.xp);
+        this.grantSkillXp('combat', Math.round(enemy.xp * 0.6));
+        const dropName = ITEM_CATALOG[enemy.dropItem].names[lang];
+        this.farming.spawnBurst(enemy.x, enemy.y, '#3FE0A0', '#FFF0B8', 18);
+        this.farming.spawnFloatingText(
+          enemy.x,
+          enemy.y - 16,
+          `+${dropName} · +${enemy.bonusGold}g`,
+          '#3FE0A0'
+        );
+      }
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (toolKind === 'axe') {
+      this.player.triggerAction('axe', targetX, targetY);
+      this.audio.playHoe();
+      return;
+    }
+
     const baseEnergy = Math.max(1, MINE_CONFIG.PICKAXE_ENERGY_BASE - Math.floor((pickLevel - 1) / 2));
     const energyCost = Math.max(
       1,
@@ -4971,13 +5298,16 @@ export class GameEngine {
 
 
   /**
-   * Handles chopping trees (Axe only -> 4 hits, reduced to 3/2 by Strength -> Stump + 3x Wood + Botany XP)
-   * and breaking outdoor rocks (Pickaxe only -> Stone + occasional Copper Ore + Mining XP).
+   * Handles chopping ALL outdoor trees (4 hits -> falls, drops Wood + fruit, becomes stump ->
+   * 2 more hits remove stump completely), Farm Twigs/Stumps (2 Axe hits -> +2 Wood),
+   * Farm/Woods tall grass weeds (Axe cuts weeds for Hay / wild seeds), and breaking outdoor rocks
+   * (Pickaxe -> 2 hits + sparks -> +2 Stone & occasional ore).
    */
   private tryChopOrMineOutdoor(explicitX?: number, explicitY?: number): boolean {
     const equipped = this.farming.getEquippedSlot();
+    const lang = this.i18n.getLanguage();
 
-    // 1. Check choppable tree ahead / clicked
+    // 1. Check choppable tree OR remaining tree stump ahead / clicked (Global across all outdoor maps!)
     const tree = this.map.findTargetChoppableTree(
       this.player.x,
       this.player.y,
@@ -5003,20 +5333,46 @@ export class GameEngine {
         return true;
       }
 
+      const trunkX = tree.x + 22;
+      const trunkY = tree.sortY - 12;
+
+      if (tree.stump) {
+        // Stump removal: 2 hits with basic Axe, instant 1-hit with Lv.4 Machado de Obsidiana!
+        const stumpDmg = axeLevel >= 4 ? 99 : 1 + Math.floor((axeLevel - 1) * 0.5);
+        const nextHp = (tree.hp ?? 2) - stumpDmg;
+        tree.hp = nextHp;
+        tree.shakeTimer = 0.24;
+        this.farming.energy = Math.max(0, this.farming.energy - energyCost);
+        this.player.triggerAction('axe', trunkX, trunkY);
+        this.renderer.triggerCameraShake(nextHp <= 0 ? 1.8 : 0.9, 0.1);
+        this.farming.spawnBurst(trunkX, trunkY + 4, '#755640', '#D9B45B', nextHp <= 0 ? 10 : 6);
+        this.audio.playHoe();
+
+        if (nextHp <= 0) {
+          this.map.removeTreeStumpProp(tree);
+          const woodName = ITEM_CATALOG.wood.names[lang];
+          if (this.farming.addItemToInventory('wood', 1)) {
+            this.farming.spawnFloatingText(trunkX, trunkY - 14, `+1 ${woodName}`, '#D9B45B');
+          }
+          this.grantSkillXp('botany', 6);
+        }
+        this.emitSnapshot(true);
+        return true;
+      }
+
       const str = this.characterStats.attributes.strength;
       const hitsRequired = str >= 6 ? 2 : str >= 3 ? 3 : 4;
       const currentHp = Math.min(tree.hp ?? hitsRequired, hitsRequired);
-      const nextHp = currentHp - (1 + (axeLevel - 1));
+      // Lv.4 Machado de Obsidiana fells any tree in 2 hits!
+      const treeDmg = axeLevel >= 4 ? Math.ceil(hitsRequired / 2) : 1 + Math.floor((axeLevel - 1) * 0.5);
+      const nextHp = currentHp - treeDmg;
       tree.hp = nextHp;
       tree.shakeTimer = 0.28;
-
-      const trunkX = tree.x + 22;
-      const trunkY = tree.sortY - 12;
 
       this.farming.energy = Math.max(0, this.farming.energy - energyCost);
       this.player.triggerAction('axe', trunkX, trunkY);
       this.renderer.triggerCameraShake(nextHp <= 0 ? 2.4 : 1.1, 0.12);
-      this.farming.spawnBurst(trunkX, trunkY, '#755640', '#3E6B48', nextHp <= 0 ? 14 : 7);
+      this.farming.spawnBurst(trunkX, trunkY, '#755640', '#3E6B48', nextHp <= 0 ? 16 : 8);
       this.audio.playHoe();
 
       if (nextHp <= 0) {
@@ -5029,7 +5385,6 @@ export class GameEngine {
         tree.harvested = true;
         this.map.fellTreeProp(tree);
         const added = this.farming.addItemToInventory('wood', 3);
-        const lang = this.i18n.getLanguage();
         const woodName = ITEM_CATALOG.wood.names[lang];
         if (added) {
           this.farming.spawnFloatingText(trunkX, trunkY - 18, `+3 ${woodName}`, '#D9B45B');
@@ -5049,6 +5404,96 @@ export class GameEngine {
 
       this.emitSnapshot(true);
       return true;
+    }
+
+    // 1b. Check Stardew-style Farm Twigs / Small Stumps (galhos_toco_fazenda.png -> 2 Axe hits -> +2 Wood)
+    const twig = this.map.findTargetFarmTwig(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      explicitX,
+      explicitY
+    );
+    if (twig) {
+      if (equipped.id !== 'axe') {
+        this.pushToast(this.i18n.t('needAxeToast'), 'warning');
+        this.playTone(210, 0.08, 0.045);
+        return true;
+      }
+      const axeLevel = this.toolLevels.axe;
+      const energyCost = Math.max(
+        1,
+        Math.round(Math.max(1, 3 - Math.floor((axeLevel - 1) / 2)) * this.characterStats.getToolEnergyMultiplier())
+      );
+      if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
+        this.triggerEnergyWarning();
+        return true;
+      }
+      const twigDmg = axeLevel >= 4 ? 99 : 1 + Math.floor((axeLevel - 1) * 0.5);
+      const nextHp = (twig.hp ?? 2) - twigDmg;
+      twig.hp = nextHp;
+      twig.shakeTimer = 0.24;
+      const tx = twig.x + twig.w * 0.5;
+      const ty = twig.y + twig.h * 0.5;
+      this.farming.energy = Math.max(0, this.farming.energy - energyCost);
+      this.player.triggerAction('axe', tx, ty);
+      this.renderer.triggerCameraShake(nextHp <= 0 ? 1.8 : 0.9, 0.1);
+      this.farming.spawnBurst(tx, ty, '#755640', '#D9B45B', nextHp <= 0 ? 12 : 6);
+      this.audio.playHoe();
+      if (nextHp <= 0) {
+        this.map.breakFarmTwigProp(twig);
+        const woodName = ITEM_CATALOG.wood.names[lang];
+        if (this.farming.addItemToInventory('wood', 2)) {
+          this.farming.spawnFloatingText(tx, ty - 14, `+2 ${woodName}`, '#D9B45B');
+        } else {
+          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        }
+        this.grantSkillXp('botany', 8);
+      }
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    // 1c. Allow Axe to also clear tall grass weeds on Farm/Woods (drops Hay or wild seed)
+    if (equipped.id === 'axe') {
+      const offset = {
+        north: { x: 0, y: -24 },
+        south: { x: 0, y: 20 },
+        east: { x: 24, y: 0 },
+        west: { x: -24, y: 0 },
+      }[this.player.facing];
+      const wx = explicitX ?? this.player.x + offset.x;
+      const wy = explicitY ?? this.player.y + offset.y;
+      const cutWeeds = this.map.cutTallGrassNear(wx, wy, 36);
+      if (cutWeeds.length > 0) {
+        this.player.triggerAction('axe', wx, wy);
+        this.audio.playHoe();
+        const wildSeeds: ItemId[] = ['seed_mist_turnip', 'seed_golden_wheat', 'seed_ash_fennel'];
+        for (const tuft of cutWeeds) {
+          this.farming.spawnBurst(tuft.x, tuft.y, '#6EA057', '#D9B45B', 8);
+          if (Math.random() < 0.35) {
+            const seedId = wildSeeds[Math.floor(Math.random() * wildSeeds.length)];
+            if (this.farming.addItemToInventory(seedId, 1)) {
+              this.farming.spawnFloatingText(
+                tuft.x,
+                tuft.y - 12,
+                `+1 ${ITEM_CATALOG[seedId].names[lang]}`,
+                '#3FE0A0'
+              );
+            }
+          } else if (this.farming.addItemToInventory('hay_bundle', 1)) {
+            this.farming.spawnFloatingText(
+              tuft.x,
+              tuft.y - 12,
+              `+1 ${ITEM_CATALOG.hay_bundle.names[lang]}`,
+              '#D9B45B'
+            );
+          }
+        }
+        this.grantSkillXp('botany', cutWeeds.length * 4);
+        this.emitSnapshot(true);
+        return true;
+      }
     }
 
     // 2. Check breakable rock ahead / clicked
@@ -5080,7 +5525,8 @@ export class GameEngine {
       const str = this.characterStats.attributes.strength;
       const hitsRequired = str >= 4 ? 1 : 2;
       const currentHp = Math.min(rock.hp ?? hitsRequired, hitsRequired);
-      const nextHp = currentHp - (1 + (pickLevel - 1));
+      const rockDmg = pickLevel >= 4 ? 99 : 1 + (pickLevel - 1);
+      const nextHp = currentHp - rockDmg;
       rock.hp = nextHp;
       rock.shakeTimer = 0.24;
 
@@ -5188,10 +5634,22 @@ export class GameEngine {
       row,
       this.characterStats.getToolEnergyMultiplier(),
       this.characterStats.hasProfession('botany_herbalist'),
-      inGreenhouse
+      inGreenhouse,
+      inGreenhouse ? undefined : (c, r) => this.farmMap.canTillFarmTile(c, r)
     );
     if (res.outOfEnergy) {
       this.triggerEnergyWarning();
+      return;
+    }
+    if (res.outOfWater) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Regador vazio! Encha no Poço ou na margem do Rio.'
+          : 'Watering Can is empty! Refill at the Well or Riverbank.',
+        'warning'
+      );
+      this.playTone(210, 0.08, 0.05);
       return;
     }
     if (res.alreadyFertilized) {
@@ -5303,9 +5761,10 @@ export class GameEngine {
     tiles: Array<{ col: number; row: number }>;
     tierColor: string;
   } {
+    const isActiveCharge =
+      this.chargedToolMode || (this.toolChargeActive && this.toolChargeTimer >= 0.35);
     if (
-      !this.toolChargeActive ||
-      this.toolChargeTimer < 0.35 ||
+      !isActiveCharge ||
       (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse')
     ) {
       return { tiles: [], tierColor: '#D9B45B' };
@@ -5364,10 +5823,22 @@ export class GameEngine {
       tiles,
       level,
       this.characterStats.getToolEnergyMultiplier(),
-      inGreenhouse
+      inGreenhouse,
+      inGreenhouse ? undefined : (c, r) => this.farmMap.canTillFarmTile(c, r)
     );
     if (res.outOfEnergy) {
       this.triggerEnergyWarning();
+      return;
+    }
+    if (res.outOfWater) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Regador vazio! Encha no Poço ou na margem do Rio.'
+          : 'Watering Can is empty! Refill at the Well or Riverbank.',
+        'warning'
+      );
+      this.playTone(210, 0.08, 0.05);
       return;
     }
     const cx = ahead.col * WORLD.TILE_SIZE + 16;
@@ -5415,11 +5886,49 @@ export class GameEngine {
       return true;
     }
 
-    // 1. Placeable Sprinklers (Farm & Glass Greenhouse)
+    // 0b. Refill Watering Can when standing near Well or River/Water tile!
+    if (itemId === 'watering_can') {
+      const ahead =
+        explicitCol !== undefined && explicitRow !== undefined
+          ? { col: explicitCol, row: explicitRow }
+          : this.farming.getTargetTileAhead(
+              this.player.x,
+              this.player.y,
+              this.player.facing,
+              this.map.cols,
+              this.map.rows
+            );
+      const wellProp = this.map.props.find((p) => p.kind === 'well');
+      const nearWell =
+        wellProp !== undefined &&
+        Math.hypot(
+          this.player.x - (wellProp.x + wellProp.w * 0.5),
+          this.player.y - (wellProp.y + wellProp.h * 0.5)
+        ) <= 58;
+      const aheadTile = this.map.tiles[ahead.row]?.[ahead.col];
+      const isWaterAhead = aheadTile === TileType.Water;
+      if (nearWell || isWaterAhead) {
+        const maxW = this.farming.refillWateringCan(this.toolLevels.watering_can);
+        this.player.triggerAction('watering_can', this.player.x, this.player.y);
+        this.audio.playWater();
+        this.farming.spawnBurst(this.player.x, this.player.y - 12, '#6EC6E6', '#A6FFE0', 12);
+        this.farming.spawnFloatingText(
+          this.player.x,
+          this.player.y - 32,
+          `💧 ${maxW}/${maxW}`,
+          '#6EC6E6'
+        );
+        this.emitSnapshot(true);
+        return true;
+      }
+    }
+
+    // 1. Placeable Sprinklers & Automatic Sprinkler (Farm & Glass Greenhouse)
     if (
       itemId === 'sprinkler_basic' ||
       itemId === 'sprinkler_quality' ||
-      itemId === 'sprinkler_mist'
+      itemId === 'sprinkler_mist' ||
+      itemId === 'machine_auto_sprinkler'
     ) {
       const inGreenhouse = this.currentMap === 'interior_greenhouse';
       if (this.currentMap !== 'farm' && !inGreenhouse) return true;
@@ -5436,13 +5945,73 @@ export class GameEngine {
       const tier: SprinklerTier =
         itemId === 'sprinkler_mist'
           ? 'mist'
-          : itemId === 'sprinkler_quality'
+          : itemId === 'sprinkler_quality' || itemId === 'machine_auto_sprinkler'
           ? 'quality'
           : 'basic';
       const placed = this.farming.placeSprinkler(ahead.col, ahead.row, tier, inGreenhouse);
       if (placed) {
         this.farming.consumeOneFromSlot(slotIdx);
         this.pushToast(this.i18n.t('sprinklerPlacedToast'), 'reward');
+        this.playTone(587.33, 0.07, 0.05);
+        setTimeout(() => this.playTone(783.99, 0.08, 0.045), 55);
+        this.emitSnapshot(true);
+      } else {
+        this.pushToast(this.i18n.t('sprinklerBlockedToast'), 'warning');
+        this.playTone(210, 0.08, 0.045);
+      }
+      return true;
+    }
+
+    // 1b. Stage 3B: Placeable Automation Machines on the Farm (Ore Furnace, Cheese & Jam Press, Mead Barrel)
+    if (
+      itemId === 'machine_ore_furnace' ||
+      itemId === 'machine_cheese_jam_press' ||
+      itemId === 'machine_mead_barrel'
+    ) {
+      if (this.currentMap !== 'farm') {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Posicione máquinas de automação no terreno livre da Fazenda!'
+            : 'Place automation machines on open ground on your Farm!',
+          'warning'
+        );
+        this.playTone(210, 0.08, 0.045);
+        return true;
+      }
+      const ahead =
+        explicitCol !== undefined && explicitRow !== undefined
+          ? { col: explicitCol, row: explicitRow }
+          : this.farming.getTargetTileAhead(
+              this.player.x,
+              this.player.y,
+              this.player.facing,
+              this.map.cols,
+              this.map.rows
+            );
+      const kind: PlaceableMachineKind =
+        itemId === 'machine_ore_furnace'
+          ? 'ore_furnace'
+          : itemId === 'machine_cheese_jam_press'
+          ? 'cheese_jam_press'
+          : 'mead_barrel';
+      const placed = this.automation.placeMachine(
+        kind,
+        ahead.col,
+        ahead.row,
+        this.farmMap,
+        this.farming
+      );
+      if (placed) {
+        this.farming.consumeOneFromSlot(slotIdx);
+        const mx = ahead.col * WORLD.TILE_SIZE + 16;
+        const my = ahead.row * WORLD.TILE_SIZE + 16;
+        this.farming.spawnBurst(mx, my, '#D9B45B', '#3FE0A0', 14);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `${getMachineKindTitle(kind, 'pt-BR')} instalada! Aperte [E] para carregar ingredientes.`
+            : `${getMachineKindTitle(kind, 'en')} placed! Press [E] to load ingredients.`,
+          'reward'
+        );
         this.playTone(587.33, 0.07, 0.05);
         setTimeout(() => this.playTone(783.99, 0.08, 0.045), 55);
         this.emitSnapshot(true);
@@ -5466,12 +6035,24 @@ export class GameEngine {
       this.player.triggerAction('rusty_sword', cx, cy);
       this.audio.playSword(false, false);
 
-      // Cut wild tall grass tufts (Farm & Woods)
+      // Cut wild tall grass tufts (Farm & Woods) -> Hay Bundle + chance of wild seed!
       const cutTufts = this.map.cutTallGrassNear(cx, cy, 48);
       if (cutTufts.length > 0) {
         let collectedHay = 0;
+        const wildSeeds: ItemId[] = ['seed_mist_turnip', 'seed_golden_wheat', 'seed_ash_fennel'];
         for (const tuft of cutTufts) {
           this.farming.spawnBurst(tuft.x, tuft.y, '#6EA057', '#D9B45B', 8);
+          if (Math.random() < 0.28) {
+            const seedId = wildSeeds[Math.floor(Math.random() * wildSeeds.length)];
+            if (this.farming.addItemToInventory(seedId, 1)) {
+              this.farming.spawnFloatingText(
+                tuft.x,
+                tuft.y - 12,
+                `+1 ${ITEM_CATALOG[seedId].names[lang]}`,
+                '#3FE0A0'
+              );
+            }
+          }
           if (this.farming.addItemToInventory('hay_bundle', 1)) {
             collectedHay += 1;
           }
@@ -5667,6 +6248,14 @@ export class GameEngine {
   }
 
   private performHarvestOrInteract(): void {
+    // 0. If currently seated on a park/chapel/waterfall bench, pressing [E]/[A] stands up cleanly
+    if (this.player.isSeatedOnBench) {
+      this.player.standUpFromBench();
+      this.playTone(392, 0.05, 0.035);
+      this.emitSnapshot(true);
+      return;
+    }
+
     const isNightWindow = this.timeManager.isNightCardWindow();
 
     // 1. Pick up nearby visible Legend Card
@@ -5789,8 +6378,59 @@ export class GameEngine {
 
     // 6b. Ancient Barn Hatch (Farm) -> Scene 03 or Enter Catacombs / Mines
     if (this.isNearBarnHatch()) {
+      this.mineEntryOrigin = 'farm';
       this.interactBarnHatch();
       return;
+    }
+
+    // 6b-quarry. Stage 3B: Northern Mountain Mine Entrance (Quarry) -> Enter 10-Floor Mines / Elevator!
+    if (
+      this.currentMap === 'quarry' &&
+      this.map.mineEntranceZone &&
+      Math.hypot(
+        this.player.x - this.map.mineEntranceZone.x,
+        this.player.y - this.map.mineEntranceZone.y
+      ) <= this.map.mineEntranceZone.radius
+    ) {
+      this.mineEntryOrigin = 'quarry';
+      if (this.mines.getUnlockedElevatorFloors().length > 1) {
+        this.openElevatorModal();
+      } else {
+        this.enterMineFloor(1, 'quarry');
+      }
+      return;
+    }
+
+    // 6b-farm-automation. Stage 3B: Placed Automation Machines & Autonomous Moss Golems on Farm
+    if (this.currentMap === 'farm') {
+      const nearGolem = this.automation.getNearestGolem(this.player.x, this.player.y);
+      if (nearGolem) {
+        this.openConfigureGolemModal(nearGolem.id);
+        return;
+      }
+      const nearMachine = this.automation.getNearestMachine(this.player.x, this.player.y);
+      if (nearMachine) {
+        if (nearMachine.status === 'ready') {
+          const collected = this.automation.collectMachine(nearMachine.id, this.farming);
+          const lang = this.i18n.getLanguage();
+          if (collected.collected && collected.itemId) {
+            const name = ITEM_CATALOG[collected.itemId].names[lang];
+            const mx = nearMachine.col * WORLD.TILE_SIZE + 16;
+            const my = nearMachine.row * WORLD.TILE_SIZE + 8;
+            this.farming.spawnBurst(mx, my, '#3FE0A0', '#D9B45B', 14);
+            this.farming.spawnFloatingText(mx, my - 14, `+${collected.qty} ${name}`, '#3FE0A0');
+            this.grantSkillXp('farming', 12);
+            this.audio.playCoins();
+            this.emitSnapshot(true);
+          } else if (collected.inventoryFull) {
+            this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+            this.playTone(190, 0.09, 0.05);
+          }
+        } else {
+          this.openPlacedMachineModal(nearMachine.id);
+        }
+        return;
+      }
     }
 
     // 6c. Whispering Woods Forage Nodes
@@ -5802,7 +6442,11 @@ export class GameEngine {
     if (this.currentMap === 'mines' && this.mines.floorState) {
       const fl = this.mines.floorState;
       if (Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius) {
-        this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
+        if (this.mineEntryOrigin === 'quarry') {
+          this.beginMapTransition('quarry', 15 * WORLD.TILE_SIZE, 6.2 * WORLD.TILE_SIZE, 'south');
+        } else {
+          this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
+        }
         return;
       }
       if (
@@ -5856,6 +6500,21 @@ export class GameEngine {
     if (nearCitizen) {
       this.interactWithCitizen(nearCitizen);
       return;
+    }
+
+    // 6f-bench. Interactive Benches (banco_praca.png): sit down to rest & regenerate +2 Energy/sec
+    if (!this.player.isMountedOnHorse) {
+      const nearBench = this.map.getNearestBench(this.player.x, this.player.y);
+      if (nearBench) {
+        const seatX = nearBench.x + nearBench.w * 0.5;
+        const seatY = nearBench.y + nearBench.h * 0.54;
+        const standPos = this.map.findSafeWalkableSpawn(seatX, nearBench.y + nearBench.h + 14, false);
+        this.player.sitOnBench(nearBench.id, seatX, seatY, standPos.x, standPos.y);
+        this.benchEnergyAccum = 0;
+        this.playTone(440, 0.06, 0.035);
+        this.emitSnapshot(true);
+        return;
+      }
     }
 
     // 6g. Farmhouse Plushie Decoration: Pick up nearby placed plushie or place equipped plushie
@@ -6696,6 +7355,14 @@ export class GameEngine {
       ) {
         this.closeCalendar();
       }
+    } else if (this.golemModalMode !== null) {
+      if (input.justPressed.cancel || input.justPressed.start) {
+        this.closeGolemModal();
+      }
+    } else if (this.activePlacedMachineId !== null) {
+      if (input.justPressed.cancel || input.justPressed.start) {
+        this.closePlacedMachineModal();
+      }
     } else if (this.ledgerOpen) {
       this.updateLedger(input);
     } else {
@@ -6715,6 +7382,23 @@ export class GameEngine {
     );
     this.map.updateAnimals(dt, worldFrozen);
     this.map.updateCitizens(dt, this.player.x, this.player.y, worldFrozen);
+    if (this.currentMap === 'farm' && !worldFrozen && this.automation.golems.length > 0) {
+      const gTick = this.automation.updateGolems(dt, this.farmMap, this.farming, (itemId, qty) =>
+        this.farming.addItemToChestOrInventory(itemId, qty)
+      );
+      for (const w of gTick.wateredTiles) {
+        this.farming.spawnBurst(w.x, w.y, '#6EC6E6', '#A6FFE0', 6);
+      }
+      for (const h of gTick.harvestedItems) {
+        this.farming.spawnBurst(h.x, h.y, '#D9B45B', '#3FE0A0', 8);
+      }
+      for (const c of gTick.collectedAnimalItems) {
+        this.farming.spawnBurst(c.x, c.y, '#E8A849', '#FFF0B8', 8);
+      }
+      for (const leaf of gTick.leafTrails) {
+        this.farming.spawnBurst(leaf.x, leaf.y, '#3FE0A0', '#6EA057', 2);
+      }
+    }
     this.renderer.updateCamera(this.gameState, this.player, this.map, this.elapsedTime, dt);
 
     const timeSnap = this.timeManager.getSnapshot();
@@ -6998,6 +7682,54 @@ export class GameEngine {
             ? this.i18n.t('barnHatchPromptXbox')
             : this.i18n.t('barnHatchPromptKeyboard'),
         };
+      } else if (
+        this.currentMap === 'quarry' &&
+        this.map.mineEntranceZone &&
+        Math.hypot(
+          this.player.x - this.map.mineEntranceZone.x,
+          this.player.y - this.map.mineEntranceZone.y
+        ) <= this.map.mineEntranceZone.radius
+      ) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.mineEntranceZone.x,
+          y: this.map.mineEntranceZone.y - 46,
+          text: `${isXbox ? '[A]' : '[E]'} ${
+            lang === 'pt-BR' ? 'Entrar nas Minas de Cinzaverde' : 'Enter Cinzaverde Mines'
+          }`,
+        };
+      } else if (
+        this.currentMap === 'farm' &&
+        this.automation.getNearestGolem(this.player.x, this.player.y)
+      ) {
+        const g = this.automation.getNearestGolem(this.player.x, this.player.y)!;
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: g.x,
+          y: g.y - 44,
+          text: `${isXbox ? '[A]' : '[E]'} ${
+            lang === 'pt-BR' ? `Configurar ${g.name}` : `Configure ${g.name}`
+          }`,
+        };
+      } else if (
+        this.currentMap === 'farm' &&
+        this.automation.getNearestMachine(this.player.x, this.player.y)
+      ) {
+        const m = this.automation.getNearestMachine(this.player.x, this.player.y)!;
+        const lang = this.i18n.getLanguage();
+        const title = getMachineKindTitle(m.kind, lang);
+        const mx = m.col * WORLD.TILE_SIZE + 16;
+        const my = m.row * WORLD.TILE_SIZE - 18;
+        worldPrompt = {
+          x: mx,
+          y: my,
+          text:
+            m.status === 'ready'
+              ? `${isXbox ? '[A]' : '[E]'} ${
+                  lang === 'pt-BR' ? `Coletar (${title})` : `Collect (${title})`
+                }`
+              : `${isXbox ? '[A]' : '[E]'} ${title}`,
+        };
       } else if (this.currentMap === 'woods') {
         const nearForage = this.map.getNearestForageNode(this.player.x, this.player.y);
         if (nearForage) {
@@ -7259,7 +7991,16 @@ export class GameEngine {
         const nearFlower = this.map.getNearestFlowerNode(this.player.x, this.player.y);
         const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
         const nearCitizen = this.map.getNearestCitizen(this.player.x, this.player.y);
-        if (nearHarvestProp && nearHarvestProp.harvestKind) {
+        const nearBench = !this.player.isMountedOnHorse
+          ? this.map.getNearestBench(this.player.x, this.player.y)
+          : null;
+        if (this.player.isSeatedOnBench) {
+          worldPrompt = {
+            x: this.player.x,
+            y: this.player.y - 46,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Levantar' : 'Stand Up'}`,
+          };
+        } else if (nearHarvestProp && nearHarvestProp.harvestKind) {
           const harvestLabel =
             nearHarvestProp.harvestKind === 'berries'
               ? lang === 'pt-BR'
@@ -7319,6 +8060,12 @@ export class GameEngine {
             y: nearCitizen.y - 44,
             text: `${keyBtn} ${nearCitizen.names[lang]}`,
           };
+        } else if (nearBench) {
+          worldPrompt = {
+            x: nearBench.x + nearBench.w * 0.5,
+            y: nearBench.y - 8,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Sentar' : 'Sit'}`,
+          };
         } else if (
           !isInteriorMap(this.currentMap) &&
           this.currentMap !== 'mines' &&
@@ -7329,11 +8076,28 @@ export class GameEngine {
             this.player.y,
             this.player.facing
           );
+          const nearTwig = !nearTree
+            ? this.map.findTargetFarmTwig(this.player.x, this.player.y, this.player.facing)
+            : null;
           if (nearTree) {
             worldPrompt = {
               x: nearTree.x + 22,
-              y: nearTree.sortY - 40,
-              text: `${actionBtn} ${lang === 'pt-BR' ? 'Cortar Árvore' : 'Chop Tree'}`,
+              y: nearTree.sortY - (nearTree.stump ? 24 : 40),
+              text: `${actionBtn} ${
+                nearTree.stump
+                  ? lang === 'pt-BR'
+                    ? 'Remover Toco'
+                    : 'Clear Stump'
+                  : lang === 'pt-BR'
+                  ? 'Cortar Árvore'
+                  : 'Chop Tree'
+              }`,
+            };
+          } else if (nearTwig) {
+            worldPrompt = {
+              x: nearTwig.x + nearTwig.w * 0.5,
+              y: nearTwig.y - 8,
+              text: `${actionBtn} ${lang === 'pt-BR' ? 'Cortar Galhos' : 'Chop Twigs'}`,
             };
           }
         } else if (this.currentMap === 'house') {
@@ -7560,6 +8324,8 @@ export class GameEngine {
         hasMagnetRing: this.equipment.amulet === 'gear_magnet_ring',
         equippedArmorId: this.equipment.armor,
         placedHousePlushies: this.placedHousePlushies,
+        placedMachines: this.currentMap === 'farm' ? this.automation.machines : [],
+        mossGolems: this.currentMap === 'farm' ? this.automation.golems : [],
       }
     );
 
@@ -8249,10 +9015,14 @@ export class GameEngine {
         : 1;
     const stewMult = this.stewSpeedBuffMinutes > 0 ? 1.1 : 1;
     const coffeeMult = this.coffeeSpeedBuffMinutes > 0 ? 1.25 : 1;
+    const activeColliders =
+      this.currentMap === 'farm' && this.automation.machines.length > 0
+        ? [...this.map.colliders, ...this.automation.getMachineColliders()]
+        : this.map.colliders;
     this.player.update(
       dt,
       input,
-      this.map.colliders,
+      activeColliders,
       this.characterStats.getMoveSpeedMultiplier() *
         (1 + eqBonuses.speedBonusPct / 100) *
         horseMult *
@@ -8261,20 +9031,42 @@ export class GameEngine {
       this.map.getSurfaceAt(this.player.x, this.player.y)
     );
 
-    // 5b. Check Map Transition Triggers across all connected maps (expanded 48x34 aware)
+    // 5a-bench. Gentle +2 Energy/sec recovery while resting on any park/chapel/waterfall bench
+    if (this.player.isSeatedOnBench) {
+      if (this.farming.energy < this.farming.maxEnergy) {
+        this.benchEnergyAccum += dt * 2;
+        if (this.benchEnergyAccum >= 1) {
+          const gain = Math.floor(this.benchEnergyAccum);
+          this.benchEnergyAccum -= gain;
+          this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + gain);
+          if (Math.floor(this.player.seatRestTimer) % 2 === 0 && gain > 0) {
+            this.farming.spawnFloatingText(this.player.x, this.player.y - 38, `+${gain} ⚡`, '#3FE0A0');
+          }
+        }
+      } else {
+        this.benchEnergyAccum = 0;
+      }
+    }
+
+    // 5b. Check Map Transition Triggers (guarded by 0.6s post-arrival cooldown to prevent bounce loops)
+    if (this.mapTransitionCooldown > 0) {
+      this.mapTransitionCooldown = Math.max(0, this.mapTransitionCooldown - dt);
+    }
     const T = WORLD.TILE_SIZE;
-    if (this.currentMap === 'farm') {
+    if (this.mapTransitionCooldown > 0) {
+      // Skip border transition checks while arrival cooldown is active
+    } else if (this.currentMap === 'farm') {
       if (this.map.eastExitZone) {
         const ez = this.map.eastExitZone;
         if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
-          this.beginMapTransition('square', 2.4 * T, 11 * T, 'east');
+          this.beginMapTransition('square', 2.8 * T, 11 * T, 'east');
           return;
         }
       }
       if (this.map.northExitZone) {
         const nz = this.map.northExitZone;
         if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-          this.beginMapTransition('woods', 15 * T, this.woodsMap.height - 2.4 * T, 'north');
+          this.beginMapTransition('woods', 15 * T, this.woodsMap.height - 2.8 * T, 'north');
           return;
         }
       }
@@ -8282,14 +9074,14 @@ export class GameEngine {
       if (this.map.southExitZone) {
         const sz = this.map.southExitZone;
         if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-          this.beginMapTransition('farm', 20.5 * T, 3.6 * T, 'south');
+          this.beginMapTransition('farm', 20.5 * T, 3.2 * T, 'south');
           return;
         }
       }
       if (this.map.westExitZone) {
         const wz = this.map.westExitZone;
         if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
-          this.beginMapTransition('waterfall', this.waterfallMap.width - 2.6 * T, 11 * T, 'west');
+          this.beginMapTransition('waterfall', this.waterfallMap.width - 2.8 * T, 13.5 * T, 'west');
           return;
         }
       }
@@ -8303,35 +9095,35 @@ export class GameEngine {
       if (this.map.westExitZone) {
         const wz = this.map.westExitZone;
         if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
-          this.beginMapTransition('farm', this.farmMap.width - 2.4 * T, 11 * T, 'west');
+          this.beginMapTransition('farm', this.farmMap.width - 2.8 * T, 11 * T, 'west');
           return;
         }
       }
       if (this.map.northExitZone) {
         const nz = this.map.northExitZone;
         if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-          this.beginMapTransition('church', 15 * T, this.churchMap.height - 2.4 * T, 'north');
+          this.beginMapTransition('church', 15 * T, this.churchMap.height - 2.8 * T, 'north');
           return;
         }
       }
       if (this.map.eastExitZone) {
         const ez = this.map.eastExitZone;
         if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
-          this.beginMapTransition('gym', 2.4 * T, 10.5 * T, 'east');
+          this.beginMapTransition('gym', 2.8 * T, 10.5 * T, 'east');
           return;
         }
       }
       if (this.map.southExitZone) {
         const sz = this.map.southExitZone;
         if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-          this.beginMapTransition('beach', 15 * T, 2.4 * T, 'south');
+          this.beginMapTransition('beach', 15 * T, 2.8 * T, 'south');
           return;
         }
       }
       if (this.map.swampExitZone) {
         const sw = this.map.swampExitZone;
         if (this.player.y >= sw.y && this.player.x >= sw.x && this.player.x <= sw.x + sw.w) {
-          this.beginMapTransition('swamp', 24 * T, 2.6 * T, 'south');
+          this.beginMapTransition('swamp', 17.5 * T, 2.8 * T, 'south');
           return;
         }
       }
@@ -8339,14 +9131,14 @@ export class GameEngine {
       if (this.map.southExitZone) {
         const sz = this.map.southExitZone;
         if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-          this.beginMapTransition('square', 12 * T, 2.4 * T, 'south');
+          this.beginMapTransition('square', 12 * T, 2.8 * T, 'south');
           return;
         }
       }
       if (this.map.eastExitZone) {
         const ez = this.map.eastExitZone;
         if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
-          this.beginMapTransition('graveyard', 2.6 * T, 11 * T, 'east');
+          this.beginMapTransition('graveyard', 2.8 * T, 10.5 * T, 'east');
           return;
         }
       }
@@ -8357,26 +9149,26 @@ export class GameEngine {
           this.player.x >= nez.x &&
           this.player.x <= nez.x + nez.w
         ) {
-          this.beginMapTransition('quarry', 15 * T, this.quarryMap.height - 2.6 * T, 'north');
+          this.beginMapTransition('quarry', 15 * T, this.quarryMap.height - 2.8 * T, 'north');
           return;
         }
       }
     } else if (this.currentMap === 'graveyard' && this.map.westExitZone) {
       const wz = this.map.westExitZone;
       if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
-        this.beginMapTransition('church', this.churchMap.width - 2.6 * T, 14 * T, 'west');
+        this.beginMapTransition('church', this.churchMap.width - 2.8 * T, 12.5 * T, 'west');
         return;
       }
     } else if (this.currentMap === 'quarry' && this.map.southExitZone) {
       const sz = this.map.southExitZone;
       if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-        this.beginMapTransition('church', 38.5 * T, 3.2 * T, 'south');
+        this.beginMapTransition('church', 37 * T, 3.0 * T, 'south');
         return;
       }
     } else if (this.currentMap === 'waterfall' && this.map.eastExitZone) {
       const ez = this.map.eastExitZone;
       if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
-        this.beginMapTransition('woods', 2.6 * T, 14.5 * T, 'east');
+        this.beginMapTransition('woods', 2.8 * T, 15.5 * T, 'east');
         return;
       }
     } else if (this.currentMap === 'sewers' && this.map.northExitZone) {
@@ -8389,21 +9181,21 @@ export class GameEngine {
     } else if (this.currentMap === 'gym' && this.map.westExitZone) {
       const wz = this.map.westExitZone;
       if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
-        this.beginMapTransition('square', this.squareMap.width - 2.4 * T, 11 * T, 'west');
+        this.beginMapTransition('square', this.squareMap.width - 2.8 * T, 11 * T, 'west');
         return;
       }
     } else if (this.currentMap === 'beach') {
       if (this.map.northExitZone) {
         const nz = this.map.northExitZone;
         if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-          this.beginMapTransition('square', 15 * T, this.squareMap.height - 2.4 * T, 'north');
+          this.beginMapTransition('square', 15 * T, this.squareMap.height - 2.8 * T, 'north');
           return;
         }
       }
       if (this.map.eastExitZone) {
         const ez = this.map.eastExitZone;
         if (this.player.x >= ez.x && this.player.y >= ez.y && this.player.y <= ez.y + ez.h) {
-          this.beginMapTransition('swamp', 2.6 * T, 26 * T, 'east');
+          this.beginMapTransition('swamp', 2.8 * T, 14.5 * T, 'east');
           return;
         }
       }
@@ -8411,14 +9203,14 @@ export class GameEngine {
       if (this.map.northExitZone) {
         const nz = this.map.northExitZone;
         if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
-          this.beginMapTransition('square', 38.5 * T, this.squareMap.height - 2.6 * T, 'north');
+          this.beginMapTransition('square', 37.5 * T, this.squareMap.height - 2.8 * T, 'north');
           return;
         }
       }
       if (this.map.westExitZone) {
         const wz = this.map.westExitZone;
         if (this.player.x <= wz.x + wz.w && this.player.y >= wz.y && this.player.y <= wz.y + wz.h) {
-          this.beginMapTransition('beach', this.beachMap.width - 2.6 * T, 11 * T, 'west');
+          this.beginMapTransition('beach', this.beachMap.width - 2.8 * T, 8.5 * T, 'west');
           return;
         }
       }
@@ -8491,6 +9283,12 @@ export class GameEngine {
         this.emitSnapshot(true);
       }
       if (mineTick.playerDamaged > 0) {
+        // Apply physical knockback away from Crystal Slime / Mine enemy
+        const kbx = this.player.x + mineTick.playerKnockbackX;
+        const kby = this.player.y + mineTick.playerKnockbackY;
+        const safeKb = this.minesMap.findSafeWalkableSpawn(kbx, kby, false);
+        this.player.x = safeKb.x;
+        this.player.y = safeKb.y;
         this.farming.spawnFloatingText(
           this.player.x,
           this.player.y - 38,
@@ -8501,11 +9299,18 @@ export class GameEngine {
         this.audio.playPlayerDamage();
       }
       if (mineTick.playerDefeated) {
-        const lostGold = Math.floor(this.farming.gold * 0.1);
-        this.farming.gold = Math.max(0, this.farming.gold - lostGold);
-        this.mines.hp = 50;
-        this.pushToast(this.i18n.t('minesFaintedToast'), 'warning');
-        this.beginMapTransition('farm', 10.5 * T, 8.6 * T, 'south');
+        const lang = this.i18n.getLanguage();
+        this.mines.hp = this.mines.maxHp;
+        this.pendingClinicFaint = true;
+        this.pendingExhausted = true;
+        this.faintHoldTimer = 0;
+        this.faintOverlayMessage =
+          lang === 'pt-BR'
+            ? 'Você desmaiou nas Minas de Cinzaverde! A equipe da Clínica resgatou você com todas as suas ferramentas intactas...'
+            : 'You fainted in the Cinzaverde Mines! The Clinic team rescued you with all your tools intact...';
+        this.sleepFadePhase = 'fading_out';
+        this.playTone(170, 0.25, 0.06);
+        this.emitSnapshot(true);
         return;
       }
     }
@@ -8588,7 +9393,7 @@ export class GameEngine {
           this.performMineSwordAttack();
           return;
         }
-        if (equipped.id === 'iron_pickaxe') {
+        if (equipped.id === 'iron_pickaxe' || equipped.id === 'axe') {
           this.performMinePickaxeStrike();
           return;
         }
@@ -8612,8 +9417,12 @@ export class GameEngine {
           return;
         }
         if (isUpgradedFarmTool) {
-          this.toolChargeActive = true;
-          this.toolChargeTimer = 0;
+          if (this.chargedToolMode) {
+            this.fireChargedFarmTool();
+          } else {
+            this.toolChargeActive = true;
+            this.toolChargeTimer = 0;
+          }
           return;
         }
         const ahead = this.farming.getTargetTileAhead(

@@ -39,8 +39,8 @@ const HAIR_COLOR_CODE: Record<HairColorId, 'preto' | 'castanho' | 'ruivo' | 'loi
 const SKIN_TARGETS: Record<SkinToneId, Rgb | null> = {
   fair: { r: 244, g: 214, b: 186 }, // Claro
   warm: null, // Native warm tone on the 30 complete sheets
-  olive: { r: 178, g: 120, b: 78 }, // Bronze
-  deep: { r: 108, g: 64, b: 42 }, // Ébano
+  olive: { r: 176, g: 118, b: 74 }, // Bronze
+  deep: { r: 102, g: 58, b: 36 }, // Ébano
 };
 
 const OUTFIT_TINTS: Record<string, Rgb | null> = {
@@ -62,9 +62,82 @@ function clampByte(v: number): number {
   return Math.max(0, Math.min(255, Math.round(v)));
 }
 
-function isWarmSkinPixel(r: number, g: number, b: number): boolean {
-  const sat = Math.max(r, g, b) - Math.min(r, g, b);
-  return r > 142 && r > g + 14 && g > b + 8 && sat < 138 && b >= 62;
+/**
+ * Broad yet precise skin-pixel detector covering bright forehead/nose-bridge/eyelid/cheek
+ * highlights as well as midtone and shadowed neck/jaw/hand pixels, while strictly protecting:
+ *  (a) Pure desaturated eye sclera whites (R > 235 && G > 235 && B > 235 && |R - B| < 12)
+ *  (b) Dark outlines & pupils (luminance < 45)
+ *  (c) Green/blue/brown clothing, boots, and golden/auburn/silver/black hair hues
+ */
+function isWarmSkinPixel(
+  r: number,
+  g: number,
+  b: number,
+  hairColor: HairColorId = 'chestnut',
+  normY = 0.4,
+  frameRow = 0
+): boolean {
+  const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+
+  // (a) Protect pure desaturated white eye sclera
+  if (r > 235 && g > 235 && b > 235 && Math.abs(r - b) < 12) return false;
+  // (b) Protect crisp dark outlines, eyelashes & pupils
+  if (lum255 < 45) return false;
+
+  // (c) Protect green/teal/blue clothing and cool silver/grey pixels
+  if (g > r - 2) return false;
+  if (b > g + 3) return false;
+
+  const rg = r - g;
+  const gb = g - b;
+  const rb = r - b;
+
+  // Must have genuine warm peach/skin redness (excludes neutral grays/whites & cool silver hair)
+  if (rb < 10) return false;
+
+  // Protect golden/blonde hair (strong yellow bias where G-B greatly exceeds R-G)
+  if (hairColor === 'golden' && gb > rg * 1.45 + 16 && rg < 28 && rb > 50) {
+    return false;
+  }
+  // Protect auburn/red hair (very intense saturated orange-red with low blue)
+  if (hairColor === 'auburn' && ((rg > 56 && b < 92) || (rb > 118 && b < 82))) {
+    return false;
+  }
+
+  // On the back-facing row (row 3 = north/costas), the head is covered by hair;
+  // only allow exposed nape/ears (normY 0.40..0.52) and hands (normY 0.55..0.74)
+  if (frameRow === 3 && normY < 0.39) {
+    return false;
+  }
+
+  // Upper face / forehead / nose bridge / eyelids / bright cheek highlights (soft pinkish-peach)
+  const isBrightSkinHighlight =
+    r >= 190 &&
+    g >= 140 &&
+    b >= 95 &&
+    rg >= 4 &&
+    gb >= 0 &&
+    rb >= 10 &&
+    rb <= 116 &&
+    rg <= gb * 3.2 + 24;
+
+  // Midtone & shadowed skin (cheeks, chin, neck, ears, hands, wrists)
+  const isMidOrShadowSkin =
+    r >= 115 &&
+    g >= 68 &&
+    b >= 42 &&
+    rg >= 7 &&
+    gb >= 0 &&
+    rb >= 14 &&
+    rb <= 118 &&
+    lum255 >= 82;
+
+  // Extra protection for dark brown leather boots / pants / belts below waist
+  if (normY > 0.68 && lum255 < 145) {
+    return false;
+  }
+
+  return isBrightSkinHighlight || isMidOrShadowSkin;
 }
 
 /**
@@ -111,7 +184,7 @@ export function getBodyScaleY(_bodyType: BodyTypeId): number {
 /**
  * Produces a crisp 512x512 4x4 protagonist spritesheet directly from ONE of the 30
  * complete spritesheets (`player_${g}_${len}_${col}.png`) — zero wig or head overlay!
- * Applies only optional, non-destructive skin tone shifting, subtle torso outfit tint,
+ * Applies uniform relative-luminance skin recoloring and optional subtle torso outfit tint
  * or Iron Plate Armor sheen when equipped.
  */
 export function buildCustomizedPlayerSheet(
@@ -153,6 +226,7 @@ export function buildCustomizedPlayerSheet(
     const data = imgData.data;
 
     for (let py = 0; py < h; py++) {
+      const frameRow = Math.min(3, Math.floor(py / frameH));
       const normY = (py % frameH) / frameH;
       for (let px = 0; px < w; px++) {
         const idx = (py * w + px) * 4;
@@ -161,26 +235,36 @@ export function buildCustomizedPlayerSheet(
         const r = data[idx];
         const g = data[idx + 1];
         const b = data[idx + 2];
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+        const lum = lum255 / 255;
 
-        // Preserve crisp outlines and highlights/eyes
-        if (lum < 0.13) continue;
+        // Protect dark outlines & pupils
+        if (lum255 < 45) continue;
 
-        // Optional skin-tone adjustment (strictly face/hands/neck warm skin pixels)
-        if (skinTarget && normY >= 0.2 && normY <= 0.78 && isWarmSkinPixel(r, g, b)) {
-          const relLum = Math.max(0.48, Math.min(1.22, lum / 0.72));
+        const skinMatch =
+          normY >= 0.16 &&
+          normY <= 0.78 &&
+          isWarmSkinPixel(r, g, b, config.hairColor, normY, frameRow);
+
+        // Uniform skin-tone recoloring preserving smooth facial shading without pale spots
+        if (skinTarget && skinMatch) {
+          const normalized = Math.max(0.28, Math.min(1.24, lum / 0.78));
+          const relLum =
+            config.skinTone === 'deep'
+              ? Math.pow(normalized, 0.84)
+              : Math.pow(normalized, 0.92);
           data[idx] = clampByte(skinTarget.r * relLum);
           data[idx + 1] = clampByte(skinTarget.g * relLum);
           data[idx + 2] = clampByte(skinTarget.b * relLum);
           continue;
         }
 
-        // Optional subtle torso outfit / plate armor tint (strictly below neck, above boots, never touching hair or face!)
+        // Optional subtle torso outfit / plate armor tint (strictly below neck, above boots)
         if (
           outfitTint &&
           normY >= 0.46 &&
           normY <= 0.78 &&
-          !isWarmSkinPixel(r, g, b) &&
+          !skinMatch &&
           lum >= 0.18 &&
           lum <= 0.86
         ) {

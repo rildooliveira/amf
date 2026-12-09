@@ -51,6 +51,11 @@ export class Player {
   public dustParticles: DustParticle[] = [];
   public appearance: PlayerAppearance = { ...DEFAULT_APPEARANCE };
   public isMountedOnHorse = false;
+  public isSeatedOnBench = false;
+  public seatedBenchId: string | null = null;
+  public seatedBenchReturnX = 0;
+  public seatedBenchReturnY = 0;
+  public seatRestTimer = 0;
 
   private lastFootstepCount = 0;
   private waterDropCooldown = 0;
@@ -69,6 +74,11 @@ export class Player {
     this.isMoving = false;
     this.isSprinting = false;
     this.isMountedOnHorse = false;
+    this.isSeatedOnBench = false;
+    this.seatedBenchId = null;
+    this.seatedBenchReturnX = 0;
+    this.seatedBenchReturnY = 0;
+    this.seatRestTimer = 0;
     this.animTime = 0;
     this.animFrame = 0;
     this.walkTimer = 0;
@@ -80,6 +90,41 @@ export class Player {
     this.vx = 0;
     this.vy = 0;
     this.dustParticles = [];
+  }
+
+  public sitOnBench(
+    benchId: string,
+    seatX: number,
+    seatY: number,
+    standX: number,
+    standY: number
+  ): void {
+    this.isSeatedOnBench = true;
+    this.seatedBenchId = benchId;
+    this.seatedBenchReturnX = standX;
+    this.seatedBenchReturnY = standY;
+    this.seatRestTimer = 0;
+    this.x = seatX;
+    this.y = seatY;
+    this.facing = 'south';
+    this.isMoving = false;
+    this.isSprinting = false;
+    this.vx = 0;
+    this.vy = 0;
+    this.animFrame = 0;
+    this.animTime = 0;
+    this.currentSpeed = 0;
+  }
+
+  public standUpFromBench(): void {
+    if (!this.isSeatedOnBench) return;
+    this.isSeatedOnBench = false;
+    this.seatedBenchId = null;
+    this.seatRestTimer = 0;
+    this.x = this.seatedBenchReturnX;
+    this.y = this.seatedBenchReturnY;
+    this.vx = 0;
+    this.vy = 0;
   }
 
   public setAppearance(next: PlayerAppearance): void {
@@ -269,6 +314,29 @@ export class Player {
     const { moveX, moveY, isSprinting } = input;
     const inputMag = Math.hypot(moveX, moveY);
     const hasInput = inputMag > 0.01;
+
+    // While seated on a bench, stay neatly perched facing south; any directional input stands up smoothly
+    if (this.isSeatedOnBench) {
+      this.seatRestTimer += safeDt;
+      if (hasInput) {
+        this.standUpFromBench();
+      } else {
+        this.facing = 'south';
+        this.isMoving = false;
+        this.isSprinting = false;
+        this.animFrame = 0;
+        this.currentSpeed = 0;
+        for (let i = this.dustParticles.length - 1; i >= 0; i--) {
+          const p = this.dustParticles[i];
+          p.vy += p.gravity * safeDt;
+          p.x += p.vx * safeDt;
+          p.y += p.vy * safeDt;
+          p.life -= safeDt;
+          if (p.life <= 0) this.dustParticles.splice(i, 1);
+        }
+        return;
+      }
+    }
 
     if (hasInput) {
       // Update cardinal facing direction based on dominant movement axis

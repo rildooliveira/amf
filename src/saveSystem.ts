@@ -16,6 +16,7 @@ import type { PlushieItemId } from './data/plushies';
 import type { EquipmentLoadout, UnlockedExpansions } from './equipment';
 import type { BackpackTier, CropId, FertilizerType, ItemId } from './game/farming';
 import type { FamilyMode, FamilyStatus, NpcId } from './relationships';
+import type { SavedMossGolem, SavedPlacedMachine } from './game/automation';
 import type { SeasonId, WeatherId } from './time';
 
 export const SAVE_STORAGE_KEY = 'amf_save_v1';
@@ -100,6 +101,9 @@ export interface SaveGameData {
   greenhousePlots?: SavedFarmPlot[];
   greenhouseSprinklers?: PlacedSprinkler[];
   craftingStations: SavedCraftingStation[];
+  placedMachines?: SavedPlacedMachine[];
+  mossGolems?: SavedMossGolem[];
+  wateringCanWater?: number;
   beehiveDays?: number;
   toolLevels?: ToolUpgradeLevels;
   civic: {

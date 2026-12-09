@@ -5,6 +5,7 @@ import { ItemId } from '../game/farming';
 interface HotbarIconProps {
   itemId: ItemId;
   className?: string;
+  toolLevel?: number;
 }
 
 const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
@@ -19,10 +20,10 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   wood: 'uiWood',
   hardwood: 'uiWood',
   stone: 'uiStone',
-  copper_ore: 'uiCopperOre',
-  iron_ore: 'uiIronOre',
-  gold_ore: 'uiGoldOre',
-  emerald_crystal: 'uiEmeraldCrystal',
+  copper_ore: 'oreCobre',
+  iron_ore: 'oreFerro',
+  gold_ore: 'oreOuro',
+  emerald_crystal: 'oreCristalBruma',
   fish_needle: 'uiFish',
   fish_catfish: 'uiFish',
   fish_ghost_salmon: 'uiFish',
@@ -87,20 +88,131 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   plush_18: 'plush18',
   plush_19: 'plush19',
   plush_20: 'plush20',
+  // Stage 3B: Relics, Artisan Foods & Placeable Machines
+  relic_fossil_bruma: 'relicFossilBruma',
+  relic_sol_antigo: 'relicSolAntigo',
+  proc_artisan_cheese: 'foodQueijoArtesanal',
+  food_royal_mead: 'foodHidromelReal',
+  machine_ore_furnace: 'machineFornalhaMinerios',
+  machine_auto_sprinkler: 'machineAspersorAutomatico',
+  machine_cheese_jam_press: 'machinePrensaQueijoGeleia',
+  machine_mead_barrel: 'machineBarrilHidromel',
+};
+
+const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
+  copper_ore: 'uiCopperOre',
+  iron_ore: 'uiIronOre',
+  gold_ore: 'uiGoldOre',
+  emerald_crystal: 'uiEmeraldCrystal',
+  machine_ore_furnace: 'machineFornalha',
+  machine_auto_sprinkler: 'machineAspersor',
+};
+
+const MASTER_TOOL_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
+  hoe: 'toolEnxadaDourada',
+  watering_can: 'toolRegadorEsmeralda',
+  iron_pickaxe: 'toolPicaretaArcana',
+  axe: 'toolMachadoObsidiana',
 };
 
 /**
- * Renders real Cozy-Gothic pixel-art PNGs from public/assets/ui/ and public/assets/crops/
- * across Hotbar, Inventory, Radial Wheel, Shops, Crafting, and Gifts, falling back
- * seamlessly to handcrafted palette-locked SVGs for items without PNGs or on load failure.
+ * Renders real Cozy-Gothic pixel-art PNGs from public/assets/ui/ and public/assets/items/
+ * across Hotbar, Inventory, Radial Wheel, Shops, Crafting, and Gifts, upgrading visually
+ * when Master Tools (Lv.4) are forged and falling back cleanly to palette-locked SVGs.
  */
 export function HotbarItemIcon({
   itemId,
   className = 'w-6 h-6 sm:w-7 sm:h-7 pixel-canvas',
+  toolLevel,
 }: HotbarIconProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const assetKey = ITEM_PNG_ASSET_MAP[itemId];
-  const pngUrl = assetKey ? getLoadedAssetUrl(assetKey) : null;
+  const isMasterTool = (toolLevel ?? 1) >= 4 && MASTER_TOOL_ASSET_MAP[itemId] !== undefined;
+  const masterKey = isMasterTool ? MASTER_TOOL_ASSET_MAP[itemId] : undefined;
+  const primaryKey = ITEM_PNG_ASSET_MAP[itemId];
+  const fallbackKey = ITEM_FALLBACK_PNG_MAP[itemId];
+
+  const masterPngUrl = masterKey ? getLoadedAssetUrl(masterKey) : null;
+  const primaryPngUrl = primaryKey ? getLoadedAssetUrl(primaryKey) : null;
+  const fallbackPngUrl = fallbackKey ? getLoadedAssetUrl(fallbackKey) : null;
+
+  // If Master Tool PNG exists on disk, show it directly; if not, render our custom Master SVG instead of base PNG!
+  if (isMasterTool && masterPngUrl && !imgFailed) {
+    return (
+      <img
+        src={masterPngUrl}
+        alt=""
+        aria-hidden="true"
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`${className} object-contain select-none pointer-events-none`}
+      />
+    );
+  }
+
+  if (isMasterTool) {
+    if (itemId === 'hoe') {
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#5C4232" />
+          <rect x="4" y="10" width="2" height="2" fill="#755640" />
+          <rect x="6" y="8" width="2" height="2" fill="#9A7952" />
+          <rect x="8" y="6" width="2" height="2" fill="#D9B45B" />
+          <rect x="6" y="2" width="7" height="3" fill="#E8A849" />
+          <rect x="7" y="2" width="5" height="2" fill="#FFF0B8" />
+          <rect x="11" y="4" width="3" height="5" fill="#D9B45B" />
+          <rect x="12" y="5" width="2" height="3" fill="#FFF0B8" />
+          <rect x="4" y="3" width="2" height="1" fill="#3FE0A0" />
+        </svg>
+      );
+    }
+    if (itemId === 'watering_can') {
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="11" y="5" width="3" height="1" fill="#D9B45B" />
+          <rect x="13" y="6" width="1" height="5" fill="#D9B45B" />
+          <rect x="11" y="10" width="3" height="1" fill="#9E7832" />
+          <rect x="5" y="6" width="7" height="7" fill="#1F8F64" />
+          <rect x="6" y="7" width="5" height="5" fill="#3FE0A0" />
+          <rect x="6" y="7" width="2" height="4" fill="#A6FFE0" />
+          <rect x="6" y="5" width="5" height="1" fill="#D9B45B" />
+          <rect x="3" y="7" width="2" height="2" fill="#2E6F5E" />
+          <rect x="2" y="5" width="2" height="2" fill="#3FE0A0" />
+          <rect x="1" y="8" width="2" height="2" fill="#A6FFE0" />
+        </svg>
+      );
+    }
+    if (itemId === 'iron_pickaxe') {
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#3B2A4A" />
+          <rect x="4" y="10" width="2" height="2" fill="#5B587A" />
+          <rect x="6" y="8" width="2" height="2" fill="#7D6FA8" />
+          <rect x="8" y="6" width="2" height="2" fill="#D9B45B" />
+          <rect x="3" y="2" width="9" height="2" fill="#3FE0A0" />
+          <rect x="5" y="2" width="5" height="1" fill="#A6FFE0" />
+          <rect x="11" y="3" width="2" height="8" fill="#3FE0A0" />
+          <rect x="12" y="4" width="1" height="5" fill="#A6FFE0" />
+          <rect x="9" y="4" width="2" height="2" fill="#D9B45B" />
+        </svg>
+      );
+    }
+    if (itemId === 'axe') {
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="2" height="2" fill="#2E1E28" />
+          <rect x="4" y="10" width="2" height="2" fill="#4A2E42" />
+          <rect x="6" y="8" width="2" height="2" fill="#704462" />
+          <rect x="8" y="6" width="2" height="2" fill="#D9B45B" />
+          <rect x="6" y="2" width="6" height="6" fill="#1F1926" />
+          <rect x="7" y="3" width="5" height="5" fill="#3D2D4F" />
+          <rect x="11" y="2" width="2" height="6" fill="#C48BFF" />
+          <rect x="12" y="3" width="1" height="4" fill="#EFE4CE" />
+        </svg>
+      );
+    }
+  }
+
+  const pngUrl = primaryPngUrl ?? fallbackPngUrl;
 
   if (pngUrl && !imgFailed) {
     return (
@@ -939,6 +1051,113 @@ export function HotbarItemIcon({
           <rect x="5" y="12" width="6" height="2" fill="#7C2020" />
           <rect x="5" y="6" width="2" height="3" fill="#E87A6B" />
           <rect x="6" y="7" width="1" height="1" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'relic_fossil_bruma':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="10" height="9" fill="#4E5869" />
+          <rect x="4" y="3" width="8" height="10" fill="#646D7A" />
+          <rect x="5" y="5" width="6" height="6" fill="#EFE4CE" />
+          <rect x="6" y="6" width="4" height="4" fill="#3FE0A0" />
+          <rect x="7" y="7" width="2" height="2" fill="#A6FFE0" />
+        </svg>
+      );
+
+    case 'relic_sol_antigo':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="7" y="1" width="2" height="3" fill="#FFF0B8" />
+          <rect x="7" y="12" width="2" height="3" fill="#E8A849" />
+          <rect x="1" y="7" width="3" height="2" fill="#E8A849" />
+          <rect x="12" y="7" width="3" height="2" fill="#FFF0B8" />
+          <rect x="4" y="4" width="8" height="8" fill="#D9B45B" />
+          <rect x="5" y="5" width="6" height="6" fill="#E8A849" />
+          <rect x="6" y="6" width="4" height="4" fill="#FFF0B8" />
+          <rect x="7" y="7" width="2" height="2" fill="#9E2A2B" />
+        </svg>
+      );
+
+    case 'bar_crystal':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="7" width="10" height="5" fill="#1F8F64" />
+          <rect x="4" y="5" width="8" height="5" fill="#3FE0A0" />
+          <rect x="5" y="6" width="6" height="2" fill="#A6FFE0" />
+          <rect x="3" y="11" width="10" height="1" fill="#1B2A38" />
+        </svg>
+      );
+
+    case 'food_artisan_jam':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="2" width="8" height="3" fill="#EFE4CE" />
+          <rect x="5" y="5" width="6" height="1" fill="#D9B45B" />
+          <rect x="4" y="6" width="8" height="8" fill="#4E5869" />
+          <rect x="5" y="7" width="6" height="6" fill="#9E2A2B" />
+          <rect x="6" y="8" width="4" height="3" fill="#D9667B" />
+          <rect x="6" y="10" width="4" height="2" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'food_royal_mead':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="1" width="4" height="2" fill="#D9B45B" />
+          <rect x="6" y="3" width="4" height="2" fill="#755640" />
+          <rect x="4" y="5" width="8" height="9" fill="#5C4232" />
+          <rect x="5" y="6" width="6" height="7" fill="#E8A849" />
+          <rect x="6" y="7" width="3" height="5" fill="#FFF0B8" />
+          <rect x="6" y="9" width="4" height="2" fill="#9E2A2B" />
+        </svg>
+      );
+
+    case 'machine_ore_furnace':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="1" width="6" height="3" fill="#363D4A" />
+          <rect x="3" y="4" width="10" height="10" fill="#4E5869" />
+          <rect x="4" y="5" width="8" height="8" fill="#363D4A" />
+          <rect x="5" y="8" width="6" height="5" fill="#E87A35" />
+          <rect x="6" y="9" width="4" height="3" fill="#FFF0B8" />
+        </svg>
+      );
+
+    case 'machine_auto_sprinkler':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="3" width="4" height="10" fill="#808A99" />
+          <rect x="3" y="6" width="10" height="4" fill="#B8C4D4" />
+          <rect x="6" y="6" width="4" height="4" fill="#3FE0A0" />
+          <rect x="7" y="7" width="2" height="2" fill="#A6FFE0" />
+          <rect x="2" y="7" width="2" height="2" fill="#7FB2C4" />
+          <rect x="12" y="7" width="2" height="2" fill="#7FB2C4" />
+        </svg>
+      );
+
+    case 'machine_cheese_jam_press':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="2" width="8" height="2" fill="#D9B45B" />
+          <rect x="7" y="4" width="2" height="4" fill="#808A99" />
+          <rect x="3" y="6" width="2" height="8" fill="#5C4232" />
+          <rect x="11" y="6" width="2" height="8" fill="#5C4232" />
+          <rect x="5" y="8" width="6" height="5" fill="#E8A849" />
+          <rect x="6" y="9" width="4" height="3" fill="#FFF0B8" />
+          <rect x="2" y="13" width="12" height="2" fill="#3A281E" />
+        </svg>
+      );
+
+    case 'machine_mead_barrel':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="2" width="8" height="12" fill="#5C4232" />
+          <rect x="3" y="4" width="10" height="8" fill="#755640" />
+          <rect x="3" y="5" width="10" height="1" fill="#D9B45B" />
+          <rect x="3" y="10" width="10" height="1" fill="#D9B45B" />
+          <rect x="7" y="7" width="2" height="2" fill="#E8A849" />
+          <rect x="12" y="8" width="2" height="2" fill="#D9B45B" />
         </svg>
       );
 

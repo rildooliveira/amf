@@ -139,6 +139,16 @@ export type ItemId =
   | 'forage_swamp_mushroom'
   | 'potion_swamp_vigor'
   | 'potion_mist_clarity'
+  // Stage 3B: Deep Mine Relics, Crystal Bar, Artisan Goods & Placeable Automation Machines
+  | 'relic_fossil_bruma'
+  | 'relic_sol_antigo'
+  | 'bar_crystal'
+  | 'food_artisan_jam'
+  | 'food_royal_mead'
+  | 'machine_ore_furnace'
+  | 'machine_auto_sprinkler'
+  | 'machine_cheese_jam_press'
+  | 'machine_mead_barrel'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -691,10 +701,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
   emerald_crystal: {
     id: 'emerald_crystal',
     kind: 'ore',
-    names: { 'pt-BR': 'Cristal Esmeralda', en: 'Emerald Crystal' },
+    names: { 'pt-BR': 'Cristal da Bruma', en: 'Mist Crystal' },
     descriptions: {
-      'pt-BR': 'Gema rara pulsante encontrada apenas nos Andares 6 a 10 das Catacumbas. Vale 300 moedas.',
-      en: 'Rare pulsing emerald gem found only on Catacombs Floors 6–10. Sells for 300 gold.',
+      'pt-BR': 'Cristal esmeralda raro encontrado nos andares profundos das Minas (9–10) e dropado por Slimes de Cristal. Usado em Ferramentas Mestras e para despertar Golens de Musgo.',
+      en: 'Rare pulsing crystal found in the deep Mines (Floors 9–10) and dropped by Crystal Slimes. Used for Master Tools and awakening Moss Golems.',
     },
     sellPrice: 300,
     energyRestore: null,
@@ -1352,6 +1362,105 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 130,
     energyRestore: 90,
   },
+  relic_fossil_bruma: {
+    id: 'relic_fossil_bruma',
+    kind: 'drop',
+    names: { 'pt-BR': 'Fóssil da Bruma', en: 'Mist Fossil' },
+    descriptions: {
+      'pt-BR': 'Fóssil ancestral cristalizado encontrado nos andares 9–10 das Minas de Cinzaverde. Relíquia rara de alto valor!',
+      en: 'Crystallized ancient fossil unearthed on Floors 9–10 of the Cinzaverde Mines. Rare high-value relic!',
+    },
+    sellPrice: 420,
+    energyRestore: null,
+  },
+  relic_sol_antigo: {
+    id: 'relic_sol_antigo',
+    kind: 'drop',
+    names: { 'pt-BR': 'Relíquia do Sol Antigo', en: 'Ancient Sun Relic' },
+    descriptions: {
+      'pt-BR': 'Artefato solar dourado escondido nas profundezas da Mina (andares 9–10). Tesouro lendário do vale!',
+      en: 'Golden solar artifact hidden in the deepest Mine chambers (Floors 9–10). Legendary valley treasure!',
+    },
+    sellPrice: 650,
+    energyRestore: null,
+  },
+  bar_crystal: {
+    id: 'bar_crystal',
+    kind: 'ore',
+    names: { 'pt-BR': 'Barra de Cristal da Bruma', en: 'Mist Crystal Bar' },
+    descriptions: {
+      'pt-BR': 'Lingote arcano fundido na Fornalha de Minérios com 3× Cristal da Bruma + 1× Madeira. Vale 480 moedas!',
+      en: 'Arcane ingot smelted in the Ore Furnace from 3× Mist Crystal + 1× Wood. Sells for 480 gold!',
+    },
+    sellPrice: 480,
+    energyRestore: null,
+  },
+  food_artisan_jam: {
+    id: 'food_artisan_jam',
+    kind: 'food',
+    names: { 'pt-BR': 'Geleia Artesanal', en: 'Artisan Jam' },
+    descriptions: {
+      'pt-BR': 'Geleia dourada preparada na Prensa de Queijo e Geleia (2,5× o valor das frutas!). Restaura +55 de Energia.',
+      en: 'Rich artisanal preserve crafted in the Cheese & Jam Press (2.5× fruit value!). Restores +55 Energy.',
+    },
+    sellPrice: 95,
+    energyRestore: 55,
+  },
+  food_royal_mead: {
+    id: 'food_royal_mead',
+    kind: 'food',
+    names: { 'pt-BR': 'Hidromel Real', en: 'Royal Mead' },
+    descriptions: {
+      'pt-BR': 'Fermentado nobre do Barril de Hidromel feito com Mel, Frutas ou Pinhas. Restaura +75 Energia e é um presente adorado pelos adultos da vila!',
+      en: 'Noble brew fermented in the Mead Barrel from Honey, Fruits, or Pinecones. Restores +75 Energy and is adored as a gift by adult villagers!',
+    },
+    sellPrice: 380,
+    energyRestore: 75,
+  },
+  machine_ore_furnace: {
+    id: 'machine_ore_furnace',
+    kind: 'processed',
+    names: { 'pt-BR': 'Fornalha de Minérios', en: 'Ore Furnace' },
+    descriptions: {
+      'pt-BR': 'Posicione na Fazenda com [X]/[Espaço]! Transforma 3 Minérios + 1 Madeira em Barra de Metal com brasa e fumaça animadas.',
+      en: 'Place on your Farm with [X]/[Space]! Smelts 3 Ores + 1 Wood into a Metal Bar with animated embers and smoke.',
+    },
+    sellPrice: 120,
+    energyRestore: null,
+  },
+  machine_auto_sprinkler: {
+    id: 'machine_auto_sprinkler',
+    kind: 'processed',
+    names: { 'pt-BR': 'Aspersor Automático', en: 'Automatic Sprinkler' },
+    descriptions: {
+      'pt-BR': 'Posicione na Fazenda com [X]/[Espaço]! Toda manhã rega automaticamente os 8 tiles ao redor (grade 3×3) com jatos d’água!',
+      en: 'Place on your Farm with [X]/[Space]! Automatically waters all 8 surrounding tiles (3×3 grid) every morning with water jets!',
+    },
+    sellPrice: 160,
+    energyRestore: null,
+  },
+  machine_cheese_jam_press: {
+    id: 'machine_cheese_jam_press',
+    kind: 'processed',
+    names: { 'pt-BR': 'Prensa de Queijo e Geleia', en: 'Cheese & Jam Press' },
+    descriptions: {
+      'pt-BR': 'Posicione na Fazenda com [X]/[Espaço]! Transforma Leite em Queijo Artesanal ou Frutas em Geleia Artesanal (2,5× valor base!).',
+      en: 'Place on your Farm with [X]/[Space]! Turns Milk into Artisan Cheese or Fruits into Artisan Jam (2.5× base value!).',
+    },
+    sellPrice: 180,
+    energyRestore: null,
+  },
+  machine_mead_barrel: {
+    id: 'machine_mead_barrel',
+    kind: 'processed',
+    names: { 'pt-BR': 'Barril de Hidromel', en: 'Mead Barrel' },
+    descriptions: {
+      'pt-BR': 'Posicione na Fazenda com [X]/[Espaço]! Fermenta Mel, Frutas ou Pinhas em Hidromel Real de altíssimo valor.',
+      en: 'Place on your Farm with [X]/[Space]! Ferments Honey, Fruits, or Pinecones into prized Royal Mead.',
+    },
+    sellPrice: 200,
+    energyRestore: null,
+  },
   ...(Object.fromEntries(
     PLUSHIE_CATALOG.map((p) => [
       p.id,
@@ -1419,6 +1528,7 @@ export interface UseActionResult {
   performed: boolean;
   kind: 'till' | 'water' | 'plant' | 'eat' | 'fertilize' | 'none';
   outOfEnergy: boolean;
+  outOfWater?: boolean;
   alreadyFertilized?: boolean;
   energyRestored?: number;
   col: number;
@@ -1495,8 +1605,27 @@ export class FarmingSystem {
   public greenhouseTiles: Map<string, ArableTileState> = new Map();
   public greenhouseSprinklers: PlacedSprinkler[] = [];
   public sprinklerSprayTimer = 0;
+  public wateringCanWater = 40;
   public floatingTexts: FloatingText[] = [];
   public particles: FarmParticle[] = [];
+
+  public get plots(): Map<string, ArableTileState> {
+    return this.tiles;
+  }
+
+  public getPlot(col: number, row: number): ArableTileState | null {
+    return this.getTile(col, row, false);
+  }
+
+  public getWateringCanMaxWater(level: ToolLevel): number {
+    return level >= 4 ? 80 : 40;
+  }
+
+  public refillWateringCan(level: ToolLevel): number {
+    const max = this.getWateringCanMaxWater(level);
+    this.wateringCanWater = max;
+    return max;
+  }
 
   constructor() {
     this.reset();
@@ -1569,19 +1698,8 @@ export class FarmingSystem {
       this.chest.push({ index: i, id: null, kind: null, quantity: null });
     }
 
+    // Free-form Stardew-style Farm: players can till & plant on ANY open grass tile!
     this.tiles.clear();
-    for (let r = ARABLE_BOUNDS.MIN_ROW; r <= ARABLE_BOUNDS.MAX_ROW; r++) {
-      for (let c = ARABLE_BOUNDS.MIN_COL; c <= ARABLE_BOUNDS.MAX_COL; c++) {
-        this.tiles.set(this.key(c, r), {
-          col: c,
-          row: r,
-          tilled: false,
-          watered: false,
-          fertilizer: 'none',
-          crop: null,
-        });
-      }
-    }
 
     this.greenhouseTiles.clear();
     for (let r = GREENHOUSE_BOUNDS.MIN_ROW; r <= GREENHOUSE_BOUNDS.MAX_ROW; r++) {
@@ -1600,6 +1718,7 @@ export class FarmingSystem {
     this.sprinklers = [];
     this.greenhouseSprinklers = [];
     this.sprinklerSprayTimer = 0;
+    this.wateringCanWater = 40;
     this.floatingTexts = [];
     this.particles = [];
   }
@@ -1752,12 +1871,13 @@ export class FarmingSystem {
     coords: Array<{ col: number; row: number }>,
     level: ToolLevel,
     toolEnergyMultiplier = 1,
-    inGreenhouse = false
-  ): { performedCount: number; outOfEnergy: boolean } {
+    inGreenhouse = false,
+    canTillFarmTile?: (col: number, row: number) => boolean
+  ): { performedCount: number; outOfEnergy: boolean; outOfWater?: boolean } {
     const baseCost = toolId === 'hoe' ? ENERGY_CONFIG.TILL_COST : ENERGY_CONFIG.WATER_COST;
     // Level 5 Emerald Mist halves energy cost; Lv 3-4 give 20-35% savings
     const levelMult = level === 5 ? 0.5 : level === 4 ? 0.65 : level === 3 ? 0.8 : 1;
-    // Charged multi-tile action costs ~1.5x single tile rather than 9x, rewarding upgrades!
+    // Charged multi-tile action costs ~1.4x single tile rather than 9x, rewarding upgrades!
     const totalCost = Math.max(
       1,
       Math.round(baseCost * toolEnergyMultiplier * levelMult * (coords.length > 1 ? 1.4 : 1))
@@ -1765,11 +1885,19 @@ export class FarmingSystem {
 
     const eligible: ArableTileState[] = [];
     for (const pt of coords) {
-      const tile = this.getTile(pt.col, pt.row, inGreenhouse);
-      if (!tile) continue;
-      if (toolId === 'hoe' && !tile.tilled && !this.getSprinklerAt(pt.col, pt.row, inGreenhouse)) {
-        eligible.push(tile);
-      } else if (toolId === 'watering_can' && tile.tilled && !tile.watered) {
+      let tile = this.getTile(pt.col, pt.row, inGreenhouse);
+      if (toolId === 'hoe') {
+        if (this.getSprinklerAt(pt.col, pt.row, inGreenhouse)) continue;
+        if (!inGreenhouse) {
+          if (canTillFarmTile && !canTillFarmTile(pt.col, pt.row)) continue;
+          if (!tile) {
+            tile = this.ensureFarmTile(pt.col, pt.row);
+          }
+        }
+        if (tile && !tile.tilled) {
+          eligible.push(tile);
+        }
+      } else if (toolId === 'watering_can' && tile && tile.tilled && !tile.watered) {
         eligible.push(tile);
       }
     }
@@ -1777,12 +1905,21 @@ export class FarmingSystem {
     if (eligible.length === 0) {
       return { performedCount: 0, outOfEnergy: false };
     }
+    if (toolId === 'watering_can' && this.wateringCanWater <= 0) {
+      return { performedCount: 0, outOfEnergy: false, outOfWater: true };
+    }
     if (this.energy <= 0 || this.energy < totalCost) {
       return { performedCount: 0, outOfEnergy: true };
     }
 
+    const activeTiles =
+      toolId === 'watering_can' ? eligible.slice(0, this.wateringCanWater) : eligible;
+
     this.energy = Math.max(0, this.energy - totalCost);
-    for (const tile of eligible) {
+    if (toolId === 'watering_can') {
+      this.wateringCanWater = Math.max(0, this.wateringCanWater - activeTiles.length);
+    }
+    for (const tile of activeTiles) {
       const cx = tile.col * WORLD.TILE_SIZE + 16;
       const cy = tile.row * WORLD.TILE_SIZE + 16;
       if (toolId === 'hoe') {
@@ -1791,19 +1928,52 @@ export class FarmingSystem {
         this.spawnBurst(cx, cy, '#4A3528', level >= 4 ? '#E8A849' : '#604534', 6);
       } else {
         tile.watered = true;
-        this.spawnBurst(cx, cy - 2, '#6EC6E6', level >= 5 ? '#3FE0A0' : '#A6FFE0', 7);
+        this.spawnBurst(cx, cy - 2, '#6EC6E6', level >= 4 ? '#3FE0A0' : '#A6FFE0', 7);
       }
     }
-    return { performedCount: eligible.length, outOfEnergy: false };
+    return { performedCount: activeTiles.length, outOfEnergy: false };
   }
 
   public key(col: number, row: number): string {
     return `${col},${row}`;
   }
 
-  public isArable(col: number, row: number, inGreenhouse = false): boolean {
-    const b = inGreenhouse ? GREENHOUSE_BOUNDS : ARABLE_BOUNDS;
-    return col >= b.MIN_COL && col <= b.MAX_COL && row >= b.MIN_ROW && row <= b.MAX_ROW;
+  public ensureFarmTile(col: number, row: number): ArableTileState {
+    const k = this.key(col, row);
+    let existing = this.tiles.get(k);
+    if (!existing) {
+      existing = {
+        col,
+        row,
+        tilled: false,
+        watered: false,
+        fertilizer: 'none',
+        crop: null,
+      };
+      this.tiles.set(k, existing);
+    }
+    return existing;
+  }
+
+  public isArable(
+    col: number,
+    row: number,
+    inGreenhouse = false,
+    canTillFarmTile?: (col: number, row: number) => boolean
+  ): boolean {
+    if (inGreenhouse) {
+      const b = GREENHOUSE_BOUNDS;
+      return col >= b.MIN_COL && col <= b.MAX_COL && row >= b.MIN_ROW && row <= b.MAX_ROW;
+    }
+    if (canTillFarmTile) {
+      return canTillFarmTile(col, row);
+    }
+    return (
+      col >= 2 &&
+      col <= WORLD.EXPANDED_COLS - 3 &&
+      row >= 3 &&
+      row <= WORLD.EXPANDED_ROWS - 4
+    );
   }
 
   public getTile(col: number, row: number, inGreenhouse = false): ArableTileState | null {
@@ -2286,7 +2456,8 @@ export class FarmingSystem {
     row: number,
     toolEnergyMultiplier = 1,
     herbalistBonus = false,
-    inGreenhouse = false
+    inGreenhouse = false,
+    canTillFarmTile?: (col: number, row: number) => boolean
   ): UseActionResult {
     const slot = this.getEquippedSlot();
 
@@ -2306,16 +2477,28 @@ export class FarmingSystem {
       return { performed: false, kind: 'none', outOfEnergy: false, col, row };
     }
 
-    const tile = this.getTile(col, row, inGreenhouse);
-    if (!tile || !slot.id) {
+    if (!slot.id) {
       return { performed: false, kind: 'none', outOfEnergy: false, col, row };
     }
 
+    let tile = this.getTile(col, row, inGreenhouse);
     const cx = col * WORLD.TILE_SIZE + 16;
     const cy = row * WORLD.TILE_SIZE + 16;
 
     if (slot.id === 'hoe') {
-      if (!tile.tilled) {
+      if (this.getSprinklerAt(col, row, inGreenhouse)) {
+        return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+      }
+      if (!inGreenhouse) {
+        const allowed = canTillFarmTile ? canTillFarmTile(col, row) : this.isArable(col, row, false);
+        if (!allowed) {
+          return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+        }
+        if (!tile) {
+          tile = this.ensureFarmTile(col, row);
+        }
+      }
+      if (tile && !tile.tilled) {
         const tillCost = Math.max(1, Math.round(ENERGY_CONFIG.TILL_COST * toolEnergyMultiplier));
         if (this.energy <= 0 || this.energy < tillCost) {
           return { performed: false, kind: 'none', outOfEnergy: true, col, row };
@@ -2329,13 +2512,21 @@ export class FarmingSystem {
       return { performed: false, kind: 'none', outOfEnergy: false, col, row };
     }
 
+    if (!tile) {
+      return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+    }
+
     if (slot.id === 'watering_can') {
       if (tile.tilled && !tile.watered) {
+        if (this.wateringCanWater <= 0) {
+          return { performed: false, kind: 'none', outOfEnergy: false, outOfWater: true, col, row };
+        }
         const waterCost = Math.max(1, Math.round(ENERGY_CONFIG.WATER_COST * toolEnergyMultiplier));
         if (this.energy <= 0 || this.energy < waterCost) {
           return { performed: false, kind: 'none', outOfEnergy: true, col, row };
         }
         this.energy = Math.max(0, this.energy - waterCost);
+        this.wateringCanWater = Math.max(0, this.wateringCanWater - 1);
         tile.watered = true;
         this.spawnBurst(cx, cy - 2, '#6EC6E6', '#A6FFE0', 9);
         return { performed: true, kind: 'water', outOfEnergy: false, col, row };
@@ -2450,6 +2641,70 @@ export class FarmingSystem {
       col,
       row,
     };
+  }
+
+  /**
+   * Deposits an item into the 36-slot Farmhouse Chest (used by autonomous Moss Golems),
+   * falling back to the player's Backpack if the Chest is full.
+   */
+  public addItemToChestOrInventory(itemId: ItemId, quantity: number): boolean {
+    if (quantity <= 0) return true;
+    const def = ITEM_CATALOG[itemId];
+    if (!def) return false;
+    // Try stacking onto an existing Chest slot
+    for (const slot of this.chest) {
+      if (slot.id === itemId && slot.quantity !== null) {
+        slot.quantity += quantity;
+        return true;
+      }
+    }
+    // Try first empty Chest slot
+    for (const slot of this.chest) {
+      if (slot.id === null) {
+        slot.id = def.id;
+        slot.kind = def.kind;
+        slot.cropId = def.cropId;
+        slot.quantity = def.kind === 'tool' ? null : quantity;
+        return true;
+      }
+    }
+    // Fallback to Backpack
+    return this.addItemToInventory(itemId, quantity);
+  }
+
+  /**
+   * Harvests a mature crop at (col, row) for autonomous helpers (Moss Golems).
+   */
+  public harvestMatureCropAtTile(
+    col: number,
+    row: number,
+    skipInventoryAdd = false
+  ): { harvested: boolean; cropItemId?: ItemId; cropId?: CropId; quantity: number } {
+    const tile = this.getTile(col, row, false);
+    if (!tile || !tile.crop || tile.crop.stage < 4) {
+      return { harvested: false, quantity: 0 };
+    }
+    const def = CROP_CATALOG[tile.crop.cropId];
+    const quantity = def.harvestYield;
+    if (!skipInventoryAdd) {
+      const added = this.addItemToInventory(def.cropItemId, quantity);
+      if (!added) return { harvested: false, quantity: 0 };
+    }
+    this.totalHarvested += quantity;
+    this.dailyHarvests += quantity;
+    this.harvestedCounts[def.id] += quantity;
+    if (def.regrowDays !== null) {
+      tile.crop.stage = 2;
+      tile.crop.isRegrowing = true;
+      tile.crop.regrowDaysLeft = def.regrowDays;
+    } else {
+      tile.crop = null;
+      tile.fertilizer = 'none';
+    }
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 10;
+    this.spawnBurst(cx, cy, '#D9B45B', '#3FE0A0', 10);
+    return { harvested: true, cropItemId: def.cropItemId, cropId: def.id, quantity };
   }
 
   /**
@@ -2597,6 +2852,7 @@ export class FarmingSystem {
       cropRegrowing: boolean;
     }> = [];
     this.tiles.forEach((t) => {
+      if (!t.tilled && !t.crop) return;
       out.push({
         col: t.col,
         row: t.row,
@@ -2746,9 +3002,8 @@ export class FarmingSystem {
     }
 
     for (const p of data.plots) {
-      const key = `${p.col},${p.row}`;
-      const existing = this.tiles.get(key);
-      if (!existing) continue;
+      if (!p.tilled && !p.cropId) continue;
+      const existing = this.ensureFarmTile(p.col, p.row);
       existing.tilled = p.tilled;
       existing.watered = p.watered;
       existing.fertilizer = p.fertilizer ?? 'none';
