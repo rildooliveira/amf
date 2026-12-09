@@ -1885,18 +1885,32 @@ export class Renderer {
       }
     }
 
-    // 3. HD Stone-and-Wood River Bridges (`rio_ponte_madeira_pedra.png`) over main crossings
+    // 3. Transparent Wooden River Bridges (`rio_ponte_madeira.png`, 512x197 ~2.6:1) drawn ABOVE animated water & banks
     if (bridgeImg && bridgeImg.naturalWidth > 0) {
+      const aspect = bridgeImg.naturalHeight / bridgeImg.naturalWidth; // ~197 / 512 = 0.3848
+      const makeBridge = (centerX: number, deckTopY: number, spanW: number) => {
+        const w = Math.round(spanW);
+        const h = Math.round(w * aspect);
+        return {
+          x: Math.round(centerX - w * 0.5),
+          y: Math.round(deckTopY),
+          w,
+          h,
+        };
+      };
+
       const bridges: Array<{ x: number; y: number; w: number; h: number }> = [];
       if (map.id === 'square') {
+        // River spans cols 42..46 (center x = 44.5*T); deck aligns exactly with strict handrail colliders
         bridges.push(
-          { x: 41.4 * T, y: 9.7 * T, w: 6.2 * T, h: 2.6 * T },
-          { x: 41.4 * T, y: 14.7 * T, w: 6.2 * T, h: 2.6 * T }
+          makeBridge(44.5 * T, 10 * T - 10, 6.6 * T),
+          makeBridge(44.5 * T, 15 * T - 10, 6.6 * T)
         );
       } else if (map.id === 'beach') {
-        bridges.push({ x: 41.4 * T, y: 6.9 * T, w: 6.2 * T, h: 3.2 * T });
+        bridges.push(makeBridge(44.5 * T, 7 * T + 6, 6.6 * T));
       } else if (map.id === 'swamp') {
-        bridges.push({ x: 3.4 * T, y: 12.9 * T, w: 8.2 * T, h: 3.2 * T });
+        // Swamp river spans cols 4..10 (center x = 7.5*T); deck aligns exactly with strict handrail colliders
+        bridges.push(makeBridge(7.5 * T, 13 * T - 4, 8.6 * T));
       }
 
       for (const b of bridges) {
@@ -1915,10 +1929,10 @@ export class Renderer {
           0,
           bridgeImg.naturalWidth,
           bridgeImg.naturalHeight,
-          Math.round(b.x),
-          Math.round(b.y),
-          Math.round(b.w),
-          Math.round(b.h)
+          b.x,
+          b.y,
+          b.w,
+          b.h
         );
       }
     }
@@ -3205,36 +3219,114 @@ export class Renderer {
         this.drawHdBuildingProp(ctx, 'buildingCabanaBruxa', prop.x, prop.y, prop.w, prop.h);
         break;
       case 'esgoto-saida-rio': {
-        // Pre-3C: Clean borderless riverbank sewer outfall (props/esgoto_saida_rio.png) — ZERO cyan/white box!
+        // Wide 2:1 riverbank sewer outfall (`props/esgoto_saida_rio.png`, 512x260):
+        // Left half (wall + rusted pipes) anchors into Square cobblestone edge; right half pours straight into the river!
         const rx = Math.round(prop.x);
         const ry = Math.round(prop.y);
         const rw = prop.w;
         const rh = prop.h;
         this.drawHdBuildingProp(ctx, 'buildingEsgotoSaidaRio', rx, ry, rw, rh);
 
-        // Subtle animated emerald mist wisps & organic white water foam where outfall meets the river
+        // Subtle animated white water foam & emerald mist where the right-half outfall waterfall hits the river
         ctx.save();
-        const foamX = rx + rw * 0.62;
-        const foamY = ry + rh - 12;
+        const foamX = rx + rw * 0.74;
+        const foamY = ry + rh - 10;
         const foamPulse = 0.5 + 0.5 * Math.sin(time * 4.6);
-        const foamGrad = ctx.createRadialGradient(foamX, foamY, 2, foamX, foamY, 22);
-        foamGrad.addColorStop(0, `rgba(216, 248, 244, ${(0.42 * (0.7 + 0.3 * foamPulse)).toFixed(2)})`);
-        foamGrad.addColorStop(0.55, `rgba(98, 212, 188, ${(0.22 * foamPulse).toFixed(2)})`);
+        const foamGrad = ctx.createRadialGradient(foamX, foamY, 2, foamX, foamY, 26);
+        foamGrad.addColorStop(0, `rgba(216, 248, 244, ${(0.44 * (0.7 + 0.3 * foamPulse)).toFixed(2)})`);
+        foamGrad.addColorStop(0.55, `rgba(98, 212, 188, ${(0.24 * foamPulse).toFixed(2)})`);
         foamGrad.addColorStop(1, 'rgba(63, 224, 160, 0)');
         ctx.fillStyle = foamGrad;
         ctx.beginPath();
-        ctx.ellipse(foamX, foamY, 22 + foamPulse * 4, 8 + foamPulse * 2, 0, 0, Math.PI * 2);
+        ctx.ellipse(foamX, foamY, 26 + foamPulse * 5, 9 + foamPulse * 2, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Gentle drifting emerald mist motes rising from the stone arch
+        // Gentle drifting emerald mist motes rising from the grated right-half arch
         for (let i = 0; i < 3; i++) {
           const phase = (time * 0.55 + i * 0.33) % 1;
-          const mx = rx + rw * (0.42 + i * 0.12) + Math.sin(time * 2.2 + i * 2) * 4;
-          const my = ry + rh * 0.65 - phase * 22;
+          const mx = rx + rw * (0.65 + i * 0.08) + Math.sin(time * 2.2 + i * 2) * 4;
+          const my = ry + rh * 0.62 - phase * 22;
           const ma = Math.sin(phase * Math.PI) * 0.32;
           ctx.fillStyle = `rgba(116, 242, 198, ${ma.toFixed(2)})`;
           ctx.beginPath();
           ctx.arc(mx, my, 4 + phase * 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        break;
+      }
+      case 'tampa-bueiro-esgoto': {
+        // Flat cast-iron street sewer manhole cover (`assets/props/tampa_bueiro_esgoto.png`) set flush in cobblestones
+        const rx = Math.round(prop.x);
+        const ry = Math.round(prop.y);
+        const rw = prop.w;
+        const rh = prop.h;
+        const cx = rx + rw * 0.5;
+        const cy = ry + rh * 0.5;
+        const img = this.assets.getImage('propTampaBueiroEsgoto');
+
+        if (img && img.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            img,
+            0,
+            0,
+            img.naturalWidth,
+            img.naturalHeight,
+            rx,
+            ry,
+            rw,
+            rh
+          );
+        } else {
+          // Crisp fallback: circular wrought-iron sewer grate flush with the street cobblestones
+          ctx.save();
+          ctx.fillStyle = '#2B2F38';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 1, rw * 0.46, rh * 0.38, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#6D727D';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rw * 0.42, rh * 0.34, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#151B1E';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rw * 0.36, rh * 0.28, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cast-iron grate bars over dark emerald sewer depth
+          ctx.fillStyle = '#4B525E';
+          for (let i = -2; i <= 2; i++) {
+            const by = cy + i * 4.5 - 1;
+            const halfW = Math.sqrt(Math.max(0, 1 - Math.pow((i * 4.5) / (rh * 0.28), 2))) * (rw * 0.34);
+            ctx.fillRect(Math.round(cx - halfW), Math.round(by), Math.round(halfW * 2), 2);
+          }
+          ctx.fillRect(Math.round(cx - 1), Math.round(cy - rh * 0.26), 2, Math.round(rh * 0.52));
+          ctx.restore();
+        }
+
+        // Gentle emerald mist glow & rising wisps drifting up from the sewer grate
+        ctx.save();
+        const mistPulse = 0.5 + 0.5 * Math.sin(time * 3.1);
+        const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, rw * 0.55);
+        glow.addColorStop(0, `rgba(63, 224, 160, ${(0.28 * (0.7 + 0.3 * mistPulse)).toFixed(2)})`);
+        glow.addColorStop(1, 'rgba(63, 224, 160, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rw * 0.54, rh * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let i = 0; i < 4; i++) {
+          const phase = (time * 0.5 + i * 0.25) % 1;
+          const mx = cx + Math.sin(time * 2.1 + i * 1.9) * 9 + (i - 1.5) * 3;
+          const my = cy + 2 - phase * 26;
+          const ma = Math.sin(phase * Math.PI) * 0.42;
+          ctx.fillStyle = `rgba(116, 242, 198, ${ma.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, 3 + phase * 4.5, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();

@@ -10180,7 +10180,7 @@ export class GameEngine {
       const nz = this.map.northExitZone;
       if (this.player.y <= nz.y + nz.h && this.player.x >= nz.x && this.player.x <= nz.x + nz.w) {
         this.audio.playDoorClose();
-        this.beginMapTransition('square', 39.5 * T, 22.8 * T, 'south', 6.5, false);
+        this.beginMapTransition('square', 35 * T, 26.2 * T, 'south', 6.5, false);
         return;
       }
     } else if (this.currentMap === 'gym' && this.map.westExitZone) {

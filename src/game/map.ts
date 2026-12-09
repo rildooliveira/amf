@@ -176,6 +176,7 @@ export type PropKind =
   | 'vespera'
   | 'cabana-bruxa'
   | 'esgoto-saida-rio'
+  | 'tampa-bueiro-esgoto'
   | 'cogumelo-pantano'
   // Stage 3B: Mountain Mine Shaft Entrance
   | 'mine-entrance'
@@ -635,6 +636,8 @@ export class GameMap {
   public northeastExitZone: Rect | null = null;
   public southExitZone: Rect | null = null;
   public swampExitZone: Rect | null = null;
+  /** Walkable transparent river bridges spanning over continuous TileType.Water */
+  public bridgeZones: Rect[] = [];
 
   // Civic Works dynamic state on Cinzaverde Square
   private appliedBakeryLights = false;
@@ -1344,18 +1347,22 @@ export class GameMap {
     // Southeast trail along the riverbank heading directly to Mist Swamp (cols 36..38, rows 27..33)
     this.fillRectTiles(36, 27, 3, 7, TileType.Cobblestone);
     // Stage 2C: Continuous Navigable East River flowing north -> south along the east edge (cols 42..46)
+    // Keep TileType.Water uninterrupted underneath both transparent wooden bridges so river current flows under the arches!
     this.fillRectTiles(42, 0, 5, 34, TileType.Water);
-    // Stone river bridges keeping East Gym road (rows 10..11) and Capital Bridge (rows 15..16) walkable!
-    this.fillRectTiles(41, 10, 7, 2, TileType.Cobblestone);
-    this.fillRectTiles(41, 15, 7, 2, TileType.Cobblestone);
+    // Cobblestone bridge approaches on west (col 41) & east (col 47) banks only — never painting gray tiles over water!
+    this.fillRectTiles(41, 10, 1, 2, TileType.Cobblestone);
+    this.fillRectTiles(47, 10, 1, 2, TileType.Cobblestone);
+    this.fillRectTiles(25, 15, 17, 2, TileType.Cobblestone);
+    this.fillRectTiles(47, 15, 1, 2, TileType.Cobblestone);
+    this.bridgeZones.push(
+      { x: 42 * T - 4, y: 10 * T + 6, w: 6 * T + 4, h: 36 },
+      { x: 42 * T - 4, y: 15 * T + 6, w: 6 * T + 4, h: 36 }
+    );
     // Mossy planter strip around the Gazebo corners for cozy greenery contrast
     this.setTile(12, 10, TileType.GrassWild);
     this.setTile(17, 10, TileType.GrassWild);
     this.setTile(12, 13, TileType.GrassWild);
     this.setTile(17, 13, TileType.GrassWild);
-
-    // East Capital Bridge expansion road (cols 25..47, rows 15..16)
-    this.fillRectTiles(25, 15, 23, 2, TileType.Cobblestone);
 
     // 3. World boundaries (leaving North cols 11..12, East rows 10..11, South Beach cols 14..15, SE Swamp cols 36..38, West rows 10..11 open!)
     this.colliders.push(
@@ -1373,10 +1380,11 @@ export class GameMap {
       // West organic treeline split around Farm road (rows 10..11)
       { x: 0, y: 0, w: 1 * T + 26, h: 10 * T - 2 },
       { x: 0, y: 12 * T + 2, w: 1 * T + 26, h: this.height - (12 * T + 2) },
-      // Continuous East River water colliders split cleanly around the 2 stone bridges (rows 10..11 & 15..16)
-      { x: 42 * T, y: 0, w: 6 * T, h: 10 * T - 2 },
-      { x: 42 * T, y: 12 * T + 2, w: 6 * T, h: 3 * T - 4 },
-      { x: 42 * T, y: 17 * T + 2, w: 6 * T, h: this.height - (17 * T + 2) }
+      // Continuous East River & strict bridge handrail colliders:
+      // Player feet stay strictly inside the wooden plank decks (Gym bridge y: 334..362, Capital bridge y: 494..522)
+      { x: 42 * T - 4, y: 0, w: 6 * T + 4, h: 10 * T + 2 },
+      { x: 42 * T - 4, y: 11 * T + 10, w: 6 * T + 4, h: 15 * T + 2 - (11 * T + 10) },
+      { x: 42 * T - 4, y: 16 * T + 10, w: 6 * T + 4, h: this.height - (16 * T + 10) }
     );
 
     // Exits from Cinzaverde Square
@@ -1387,9 +1395,6 @@ export class GameMap {
 
     this.addGatePost(1, 9);
     this.addGatePost(1, 12);
-    // East Gym entrance gateposts
-    this.addGatePost(45, 9);
-    this.addGatePost(45, 12);
 
     // 4. Colonial Town Hall ("Prefeitura") — Upper-Left (cols 3..9, rows 4..7)
     const hallX = 3 * T;
@@ -1885,27 +1890,28 @@ export class GameMap {
       phase: 1.5,
     });
 
-    // 8) Riverbank Urban Sewer Outfall (esgoto_saida_rio.png) flush with the cobblestone-to-riverbank wall!
-    this.fillRectTiles(39, 23, 3, 4, TileType.Cobblestone);
-    const sewX = 40 * T + 18;
-    const sewY = 22 * T + 16;
+    // 8) Flat Ground Sewer Manhole Cover (`tampa_bueiro_esgoto.png`) set into the flat cobblestone street
+    // Leaves the east riverbank completely clean & natural; player can walk over it and press [E] to descend!
+    const manholeCx = 35 * T;
+    const manholeCy = 25.5 * T;
+    const manholeSize = 48;
     this.props.push({
-      id: 'square-sewer-outfall',
-      kind: 'esgoto-saida-rio',
-      x: sewX,
-      y: sewY,
-      w: 112,
-      h: 104,
-      sortY: sewY + 76,
+      id: 'square-sewer-manhole',
+      kind: 'tampa-bueiro-esgoto',
+      x: manholeCx - manholeSize * 0.5,
+      y: manholeCy - manholeSize * 0.5,
+      w: manholeSize,
+      h: manholeSize,
+      sortY: 1, // flat ground decal rendered beneath characters so player walks cleanly over it
     });
-    this.sewerEntranceZone = { x: 40 * T + 16, y: 24 * T + 20, radius: 62 };
+    this.sewerEntranceZone = { x: manholeCx, y: manholeCy, radius: 52 };
     this.lights.push({
-      x: sewX + 54,
-      y: sewY + 56,
-      radius: 68,
+      x: manholeCx,
+      y: manholeCy,
+      radius: 56,
       color: 'rune',
-      intensity: 0.56,
-      flickerSpeed: 2.1,
+      intensity: 0.44,
+      flickerSpeed: 2.0,
       phase: 2.2,
     });
 
@@ -2008,18 +2014,18 @@ export class GameMap {
       this.colliders.push({ x: bx + 4, y: by + 8, w: 44, h: 12 });
     }
 
-    // Expansion Blockade #1: Ponte Interditada da Capital (Far East-South Bridge of Central Square)
-    const brX = 42 * T + 6;
-    const brY = 14 * T + 22;
-    const brCol: Rect = { x: brX + 8, y: brY + 12, w: 68, h: 56 };
+    // Expansion Blockade #1: Ponte Interditada da Capital (centered on the transparent wooden bridge deck)
+    const brX = 43 * T + 4;
+    const brY = 14 * T + 16;
+    const brCol: Rect = { x: brX + 6, y: 15 * T + 2, w: 68, h: 48 };
     this.props.push({
       id: 'blockade-capital-bridge',
       kind: 'blockade-bridge',
       x: brX,
       y: brY,
-      w: 88,
-      h: 76,
-      sortY: brY + 66,
+      w: 80,
+      h: 68,
+      sortY: brY + 58,
       colliderRef: brCol,
     });
     this.colliders.push(brCol);
@@ -2027,7 +2033,7 @@ export class GameMap {
       key: 'capitalBridge',
       x: brX + 20,
       y: brY + 42,
-      radius: 66,
+      radius: 68,
       propId: 'blockade-capital-bridge',
       colliderRef: brCol,
     });
@@ -3749,8 +3755,10 @@ export class GameMap {
     this.fillRectTiles(0, 14, this.cols, this.rows - 14, TileType.Water);
     // Stage 2C: Wide navigable river mouth pouring down the east shore into the sea (cols 42..46, rows 0..14)
     this.fillRectTiles(42, 0, 5, 14, TileType.Water);
-    // Sturdy wooden footbridge crossing the river mouth east to the Mist Swamp (rows 7..9)
-    this.fillRectTiles(41, 7, 7, 3, TileType.WoodFloor);
+    // Transparent wooden footbridge approaches on west/east banks only — river flows uninterrupted under bridge arch!
+    this.fillRectTiles(41, 7, 1, 3, TileType.WoodFloor);
+    this.fillRectTiles(47, 7, 1, 3, TileType.WoodFloor);
+    this.bridgeZones.push({ x: 42 * T - 4, y: 7 * T + 16, w: 6 * T + 4, h: 40 });
     // Main central fishing pier jetty (cols 12..17, rows 14..16)
     this.fillRectTiles(12, 14, 6, 3, TileType.WoodFloor);
     // Western fishing jetty (cols 5..7, rows 14..15)
@@ -3760,7 +3768,7 @@ export class GameMap {
     // Far-east Sunset Lookout Pier (cols 35..40, rows 14..17) leading to Mist Island Boat!
     this.fillRectTiles(35, 14, 6, 4, TileType.WoodFloor);
 
-    // Colliders leaving North exit (cols 13..16) & East Swamp bridge (rows 7..9) open!
+    // Colliders leaving North exit (cols 13..16) & East Swamp bridge wooden planks strictly open!
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
@@ -3768,9 +3776,9 @@ export class GameMap {
       { x: 0, y: 0, w: 13 * T - 2, h: 3 * T + 12 },
       { x: 17 * T + 2, y: 0, w: this.width, h: 3 * T + 12 },
       { x: 0, y: 0, w: 3 * T, h: this.height },
-      // East river mouth water colliders split cleanly around the wooden Swamp bridge (rows 7..9)
-      { x: 42 * T, y: 0, w: 6 * T, h: 7 * T - 2 },
-      { x: 42 * T, y: 10 * T + 2, w: 6 * T, h: 4 * T },
+      // East river mouth & strict wooden bridge handrail colliders (walkable planks y: 252..280)
+      { x: 42 * T - 4, y: 0, w: 6 * T + 4, h: 7 * T + 16 },
+      { x: 42 * T - 4, y: 8 * T + 24, w: 6 * T + 4, h: 14 * T - (8 * T + 24) },
       // Water edge colliders flanking the four jetties
       { x: 0, y: 14 * T - 2, w: 5 * T, h: 20 * T },
       { x: 5 * T, y: 16 * T - 4, w: 3 * T, h: 18 * T },
@@ -5427,13 +5435,15 @@ export class GameMap {
     this.fillRectTiles(36, 22, 8, 8, TileType.Water);
     this.fillRectTiles(14, 24, 11, 5, TileType.Water);
 
-    // Weathered wooden boardwalks crossing the river (West exit to Beach) & marsh pools!
-    this.fillRectTiles(0, 13, 15, 3, TileType.WoodFloor);
+    // Weathered wooden boardwalk approaches on west/east riverbanks only — river flows freely under transparent bridge!
+    this.fillRectTiles(0, 13, 4, 3, TileType.WoodFloor);
+    this.fillRectTiles(11, 13, 4, 3, TileType.WoodFloor);
+    this.bridgeZones.push({ x: 4 * T - 4, y: 13 * T + 14, w: 7 * T + 8, h: 46 });
     this.fillRectTiles(17, 23, 3, 7, TileType.WoodFloor);
     this.fillRectTiles(26, 17, 7, 2, TileType.WoodFloor);
     this.fillRectTiles(32, 18, 4, 8, TileType.WoodFloor);
 
-    // Perimeter & water colliders (leaving North Square trail cols 15..19 and West Beach bridge rows 13..15 open!)
+    // Perimeter & water colliders (leaving North Square trail cols 15..19 and West Beach bridge wooden planks open!)
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
@@ -5446,11 +5456,11 @@ export class GameMap {
       { x: 0, y: 31 * T + 4, w: this.width, h: 3 * T },
       // East cypress border
       { x: 45 * T + 4, y: 0, w: 3 * T, h: this.height },
-      // West river colliders split cleanly around the Beach boardwalk bridge (rows 13..15)
-      { x: 4 * T, y: 0, w: 7 * T, h: 13 * T - 2 },
-      { x: 4 * T, y: 16 * T + 2, w: 7 * T, h: this.height - (16 * T + 2) },
-      { x: 0, y: 0, w: 4 * T, h: 13 * T - 2 },
-      { x: 0, y: 16 * T + 2, w: 4 * T, h: this.height - (16 * T + 2) },
+      // West river & strict wooden bridge handrail colliders (walkable planks y: 442..476)
+      { x: 4 * T - 4, y: 0, w: 7 * T + 8, h: 13 * T + 14 },
+      { x: 4 * T - 4, y: 14 * T + 28, w: 7 * T + 8, h: this.height - (14 * T + 28) },
+      { x: 0, y: 0, w: 4 * T, h: 13 * T + 14 },
+      { x: 0, y: 14 * T + 28, w: 4 * T, h: this.height - (14 * T + 28) },
       // Marsh pool colliders (leaving wooden boardwalk cols 17..19 open!)
       { x: 14 * T, y: 24 * T, w: 3 * T - 2, h: 5 * T },
       { x: 20 * T + 2, y: 24 * T, w: 5 * T - 2, h: 5 * T },
@@ -6983,7 +6993,12 @@ export class GameMap {
       const row = Math.floor((cy - 4) / T);
       if (!isInterior) {
         const tile = this.tiles[row]?.[col];
-        if (tile === TileType.Water) return false;
+        if (tile === TileType.Water) {
+          const onBridge = this.bridgeZones.some(
+            (b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h
+          );
+          if (!onBridge) return false;
+        }
       }
       const hb: Rect = { x: cx - 7, y: cy - 10, w: 14, h: 10 };
       for (const c of this.colliders) {
