@@ -220,6 +220,26 @@ export function ShopModal({
         badge: lockText,
       };
     }
+    if (offer.kind === 'pet' && offer.petSpecies) {
+      const existing = snapshot.ownedPets.find((p) => p.species === offer.petSpecies);
+      const stageBadge = existing
+        ? existing.stage === 'adult'
+          ? lang === 'pt-BR'
+            ? 'Adotado (Adulto)'
+            : 'Adopted (Adult)'
+          : lang === 'pt-BR'
+          ? `Adotado (Filhote · ${existing.daysCared}/5d)`
+          : `Adopted (Baby · ${existing.daysCared}/5d)`
+        : null;
+      return {
+        title: offer.names?.[lang] ?? '',
+        description: offer.descriptions?.[lang] ?? '',
+        category: lang === 'pt-BR' ? 'Pet Companheiro' : 'Companion Pet',
+        alreadyOwned: Boolean(existing),
+        isEquipped: false,
+        badge: stageBadge,
+      };
+    }
     const itemDef = offer.itemId ? ITEM_CATALOG[offer.itemId] : null;
     const isOwnedTool =
       itemDef?.kind === 'tool' &&
@@ -264,7 +284,7 @@ export function ShopModal({
         />
       );
     }
-    if (offer.kind === 'animal') {
+    if (offer.kind === 'animal' || offer.kind === 'pet') {
       return <Sparkles className={`${size} text-[#3FE0A0]`} aria-hidden="true" />;
     }
     if (offer.itemId) {

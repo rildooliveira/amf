@@ -399,7 +399,8 @@ export function CivicBoardModal({
                           {work.titles[lang]}
                         </div>
                         <div className="font-pixel text-[10px] text-[#EFE4CE]/72 mt-1 tabular-nums">
-                          {work.costGold} {t.goldLabel} + {work.costSeals} {t.civicSealsShort}
+                          {work.costGold} {t.goldLabel}
+                          {work.costSeals > 0 ? ` + ${work.costSeals} ${t.civicSealsShort}` : ''}
                         </div>
                       </div>
                     </div>
@@ -464,16 +465,20 @@ export function CivicBoardModal({
                           >
                             {focusedWork.costGold} {t.goldLabel}
                           </span>
-                          <span className="text-[#EFE4CE]/50"> + </span>
-                          <span
-                            className={
-                              snapshot.civicSeals >= focusedWork.costSeals
-                                ? 'text-[#EFE4CE]'
-                                : 'text-[#E87A7A]'
-                            }
-                          >
-                            {focusedWork.costSeals} {t.civicSealsShort}
-                          </span>
+                          {focusedWork.costSeals > 0 && (
+                            <>
+                              <span className="text-[#EFE4CE]/50"> + </span>
+                              <span
+                                className={
+                                  snapshot.civicSeals >= focusedWork.costSeals
+                                    ? 'text-[#EFE4CE]'
+                                    : 'text-[#E87A7A]'
+                                }
+                              >
+                                {focusedWork.costSeals} {t.civicSealsShort}
+                              </span>
+                            </>
+                          )}
                         </span>
                       </div>
                     </div>

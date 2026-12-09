@@ -12,7 +12,7 @@ import {
 } from '../interiors';
 import { NpcId } from '../relationships';
 import type { GymActivityId } from './characterStats';
-import { InteriorMapId, Language, MapId, Rect, WORLD } from './config';
+import { InteriorMapId, Language, MapId, OwnedPetState, Rect, WORLD } from './config';
 import type { ItemId } from './farming';
 
 export enum TileType {
@@ -184,7 +184,9 @@ export type PropKind =
   | 'marcos'
   | 'tumba-catacumba'
   | 'build-plot'
-  | 'shipyard-dock';
+  | 'shipyard-dock'
+  // Pre-3C: Cinzaverde Pet Shop
+  | 'loja-pets';
 
 export interface WorldProp {
   id: string;
@@ -405,6 +407,7 @@ export interface DigSpotNode {
 export type AnimalSpecies =
   | 'gato'
   | 'cachorro'
+  | 'papagaio'
   | 'cavalo'
   | 'galinha'
   | 'pato'
@@ -451,6 +454,45 @@ export interface WorldAnimalEntity {
   pettedToday: boolean;
   collectedToday: boolean;
   mountedHidden?: boolean;
+  /** Pre-3C Pet Shop 2-stage growth metadata */
+  petId?: string;
+  petStage?: 'baby' | 'adult';
+  petDaysCared?: number;
+  petFriendship?: number;
+}
+
+export interface HostileCreatureEntity {
+  id: string;
+  kind: 'espectro' | 'jacare';
+  sheetAssetKey: AssetKey;
+  names: Record<Language, string>;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  vx: number;
+  vy: number;
+  bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  targetX: number;
+  targetY: number;
+  waitTimer: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  speed: number;
+  chaseSpeed: number;
+  aggroRadius: number;
+  attackRadius: number;
+  dir: NpcDirection;
+  isMoving: boolean;
+  animFrame: number;
+  animTimer: number;
+  animTime: number;
+  alertTimer: number;
+  hitFlashTimer: number;
+  attackCooldown: number;
+  size: number;
+  defeated: boolean;
 }
 
 const ANIMAL_SHEET_KEYS: Record<AnimalSpecies, AssetKey> = {
@@ -461,6 +503,7 @@ const ANIMAL_SHEET_KEYS: Record<AnimalSpecies, AssetKey> = {
   porco: 'animalPorcoSheet',
   cachorro: 'animalCachorroSheet',
   gato: 'animalGatoSheet',
+  papagaio: 'animalCorvoSheet',
   pato: 'animalPatoSheet',
   cabra: 'animalCabraSheet',
   coelho: 'animalCoelhoSheet',
@@ -523,6 +566,7 @@ export class GameMap {
   public tallGrassNodes: TallGrassNode[] = [];
   public digSpots: DigSpotNode[] = [];
   public animals: WorldAnimalEntity[] = [];
+  public hostiles: HostileCreatureEntity[] = [];
   public citizens: TownCitizenEntity[] = [];
   public fishingZones: FishingZone[] = [];
   public doors: BuildingDoorZone[] = [];
@@ -1203,7 +1247,7 @@ export class GameMap {
         this.addDenseBush(c * T + 4, 2 * T + 4, c % 2, false);
       }
     }
-    for (const c of [0, 1, 14, 16, 24, 27, 30, 34, 38, 42, 45]) {
+    for (const c of [0, 14, 16, 24, 27, 30, 34, 38, 42, 45]) {
       this.addTree(c * T + 2, 2 * T + 4, (c * 2) % 3, false, c % 2 === 0 ? 'pine' : 'oak');
     }
     this.colliders.push(
@@ -1221,8 +1265,8 @@ export class GameMap {
       }
     );
 
-    // Organic West & East treeline, mountain rocks & dense bushes
-    for (let r = 3; r <= 29; r += 3) {
+    // Organic West & East treeline, mountain rocks & dense bushes (keep Barn left wall r=3..5 clean!)
+    for (let r = 6; r <= 29; r += 3) {
       this.addTree(-8, r * T - 4, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
       if (r % 2 === 1) this.addDenseBush(12, r * T + 14, r % 2, false);
     }
@@ -1809,26 +1853,58 @@ export class GameMap {
       phase: 1.9,
     });
 
-    // 8) Riverbank Urban Sewer Outfall (esgoto_saida_rio.png) embedded in the east stone river wall!
+    // 7c-pre) Loja de Pets de Cinzaverde (loja_pets.png) — Far South-West Promenade (cols 3..7, rows 19..22)
+    this.fillRectTiles(2, 19, 6, 6, TileType.Cobblestone);
+    const petShopX = 3 * T;
+    const petShopY = 19 * T;
+    const petShopW = 5 * T;
+    const petShopH = 4 * T;
+    this.props.push({
+      id: 'building-pet-shop',
+      kind: 'loja-pets',
+      x: petShopX,
+      y: petShopY,
+      w: petShopW,
+      h: petShopH,
+      sortY: petShopY + petShopH - 4,
+    });
+    this.colliders.push({ x: petShopX + 10, y: petShopY + 40, w: petShopW - 20, h: petShopH - 44 });
+    this.shopZones.push({
+      shopId: 'pets',
+      x: 5.5 * T,
+      y: 23.3 * T,
+      radius: 62,
+    });
+    this.lights.push({
+      x: petShopX + petShopW * 0.5,
+      y: petShopY + petShopH - 12,
+      radius: 84,
+      color: 'lamp',
+      intensity: 0.68,
+      flickerSpeed: 2.4,
+      phase: 1.5,
+    });
+
+    // 8) Riverbank Urban Sewer Outfall (esgoto_saida_rio.png) flush with the cobblestone-to-riverbank wall!
     this.fillRectTiles(39, 23, 3, 4, TileType.Cobblestone);
-    const sewX = 40 * T + 8;
-    const sewY = 22 * T + 12;
+    const sewX = 40 * T + 18;
+    const sewY = 22 * T + 16;
     this.props.push({
       id: 'square-sewer-outfall',
       kind: 'esgoto-saida-rio',
       x: sewX,
       y: sewY,
-      w: 116,
-      h: 116,
-      sortY: sewY + 86,
+      w: 112,
+      h: 104,
+      sortY: sewY + 76,
     });
-    this.sewerEntranceZone = { x: 40 * T + 4, y: 24 * T + 18, radius: 58 };
+    this.sewerEntranceZone = { x: 40 * T + 16, y: 24 * T + 20, radius: 62 };
     this.lights.push({
       x: sewX + 54,
-      y: sewY + 62,
+      y: sewY + 56,
       radius: 68,
       color: 'rune',
-      intensity: 0.58,
+      intensity: 0.56,
       flickerSpeed: 2.1,
       phase: 2.2,
     });
@@ -1932,26 +2008,26 @@ export class GameMap {
       this.colliders.push({ x: bx + 4, y: by + 8, w: 44, h: 12 });
     }
 
-    // Expansion Blockade #1: Ponte Quebrada da Capital (Far East-South Road of Central Square)
-    const brX = 43 * T - 4;
-    const brY = 14 * T + 20;
-    const brCol: Rect = { x: brX + 8, y: brY + 12, w: 54, h: 52 };
+    // Expansion Blockade #1: Ponte Interditada da Capital (Far East-South Bridge of Central Square)
+    const brX = 42 * T + 6;
+    const brY = 14 * T + 22;
+    const brCol: Rect = { x: brX + 8, y: brY + 12, w: 68, h: 56 };
     this.props.push({
       id: 'blockade-capital-bridge',
       kind: 'blockade-bridge',
       x: brX,
       y: brY,
-      w: 72,
-      h: 72,
-      sortY: brY + 62,
+      w: 88,
+      h: 76,
+      sortY: brY + 66,
       colliderRef: brCol,
     });
     this.colliders.push(brCol);
     this.expansionBlockades.push({
       key: 'capitalBridge',
-      x: brX + 18,
-      y: brY + 38,
-      radius: 62,
+      x: brX + 20,
+      y: brY + 42,
+      radius: 66,
       propId: 'blockade-capital-bridge',
       colliderRef: brCol,
     });
@@ -1976,7 +2052,7 @@ export class GameMap {
     }
     // East border organic rocks, bushes & trees flanking Gym road (rows 10..11) & Capital Bridge (rows 15..16)
     for (let r = 3; r <= 30; r += 2) {
-      if ((r >= 9 && r <= 12) || (r >= 14 && r <= 17)) continue;
+      if ((r >= 9 && r <= 12) || (r >= 13 && r <= 18)) continue;
       this.addTree(46 * T + 8, r * T - 4, (r + 1) % 3, false, r % 2 === 0 ? 'pine' : 'oak');
       if (r % 4 === 1) this.addMountainRock(45 * T + 12, r * T + 6, r % 3, false);
       else this.addDenseBush(45 * T + 14, r * T + 10, r % 2, false);
@@ -1998,11 +2074,11 @@ export class GameMap {
     this.addTree(32 * T, 28 * T, 0, true, 'oak');
     this.addTree(39 * T, 19 * T, 1, true, 'pinecone');
     this.addTree(40 * T, 28 * T, 2, true, 'apple');
-    this.addTree(3 * T, 20 * T, 0, true, 'pine');
-    this.addTree(4 * T, 27 * T, 1, true, 'oak');
+    this.addTree(3 * T, 26 * T, 0, true, 'pine');
+    this.addTree(4 * T, 28 * T, 1, true, 'oak');
 
     // Reachable harvestable Berry Bushes in Square park corners
-    this.addDenseBush(5 * T + 12, 23 * T + 6, 0, true, true);
+    this.addDenseBush(8 * T + 8, 25 * T + 8, 0, true, true);
     this.addDenseBush(24 * T + 8, 28 * T + 6, 1, true, true);
     this.addDenseBush(39 * T + 4, 18 * T + 12, 0, true, true);
     this.addRock(3 * T + 6, 16 * T + 16, 0);
@@ -4736,6 +4812,56 @@ export class GameMap {
         phase: idx * 0.9,
       });
     }
+
+    // Pre-3C: 3 Patrolling Hostile Catacomb Specters (espectro_catacumba_sheet.png) guarding the tombs!
+    this.hostiles = [
+      this.createHostile(
+        'hostile-catacomb-specter-1',
+        'espectro',
+        'enemyEspectroCatacumbaSheet',
+        { 'pt-BR': 'Espectro das Catacumbas', en: 'Catacomb Specter' },
+        10.5 * T,
+        9.5 * T,
+        { minX: 5.5 * T, maxX: 13.5 * T, minY: 5.5 * T, maxY: 15.5 * T },
+        { hp: 55, damage: 11, speed: 34, chaseSpeed: 68, aggroRadius: 155, attackRadius: 28, size: 54 }
+      ),
+      this.createHostile(
+        'hostile-catacomb-specter-2',
+        'espectro',
+        'enemyEspectroCatacumbaSheet',
+        { 'pt-BR': 'Espectro da Cripta', en: 'Crypt Specter' },
+        19.5 * T,
+        9.5 * T,
+        { minX: 15.5 * T, maxX: 24.5 * T, minY: 5.5 * T, maxY: 15.5 * T },
+        { hp: 60, damage: 12, speed: 36, chaseSpeed: 70, aggroRadius: 155, attackRadius: 28, size: 54 }
+      ),
+      this.createHostile(
+        'hostile-catacomb-specter-3',
+        'espectro',
+        'enemyEspectroCatacumbaSheet',
+        { 'pt-BR': 'Guardião Espectral', en: 'Spectral Guardian' },
+        15 * T,
+        11.2 * T,
+        { minX: 11 * T, maxX: 19 * T, minY: 8 * T, maxY: 15.5 * T },
+        { hp: 70, damage: 14, speed: 38, chaseSpeed: 74, aggroRadius: 165, attackRadius: 30, size: 58 }
+      ),
+    ];
+  }
+
+  public getNearestBuildPlot(px: number, py: number): WorldProp | null {
+    let best: WorldProp | null = null;
+    let bestDist = Infinity;
+    for (const prop of this.props) {
+      if (prop.kind !== 'build-plot') continue;
+      const cx = prop.x + prop.w * 0.5;
+      const cy = prop.y + prop.h * 0.5;
+      const d = Math.hypot(px - cx, py - cy);
+      if (d <= Math.max(66, prop.w * 0.65) && d < bestDist) {
+        best = prop;
+        bestDist = d;
+      }
+    }
+    return best;
   }
 
   /**
@@ -5423,7 +5549,7 @@ export class GameMap {
     this.addDenseBush(34 * T + 8, 15 * T + 6, 1, true, true);
     this.addDenseBush(29 * T + 6, 25 * T + 6, 0, true, true);
 
-    // 3 New Animated 4x4 Silent Swamp Animals (Pettable with [E] for Animal Friendship!)
+    // Peaceful Swamp Wildlife (Frog & Heron remain friendly; Alligators are now Territorial Hostiles!)
     this.animals = [
       this.createAnimal(
         'animal-swamp-sapo',
@@ -5437,17 +5563,6 @@ export class GameMap {
         { speed: 22, size: 38, interactRadius: 48 }
       ),
       this.createAnimal(
-        'animal-swamp-jacare',
-        'jacare',
-        'wildlife',
-        'animalJacareSheet',
-        { 'pt-BR': 'Jacaré do Brejo', en: 'Marsh Alligator' },
-        28 * T + 8,
-        24 * T + 10,
-        { minX: 25 * T, maxX: 34 * T, minY: 20 * T, maxY: 29 * T },
-        { speed: 18, size: 52, interactRadius: 54 }
-      ),
-      this.createAnimal(
         'animal-swamp-garca',
         'garca',
         'wildlife',
@@ -5457,6 +5572,30 @@ export class GameMap {
         13 * T + 12,
         { minX: 33 * T, maxX: 43 * T, minY: 8 * T, maxY: 20 * T },
         { speed: 24, size: 46, interactRadius: 50 }
+      ),
+    ];
+
+    // Pre-3C: Territorial Hostile Marsh Alligators (jacare_pantano_sheet.png) patrolling the swamp pools!
+    this.hostiles = [
+      this.createHostile(
+        'hostile-swamp-jacare-1',
+        'jacare',
+        'animalJacareSheet',
+        { 'pt-BR': 'Jacaré do Pântano', en: 'Swamp Alligator' },
+        28 * T + 8,
+        24 * T + 10,
+        { minX: 24 * T, maxX: 35 * T, minY: 19 * T, maxY: 29 * T },
+        { hp: 65, damage: 13, speed: 22, chaseSpeed: 76, aggroRadius: 150, attackRadius: 30, size: 56 }
+      ),
+      this.createHostile(
+        'hostile-swamp-jacare-2',
+        'jacare',
+        'animalJacareSheet',
+        { 'pt-BR': 'Jacaré Territorial', en: 'Territorial Alligator' },
+        19 * T + 10,
+        20 * T + 10,
+        { minX: 13 * T, maxX: 25 * T, minY: 17 * T, maxY: 23.5 * T },
+        { hp: 65, damage: 13, speed: 22, chaseSpeed: 74, aggroRadius: 145, attackRadius: 30, size: 56 }
       ),
     ];
   }
@@ -5883,16 +6022,302 @@ export class GameMap {
     owned: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'>
   ): void {
     if (this.id !== 'farm') return;
-    this.animals = [];
+    // Preserve adopted Pets while rebuilding Livestock/Mount
+    const existingPets = this.animals.filter((a) => a.role === 'pet');
+    this.animals = [...existingPets];
     for (const sp of owned) {
       this.addAdoptedFarmAnimal(sp);
     }
   }
 
+  /**
+   * Pre-3C: Syncs player-adopted Pets (Dog, Cat, Parrot) onto the Farm yard with 2-stage
+   * visual scale (Filhote ~68% vs Adulto 100%) and preserves daily petted state.
+   */
+  public syncOwnedPets(pets: OwnedPetState[]): void {
+    if (this.id !== 'farm') return;
+    const T = this.tileSize;
+    const prevById = new Map(this.animals.filter((a) => a.petId).map((a) => [a.petId!, a]));
+    this.animals = this.animals.filter((a) => a.role !== 'pet');
+
+    const yardBounds = { minX: 6 * T, maxX: 22 * T, minY: 8.5 * T, maxY: 15.5 * T };
+    pets.forEach((pet, idx) => {
+      const prev = prevById.get(pet.id);
+      const isBaby = pet.stage === 'baby';
+      const baseSize = pet.species === 'papagaio' ? 36 : 44;
+      const scaledSize = isBaby ? Math.round(baseSize * 0.68) : baseSize;
+      const sx = prev ? prev.x : (9 + (idx % 4) * 2.4) * T;
+      const sy = prev ? prev.y : (10.5 + Math.floor(idx / 4) * 2) * T;
+      const assetKey: AssetKey =
+        pet.species === 'cachorro'
+          ? 'animalCachorro'
+          : pet.species === 'gato'
+          ? 'animalGatoSheet'
+          : 'animalCorvo';
+      const stageSuffixPt = isBaby ? ' (Filhote)' : ' (Adulto)';
+      const stageSuffixEn = isBaby ? ' (Baby)' : ' (Adult)';
+      const entity = this.createAnimal(
+        `pet-${pet.id}`,
+        pet.species,
+        'pet',
+        assetKey,
+        { 'pt-BR': `${pet.name}${stageSuffixPt}`, en: `${pet.name}${stageSuffixEn}` },
+        sx,
+        sy,
+        yardBounds,
+        {
+          speed: isBaby ? 30 : 25,
+          size: scaledSize,
+          interactRadius: 52,
+        }
+      );
+      entity.petId = pet.id;
+      entity.petStage = pet.stage;
+      entity.petDaysCared = pet.daysCared;
+      entity.petFriendship = pet.friendship;
+      entity.pettedToday = pet.caredToday;
+      this.animals.push(entity);
+    });
+  }
+
+  private createHostile(
+    id: string,
+    kind: 'espectro' | 'jacare',
+    sheetAssetKey: AssetKey,
+    names: Record<Language, string>,
+    x: number,
+    y: number,
+    bounds: { minX: number; maxX: number; minY: number; maxY: number },
+    opts: {
+      hp: number;
+      damage: number;
+      speed: number;
+      chaseSpeed: number;
+      aggroRadius: number;
+      attackRadius: number;
+      size: number;
+    }
+  ): HostileCreatureEntity {
+    return {
+      id,
+      kind,
+      sheetAssetKey,
+      names,
+      x,
+      y,
+      homeX: x,
+      homeY: y,
+      vx: 0,
+      vy: 0,
+      bounds,
+      targetX: x,
+      targetY: y,
+      waitTimer: 0.8 + Math.random() * 1.4,
+      hp: opts.hp,
+      maxHp: opts.hp,
+      damage: opts.damage,
+      speed: opts.speed,
+      chaseSpeed: opts.chaseSpeed,
+      aggroRadius: opts.aggroRadius,
+      attackRadius: opts.attackRadius,
+      dir: 'down',
+      isMoving: false,
+      animFrame: 0,
+      animTimer: 0,
+      animTime: Math.random() * 6,
+      alertTimer: 0,
+      hitFlashTimer: 0,
+      attackCooldown: 0,
+      size: opts.size,
+      defeated: false,
+    };
+  }
+
+  public updateHostiles(
+    dt: number,
+    playerX: number,
+    playerY: number,
+    frozen = false
+  ): {
+    playerHit: boolean;
+    damage: number;
+    knockX: number;
+    knockY: number;
+    attackerName: Record<Language, string> | null;
+  } {
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
+    const result: {
+      playerHit: boolean;
+      damage: number;
+      knockX: number;
+      knockY: number;
+      attackerName: Record<Language, string> | null;
+    } = { playerHit: false, damage: 0, knockX: 0, knockY: 0, attackerName: null };
+
+    for (const h of this.hostiles) {
+      if (h.defeated) continue;
+      h.animTime += safeDt;
+      if (h.hitFlashTimer > 0) h.hitFlashTimer = Math.max(0, h.hitFlashTimer - safeDt);
+      if (h.attackCooldown > 0) h.attackCooldown = Math.max(0, h.attackCooldown - safeDt);
+      if (frozen) {
+        h.isMoving = false;
+        continue;
+      }
+
+      // Apply knockback velocity decay
+      if (Math.hypot(h.vx, h.vy) > 4) {
+        const kx = h.x + h.vx * safeDt;
+        const ky = h.y + h.vy * safeDt;
+        if (!this.collidesWithWorld(kx, h.y, 10, 12)) h.x = kx;
+        if (!this.collidesWithWorld(h.x, ky, 10, 12)) h.y = ky;
+        h.vx *= Math.pow(0.06, safeDt);
+        h.vy *= Math.pow(0.06, safeDt);
+      }
+
+      const toPlayerX = playerX - h.x;
+      const toPlayerY = playerY - h.y;
+      const distPlayer = Math.hypot(toPlayerX, toPlayerY);
+      const distHome = Math.hypot(h.x - h.homeX, h.y - h.homeY);
+
+      if (distPlayer <= h.aggroRadius && distHome < 320) {
+        // Territorial alert & pursuit!
+        h.alertTimer = Math.min(1.5, h.alertTimer + safeDt * 3.5);
+        if (distPlayer <= h.attackRadius && h.attackCooldown <= 0) {
+          h.attackCooldown = 1.15;
+          result.playerHit = true;
+          result.damage = Math.max(result.damage, h.damage);
+          const nx = distPlayer > 0.1 ? toPlayerX / distPlayer : 0;
+          const ny = distPlayer > 0.1 ? toPlayerY / distPlayer : 1;
+          result.knockX = nx * 24;
+          result.knockY = ny * 24;
+          result.attackerName = h.names;
+        }
+        if (distPlayer > 14) {
+          const step = h.chaseSpeed * safeDt;
+          const nx = h.x + (toPlayerX / distPlayer) * step;
+          const ny = h.y + (toPlayerY / distPlayer) * step;
+          // Specters float cleanly; alligators respect world colliders
+          if (h.kind === 'espectro' || !this.collidesWithWorld(nx, h.y, 10, 12)) {
+            h.x = Math.max(4.5 * this.tileSize, Math.min(this.width - 4.5 * this.tileSize, nx));
+          }
+          if (h.kind === 'espectro' || !this.collidesWithWorld(h.x, ny, 10, 12)) {
+            h.y = Math.max(4.5 * this.tileSize, Math.min(this.height - 3.5 * this.tileSize, ny));
+          }
+          h.isMoving = true;
+          if (Math.abs(toPlayerX) >= Math.abs(toPlayerY)) {
+            h.dir = toPlayerX < 0 ? 'left' : 'right';
+          } else {
+            h.dir = toPlayerY < 0 ? 'up' : 'down';
+          }
+        }
+      } else {
+        if (h.alertTimer > 0) h.alertTimer = Math.max(0, h.alertTimer - safeDt * 2.2);
+        if (h.waitTimer > 0) {
+          h.waitTimer -= safeDt;
+          h.isMoving = false;
+          if (h.waitTimer <= 0) {
+            h.targetX = h.bounds.minX + Math.random() * Math.max(12, h.bounds.maxX - h.bounds.minX);
+            h.targetY = h.bounds.minY + Math.random() * Math.max(12, h.bounds.maxY - h.bounds.minY);
+          }
+        } else {
+          const dx = h.targetX - h.x;
+          const dy = h.targetY - h.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 6) {
+            h.isMoving = false;
+            h.waitTimer = 1.2 + Math.random() * 2.0;
+          } else {
+            const step = Math.min(dist, h.speed * safeDt);
+            const nx = h.x + (dx / dist) * step;
+            const ny = h.y + (dy / dist) * step;
+            let moved = false;
+            if (h.kind === 'espectro' || !this.collidesWithWorld(nx, h.y, 10, 12)) {
+              h.x = nx;
+              moved = true;
+            }
+            if (h.kind === 'espectro' || !this.collidesWithWorld(h.x, ny, 10, 12)) {
+              h.y = ny;
+              moved = true;
+            }
+            if (!moved) {
+              h.isMoving = false;
+              h.waitTimer = 0.8 + Math.random();
+            } else {
+              h.isMoving = true;
+              if (Math.abs(dx) >= Math.abs(dy)) h.dir = dx < 0 ? 'left' : 'right';
+              else h.dir = dy < 0 ? 'up' : 'down';
+            }
+          }
+        }
+      }
+
+      if (h.isMoving || h.kind === 'espectro') {
+        h.animTimer += safeDt;
+        const fps = h.alertTimer > 0.2 ? 8.5 : 6.0;
+        if (h.animTimer >= 1 / fps) {
+          h.animTimer -= 1 / fps;
+          h.animFrame = (h.animFrame + 1) % 4;
+        }
+      } else {
+        h.animFrame = 0;
+      }
+    }
+
+    return result;
+  }
+
+  public strikeHostiles(
+    px: number,
+    py: number,
+    facing: 'north' | 'south' | 'east' | 'west',
+    range: number,
+    damage: number
+  ): Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number }> {
+    const fdx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
+    const fdy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
+    const hits: Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number }> = [];
+
+    for (const h of this.hostiles) {
+      if (h.defeated) continue;
+      const dx = h.x - px;
+      const dy = h.y - py;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range) continue;
+      const dot = dist > 1 ? (dx * fdx + dy * fdy) / dist : 1;
+      if (dist > 34 && dot < -0.15) continue;
+
+      h.hp = Math.max(0, h.hp - damage);
+      h.hitFlashTimer = 0.22;
+      h.alertTimer = 1.4;
+      const push = dist > 1 ? 150 / dist : 1;
+      h.vx = dx * push;
+      h.vy = dy * push;
+      const defeated = h.hp <= 0;
+      if (defeated) {
+        h.defeated = true;
+      }
+      hits.push({ hostile: h, defeated, damage });
+    }
+    return hits;
+  }
+
+  public respawnHostilesDaily(): void {
+    for (const h of this.hostiles) {
+      h.defeated = false;
+      h.hp = h.maxHp;
+      h.x = h.homeX;
+      h.y = h.homeY;
+      h.vx = 0;
+      h.vy = 0;
+      h.alertTimer = 0;
+      h.hitFlashTimer = 0;
+      h.attackCooldown = 0;
+    }
+  }
+
   private populateFarmAnimals(): void {
-    // Earned Progression: a brand-new Farm starts with ZERO domestic animals!
-    // Build the Coop (Chickens & Ducks) and Barn (Cows, Goats, Sheep, Pigs & Horse) via Engineer Marcos,
-    // then adopt livestock at Rafael's Livestock Counter.
+    // Earned Progression: a brand-new Farm starts with ZERO domestic animals or pets!
+    // Adopt Dogs, Cats & Parrots at Loja de Pets in Town Square, and Livestock after Engineer Marcos builds Coop/Barn.
     this.animals = [];
   }
 

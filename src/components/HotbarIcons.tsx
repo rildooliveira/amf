@@ -960,6 +960,19 @@ export function HotbarItemIcon({
         </svg>
       );
 
+    case 'pet_food':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="8" width="12" height="5" fill="#9E2A2B" />
+          <rect x="3" y="9" width="10" height="3" fill="#C44345" />
+          <rect x="4" y="6" width="8" height="3" fill="#B57B42" />
+          <rect x="5" y="5" width="2" height="2" fill="#E8A849" />
+          <rect x="9" y="5" width="2" height="2" fill="#E8A849" />
+          <rect x="7" y="6" width="2" height="2" fill="#D9B45B" />
+          <rect x="6" y="10" width="4" height="1" fill="#EFE4CE" />
+        </svg>
+      );
+
     case 'ancient_relic':
       return (
         <svg viewBox="0 0 16 16" className={className} aria-hidden="true">

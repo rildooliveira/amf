@@ -1,4 +1,5 @@
 import { AssetKey, AssetManager } from '../assetManager';
+import { getBlueprintById } from '../data/blueprints';
 import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
 import { getPlushieDef } from '../data/plushies';
 import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
@@ -27,6 +28,7 @@ import {
   DigSpotNode,
   ForageNode,
   GameMap,
+  HostileCreatureEntity,
   NpcEntity,
   TallGrassNode,
   TileType,
@@ -93,6 +95,7 @@ export class Renderer {
   private currentRenderIsIndoor = false;
   private currentBeehiveReady = false;
   private currentBeehiveMagical = false;
+  private currentLanguage: 'pt-BR' | 'en' = 'pt-BR';
   private currentEquippedArmorId: string | null = null;
   private currentCosmetics: CosmeticsState | null = null;
 
@@ -982,6 +985,12 @@ export class Renderer {
       placedMachines?: PlacedFarmMachine[];
       mossGolems?: MossGolemEntity[];
       cosmetics?: CosmeticsState;
+      language?: 'pt-BR' | 'en';
+      adultParrotRadar?: {
+        active: boolean;
+        alertX: number | null;
+        alertY: number | null;
+      };
     }
   ): void {
     const ctx = this.ctx;
@@ -1000,6 +1009,7 @@ export class Renderer {
     this.currentBeehiveMagical = stage11b2?.beehiveMagical ?? false;
     this.currentEquippedArmorId = stage11b2?.equippedArmorId ?? null;
     this.currentCosmetics = stage11b2?.cosmetics ?? null;
+    this.currentLanguage = stage11b2?.language ?? 'pt-BR';
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -1349,6 +1359,40 @@ export class Renderer {
       renderItems.push({
         sortY: animal.y,
         draw: () => this.drawWorldAnimal(ctx, animal, time),
+      });
+    }
+
+    // Pre-3C: Hostile Fauna (Catacomb Specters & Territorial Swamp Alligators)
+    for (const hostile of map.hostiles) {
+      if (hostile.defeated) continue;
+      if (
+        hostile.x < this.camX - 72 ||
+        hostile.x > this.camX + SCREEN.WIDTH + 72 ||
+        hostile.y < this.camY - 72 ||
+        hostile.y > this.camY + SCREEN.HEIGHT + 72
+      ) {
+        continue;
+      }
+      renderItems.push({
+        sortY: hostile.y,
+        draw: () => this.drawHostileCreature(ctx, hostile, time),
+      });
+    }
+
+    // Pre-3C: Adult Parrot Companion gliding near player outdoors + Card/Rare Resource Radar!
+    const parrotRadar = stage11b2?.adultParrotRadar;
+    if (parrotRadar?.active && !isIndoor && !isMines) {
+      renderItems.push({
+        sortY: player.y + 4,
+        draw: () =>
+          this.drawAdultParrotCompanion(
+            ctx,
+            player.x,
+            player.y,
+            time,
+            parrotRadar.alertX,
+            parrotRadar.alertY
+          ),
       });
     }
 
@@ -3161,54 +3205,44 @@ export class Renderer {
         this.drawHdBuildingProp(ctx, 'buildingCabanaBruxa', prop.x, prop.y, prop.w, prop.h);
         break;
       case 'esgoto-saida-rio': {
-        // Organic masonry integration: rounded-arch clip + mossy stones & riverbank reeds (zero hard square edge!)
+        // Pre-3C: Clean borderless riverbank sewer outfall (props/esgoto_saida_rio.png) — ZERO cyan/white box!
         const rx = Math.round(prop.x);
         const ry = Math.round(prop.y);
         const rw = prop.w;
         const rh = prop.h;
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(rx + 12, ry + rh - 8);
-        ctx.lineTo(rx + 10, ry + 34);
-        ctx.quadraticCurveTo(rx + rw * 0.5, ry + 2, rx + rw - 10, ry + 34);
-        ctx.lineTo(rx + rw - 12, ry + rh - 8);
-        ctx.quadraticCurveTo(rx + rw * 0.5, ry + rh + 2, rx + 12, ry + rh - 8);
-        ctx.closePath();
-        ctx.clip();
         this.drawHdBuildingProp(ctx, 'buildingEsgotoSaidaRio', rx, ry, rw, rh);
-        ctx.restore();
 
-        // Soft mossy stonework & riverbank reeds blending the sewer arch into the cobblestones & river
+        // Subtle animated emerald mist wisps & organic white water foam where outfall meets the river
         ctx.save();
-        const mossClusters = [
-          [rx + 10, ry + 36, 9, 6],
-          [rx + rw - 16, ry + 38, 9, 6],
-          [rx + 14, ry + rh - 14, 12, 7],
-          [rx + rw - 24, ry + rh - 14, 12, 7],
-          [rx + rw * 0.5 - 12, ry + 14, 24, 7],
-        ];
-        for (const [mx, my, mw, mh] of mossClusters) {
-          ctx.fillStyle = 'rgba(46, 78, 52, 0.72)';
+        const foamX = rx + rw * 0.62;
+        const foamY = ry + rh - 12;
+        const foamPulse = 0.5 + 0.5 * Math.sin(time * 4.6);
+        const foamGrad = ctx.createRadialGradient(foamX, foamY, 2, foamX, foamY, 22);
+        foamGrad.addColorStop(0, `rgba(216, 248, 244, ${(0.42 * (0.7 + 0.3 * foamPulse)).toFixed(2)})`);
+        foamGrad.addColorStop(0.55, `rgba(98, 212, 188, ${(0.22 * foamPulse).toFixed(2)})`);
+        foamGrad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+        ctx.fillStyle = foamGrad;
+        ctx.beginPath();
+        ctx.ellipse(foamX, foamY, 22 + foamPulse * 4, 8 + foamPulse * 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Gentle drifting emerald mist motes rising from the stone arch
+        for (let i = 0; i < 3; i++) {
+          const phase = (time * 0.55 + i * 0.33) % 1;
+          const mx = rx + rw * (0.42 + i * 0.12) + Math.sin(time * 2.2 + i * 2) * 4;
+          const my = ry + rh * 0.65 - phase * 22;
+          const ma = Math.sin(phase * Math.PI) * 0.32;
+          ctx.fillStyle = `rgba(116, 242, 198, ${ma.toFixed(2)})`;
           ctx.beginPath();
-          ctx.ellipse(mx + mw * 0.5, my + mh * 0.5, mw * 0.65, mh * 0.65, 0, 0, Math.PI * 2);
+          ctx.arc(mx, my, 4 + phase * 4, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Animated turquoise sewer discharge spilling down into the east river
-        const streamX = Math.round(rx + rw * 0.38);
-        const streamY = Math.round(ry + rh - 16);
-        const ripple = Math.sin(time * 7.2) * 2;
-        ctx.fillStyle = 'rgba(66, 178, 164, 0.74)';
-        ctx.fillRect(streamX, streamY, 20, 20);
-        ctx.fillStyle = 'rgba(176, 244, 232, 0.85)';
-        ctx.fillRect(streamX + 3, streamY + (Math.floor(time * 24) % 10), 4, 6);
-        ctx.fillRect(streamX + 12, streamY + (Math.floor(time * 24 + 5) % 10), 4, 6);
-        ctx.fillStyle = 'rgba(212, 252, 246, 0.56)';
-        ctx.beginPath();
-        ctx.ellipse(streamX + 10, streamY + 20, 14 + ripple * 0.6, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
         ctx.restore();
         break;
       }
+      case 'loja-pets':
+        this.drawHdBuildingProp(ctx, 'buildingLojaPets', prop.x, prop.y, prop.w, prop.h);
+        break;
       case 'oficina-engenheiro':
         this.drawHdBuildingProp(ctx, 'buildingOficinaEngenheiro', prop.x, prop.y, prop.w, prop.h);
         break;
@@ -3260,45 +3294,88 @@ export class Renderer {
         break;
       }
       case 'build-plot': {
-        // Surveyor construction lot waiting for Engineer Marcos blueprints
+        // Pre-3C: HD Reserved Construction Signpost (placa_terreno_reservado.png) + subtle ground perimeter & nameplate
         const bx = Math.round(prop.x);
         const by = Math.round(prop.y);
         const bw = Math.round(prop.w);
         const bh = Math.round(prop.h);
         ctx.save();
-        ctx.fillStyle = 'rgba(92, 74, 52, 0.24)';
-        ctx.fillRect(bx + 4, by + 4, bw - 8, bh - 8);
-        ctx.strokeStyle = 'rgba(217, 180, 91, 0.65)';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 4]);
-        ctx.strokeRect(bx + 4, by + 4, bw - 8, bh - 8);
+        ctx.fillStyle = 'rgba(74, 53, 40, 0.16)';
+        ctx.fillRect(bx + 6, by + 6, bw - 12, bh - 12);
+        ctx.strokeStyle = 'rgba(217, 180, 91, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(bx + 6, by + 6, bw - 12, bh - 12);
         ctx.setLineDash([]);
-        // 4 Corner wooden stakes
-        const corners = [
-          [bx + 3, by + 3],
-          [bx + bw - 7, by + 3],
-          [bx + 3, by + bh - 10],
-          [bx + bw - 7, by + bh - 10],
-        ];
-        for (const [sx, sy] of corners) {
+
+        const signImg = this.assets.getImage('propPlacaTerrenoReservado');
+        const cx = Math.round(bx + bw * 0.5);
+        const cy = Math.round(by + bh * 0.56);
+        // Ground shadow under signpost
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 12, 16, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (signImg && signImg.naturalWidth > 0) {
+          const sw = 48;
+          const sh = 48;
+          AssetManager.drawCrisp(
+            ctx,
+            signImg,
+            0,
+            0,
+            signImg.naturalWidth,
+            signImg.naturalHeight,
+            Math.round(cx - sw * 0.5),
+            Math.round(cy - sh + 16),
+            sw,
+            sh
+          );
+        } else {
           ctx.fillStyle = '#5E3D22';
-          ctx.fillRect(sx, sy, 4, 10);
-          ctx.fillStyle = '#D9B45B';
-          ctx.fillRect(sx, sy, 4, 2);
+          ctx.fillRect(cx - 2, cy - 8, 4, 20);
+          ctx.fillStyle = '#8C5E3C';
+          ctx.fillRect(cx - 14, cy - 22, 28, 16);
+          ctx.strokeStyle = '#D9B45B';
+          ctx.strokeRect(cx - 14, cy - 22, 28, 16);
         }
-        // Center blueprint signboard
-        const signX = Math.round(bx + bw * 0.5 - 12);
-        const signY = Math.round(by + bh * 0.5 - 10);
-        ctx.fillStyle = '#5E3D22';
-        ctx.fillRect(signX + 10, signY + 12, 4, 10);
-        ctx.fillStyle = '#1E3A5F';
-        ctx.fillRect(signX, signY, 24, 14);
-        ctx.strokeStyle = '#E8C56E';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(signX + 0.5, signY + 0.5, 23, 13);
-        ctx.fillStyle = '#9BD4FF';
-        ctx.fillRect(signX + 4, signY + 4, 16, 2);
-        ctx.fillRect(signX + 4, signY + 8, 11, 2);
+
+        // Subtle readable floating plot nameplate
+        const bp = prop.blueprintId ? getBlueprintById(prop.blueprintId) : null;
+        if (bp) {
+          const shortTitle =
+            prop.blueprintId === 'coop'
+              ? this.currentLanguage === 'pt-BR'
+                ? 'Galinheiro'
+                : 'Chicken Coop'
+              : prop.blueprintId === 'barn'
+              ? this.currentLanguage === 'pt-BR'
+                ? 'Celeiro / Estábulo'
+                : 'Barn & Stable'
+              : prop.blueprintId === 'well_silo'
+              ? this.currentLanguage === 'pt-BR'
+                ? 'Poço & Silo'
+                : 'Well & Silo'
+              : this.currentLanguage === 'pt-BR'
+              ? 'Estaleiro do Rio'
+              : 'River Shipyard';
+          ctx.font = 'bold 6.5px "Press Start 2P", monospace';
+          const tw = ctx.measureText(shortTitle).width;
+          const padX = 5;
+          const pillW = tw + padX * 2;
+          const pillX = Math.round(cx - pillW * 0.5);
+          const pillY = Math.round(cy - 38 + Math.sin(time * 2.4 + bx) * 1.2);
+          ctx.fillStyle = 'rgba(36, 30, 28, 0.82)';
+          ctx.fillRect(pillX, pillY, pillW, 12);
+          ctx.strokeStyle = 'rgba(217, 180, 91, 0.72)';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(pillX + 0.5, pillY + 0.5, pillW - 1, 11);
+          ctx.fillStyle = '#EFE4CE';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(shortTitle, cx, pillY + 6.5);
+        }
         ctx.restore();
         break;
       }
@@ -4342,53 +4419,71 @@ export class Renderer {
     ctx.fillRect(x + 11, y + 3, 10, 2);
   }
 
+  private drawStoneLanternHd(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    lit = true,
+    isRune = false
+  ): void {
+    const lanternImg = this.assets.getImage('propLuminariaPedra');
+    const cx = Math.round(x + 16);
+    const cy = Math.round(y + 10);
+    // Grounded elliptical shadow
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx, y + 36, 12, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warm amber (or spectral emerald) radial lantern halo with gentle flame flicker
+    if (lit) {
+      const flicker = 0.78 + 0.22 * Math.sin(time * 5.2 + x * 0.13 + y * 0.07);
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 28);
+      if (isRune) {
+        grad.addColorStop(0, `rgba(166, 255, 224, ${(0.52 * flicker).toFixed(2)})`);
+        grad.addColorStop(0.55, `rgba(63, 224, 160, ${(0.22 * flicker).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      } else {
+        grad.addColorStop(0, `rgba(255, 232, 152, ${(0.56 * flicker).toFixed(2)})`);
+        grad.addColorStop(0.55, `rgba(232, 168, 73, ${(0.24 * flicker).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (lanternImg && lanternImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        lanternImg,
+        0,
+        0,
+        lanternImg.naturalWidth,
+        lanternImg.naturalHeight,
+        Math.round(x - 3),
+        Math.round(y - 10),
+        38,
+        50
+      );
+      return;
+    }
+
+    // Minimal fallback only if image hasn't loaded yet
+    ctx.fillStyle = PALETTE.stoneDark;
+    ctx.fillRect(x + 11, y + 12, 10, 24);
+    ctx.fillStyle = isRune ? PALETTE.rune : PALETTE.lamp;
+    ctx.fillRect(x + 13, y + 4, 6, 8);
+  }
+
   private drawGatePost(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
-    // Stone pillar at East Gate
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
-    ctx.fillRect(x + 5, y + 32, 22, 8);
-
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 7, y + 10, 18, 26);
-    ctx.fillStyle = PALETTE.stone;
-    ctx.fillRect(x + 9, y + 12, 14, 22);
-    ctx.fillStyle = PALETTE.stoneLight;
-    ctx.fillRect(x + 6, y + 8, 20, 4);
-
-    // Wrought-iron gatepost lantern (#E8A849)
-    const flicker = Math.sin(time * 3.8 + x) > -0.3;
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 12, y - 2, 8, 10);
-    ctx.fillStyle = PALETTE.lamp;
-    ctx.fillRect(x + 13, y, 6, 6);
-    ctx.fillStyle = flicker ? PALETTE.lampCore : PALETTE.lamp;
-    ctx.fillRect(x + 14, y + 1, 4, 3);
-    // Lantern roof cap
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 10, y - 4, 12, 2);
-    ctx.fillRect(x + 14, y - 6, 4, 2);
+    this.drawStoneLanternHd(ctx, x, y, time, true, false);
   }
 
   private drawLanternPost(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
-    ctx.fillRect(x + 10, y + 34, 12, 6);
-
-    // Timber post
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(x + 13, y + 6, 6, 32);
-    ctx.fillStyle = PALETTE.woodPlank;
-    ctx.fillRect(x + 14, y + 7, 4, 30);
-
-    // Iron bracket & hanging lantern
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 13, y + 4, 12, 2);
-    ctx.fillRect(x + 21, y + 6, 2, 3);
-    ctx.fillRect(x + 18, y + 8, 8, 9);
-
-    const pulse = Math.sin(time * 4.1 + y) > -0.2;
-    ctx.fillStyle = PALETTE.lamp;
-    ctx.fillRect(x + 19, y + 10, 6, 6);
-    ctx.fillStyle = pulse ? PALETTE.lampCore : PALETTE.lamp;
-    ctx.fillRect(x + 20, y + 11, 4, 3);
+    this.drawStoneLanternHd(ctx, x, y, time, true, false);
   }
 
   private drawRock(ctx: CanvasRenderingContext2D, prop: WorldProp): void {
@@ -8105,15 +8200,7 @@ export class Renderer {
     variant: number
   ): void {
     const isRune = variant === 1;
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 11, y + 10, 10, 16);
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(x + 14, y + 8, 4, 14);
-    const flick = Math.round(Math.sin(time * 9 + x) * 1.5);
-    ctx.fillStyle = isRune ? PALETTE.rune : PALETTE.lamp;
-    ctx.fillRect(x + 12, y + 2 + flick, 8, 8);
-    ctx.fillStyle = isRune ? PALETTE.runeCore : PALETTE.lampCore;
-    ctx.fillRect(x + 14, y + 4 + flick, 4, 4);
+    this.drawStoneLanternHd(ctx, x - 8, y - 8, time, true, isRune);
   }
 
   private drawMineFloorGroundFeatures(
@@ -10389,9 +10476,59 @@ export class Renderer {
     ctx.fillRect(x + 22, y + 10, w - 26, h - 16);
   }
 
+  private drawMunicipalBarricadeHd(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const barImg = this.assets.getImage('propBarricadaObraPrefeitura');
+    const cx = Math.round(x + w * 0.5);
+    const cy = Math.round(y + h * 0.54);
+    // Soft grounded shadow under barricade
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx, y + h - 8, w * 0.44, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warm amber municipal warning lantern halo
+    const pulse = 0.65 + 0.35 * Math.sin(time * 4.2 + x * 0.05);
+    const grad = ctx.createRadialGradient(cx, cy - 8, 3, cx, cy - 8, 32);
+    grad.addColorStop(0, `rgba(232, 168, 73, ${(0.44 * pulse).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 8, 32, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (barImg && barImg.naturalWidth > 0) {
+      const drawW = Math.max(w, 76);
+      const drawH = Math.max(h, 66);
+      AssetManager.drawCrisp(
+        ctx,
+        barImg,
+        0,
+        0,
+        barImg.naturalWidth,
+        barImg.naturalHeight,
+        Math.round(cx - drawW * 0.5),
+        Math.round(y + h - drawH),
+        drawW,
+        drawH
+      );
+      return;
+    }
+
+    ctx.fillStyle = PALETTE.woodDark;
+    ctx.fillRect(x + 8, y + h - 34, w - 16, 12);
+    ctx.fillStyle = PALETTE.uiGold;
+    ctx.fillRect(x + 12, y + h - 32, w - 24, 6);
+  }
+
   /**
-   * Expansion Blockade #1: Collapsed Capital Bridge (East-South road of Central Square).
-   * Fallen masonry blocks, crossed timber sawhorses, and an interactive civic warning plaque.
+   * Expansion Blockade #1: Capital Bridge Municipal Works Barricade (East-South Bridge of Central Square).
    */
   private drawBlockadeBridge(
     ctx: CanvasRenderingContext2D,
@@ -10401,50 +10538,11 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    // Ground rubble shadow
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
-    ctx.fillRect(x + 2, y + 8, w - 2, h - 6);
-
-    // Fallen ancient bridge masonry stones
-    ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 12, y + 4, 24, 22);
-    ctx.fillRect(x + 20, y + 30, 26, 26);
-    ctx.fillRect(x + 6, y + 42, 20, 18);
-    ctx.fillStyle = PALETTE.stone;
-    ctx.fillRect(x + 14, y + 6, 18, 16);
-    ctx.fillRect(x + 22, y + 32, 20, 18);
-    ctx.fillRect(x + 8, y + 44, 15, 12);
-    ctx.fillStyle = PALETTE.stoneLight;
-    ctx.fillRect(x + 15, y + 7, 14, 4);
-    ctx.fillRect(x + 23, y + 33, 16, 4);
-
-    // Striped timber construction sawhorse barricade
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(x + 4, y + 16, 6, 30);
-    ctx.fillRect(x + 4, y + 20, 28, 9);
-    ctx.fillStyle = PALETTE.uiGold;
-    ctx.fillRect(x + 6, y + 22, 6, 5);
-    ctx.fillRect(x + 18, y + 22, 6, 5);
-    ctx.fillStyle = PALETTE.crimson;
-    ctx.fillRect(x + 12, y + 22, 6, 5);
-    ctx.fillRect(x + 24, y + 22, 6, 5);
-
-    // Interactive wooden plaque with subtle gold lantern glint
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(x + 2, y + 2, 16, 14);
-    ctx.fillStyle = PALETTE.woodMid;
-    ctx.fillRect(x + 4, y + 4, 12, 9);
-    ctx.fillStyle = PALETTE.uiText;
-    ctx.fillRect(x + 6, y + 6, 8, 2);
-    ctx.fillRect(x + 6, y + 9, 6, 2);
-    const glint = 0.55 + 0.45 * Math.sin(time * 3.2);
-    ctx.fillStyle = `rgba(217, 180, 91, ${glint.toFixed(2)})`;
-    ctx.fillRect(x + 14, y, 3, 3);
+    this.drawMunicipalBarricadeHd(ctx, x, y, w, h, time);
   }
 
   /**
-   * Expansion Blockade #2: Sealed Ancient Sanctuary Gate (Extreme North of Whispering Woods).
-   * Wrought-iron barred gate between mossy stone monoliths with pulsing #3FE0A0 emerald runes.
+   * Expansion Blockade #2: Sanctuary Passage Municipal Works Barricade (Extreme North of Whispering Woods).
    */
   private drawBlockadeGate(
     ctx: CanvasRenderingContext2D,
@@ -10454,54 +10552,11 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const pulse = 0.55 + 0.45 * Math.sin(time * 2.8);
-    // Ground shadow
-    ctx.fillStyle = 'rgba(18, 26, 36, 0.55)';
-    ctx.fillRect(x + 4, y + h - 8, w - 8, 10);
-
-    // Left & right ancient stone gate pillars
-    for (const px of [x + 2, x + w - 24]) {
-      ctx.fillStyle = PALETTE.stoneDark;
-      ctx.fillRect(px, y + 4, 22, h - 6);
-      ctx.fillStyle = PALETTE.stone;
-      ctx.fillRect(px + 3, y + 7, 16, h - 12);
-      ctx.fillStyle = PALETTE.grass;
-      ctx.fillRect(px + 4, y + 8, 12, 5);
-      // Pulsing carved emerald rune on pillar
-      ctx.fillStyle = `rgba(63, 224, 160, ${pulse.toFixed(2)})`;
-      ctx.fillRect(px + 9, y + 22, 4, 10);
-      ctx.fillRect(px + 7, y + 25, 8, 3);
-    }
-
-    // Wrought-iron gate arch & vertical bars
-    ctx.fillStyle = '#1C222D';
-    ctx.fillRect(x + 22, y + 12, w - 44, 6);
-    ctx.fillRect(x + 22, y + h - 16, w - 44, 5);
-    for (let bx = x + 28; bx < x + w - 26; bx += 10) {
-      ctx.fillStyle = '#252D3B';
-      ctx.fillRect(bx, y + 12, 4, h - 16);
-      ctx.fillStyle = '#4B5568';
-      ctx.fillRect(bx + 1, y + 10, 2, 4);
-    }
-
-    // Center glowing emerald arcane lock sigil
-    const cx = Math.round(x + w * 0.5);
-    const cy = Math.round(y + h * 0.52);
-    ctx.fillStyle = `rgba(63, 224, 160, ${(0.34 * pulse).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.uiBg;
-    ctx.fillRect(cx - 7, cy - 8, 14, 16);
-    ctx.fillStyle = PALETTE.rune;
-    ctx.fillRect(cx - 5, cy - 6, 10, 12);
-    ctx.fillStyle = PALETTE.runeCore;
-    ctx.fillRect(cx - 2, cy - 3, 4, 6);
+    this.drawMunicipalBarricadeHd(ctx, x, y, w, h, time);
   }
 
   /**
-   * Expansion Blockade #3: Moored Mist Boat & Pier Plaque (East tip of Mist Pier).
-   * Gently bobbing dark-timber coastal boat shrouded in ethereal emerald-violet mist.
+   * Expansion Blockade #3: Moored Mist Boat & Municipal Pier Barricade (East tip of Mist Pier).
    */
   private drawBlockadeBoat(
     ctx: CanvasRenderingContext2D,
@@ -10512,7 +10567,6 @@ export class Renderer {
     time: number
   ): void {
     const bob = Math.sin(time * 2.1) * 2.4;
-    const signImg = this.assets.getImage('propPlacaCais');
     const boatImg = this.assets.getImage('vehicleBarcoLeste');
 
     // Swirl of coastal mist & gentle wake around the moored hull
@@ -10522,39 +10576,11 @@ export class Renderer {
     ctx.ellipse(x + w * 0.62, y + h - 6 + bob, 36, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 1. Pier Signpost (HD PNG placa_cais.png + warm glowing lantern halo!)
-    const signCx = x + 4;
-    const signCy = y + 10;
-    const lanternPulse = 0.65 + 0.35 * Math.sin(time * 3.8);
-    ctx.save();
-    const halo = ctx.createRadialGradient(signCx + 4, signCy + 2, 2, signCx + 4, signCy + 2, 24);
-    halo.addColorStop(0, `rgba(232, 168, 73, ${(0.45 * lanternPulse).toFixed(2)})`);
-    halo.addColorStop(1, 'rgba(232, 168, 73, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(signCx + 4, signCy + 2, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // 1. Municipal Pier Works Barricade (barricada_obra_prefeitura.png)
+    this.drawMunicipalBarricadeHd(ctx, x - 24, y - 10, 56, 52, time);
 
-    if (signImg && signImg.naturalWidth > 0) {
-      AssetManager.drawCrisp(
-        ctx,
-        signImg,
-        0,
-        0,
-        signImg.naturalWidth,
-        signImg.naturalHeight,
-        Math.round(x - 14),
-        Math.round(y - 8),
-        38,
-        42
-      );
-    } else {
-      ctx.fillStyle = PALETTE.woodDark;
-      ctx.fillRect(x + 2, y + 10, 4, 24);
-      ctx.fillRect(x - 2, y + 6, 16, 12);
-      ctx.fillStyle = PALETTE.uiGold;
-      ctx.fillRect(x + 2, y + 10, 8, 2);
+    if (false) {
+      // legacy placeholder kept unreachable
     }
 
     // 2. Moored East Boat (HD PNG barco_leste.png when present, or smooth sculpted curved coastal boat)
@@ -10865,6 +10891,211 @@ export class Renderer {
    * Renders any of the 13 live valley animals (Farm Pets, Mountable Horse, 6 Corral Livestock, 4 Wildlife)
    * with grounded shadow, horizontal flip, subtle walking hop, and daily-ready heart/sparkle cue.
    */
+  private drawParrotSprite(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    scale: number,
+    facingLeft: boolean,
+    time: number,
+    isFlying = false
+  ): void {
+    const flap = isFlying ? Math.sin(time * 14) * 3.5 : Math.sin(time * 5.2) * 1.1;
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy));
+    if (facingLeft) ctx.scale(-1, 1);
+    ctx.scale(scale, scale);
+
+    // Scarlet & gold tail feathers
+    ctx.fillStyle = '#C93838';
+    ctx.fillRect(-10, -4, 6, 5);
+    ctx.fillStyle = '#E8A849';
+    ctx.fillRect(-12, -2, 5, 3);
+
+    // Emerald green plump body
+    ctx.fillStyle = '#1E7A48';
+    ctx.beginPath();
+    ctx.ellipse(0, -8, 8, 7, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#36B86C';
+    ctx.beginPath();
+    ctx.ellipse(1, -9, 6, 5, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated tropical wing (cobalt & gold trim)
+    ctx.fillStyle = '#2574A9';
+    ctx.beginPath();
+    ctx.ellipse(-2, -9 + flap * 0.45, 5.5, 3.6, -0.35 + flap * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F2C94C';
+    ctx.fillRect(-4, -10 + Math.round(flap * 0.35), 4, 2);
+
+    // Head + cheerful crest
+    ctx.fillStyle = '#36B86C';
+    ctx.beginPath();
+    ctx.arc(5, -14, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#E84A4A';
+    ctx.fillRect(3, -20, 3, 3);
+    ctx.fillStyle = '#F2C94C';
+    ctx.fillRect(6, -19, 2, 2);
+
+    // Curved golden beak & bright eye
+    ctx.fillStyle = '#F2C94C';
+    ctx.beginPath();
+    ctx.moveTo(9, -15);
+    ctx.lineTo(13, -13);
+    ctx.lineTo(10, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(6, -15, 2.5, 2.5);
+    ctx.fillStyle = '#1D1816';
+    ctx.fillRect(7, -14.5, 1.4, 1.4);
+
+    // Little golden feet when perched
+    if (!isFlying) {
+      ctx.fillStyle = '#D9B45B';
+      ctx.fillRect(-2, -2, 2, 3);
+      ctx.fillRect(2, -2, 2, 3);
+    }
+    ctx.restore();
+  }
+
+  private drawAdultParrotCompanion(
+    ctx: CanvasRenderingContext2D,
+    playerX: number,
+    playerY: number,
+    time: number,
+    alertX: number | null,
+    alertY: number | null
+  ): void {
+    const px = Math.round(playerX - 18 + Math.sin(time * 2.4) * 5);
+    const py = Math.round(playerY - 26 + Math.cos(time * 3.8) * 3.5);
+    const facingLeft = alertX !== null ? alertX < px : Math.cos(time * 2.4) < 0;
+
+    // Soft floating shadow beneath flying parrot
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(px, playerY - 2, 6, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    this.drawParrotSprite(ctx, px, py + 8, 0.92, facingLeft, time, true);
+
+    // Emerald-gold alert pulse when a Legend Card or rare resource is nearby on this map!
+    if (alertX !== null && alertY !== null) {
+      const pulse = (time * 1.4) % 1;
+      const alpha = (1 - pulse) * 0.72;
+      ctx.save();
+      ctx.strokeStyle = `rgba(63, 224, 160, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(px, py - 6, 6 + pulse * 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tiny golden arrow pointing toward the nearby discovery
+      const ang = Math.atan2(alertY - py, alertX - px);
+      const ax = px + Math.cos(ang) * 14;
+      const ay = py - 6 + Math.sin(ang) * 14;
+      ctx.fillStyle = '#D9B45B';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  private drawHostileCreature(
+    ctx: CanvasRenderingContext2D,
+    hostile: HostileCreatureEntity,
+    time: number
+  ): void {
+    const footX = Math.round(hostile.x);
+    const footY = Math.round(hostile.y);
+    const sheetImg = this.assets.getImage(hostile.sheetAssetKey);
+    const isSpecter = hostile.kind === 'espectro';
+    const floatBob = isSpecter ? Math.sin(time * 3.8 + hostile.homeX) * 3.2 : 0;
+
+    // Grounded elliptical shadow
+    ctx.fillStyle = isSpecter ? 'rgba(20, 48, 46, 0.48)' : 'rgba(16, 28, 36, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(footX, footY, Math.round(hostile.size * 0.34), Math.round(hostile.size * 0.11), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle spectral emerald aura for Catacomb Specters
+    if (isSpecter) {
+      const aura = ctx.createRadialGradient(footX, footY - 24 + floatBob, 4, footX, footY - 24 + floatBob, 32);
+      aura.addColorStop(0, 'rgba(63, 224, 160, 0.34)');
+      aura.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(footX, footY - 24 + floatBob, 32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const drawSize = Math.round(hostile.size * 1.12);
+    if (sheetImg && sheetImg.naturalWidth > 0) {
+      const fw = Math.floor(sheetImg.naturalWidth / 4);
+      const fh = Math.floor(sheetImg.naturalHeight / 4);
+      const row =
+        hostile.dir === 'left' ? 1 : hostile.dir === 'right' ? 2 : hostile.dir === 'up' ? 3 : 0;
+      const col = hostile.animFrame % 4;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (hostile.hitFlashTimer > 0) {
+        ctx.filter = 'brightness(2.2) saturate(0.4)';
+      }
+      ctx.drawImage(
+        sheetImg,
+        col * fw,
+        row * fh,
+        fw,
+        fh,
+        Math.round(footX - drawSize * 0.5),
+        Math.round(footY - drawSize + 8 + floatBob),
+        drawSize,
+        drawSize
+      );
+      ctx.restore();
+    } else {
+      ctx.fillStyle = isSpecter ? '#3FE0A0' : '#3E6B48';
+      ctx.fillRect(footX - 14, footY - 32 + floatBob, 28, 28);
+    }
+
+    // Crimson "!" aggro warning telegraph when pursuing player
+    if (hostile.alertTimer > 0.12) {
+      const ay = Math.round(footY - drawSize - 4 + floatBob);
+      ctx.save();
+      ctx.fillStyle = 'rgba(29, 24, 22, 0.88)';
+      ctx.beginPath();
+      ctx.arc(footX, ay, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#E84A4A';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#FFE88A';
+      ctx.font = 'bold 9px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', footX, ay + 0.5);
+      ctx.restore();
+    }
+
+    // Crisp HP bar whenever creature has taken damage
+    if (hostile.hp < hostile.maxHp) {
+      const bw = 34;
+      const bx = Math.round(footX - bw * 0.5);
+      const by = Math.round(footY - drawSize + 4 + floatBob);
+      const ratio = Math.max(0, Math.min(1, hostile.hp / hostile.maxHp));
+      ctx.fillStyle = 'rgba(20, 18, 18, 0.85)';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+      ctx.fillStyle = '#9E2A2B';
+      ctx.fillRect(bx, by, Math.round(bw * ratio), 3);
+      ctx.fillStyle = '#F28B82';
+      ctx.fillRect(bx, by, Math.round(bw * ratio), 1);
+    }
+  }
+
   private drawWorldAnimal(
     ctx: CanvasRenderingContext2D,
     animal: WorldAnimalEntity,
@@ -10872,22 +11103,38 @@ export class Renderer {
   ): void {
     const footX = Math.round(animal.x);
     const footY = Math.round(animal.y);
-    const sheetImg = animal.sheetAssetKey ? this.assets.getImage(animal.sheetAssetKey) : null;
+    const isBabyPet = animal.role === 'pet' && animal.petStage === 'baby';
+    const isParrot = animal.species === 'papagaio';
+    const sheetImg = !isParrot && animal.sheetAssetKey ? this.assets.getImage(animal.sheetAssetKey) : null;
     const has4x4Sheet = Boolean(sheetImg && sheetImg.naturalWidth > 0);
-    const img = this.assets.getImage(animal.assetKey);
-    const hop = !has4x4Sheet && animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.5 : 0;
-    const isFlyingBird = animal.species === 'gaivota' || animal.species === 'corvo';
+    const img = !isParrot ? this.assets.getImage(animal.assetKey) : null;
+    const babyHop = isBabyPet ? Math.abs(Math.sin(animal.animTime * 7.8 + animal.homeX)) * 3.4 : 0;
+    const hop =
+      babyHop +
+      (!has4x4Sheet && animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.5 : 0);
+    const isFlyingBird = animal.species === 'gaivota' || animal.species === 'corvo' || isParrot;
     const bob = isFlyingBird ? Math.sin(time * 3.6 + animal.homeX) * 1.4 : 0;
 
     // Grounded elliptical shadow
-    const shadowRx = Math.max(9, Math.round(animal.size * 0.28));
-    const shadowRy = Math.max(3, Math.round(animal.size * 0.095));
+    const shadowRx = Math.max(7, Math.round(animal.size * 0.28));
+    const shadowRy = Math.max(2.5, Math.round(animal.size * 0.095));
     ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
     ctx.beginPath();
     ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (has4x4Sheet && sheetImg) {
+    if (isParrot) {
+      const parrotScale = isBabyPet ? 0.72 : 1.05;
+      this.drawParrotSprite(
+        ctx,
+        footX,
+        footY - hop + bob,
+        parrotScale,
+        animal.facingLeft,
+        time + animal.homeX,
+        animal.isMoving
+      );
+    } else if (has4x4Sheet && sheetImg) {
       // Real 4x4 spritesheet frame-by-frame animation (512x512, 128x128/frame: Row 0=Down, 1=Left, 2=Right, 3=Up)
       const fw = Math.floor(sheetImg.naturalWidth / 4);
       const fh = Math.floor(sheetImg.naturalHeight / 4);
@@ -10901,7 +11148,7 @@ export class Renderer {
           : 0;
       const col = animal.isMoving ? animal.animFrame % 4 : 0;
       const drawSize = Math.round(animal.size * 1.15);
-      const flightOffset = isFlyingBird && animal.isMoving ? Math.round(bob) : 0;
+      const flightOffset = (isFlyingBird && animal.isMoving ? Math.round(bob) : 0) - Math.round(babyHop);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(
@@ -10951,9 +11198,9 @@ export class Renderer {
       ctx.fillRect(footX - 3, iy - 2, 6, 2);
       ctx.fillStyle = '#FFF7D6';
       ctx.fillRect(footX - 1, iy - 2, 2, 2);
-    } else if (animal.role === 'pet' && !animal.pettedToday && pulse > 0.8) {
-      const iy = Math.round(footY - animal.size + 4 - hop);
-      ctx.fillStyle = '#D65A6D';
+    } else if (animal.role === 'pet' && !animal.pettedToday && pulse > 0.76) {
+      const iy = Math.round(footY - animal.size + 2 - hop);
+      ctx.fillStyle = isBabyPet ? '#FF8FA3' : '#D65A6D';
       ctx.fillRect(footX - 3, iy - 3, 2, 2);
       ctx.fillRect(footX + 1, iy - 3, 2, 2);
       ctx.fillRect(footX - 3, iy - 1, 6, 2);

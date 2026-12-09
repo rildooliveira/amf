@@ -185,7 +185,9 @@ import {
   NotificationToast,
   NpcActionMenuState,
   NpcMenuOptionId,
+  OwnedPetState,
   PauseOptionId,
+  PetSpecies,
   PlacedHousePlushie,
   SCREEN,
   ShopTab,
@@ -481,6 +483,9 @@ export class GameEngine {
   private cosmetics: CosmeticsState = createDefaultCosmeticsState();
   private builtBlueprints = new Set<FarmBlueprintId>();
   private blueprintsModalOpen = false;
+  private ownedPets: OwnedPetState[] = [];
+  private pendingMorningPetToasts: string[] = [];
+  private hostilePlayerInvulnTimer = 0;
   private marcosPortraitCache: string | null = null;
   private thunderTimer = 14;
   private morningRainWateredCount = 0;
@@ -890,6 +895,7 @@ export class GameEngine {
       builtBlueprints: Array.from(this.builtBlueprints),
       blueprintsModalOpen: this.blueprintsModalOpen,
       mineObjective: this.currentMap === 'mines' ? this.mines.getObjectiveSnapshot() : null,
+      ownedPets: this.ownedPets.map((p) => ({ ...p })),
     };
   }
 
@@ -1077,6 +1083,9 @@ export class GameEngine {
       snap.mineObjective
         ? `${snap.mineObjective.floor}:${snap.mineObjective.progress}/${snap.mineObjective.target}:${snap.mineObjective.completed ? 1 : 0}`
         : 'none',
+      snap.ownedPets
+        .map((p) => `${p.id}:${p.stage}:${p.daysCared}:${p.friendship}:${p.caredToday ? 1 : 0}`)
+        .join(','),
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1625,6 +1634,8 @@ export class GameEngine {
       this.farmMap.syncFarmBlueprints(this.builtBlueprints);
       this.adoptedAnimals = [];
       this.farmMap.syncOwnedFarmAnimals([]);
+      this.ownedPets = [];
+      this.farmMap.syncOwnedPets([]);
       this.cosmetics = createDefaultCosmeticsState();
       this.inspectedCatacombTombs.clear();
     }
@@ -2763,6 +2774,52 @@ export class GameEngine {
       return;
     }
 
+    if (offer.kind === 'pet' && offer.petSpecies) {
+      if (this.ownedPets.some((p) => p.species === offer.petSpecies)) {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Você já adotou este companheiro na sua Fazenda!'
+            : 'You have already adopted this companion on your Farm!',
+          'warning'
+        );
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+      if (this.farming.gold < finalPrice) {
+        this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+      this.farming.gold -= finalPrice;
+      const defaultPetNames: Record<PetSpecies, Record<Language, string>> = {
+        cachorro: { 'pt-BR': 'Caramelo', en: 'Caramel' },
+        gato: { 'pt-BR': 'Mingau', en: 'Misty' },
+        papagaio: { 'pt-BR': 'Louro', en: 'Pip' },
+      };
+      const newPet: OwnedPetState = {
+        id: `pet_${offer.petSpecies}_${Date.now()}`,
+        species: offer.petSpecies,
+        name: defaultPetNames[offer.petSpecies][lang],
+        stage: 'baby',
+        daysCared: 0,
+        friendship: 0,
+        caredToday: false,
+        fedToday: false,
+      };
+      this.ownedPets.push(newPet);
+      this.farmMap.syncOwnedPets(this.ownedPets);
+      const petLabel = offer.names?.[lang] ?? newPet.name;
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🐾 ${petLabel} (${newPet.name}) foi adotado e já está brincando na Fazenda! Cuide dele por 5 dias ou alcance 3 corações para vê-lo crescer.`
+          : `🐾 ${petLabel} (${newPet.name}) was adopted and is now playing on your Farm! Care for them 5 days or reach 3 hearts to watch them grow.`,
+        'reward'
+      );
+      this.playCardDiscoveryChime();
+      this.emitSnapshot(true);
+      return;
+    }
+
     if (offer.kind === 'item' && offer.itemId) {
       const res = this.farming.buyShopItem(offer.itemId, finalPrice);
       if (res.bought) {
@@ -3020,10 +3077,29 @@ export class GameEngine {
     );
 
     const lang = this.i18n.getLanguage();
-    this.pushToast(
-      `${this.i18n.t('civicWorkBuiltToast')}: ${work.titles[lang]}`,
-      work.path === 'benefactor' ? 'benefactor' : 'tycoon'
-    );
+    if (work.unlocksExpansion) {
+      this.unlockedExpansions[work.unlocksExpansion] = true;
+      this.applyAllExpansionUnlocks();
+      this.farming.spawnBurst(this.player.x, this.player.y - 24, '#3FE0A0', '#D9B45B', 22);
+      const unlockMsg =
+        work.unlocksExpansion === 'capitalBridge'
+          ? lang === 'pt-BR'
+            ? '🌉 Taxa de Obra quitada! A barricada da Ponte Leste foi removida pela Prefeitura!'
+            : '🌉 Public Works Tax paid! Town Hall removed the East Bridge barricade!'
+          : work.unlocksExpansion === 'sanctuaryGate'
+          ? lang === 'pt-BR'
+            ? '⛩️ Taxa de Obra quitada! O Portão do Santuário na Floresta foi restaurado e liberado!'
+            : '⛩️ Public Works Tax paid! The Forest Sanctuary Gate has been restored and cleared!'
+          : lang === 'pt-BR'
+          ? '⛵ Taxa de Obra quitada! O Cais da Ilha da Bruma foi liberado pela Prefeitura!'
+          : '⛵ Public Works Tax paid! Town Hall cleared the Mist Island Dock!';
+      this.pushToast(unlockMsg, 'reward');
+    } else {
+      this.pushToast(
+        `${this.i18n.t('civicWorkBuiltToast')}: ${work.titles[lang]}`,
+        work.path === 'benefactor' ? 'benefactor' : 'tycoon'
+      );
+    }
     if (work.reputationEffect.benefactor !== 0) {
       const sign = work.reputationEffect.benefactor > 0 ? '+' : '';
       this.pushToast(
@@ -3596,6 +3672,50 @@ export class GameEngine {
     this.woodsMap.resetAnimalsDaily();
     this.beachMap.resetAnimalsDaily();
     this.swampMap.resetAnimalsDaily();
+    this.catacombsMap.respawnHostilesDaily();
+    this.swampMap.respawnHostilesDaily();
+    // Reset daily pet care flags & resolve Adult Pet passive morning perks
+    this.pendingMorningPetToasts = [];
+    const petLang = this.i18n.getLanguage();
+    for (const pet of this.ownedPets) {
+      pet.caredToday = false;
+      pet.fedToday = false;
+      if (pet.stage === 'adult') {
+        if (pet.species === 'cachorro') {
+          const dogFinds: ItemId[] = [
+            'copper_ore',
+            'ancient_relic',
+            'seed_wall_strawberry',
+            'iron_ore',
+            'emerald_crystal',
+          ];
+          const foundId = dogFinds[Math.floor(Math.random() * dogFinds.length)];
+          this.farming.addItemToChestOrInventory(foundId, 1);
+          const itemLabel = ITEM_CATALOG[foundId].names[petLang];
+          this.pendingMorningPetToasts.push(
+            petLang === 'pt-BR'
+              ? `🐶 ${pet.name} (Adulto) farejou e desenterrou +1 ${itemLabel} na Fazenda!`
+              : `🐶 ${pet.name} (Adult) sniffed out and dug up +1 ${itemLabel} on the Farm!`
+          );
+        } else if (pet.species === 'gato') {
+          const catGifts: ItemId[] = [
+            'fish_needle',
+            'fish_catfish',
+            'forage_wild_berries',
+            'flower_lirio_bruma',
+          ];
+          const giftId = catGifts[Math.floor(Math.random() * catGifts.length)];
+          this.farming.addItemToChestOrInventory(giftId, 1);
+          const itemLabel = ITEM_CATALOG[giftId].names[petLang];
+          this.pendingMorningPetToasts.push(
+            petLang === 'pt-BR'
+              ? `🐱 ${pet.name} (Adulto) deixou um presente na porta: +1 ${itemLabel}!`
+              : `🐱 ${pet.name} (Adult) left a morning gift by the door: +1 ${itemLabel}!`
+          );
+        }
+      }
+    }
+    this.farmMap.syncOwnedPets(this.ownedPets);
     // Regrow harvested berry bushes, apple trees, pinecone pines & swamp mushrooms after 2 in-game days
     this.farmMap.advanceHarvestRegrowthDay();
     this.woodsMap.advanceHarvestRegrowthDay();
@@ -3670,6 +3790,12 @@ export class GameEngine {
     }
     if (spouseBonus > 0) {
       this.pushToast(this.i18n.t('romanceMarriedMorningToast'), 'affinity');
+    }
+    if (this.pendingMorningPetToasts.length > 0) {
+      for (const petMsg of this.pendingMorningPetToasts) {
+        this.pushToast(petMsg, 'reward');
+      }
+      this.pendingMorningPetToasts = [];
     }
 
     // Stage 3A: Morning Weather, Birthday & Festival Announcements
@@ -3842,6 +3968,7 @@ export class GameEngine {
       },
       builtBlueprints: Array.from(this.builtBlueprints),
       ownedFarmAnimals: [...this.adoptedAnimals],
+      ownedPets: this.ownedPets.map((p) => ({ ...p })),
       settings: {
         audio: this.audio.getSettings(),
       },
@@ -3960,6 +4087,10 @@ export class GameEngine {
       : data.progression.adoptedAnimals ?? [];
     this.adoptedAnimals = [...savedOwnedAnimals];
     this.farmMap.syncOwnedFarmAnimals(this.adoptedAnimals);
+    this.ownedPets = Array.isArray(data.ownedPets)
+      ? data.ownedPets.map((p) => ({ ...p }))
+      : [];
+    this.farmMap.syncOwnedPets(this.ownedPets);
     this.waterfallDateDoneToday = Boolean(data.progression.waterfallDateDoneToday);
     this.arcadeTickets =
       typeof data.progression.arcadeTickets === 'number' ? data.progression.arcadeTickets : 0;
@@ -4041,6 +4172,15 @@ export class GameEngine {
     this.unlockedExpansions = {
       ...DEFAULT_UNLOCKED_EXPANSIONS,
       ...(data.progression.unlockedExpansions ?? {}),
+      capitalBridge:
+        Boolean(data.progression.unlockedExpansions?.capitalBridge) ||
+        this.civic.isWorkCompleted('work_capital_bridge_tax'),
+      sanctuaryGate:
+        Boolean(data.progression.unlockedExpansions?.sanctuaryGate) ||
+        this.civic.isWorkCompleted('work_sanctuary_gate_tax'),
+      mistIsland:
+        Boolean(data.progression.unlockedExpansions?.mistIsland) ||
+        this.civic.isWorkCompleted('work_mist_island_tax'),
     };
     this.equipment = {
       ...DEFAULT_EQUIPMENT,
@@ -4927,6 +5067,51 @@ export class GameEngine {
     }
 
     if (animal.role === 'pet') {
+      const petState = animal.petId
+        ? this.ownedPets.find((p) => p.id === animal.petId) ?? null
+        : null;
+      const equippedSlot = this.farming.getEquippedSlot();
+      const feedingPetFood = equippedSlot.id === 'pet_food' && (equippedSlot.quantity ?? 0) > 0;
+
+      if (petState && feedingPetFood) {
+        this.farming.consumeOneFromSlot(this.farming.selectedSlot);
+        petState.fedToday = true;
+        if (!petState.caredToday) {
+          petState.caredToday = true;
+          petState.daysCared += 1;
+        }
+        petState.daysCared += 1; // Special Pet Food accelerates growth!
+        petState.friendship = Math.min(500, petState.friendship + 75);
+        animal.pettedToday = true;
+        this.totalAnimalsPetted += 1;
+        this.addAnimalFriendship(animal.species, 18);
+        this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 6);
+        this.farming.spawnBurst(animal.x, animal.y - 16, '#D9B45B', '#D65A6D', 14);
+        this.farming.spawnFloatingText(animal.x, animal.y - 34, '♥ +75', '#D9B45B');
+        const grew = this.tryGrowOwnedPet(petState, animal.x, animal.y);
+        if (!grew) {
+          const heartsNow = Math.min(5, Math.floor(petState.friendship / 100));
+          const stageBadge =
+            petState.stage === 'adult'
+              ? lang === 'pt-BR'
+                ? 'Adulto'
+                : 'Adult'
+              : lang === 'pt-BR'
+              ? `Filhote · ${Math.min(5, petState.daysCared)}/5d`
+              : `Baby · ${Math.min(5, petState.daysCared)}/5d`;
+          this.pushToast(
+            lang === 'pt-BR'
+              ? `🍖 ${petState.name} (${stageBadge} · ${heartsNow}/5 ♥) adorou a Ração Especial!`
+              : `🍖 ${petState.name} (${stageBadge} · ${heartsNow}/5 ♥) loved the Special Pet Food!`,
+            'affinity'
+          );
+        }
+        this.playTone(659.25, 0.06, 0.045);
+        setTimeout(() => this.playTone(880, 0.08, 0.04), 60);
+        this.emitSnapshot(true);
+        return;
+      }
+
       if (animal.pettedToday) {
         this.farming.spawnFloatingText(animal.x, animal.y - 32, '♥', '#D65A6D');
         this.pushToast(`${animalName}: ${this.i18n.t('petAlreadyPettedToast')}`, 'affinity');
@@ -4940,7 +5125,32 @@ export class GameEngine {
       this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + energyBoost);
       this.farming.spawnBurst(animal.x, animal.y - 16, '#D65A6D', '#EFE4CE', 10);
       this.farming.spawnFloatingText(animal.x, animal.y - 34, `♥ +${energyBoost}`, '#3FE0A0');
-      this.pushToast(`${animalName} (${hearts}/5 ♥) · ${this.i18n.t('petEnergizedToast')}`, 'affinity');
+
+      if (petState) {
+        if (!petState.caredToday) {
+          petState.caredToday = true;
+          petState.daysCared += 1;
+        }
+        petState.friendship = Math.min(500, petState.friendship + 45);
+        const grew = this.tryGrowOwnedPet(petState, animal.x, animal.y);
+        if (!grew) {
+          const petHearts = Math.min(5, Math.floor(petState.friendship / 100));
+          const stageNote =
+            petState.stage === 'adult'
+              ? lang === 'pt-BR'
+                ? 'Adulto'
+                : 'Adult'
+              : lang === 'pt-BR'
+              ? `Filhote · ${Math.min(5, petState.daysCared)}/5d`
+              : `Baby · ${Math.min(5, petState.daysCared)}/5d`;
+          this.pushToast(
+            `${petState.name} (${stageNote} · ${petHearts}/5 ♥) · ${this.i18n.t('petEnergizedToast')}`,
+            'affinity'
+          );
+        }
+      } else {
+        this.pushToast(`${animalName} (${hearts}/5 ♥) · ${this.i18n.t('petEnergizedToast')}`, 'affinity');
+      }
       this.playTone(587.33, 0.06, 0.045);
       setTimeout(() => this.playTone(783.99, 0.08, 0.04), 60);
       this.emitSnapshot(true);
@@ -5006,6 +5216,133 @@ export class GameEngine {
 
     this.farming.spawnFloatingText(animal.x, animal.y - 32, '♥', '#3FE0A0');
     this.playTone(698.46, 0.045, 0.03);
+  }
+
+  private tryGrowOwnedPet(pet: OwnedPetState, fxX: number, fxY: number): boolean {
+    if (pet.stage !== 'baby') return false;
+    if (pet.daysCared < 5 && pet.friendship < 300) return false;
+    pet.stage = 'adult';
+    this.farmMap.syncOwnedPets(this.ownedPets);
+    this.farming.spawnBurst(fxX, fxY - 18, '#D9B45B', '#3FE0A0', 22);
+    const lang = this.i18n.getLanguage();
+    this.farming.spawnFloatingText(
+      fxX,
+      fxY - 40,
+      lang === 'pt-BR' ? '★ ADULTO!' : '★ ADULT!',
+      '#D9B45B'
+    );
+    const perkNote =
+      pet.species === 'cachorro'
+        ? lang === 'pt-BR'
+          ? 'Agora ele desenterra tesouros e sementes extras toda manhã!'
+          : 'They now dig up bonus farm treasures and seeds every morning!'
+        : pet.species === 'gato'
+        ? lang === 'pt-BR'
+          ? 'Agora ele deixa peixes e mimos surpresa na porta toda manhã!'
+          : 'They now leave surprise fish and gifts by your door every morning!'
+        : lang === 'pt-BR'
+        ? 'Agora ele voa ao seu lado e sinaliza Cartas Lendárias e recursos raros!'
+        : 'They now fly beside you and alert you to nearby Legend Cards and rare finds!';
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `✨ ${pet.name} cresceu e agora é Adulto! ${perkNote}`
+        : `✨ ${pet.name} grew up and is now an Adult! ${perkNote}`,
+      'reward'
+    );
+    this.playCardDiscoveryChime();
+    return true;
+  }
+
+  private tryAttackWorldHostiles(): boolean {
+    if (this.map.hostiles.length === 0) return false;
+    if (this.currentMap !== 'catacombs' && this.currentMap !== 'swamp') return false;
+    const aliveNearby = this.map.hostiles.some(
+      (h) => !h.defeated && Math.hypot(h.x - this.player.x, h.y - this.player.y) <= 84
+    );
+    const equipped = this.farming.getEquippedSlot();
+    const isWeaponItem =
+      equipped.id === 'rusty_sword' ||
+      equipped.id === 'gear_war_hammer' ||
+      equipped.id === 'gear_mist_staff' ||
+      equipped.id === 'iron_pickaxe' ||
+      equipped.id === 'axe' ||
+      this.equipment.weapon !== null;
+    if (!aliveNearby && !isWeaponItem) return false;
+
+    const bonuses = this.getEquipmentBonuses();
+    const combatLevel =
+      this.characterStats.getSnapshot().skills.find((s) => s.id === 'combat')?.level ?? 1;
+    const baseDamage =
+      equipped.id === 'gear_war_hammer'
+        ? 34
+        : equipped.id === 'gear_mist_staff'
+        ? 30
+        : equipped.id === 'rusty_sword'
+        ? 24
+        : equipped.id === 'axe' || equipped.id === 'iron_pickaxe'
+        ? 18
+        : this.equipment.weapon
+        ? 22
+        : 12;
+    const totalDamage = Math.round(baseDamage + bonuses.attack + combatLevel * 2);
+    const range = equipped.id === 'gear_mist_staff' ? 88 : 66;
+
+    this.player.triggerAction(
+      equipped.id === 'axe' ? 'axe' : equipped.id === 'iron_pickaxe' ? 'iron_pickaxe' : 'hoe'
+    );
+    const hits = this.map.strikeHostiles(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      range,
+      totalDamage
+    );
+    this.audio.playSword(hits.length > 0, false);
+
+    if (hits.length === 0) {
+      return isWeaponItem && aliveNearby;
+    }
+
+    const lang = this.i18n.getLanguage();
+    for (const hit of hits) {
+      const h = hit.hostile;
+      this.farming.spawnBurst(
+        h.x,
+        h.y - 14,
+        h.kind === 'espectro' ? '#6FE8C4' : '#D9B45B',
+        '#EFE4CE',
+        hit.defeated ? 16 : 8
+      );
+      this.farming.spawnFloatingText(h.x, h.y - 34, `-${hit.damage}`, '#EFE4CE');
+      if (hit.defeated) {
+        const goldGain = h.kind === 'espectro' ? 40 : 32;
+        this.farming.gold += goldGain;
+        this.farming.dailyGoldEarned += goldGain;
+        this.grantSkillXp('combat', 28);
+        this.farming.spawnFloatingText(h.x, h.y - 48, `+${goldGain}g`, '#D9B45B');
+        let dropText = '';
+        if (Math.random() < 0.45) {
+          const dropId: ItemId =
+            h.kind === 'espectro'
+              ? Math.random() < 0.55
+                ? 'ancient_relic'
+                : 'emerald_crystal'
+              : 'forage_swamp_mushroom';
+          if (this.farming.addItemToInventory(dropId, 1)) {
+            dropText = ` · +1 ${ITEM_CATALOG[dropId].names[lang]}`;
+          }
+        }
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `⚔️ ${h.names['pt-BR']} derrotado! +${goldGain} Ouro${dropText}`
+            : `⚔️ ${h.names.en} defeated! +${goldGain} Gold${dropText}`,
+          'reward'
+        );
+        this.audio.playCoins();
+      }
+    }
+    this.emitSnapshot(true);
+    return true;
   }
 
   private interactWithCitizen(citizen: TownCitizenEntity): void {
@@ -5616,8 +5953,11 @@ export class GameEngine {
       return;
     }
 
-    // 7. Outdoor Stage 11B-2 tools (Scythe, Milk Pail, Shears, Shovel, Hay, Sprinklers) & chop/mine on ALL outdoor maps
+    // 7. Outdoor Stage 11B-2 tools (Scythe, Milk Pail, Shears, Shovel, Hay, Sprinklers) & hostile combat / chop / mine
     if (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse') {
+      if (this.tryAttackWorldHostiles()) {
+        return;
+      }
       if (this.tryUseStage11B2Tool()) {
         return;
       }
@@ -6533,6 +6873,23 @@ export class GameEngine {
       return false;
     }
 
+    // 5b. Special Pet Food (Ração Especial de Pet): feed nearby Pet to boost friendship & accelerate growth
+    if (itemId === 'pet_food') {
+      const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
+      if (nearAnimal && nearAnimal.role === 'pet') {
+        this.interactWithAnimal(nearAnimal);
+        return true;
+      }
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Aproxime-se de um Pet adotado na Fazenda para dar Ração Especial!'
+          : 'Approach an adopted Pet on the Farm to feed Special Pet Food!',
+        'warning'
+      );
+      this.playTone(230, 0.07, 0.04);
+      return true;
+    }
+
     // 6. Shovel (Pá de Escavação): unearth daily Dig Spots (Farm, Woods, Beach)
     if (itemId === 'shovel') {
       const spot = this.map.getNearestDigSpot(this.player.x, this.player.y, 50);
@@ -6917,6 +7274,27 @@ export class GameEngine {
     const nearCitizen = this.map.getNearestCitizen(this.player.x, this.player.y);
     if (nearCitizen) {
       this.interactWithCitizen(nearCitizen);
+      return;
+    }
+
+    // 6f-plot. Reserved Farm Construction Signposts (placa_terreno_reservado.png)
+    const nearPlot = this.map.getNearestBuildPlot(this.player.x, this.player.y);
+    if (nearPlot) {
+      const lang = this.i18n.getLanguage();
+      const bp = nearPlot.blueprintId ? getBlueprintById(nearPlot.blueprintId) : null;
+      const structTitle = bp
+        ? bp.names[lang]
+        : lang === 'pt-BR'
+        ? 'Nova Estrutura Rural'
+        : 'New Farm Structure';
+      const costHint = bp ? ` (${bp.costGold}g)` : '';
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `📋 Terreno Reservado para: ${structTitle}${costHint} — Fale com o Engenheiro Marcos na Praça Central para construir aqui!`
+          : `📋 Reserved Plot for: ${structTitle}${costHint} — Speak with Engineer Marcos in Cinzaverde Square to build here!`,
+        'reward'
+      );
+      this.playTone(493.88, 0.06, 0.04);
       return;
     }
 
@@ -7808,6 +8186,50 @@ export class GameEngine {
       (npcId, targetInterior) => this.handleNpcEnteredDoor(npcId, targetInterior)
     );
     this.map.updateAnimals(dt, worldFrozen);
+    if (this.hostilePlayerInvulnTimer > 0) {
+      this.hostilePlayerInvulnTimer = Math.max(0, this.hostilePlayerInvulnTimer - dt);
+    }
+    if (this.map.hostiles.length > 0) {
+      const hTick = this.map.updateHostiles(dt, this.player.x, this.player.y, worldFrozen);
+      if (hTick.playerHit && !worldFrozen && this.hostilePlayerInvulnTimer <= 0) {
+        const defBonus = this.getEquipmentBonuses().defense;
+        const dmg = Math.max(4, hTick.damage - Math.round(defBonus * 0.45));
+        this.mines.hp = Math.max(0, this.mines.hp - dmg);
+        this.hostilePlayerInvulnTimer = 0.9;
+        const safeKb = this.map.findSafeWalkableSpawn(
+          this.player.x + hTick.knockX,
+          this.player.y + hTick.knockY,
+          false
+        );
+        this.player.x = safeKb.x;
+        this.player.y = safeKb.y;
+        this.farming.spawnFloatingText(this.player.x, this.player.y - 38, `-${dmg} HP`, '#9E2A2B');
+        this.farming.spawnBurst(this.player.x, this.player.y - 12, '#9E2A2B', '#EFE4CE', 8);
+        this.audio.playPlayerDamage();
+        if (this.mines.hp <= 0) {
+          const lang = this.i18n.getLanguage();
+          const areaLabel =
+            this.currentMap === 'catacombs'
+              ? lang === 'pt-BR'
+                ? 'nas Catacumbas Antigas'
+                : 'in the Ancient Catacombs'
+              : lang === 'pt-BR'
+              ? 'no Pântano da Bruma'
+              : 'in the Mist Swamp';
+          this.mines.hp = this.mines.maxHp;
+          this.pendingClinicFaint = true;
+          this.pendingExhausted = true;
+          this.faintHoldTimer = 0;
+          this.faintOverlayMessage =
+            lang === 'pt-BR'
+              ? `Você foi ferido ${areaLabel}! A equipe da Clínica Médica resgatou você em segurança...`
+              : `You were overwhelmed ${areaLabel}! The Medical Clinic team safely rescued you...`;
+          this.sleepFadePhase = 'fading_out';
+          this.playTone(170, 0.25, 0.06);
+          this.emitSnapshot(true);
+        }
+      }
+    }
     this.map.updateCitizens(dt, this.player.x, this.player.y, worldFrozen);
     if (this.currentMap === 'farm' && !worldFrozen && this.automation.golems.length > 0) {
       const gTick = this.automation.updateGolems(dt, this.farmMap, this.farming, (itemId, qty) =>
@@ -7944,6 +8366,11 @@ export class GameEngine {
           shopPrompt = isXbox
             ? this.i18n.t('shopForgePromptXbox')
             : this.i18n.t('shopForgePromptKeyboard');
+        } else if (nearShop.shopId === 'pets') {
+          const lang = this.i18n.getLanguage();
+          shopPrompt = `${isXbox ? '[A]' : '[E]'} ${
+            lang === 'pt-BR' ? 'Loja de Pets' : 'Pet Shop'
+          }`;
         } else {
           shopPrompt = isXbox
             ? this.i18n.t('shopBeachPromptXbox')
@@ -8536,7 +8963,16 @@ export class GameEngine {
               ? this.i18n.t('horseMountPromptXbox')
               : this.i18n.t('horseMountPromptKeyboard');
           } else if (nearAnimal.role === 'pet') {
-            animText = `${keyBtn} ${lang === 'pt-BR' ? 'Fazer carinho' : 'Pet'} (${nearAnimal.names[lang]})`;
+            const hasFood = this.farming.getEquippedSlot().id === 'pet_food';
+            animText = `${keyBtn} ${
+              hasFood
+                ? lang === 'pt-BR'
+                  ? 'Dar Ração'
+                  : 'Feed Pet'
+                : lang === 'pt-BR'
+                ? 'Fazer carinho'
+                : 'Pet'
+            } (${nearAnimal.names[lang]})`;
           } else if (nearAnimal.role === 'livestock') {
             animText = `${keyBtn} ${
               nearAnimal.collectedToday
@@ -8567,7 +9003,18 @@ export class GameEngine {
             y: nearBench.y - 8,
             text: `${keyBtn} ${lang === 'pt-BR' ? 'Sentar' : 'Sit'}`,
           };
-        } else if (
+        } else if (this.currentMap === 'farm') {
+          const nearPlotPrompt = this.map.getNearestBuildPlot(this.player.x, this.player.y);
+          if (nearPlotPrompt) {
+            worldPrompt = {
+              x: nearPlotPrompt.x + nearPlotPrompt.w * 0.5,
+              y: nearPlotPrompt.y - 10,
+              text: `${keyBtn} ${lang === 'pt-BR' ? 'Ler Placa' : 'Read Sign'}`,
+            };
+          }
+        }
+        if (
+          !worldPrompt &&
           !isInteriorMap(this.currentMap) &&
           this.currentMap !== 'mines' &&
           this.farming.getEquippedSlot().id === 'axe'
@@ -8796,6 +9243,58 @@ export class GameEngine {
 
     const chargeVis = this.getActiveChargeHighlight();
 
+    // Adult Parrot Companion outdoor radar: detects nearby undiscovered Legend Cards, rare flowers, or dig spots
+    const hasAdultParrot =
+      !isInteriorMap(this.currentMap) &&
+      this.currentMap !== 'mines' &&
+      this.ownedPets.some((p) => p.species === 'papagaio' && p.stage === 'adult');
+    let parrotAlertX: number | null = null;
+    let parrotAlertY: number | null = null;
+    if (hasAdultParrot) {
+      let bestDist = 260;
+      for (const wp of this.cards.worldPickups) {
+        if (
+          this.cards.isPickupVisible(
+            wp,
+            this.currentMap,
+            timeSnap.nightCardWindow,
+            this.player.x,
+            this.player.y,
+            this.timeManager.isEveningCardWindow()
+          )
+        ) {
+          const d = Math.hypot(wp.x - this.player.x, wp.y - this.player.y);
+          if (d < bestDist) {
+            bestDist = d;
+            parrotAlertX = wp.x;
+            parrotAlertY = wp.y;
+          }
+        }
+      }
+      if (parrotAlertX === null) {
+        for (const ds of this.map.digSpots) {
+          if (ds.dug) continue;
+          const d = Math.hypot(ds.x - this.player.x, ds.y - this.player.y);
+          if (d < bestDist) {
+            bestDist = d;
+            parrotAlertX = ds.x;
+            parrotAlertY = ds.y;
+          }
+        }
+      }
+      if (parrotAlertX === null) {
+        for (const fl of this.map.flowerNodes) {
+          if (fl.collected) continue;
+          const d = Math.hypot(fl.x - this.player.x, fl.y - this.player.y);
+          if (d < bestDist) {
+            bestDist = d;
+            parrotAlertX = fl.x;
+            parrotAlertY = fl.y;
+          }
+        }
+      }
+    }
+
     this.renderer.render(
       this.gameState,
       this.map,
@@ -8828,6 +9327,10 @@ export class GameEngine {
         placedMachines: this.currentMap === 'farm' ? this.automation.machines : [],
         mossGolems: this.currentMap === 'farm' ? this.automation.golems : [],
         cosmetics: this.cosmetics,
+        language: this.i18n.getLanguage(),
+        adultParrotRadar: hasAdultParrot
+          ? { active: true, alertX: parrotAlertX, alertY: parrotAlertY }
+          : undefined,
       }
     );
 
@@ -9936,7 +10439,10 @@ export class GameEngine {
         );
         this.performUseItemOn(ahead.col, ahead.row);
       } else if (!isInteriorMap(this.currentMap)) {
-        // All outdoor maps support Stage 11B-2 tools, tree chopping (Axe), rock mining (Pickaxe) & eating
+        // All outdoor maps & Catacombs support hostile combat, Stage 11B-2 tools, tree chopping (Axe), rock mining (Pickaxe) & eating
+        if (this.tryAttackWorldHostiles()) {
+          return;
+        }
         if (this.tryUseStage11B2Tool()) {
           return;
         }
