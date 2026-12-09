@@ -93,6 +93,7 @@ export const ALL_VALID_MAP_IDS: readonly MapId[] = [
   'beach',
   'woods',
   'mines',
+  'catacombs',
   'graveyard',
   'quarry',
   'waterfall',

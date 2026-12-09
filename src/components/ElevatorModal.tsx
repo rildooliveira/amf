@@ -99,7 +99,7 @@ export function ElevatorModal({
 
                   <div className="min-w-0">
                     <div className="font-gothic font-bold text-sm sm:text-base text-[#EFE4CE] leading-none">
-                      {t.elevatorFloorLabel} {floor}
+                      {t.elevatorFloorLabel} {floor} / 5
                     </div>
                   </div>
                 </div>

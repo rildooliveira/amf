@@ -1,6 +1,7 @@
 import type { Language } from '../game/config';
 import type { ItemId } from '../game/farming';
 import type { NpcId } from '../relationships';
+import type { FarmBlueprintId } from './blueprints';
 
 export type ShopId =
   | 'bakery'
@@ -64,7 +65,8 @@ export interface ShopOfferEntry {
   itemId?: ItemId;
   furnitureId?: FurnitureId;
   outfitId?: OutfitId;
-  animalSpecies?: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig';
+  animalSpecies?: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse';
+  requiredBlueprint?: FarmBlueprintId;
   backpackTierTarget?: 2 | 3;
   names?: Record<Language, string>;
   descriptions?: Record<Language, string>;
@@ -485,56 +487,96 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     keeperNpcId: 'lucas',
     supportsSellTab: false,
     titles: {
-      'pt-BR': 'Galinheiro & Estábulo Raiz-Funda',
-      en: 'Deep-Root Coop & Barn Registry',
+      'pt-BR': 'Rancho & Feira de Animais de Cinzaverde',
+      en: 'Cinzaverde Livestock & Ranch Market',
     },
     subtitles: {
-      'pt-BR': 'Adote novos animais de criação para ampliar sua produção diária de ovos, leite, lã e trufas.',
-      en: 'Adopt new farm animals to expand your daily production of eggs, milk, wool, and truffles.',
+      'pt-BR': 'Construa o Galinheiro ou Celeiro com o Engenheiro Marcos para comprar aves, gado e cavalo.',
+      en: 'Build the Coop or Barn with Engineer Marcos to purchase poultry, livestock, and your horse.',
     },
     offers: [
       {
         offerId: 'adopt_chicken',
         kind: 'animal',
         animalSpecies: 'chicken',
+        requiredBlueprint: 'coop',
         price: 250,
-        names: { 'pt-BR': 'Adotar Galinha Poedeira', en: 'Adopt Laying Hen' },
+        names: { 'pt-BR': 'Comprar Galinha Poedeira', en: 'Buy Laying Hen' },
         descriptions: {
-          'pt-BR': 'Adiciona mais uma Galinha ao Galinheiro. Produz Ovos Frescos diariamente quando acariciada.',
-          en: 'Adds another Hen to your Coop. Produces Fresh Eggs daily when cared for.',
+          'pt-BR': 'Requer Galinheiro construído. Produz Ovos Frescos diariamente na sua Fazenda.',
+          en: 'Requires Chicken Coop built. Produces Fresh Eggs daily on your Farm.',
         },
       },
       {
-        offerId: 'adopt_cow',
+        offerId: 'adopt_duck',
         kind: 'animal',
-        animalSpecies: 'cow',
-        price: 550,
-        names: { 'pt-BR': 'Adotar Vaca Leiteira', en: 'Adopt Dairy Cow' },
+        animalSpecies: 'duck',
+        requiredBlueprint: 'coop',
+        price: 320,
+        names: { 'pt-BR': 'Comprar Pato do Riacho', en: 'Buy Brook Duck' },
         descriptions: {
-          'pt-BR': 'Adiciona uma Vaca dócil ao Estábulo. Ordenhe com o Balde de Leite para fazer Queijo Artesanal!',
-          en: 'Adds a gentle Cow to your Barn. Milk with the Milk Pail to craft Artisan Cheese!',
+          'pt-BR': 'Requer Galinheiro construído. Produz Ovos de Pato e Penas valiosas.',
+          en: 'Requires Chicken Coop built. Produces Duck Eggs and prized Feathers.',
+        },
+      },
+      {
+        offerId: 'adopt_goat',
+        kind: 'animal',
+        animalSpecies: 'goat',
+        requiredBlueprint: 'barn',
+        price: 480,
+        names: { 'pt-BR': 'Comprar Cabra Serrana', en: 'Buy Hill Goat' },
+        descriptions: {
+          'pt-BR': 'Requer Celeiro / Estábulo construído. Produz Leite de Cabra para queijos finos.',
+          en: 'Requires Barn & Stable built. Produces rich Goat Milk for artisan cheese.',
         },
       },
       {
         offerId: 'adopt_sheep',
         kind: 'animal',
         animalSpecies: 'sheep',
+        requiredBlueprint: 'barn',
         price: 500,
-        names: { 'pt-BR': 'Adotar Ovelha Lanuda', en: 'Adopt Woolly Sheep' },
+        names: { 'pt-BR': 'Comprar Ovelha Lanuda', en: 'Buy Woolly Sheep' },
         descriptions: {
-          'pt-BR': 'Adiciona uma Ovelha ao cercado. Tose com a Tesoura para obter Lã Macia e Tecido Fino.',
-          en: 'Adds a Sheep to the corral. Shear with Shears for Soft Wool and Fine Fabric.',
+          'pt-BR': 'Requer Celeiro / Estábulo construído. Tose com a Tesoura para obter Lã Macia.',
+          en: 'Requires Barn & Stable built. Shear with Shears for Soft Wool.',
+        },
+      },
+      {
+        offerId: 'adopt_cow',
+        kind: 'animal',
+        animalSpecies: 'cow',
+        requiredBlueprint: 'barn',
+        price: 550,
+        names: { 'pt-BR': 'Comprar Vaca Leiteira', en: 'Buy Dairy Cow' },
+        descriptions: {
+          'pt-BR': 'Requer Celeiro / Estábulo construído. Ordenhe com o Balde para fazer Queijo Artesanal!',
+          en: 'Requires Barn & Stable built. Milk with the Milk Pail to craft Artisan Cheese!',
         },
       },
       {
         offerId: 'adopt_pig',
         kind: 'animal',
         animalSpecies: 'pig',
+        requiredBlueprint: 'barn',
         price: 750,
-        names: { 'pt-BR': 'Adotar Porco Farejador', en: 'Adopt Truffle Pig' },
+        names: { 'pt-BR': 'Comprar Porco Trufeiro', en: 'Buy Truffle Pig' },
         descriptions: {
-          'pt-BR': 'Adiciona um Porco ao Estábulo capaz de desenterrar Trufas da Bruma valiosíssimas!',
-          en: 'Adds a Pig to the Barn capable of sniffing out high-value Mist Truffles!',
+          'pt-BR': 'Requer Celeiro / Estábulo construído. Fareja Trufas da Bruma raríssimas na Fazenda!',
+          en: 'Requires Barn & Stable built. Sniffs out rare Mist Truffles across your Farm!',
+        },
+      },
+      {
+        offerId: 'adopt_horse',
+        kind: 'animal',
+        animalSpecies: 'horse',
+        requiredBlueprint: 'barn',
+        price: 900,
+        names: { 'pt-BR': 'Comprar Cavalo de Montaria', en: 'Buy Riding Horse' },
+        descriptions: {
+          'pt-BR': 'Requer Celeiro / Estábulo construído. Aumenta em +55% sua velocidade ao cavalgar pelo vale!',
+          en: 'Requires Barn & Stable built. Boosts your outdoor riding speed by +55% across the valley!',
         },
       },
     ],

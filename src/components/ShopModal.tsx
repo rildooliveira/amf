@@ -197,13 +197,27 @@ export function ShopModal({
       };
     }
     if (offer.kind === 'animal') {
+      const missingBp =
+        offer.requiredBlueprint &&
+        !snapshot.builtBlueprints.includes(offer.requiredBlueprint);
+      const lockText =
+        missingBp === true
+          ? offer.requiredBlueprint === 'coop'
+            ? lang === 'pt-BR'
+              ? 'Requer Galinheiro (Marcos)'
+              : 'Requires Coop (Marcos)'
+            : lang === 'pt-BR'
+            ? 'Requer Celeiro (Marcos)'
+            : 'Requires Barn (Marcos)'
+          : null;
       return {
         title: offer.names?.[lang] ?? '',
         description: offer.descriptions?.[lang] ?? '',
         category: lang === 'pt-BR' ? 'Criação da Fazenda' : 'Farm Livestock',
         alreadyOwned: false,
         isEquipped: false,
-        badge: null,
+        lockedReason: lockText,
+        badge: lockText,
       };
     }
     const itemDef = offer.itemId ? ITEM_CATALOG[offer.itemId] : null;
@@ -568,12 +582,17 @@ export function ShopModal({
                       focusedOffer.kind === 'outfit' &&
                       focusedMeta.alreadyOwned &&
                       !focusedMeta.isEquipped;
+                    const lockedReason =
+                      'lockedReason' in focusedMeta ? focusedMeta.lockedReason : null;
                     const disabled =
+                      Boolean(lockedReason) ||
                       isOwnedNonOutfit ||
                       isWearingOutfit ||
                       (!focusedMeta.alreadyOwned && snapshot.gold < price);
 
-                    const buttonLabel = isWearingOutfit
+                    const buttonLabel = lockedReason
+                      ? lockedReason
+                      : isWearingOutfit
                       ? t.shopEquippedBadge
                       : isOwnedNonOutfit
                       ? focusedMeta.badge ?? t.shopOwnedBadge

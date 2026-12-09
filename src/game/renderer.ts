@@ -1,4 +1,5 @@
 import { AssetKey, AssetManager } from '../assetManager';
+import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
 import { getPlushieDef } from '../data/plushies';
 import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
 import {
@@ -39,6 +40,7 @@ import {
   MineDropEntity,
   MineEnemyEntity,
   MineFloorState,
+  MineMechanismEntity,
   MineRockEntity,
   MistProjectileEntity,
   SwordSlashEffect,
@@ -92,6 +94,7 @@ export class Renderer {
   private currentBeehiveReady = false;
   private currentBeehiveMagical = false;
   private currentEquippedArmorId: string | null = null;
+  private currentCosmetics: CosmeticsState | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -978,6 +981,7 @@ export class Renderer {
       placedHousePlushies?: PlacedHousePlushie[];
       placedMachines?: PlacedFarmMachine[];
       mossGolems?: MossGolemEntity[];
+      cosmetics?: CosmeticsState;
     }
   ): void {
     const ctx = this.ctx;
@@ -986,6 +990,7 @@ export class Renderer {
     const isFarm = map.id === 'farm';
     const isGreenhouse = map.id === 'interior_greenhouse';
     const isMines = map.id === 'mines';
+    const isCatacombs = map.id === 'catacombs';
     const isEveningWindow = gameState !== 'PLAYING' ? true : timeSnap.minutes >= 17 * 60;
     const isTwilightOrNight = isEveningWindow;
 
@@ -994,6 +999,7 @@ export class Renderer {
     this.currentBeehiveReady = stage11b2?.beehiveReady ?? false;
     this.currentBeehiveMagical = stage11b2?.beehiveMagical ?? false;
     this.currentEquippedArmorId = stage11b2?.equippedArmorId ?? null;
+    this.currentCosmetics = stage11b2?.cosmetics ?? null;
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -1370,6 +1376,12 @@ export class Renderer {
           draw: () => this.drawMineRock(ctx, rock, time),
         });
       }
+      for (const mech of mineFloorState.mechanisms) {
+        renderItems.push({
+          sortY: mech.y + 10,
+          draw: () => this.drawMineMechanism(ctx, mech, time),
+        });
+      }
       if (mineFloorState.vaultZone) {
         const vz = mineFloorState.vaultZone;
         renderItems.push({
@@ -1396,6 +1408,15 @@ export class Renderer {
           draw: () => this.drawMineDrop(ctx, drop, time),
         });
       }
+    }
+
+    // Catacombs exit staircase (zero elevators!)
+    if (isCatacombs && map.catacombExitZone) {
+      const ez = map.catacombExitZone;
+      renderItems.push({
+        sortY: ez.y - 8,
+        draw: () => this.drawCatacombExitStairs(ctx, ez.x, ez.y, time),
+      });
     }
 
     // Collectible Legend Cards visible on current map / time / proximity
@@ -1457,7 +1478,8 @@ export class Renderer {
     if (gameState === 'PLAYING') {
       renderItems.push({
         sortY: player.y,
-        draw: () => this.drawPlayer(ctx, player, time, timeSnap.lanternActive || isMines),
+        draw: () =>
+          this.drawPlayer(ctx, player, time, timeSnap.lanternActive || isMines || isCatacombs),
       });
     }
 
@@ -1493,7 +1515,7 @@ export class Renderer {
     if (!isIndoor) {
       this.drawFireflies(ctx, map, time, timeSnap.season);
       // 9b. Stage 3A: Day 14 Grand Seasonal Festival decorations (bunting, river lanterns, gala garlands)
-      if (timeSnap.day === 14 && !isMines && map.id !== 'sewers') {
+      if (timeSnap.day === 14 && !isMines && !isCatacombs && map.id !== 'sewers') {
         this.drawFestivalDecorations(ctx, map, timeSnap.season, time);
       }
       // 10. Drifting low fog (#5B587A) intensified smoothly during twilight, night & Fog weather
@@ -1507,7 +1529,7 @@ export class Renderer {
     ctx.restore();
 
     // 10c. Stage 3A: 60 FPS Screen-Space Seasonal Particles (Petals, Leaves, Snow) & Dynamic Weather (Rain, Storm, Dense Fog)
-    if (!isIndoor && !isMines && map.id !== 'sewers') {
+    if (!isIndoor && !isMines && !isCatacombs && map.id !== 'sewers') {
       this.drawSeasonalAndWeatherOverlay(ctx, timeSnap, time);
     }
 
@@ -1772,14 +1794,14 @@ export class Renderer {
       }
       ctx.restore();
 
-      // 2. Smooth HD Left & Right Riverbanks (grass, roots, stones, cattails & white foam)
+      // 2. Smooth HD Riverbanks (organic northern grass lip + vertical east/west riverbanks with zero 90° clipping)
       for (const cell of waterCells) {
         const isLeftBank = cell.c > 0 && map.tiles[cell.r]?.[cell.c - 1] !== TileType.Water;
         const isRightBank =
           cell.c < map.cols - 1 && map.tiles[cell.r]?.[cell.c + 1] !== TileType.Water;
         const isTopBank = cell.r > 0 && map.tiles[cell.r - 1]?.[cell.c] !== TileType.Water;
 
-        if (isLeftBank && leftBankImg && leftBankImg.naturalWidth > 0) {
+        if (!isTopBank && isLeftBank && leftBankImg && leftBankImg.naturalWidth > 0) {
           AssetManager.drawCrisp(
             ctx,
             leftBankImg,
@@ -1792,7 +1814,7 @@ export class Renderer {
             T,
             T
           );
-        } else if (isRightBank && rightBankImg && rightBankImg.naturalWidth > 0) {
+        } else if (!isTopBank && isRightBank && rightBankImg && rightBankImg.naturalWidth > 0) {
           AssetManager.drawCrisp(
             ctx,
             rightBankImg,
@@ -1805,12 +1827,16 @@ export class Renderer {
             T,
             T
           );
-        } else if (isTopBank) {
-          // Soft grassy/foamy northern bank lip so river edges blend organically
-          ctx.fillStyle = isSwamp ? 'rgba(38, 66, 48, 0.72)' : 'rgba(54, 86, 62, 0.7)';
-          ctx.fillRect(cell.x, cell.y, T, 4);
-          ctx.fillStyle = 'rgba(220, 244, 248, 0.34)';
+        }
+        if (isTopBank) {
+          // Layered grassy bank overhang + pebble edge + soft animated shore foam
+          ctx.fillStyle = isSwamp ? 'rgba(34, 58, 42, 0.88)' : 'rgba(54, 88, 56, 0.86)';
+          ctx.fillRect(cell.x, cell.y - 1, T, 5);
+          ctx.fillStyle = isSwamp ? 'rgba(48, 72, 54, 0.72)' : 'rgba(116, 98, 74, 0.65)';
           ctx.fillRect(cell.x, cell.y + 4, T, 2);
+          const foamShift = Math.sin(time * 2.4 + cell.c * 0.9) * 1.1;
+          ctx.fillStyle = 'rgba(220, 246, 250, 0.38)';
+          ctx.fillRect(cell.x, Math.round(cell.y + 6 + foamShift * 0.5), T, 2);
         }
       }
     }
@@ -3135,20 +3161,185 @@ export class Renderer {
         this.drawHdBuildingProp(ctx, 'buildingCabanaBruxa', prop.x, prop.y, prop.w, prop.h);
         break;
       case 'esgoto-saida-rio': {
-        this.drawHdBuildingProp(ctx, 'buildingEsgotoSaidaRio', prop.x, prop.y, prop.w, prop.h);
-        // Animated turquoise sewer discharge spilling down into the east river
-        const streamX = Math.round(prop.x + prop.w * 0.38);
-        const streamY = Math.round(prop.y + prop.h - 14);
-        const ripple = Math.sin(time * 7.2) * 2;
-        ctx.fillStyle = 'rgba(72, 186, 172, 0.72)';
-        ctx.fillRect(streamX, streamY, 18, 18);
-        ctx.fillStyle = 'rgba(176, 244, 232, 0.85)';
-        ctx.fillRect(streamX + 3, streamY + ((Math.floor(time * 24) % 10)), 4, 6);
-        ctx.fillRect(streamX + 11, streamY + ((Math.floor(time * 24 + 5) % 10)), 4, 6);
-        ctx.fillStyle = 'rgba(212, 252, 246, 0.55)';
+        // Organic masonry integration: rounded-arch clip + mossy stones & riverbank reeds (zero hard square edge!)
+        const rx = Math.round(prop.x);
+        const ry = Math.round(prop.y);
+        const rw = prop.w;
+        const rh = prop.h;
+        ctx.save();
         ctx.beginPath();
-        ctx.ellipse(streamX + 9, streamY + 18, 12 + ripple * 0.6, 4.5, 0, 0, Math.PI * 2);
+        ctx.moveTo(rx + 12, ry + rh - 8);
+        ctx.lineTo(rx + 10, ry + 34);
+        ctx.quadraticCurveTo(rx + rw * 0.5, ry + 2, rx + rw - 10, ry + 34);
+        ctx.lineTo(rx + rw - 12, ry + rh - 8);
+        ctx.quadraticCurveTo(rx + rw * 0.5, ry + rh + 2, rx + 12, ry + rh - 8);
+        ctx.closePath();
+        ctx.clip();
+        this.drawHdBuildingProp(ctx, 'buildingEsgotoSaidaRio', rx, ry, rw, rh);
+        ctx.restore();
+
+        // Soft mossy stonework & riverbank reeds blending the sewer arch into the cobblestones & river
+        ctx.save();
+        const mossClusters = [
+          [rx + 10, ry + 36, 9, 6],
+          [rx + rw - 16, ry + 38, 9, 6],
+          [rx + 14, ry + rh - 14, 12, 7],
+          [rx + rw - 24, ry + rh - 14, 12, 7],
+          [rx + rw * 0.5 - 12, ry + 14, 24, 7],
+        ];
+        for (const [mx, my, mw, mh] of mossClusters) {
+          ctx.fillStyle = 'rgba(46, 78, 52, 0.72)';
+          ctx.beginPath();
+          ctx.ellipse(mx + mw * 0.5, my + mh * 0.5, mw * 0.65, mh * 0.65, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Animated turquoise sewer discharge spilling down into the east river
+        const streamX = Math.round(rx + rw * 0.38);
+        const streamY = Math.round(ry + rh - 16);
+        const ripple = Math.sin(time * 7.2) * 2;
+        ctx.fillStyle = 'rgba(66, 178, 164, 0.74)';
+        ctx.fillRect(streamX, streamY, 20, 20);
+        ctx.fillStyle = 'rgba(176, 244, 232, 0.85)';
+        ctx.fillRect(streamX + 3, streamY + (Math.floor(time * 24) % 10), 4, 6);
+        ctx.fillRect(streamX + 12, streamY + (Math.floor(time * 24 + 5) % 10), 4, 6);
+        ctx.fillStyle = 'rgba(212, 252, 246, 0.56)';
+        ctx.beginPath();
+        ctx.ellipse(streamX + 10, streamY + 20, 14 + ripple * 0.6, 5, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+        break;
+      }
+      case 'oficina-engenheiro':
+        this.drawHdBuildingProp(ctx, 'buildingOficinaEngenheiro', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'marcos':
+        this.drawNpcSheetSprite(
+          ctx,
+          'npcMarcosSheet',
+          'npcMarcosSheet',
+          prop.x,
+          prop.y,
+          time,
+          prop.x * 0.04,
+          npcEntity
+        );
+        break;
+      case 'tumba-catacumba': {
+        const tombImg = this.assets.getImage('propTumbaCatacumba');
+        ctx.fillStyle = 'rgba(10, 16, 24, 0.52)';
+        ctx.beginPath();
+        ctx.ellipse(
+          prop.x + prop.w * 0.5,
+          prop.y + prop.h - 6,
+          prop.w * 0.44,
+          10,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        if (tombImg && tombImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            tombImg,
+            0,
+            0,
+            tombImg.naturalWidth,
+            tombImg.naturalHeight,
+            Math.round(prop.x),
+            Math.round(prop.y),
+            prop.w,
+            prop.h
+          );
+        } else {
+          ctx.fillStyle = '#53606E';
+          ctx.fillRect(prop.x + 8, prop.y + 12, prop.w - 16, prop.h - 20);
+          ctx.strokeStyle = '#9AA8B8';
+          ctx.strokeRect(prop.x + 12, prop.y + 16, prop.w - 24, prop.h - 28);
+        }
+        break;
+      }
+      case 'build-plot': {
+        // Surveyor construction lot waiting for Engineer Marcos blueprints
+        const bx = Math.round(prop.x);
+        const by = Math.round(prop.y);
+        const bw = Math.round(prop.w);
+        const bh = Math.round(prop.h);
+        ctx.save();
+        ctx.fillStyle = 'rgba(92, 74, 52, 0.24)';
+        ctx.fillRect(bx + 4, by + 4, bw - 8, bh - 8);
+        ctx.strokeStyle = 'rgba(217, 180, 91, 0.65)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(bx + 4, by + 4, bw - 8, bh - 8);
+        ctx.setLineDash([]);
+        // 4 Corner wooden stakes
+        const corners = [
+          [bx + 3, by + 3],
+          [bx + bw - 7, by + 3],
+          [bx + 3, by + bh - 10],
+          [bx + bw - 7, by + bh - 10],
+        ];
+        for (const [sx, sy] of corners) {
+          ctx.fillStyle = '#5E3D22';
+          ctx.fillRect(sx, sy, 4, 10);
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(sx, sy, 4, 2);
+        }
+        // Center blueprint signboard
+        const signX = Math.round(bx + bw * 0.5 - 12);
+        const signY = Math.round(by + bh * 0.5 - 10);
+        ctx.fillStyle = '#5E3D22';
+        ctx.fillRect(signX + 10, signY + 12, 4, 10);
+        ctx.fillStyle = '#1E3A5F';
+        ctx.fillRect(signX, signY, 24, 14);
+        ctx.strokeStyle = '#E8C56E';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(signX + 0.5, signY + 0.5, 23, 13);
+        ctx.fillStyle = '#9BD4FF';
+        ctx.fillRect(signX + 4, signY + 4, 16, 2);
+        ctx.fillRect(signX + 4, signY + 8, 11, 2);
+        ctx.restore();
+        break;
+      }
+      case 'shipyard-dock': {
+        const dx = Math.round(prop.x);
+        const dy = Math.round(prop.y);
+        const dw = Math.round(prop.w);
+        const dh = Math.round(prop.h);
+        ctx.save();
+        // Cedar river pier planks extending over the southern riverbank
+        ctx.fillStyle = '#4B3220';
+        ctx.fillRect(dx + 8, dy + 8, dw - 16, dh - 14);
+        for (let px = dx + 10; px < dx + dw - 12; px += 9) {
+          ctx.fillStyle = '#7D5436';
+          ctx.fillRect(px, dy + 10, 7, dh - 18);
+        }
+        // Corner pilings with brass lantern post
+        for (const [px, py] of [
+          [dx + 8, dy + 6],
+          [dx + dw - 16, dy + 6],
+          [dx + 8, dy + dh - 16],
+          [dx + dw - 16, dy + dh - 16],
+        ]) {
+          ctx.fillStyle = '#3B2516';
+          ctx.fillRect(px, py, 8, 12);
+          ctx.fillStyle = '#C9A45A';
+          ctx.fillRect(px + 1, py, 6, 3);
+        }
+        // Moored wooden river skiff bobbing gently at the dock
+        const bob = Math.sin(time * 2.4) * 1.8;
+        ctx.fillStyle = '#8F5B36';
+        ctx.beginPath();
+        ctx.ellipse(dx + dw * 0.5, dy + dh - 2 + bob, 26, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#5C3A21';
+        ctx.beginPath();
+        ctx.ellipse(dx + dw * 0.5, dy + dh - 3 + bob, 19, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#E8D8B8';
+        ctx.fillRect(dx + dw * 0.5 - 12, dy + dh - 6 + bob, 24, 3);
+        ctx.restore();
         break;
       }
       case 'cogumelo-pantano': {
@@ -6765,7 +6956,8 @@ export class Renderer {
       const customSheet = getCustomizedPlayerSheet(
         sheetImg,
         player.appearance,
-        this.currentEquippedArmorId
+        this.currentEquippedArmorId,
+        this.currentCosmetics?.equipped.traje ?? null
       );
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
       const bodyScaleY = getBodyScaleY(player.appearance.bodyType);
@@ -6902,6 +7094,63 @@ export class Renderer {
         ctx.beginPath();
         ctx.ellipse(footX, footY - 4, 14, 6, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // Render equipped wearable cosmetic accessory (Straw Hat, Mist Cloak, Emerald Aura, Solar Crown)
+    const accId = this.currentCosmetics?.equipped.acessorio ?? null;
+    if (accId) {
+      const accDef = getCosmeticById(accId);
+      const headOffsetY = isMounted ? footY - 62 + gallopBob : footY - (this.currentRenderIsIndoor ? 68 : 54);
+      if (accDef?.accessoryKind === 'emerald_aura') {
+        const pulse = 0.45 + 0.35 * Math.sin(time * 3.8);
+        ctx.save();
+        const grad = ctx.createRadialGradient(footX, footY - 22, 4, footX, footY - 22, 28);
+        grad.addColorStop(0, `rgba(63, 224, 160, ${(0.28 * pulse).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(footX, footY - 22, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(180, 255, 225, ${(0.85 * pulse).toFixed(2)})`;
+        const orbitX = Math.round(footX + Math.cos(time * 2.8) * 16);
+        const orbitY = Math.round(footY - 24 + Math.sin(time * 2.8) * 6);
+        ctx.fillRect(orbitX, orbitY, 3, 3);
+        ctx.restore();
+      } else if (accDef?.accessoryKind === 'straw_hat') {
+        ctx.save();
+        ctx.fillStyle = '#D9B15E';
+        ctx.beginPath();
+        ctx.ellipse(footX, headOffsetY + 6, 13, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#C69742';
+        ctx.fillRect(footX - 7, headOffsetY - 1, 14, 7);
+        ctx.fillStyle = '#A63A32';
+        ctx.fillRect(footX - 7, headOffsetY + 3, 14, 2);
+        ctx.restore();
+      } else if (accDef?.accessoryKind === 'solar_crown') {
+        ctx.save();
+        ctx.fillStyle = '#F2C94C';
+        ctx.fillRect(footX - 7, headOffsetY + 2, 14, 3);
+        ctx.fillRect(footX - 7, headOffsetY - 2, 2, 4);
+        ctx.fillRect(footX - 1, headOffsetY - 4, 2, 6);
+        ctx.fillRect(footX + 5, headOffsetY - 2, 2, 4);
+        ctx.fillStyle = '#3FE0A0';
+        ctx.fillRect(footX - 1, headOffsetY + 2, 2, 2);
+        ctx.restore();
+      } else if (accDef?.accessoryKind === 'mist_cloak') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(42, 74, 96, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(footX - 9, headOffsetY + 18);
+        ctx.lineTo(footX + 9, headOffsetY + 18);
+        ctx.lineTo(footX + 12, footY - 8);
+        ctx.lineTo(footX - 12, footY - 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(footX - 3, headOffsetY + 17, 6, 2);
+        ctx.restore();
       }
     }
 
@@ -7925,34 +8174,76 @@ export class Renderer {
       ctx.fillRect(ux + 4, uy + 3 + r * 5, 16, 2);
     }
 
-    // Elevator Gate (shown on Floors 1, 5 & 10)
+    // Working Mine Elevator (propElevadorMina — ONLY in the Mines, floors 1..5!)
     if (floor.elevatorZone) {
-      const ex = Math.round(floor.elevatorZone.x) - 16;
-      const ey = Math.round(floor.elevatorZone.y) - 18;
-      ctx.fillStyle = PALETTE.stoneDark;
-      ctx.fillRect(ex, ey, 32, 28);
-      ctx.fillStyle = PALETTE.uiGold;
-      ctx.fillRect(ex + 2, ey + 2, 28, 2);
-      ctx.fillStyle = '#151C26';
-      ctx.fillRect(ex + 4, ey + 5, 24, 21);
-      // Brass cage bars
-      ctx.fillStyle = PALETTE.uiGold;
-      for (let bx = 7; bx <= 23; bx += 4) {
-        ctx.fillRect(ex + bx, ey + 5, 1, 21);
+      const elevImg = this.assets.getImage('propElevadorMina');
+      const ex = Math.round(floor.elevatorZone.x);
+      const ey = Math.round(floor.elevatorZone.y);
+      if (elevImg && elevImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          elevImg,
+          0,
+          0,
+          elevImg.naturalWidth,
+          elevImg.naturalHeight,
+          ex - 30,
+          ey - 44,
+          60,
+          60
+        );
+      } else {
+        ctx.fillStyle = PALETTE.stoneDark;
+        ctx.fillRect(ex - 16, ey - 18, 32, 28);
+        ctx.fillStyle = PALETTE.uiGold;
+        ctx.fillRect(ex - 14, ey - 16, 28, 2);
       }
       const glow = 0.65 + 0.35 * Math.sin(time * 3);
       ctx.fillStyle = `rgba(63, 224, 160, ${glow.toFixed(2)})`;
-      ctx.fillRect(ex + 13, ey - 2, 6, 3);
+      ctx.beginPath();
+      ctx.arc(ex, ey - 38, 4, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Down Ladder (stone shaft once revealed by mining a rock)
-    if (floor.downLadder && floor.floor < 10) {
+    // Floor 5 Broken Elevator Shaft (propElevadorMinaQuebrado)
+    if (floor.brokenElevatorZone) {
+      const brokenImg = this.assets.getImage('propElevadorMinaQuebrado');
+      const bx = Math.round(floor.brokenElevatorZone.x);
+      const by = Math.round(floor.brokenElevatorZone.y);
+      if (brokenImg && brokenImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          brokenImg,
+          0,
+          0,
+          brokenImg.naturalWidth,
+          brokenImg.naturalHeight,
+          bx - 34,
+          by - 48,
+          68,
+          68
+        );
+      } else {
+        ctx.fillStyle = '#3B2E2A';
+        ctx.fillRect(bx - 20, by - 22, 40, 34);
+        ctx.fillStyle = '#D95B5B';
+        ctx.fillRect(bx - 16, by - 8, 32, 4);
+      }
+      const warnPulse = 0.45 + 0.45 * Math.sin(time * 4.4);
+      ctx.fillStyle = `rgba(232, 138, 73, ${warnPulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(bx, by - 42, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Down Ladder (revealed once floor challenge is completed on Floors 1..4)
+    if (floor.downLadder && floor.floor < 5) {
       const dx = Math.round(floor.downLadder.x) - 12;
       const dy = Math.round(floor.downLadder.y) - 12;
       ctx.fillStyle = '#0E141C';
       ctx.fillRect(dx, dy, 24, 24);
       ctx.strokeStyle = PALETTE.uiGold;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.5;
       ctx.strokeRect(dx + 0.5, dy + 0.5, 23, 23);
       ctx.fillStyle = PALETTE.woodTrim;
       ctx.fillRect(dx + 4, dy + 2, 3, 20);
@@ -7961,6 +8252,87 @@ export class Renderer {
         ctx.fillRect(dx + 6, dy + 4 + r * 5, 12, 2);
       }
     }
+  }
+
+  private drawCatacombExitStairs(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const sx = Math.round(x) - 24;
+    const sy = Math.round(y) - 20;
+    ctx.save();
+    ctx.fillStyle = '#18212C';
+    ctx.fillRect(sx, sy, 48, 34);
+    ctx.strokeStyle = '#9AA8B8';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx + 0.5, sy + 0.5, 47, 33);
+    for (let step = 0; step < 5; step++) {
+      ctx.fillStyle = step % 2 === 0 ? '#5C6B7C' : '#4A5766';
+      ctx.fillRect(sx + 5, sy + 4 + step * 5, 38, 4);
+    }
+    const glow = 0.4 + 0.3 * Math.sin(time * 2.5);
+    ctx.fillStyle = `rgba(232, 198, 122, ${glow.toFixed(2)})`;
+    ctx.fillRect(sx + 8, sy - 3, 32, 3);
+    ctx.restore();
+  }
+
+  private drawMineMechanism(
+    ctx: CanvasRenderingContext2D,
+    mech: MineMechanismEntity,
+    time: number
+  ): void {
+    const mx = Math.round(mech.x);
+    const my = Math.round(mech.y);
+    const pulse = 0.55 + 0.45 * Math.sin(time * 4.2);
+    ctx.save();
+    // Base pedestal shadow
+    ctx.fillStyle = 'rgba(10, 14, 22, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 8, 14, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (mech.kind === 'rune') {
+      // Glowing Cavern Rune Stone
+      const auraColor = mech.activated
+        ? `rgba(63, 224, 160, ${(0.45 * pulse).toFixed(2)})`
+        : `rgba(110, 178, 255, ${(0.38 * pulse).toFixed(2)})`;
+      const grad = ctx.createRadialGradient(mx, my - 4, 2, mx, my - 4, 26);
+      grad.addColorStop(0, auraColor);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(mx, my - 4, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#3A4656';
+      ctx.fillRect(mx - 10, my - 18, 20, 24);
+      ctx.strokeStyle = mech.activated ? '#3FE0A0' : '#7BC4FF';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(mx - 9.5, my - 17.5, 19, 23);
+      ctx.fillStyle = mech.activated ? '#3FE0A0' : '#A9DCFF';
+      ctx.fillRect(mx - 2, my - 13, 4, 14);
+      ctx.fillRect(mx - 6, my - 8, 12, 3);
+    } else {
+      // Sealed Mine Lever
+      ctx.fillStyle = '#4B5563';
+      ctx.fillRect(mx - 10, my - 4, 20, 10);
+      ctx.strokeStyle = '#9CA3AF';
+      ctx.strokeRect(mx - 10, my - 4, 20, 10);
+      // Lever handle leans left if inactive, right if activated
+      ctx.strokeStyle = mech.activated ? '#3FE0A0' : '#E8A849';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(mx, my - 2);
+      ctx.lineTo(mx + (mech.activated ? 9 : -9), my - 16);
+      ctx.stroke();
+      ctx.fillStyle = mech.activated ? '#3FE0A0' : '#F2C94C';
+      ctx.beginPath();
+      ctx.arc(mx + (mech.activated ? 9 : -9), my - 16, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private drawMineRock(
@@ -8282,26 +8654,44 @@ export class Renderer {
     );
     ctx.fill();
 
-    // Stage 3B: Crystal Slime 4x4 animated spritesheet (slime_cristal_sheet.png) with crystalline glow
-    const crystalSlimeSheet =
-      enemy.kind === 'slime' ? this.assets.getImage('enemySlimeCristalSheet') : null;
-    if (enemy.kind === 'slime') {
+    // 4x4 Animated Mine Enemy Spritesheets: Crystal Slime, Dark Mine Bat & Corrupted Stone Golem!
+    const sheetKey: AssetKey | null =
+      enemy.kind === 'slime'
+        ? 'enemySlimeCristalSheet'
+        : enemy.kind === 'bat'
+        ? 'enemyMorcegoMinaSheet'
+        : enemy.kind === 'golem'
+        ? 'enemyGolemPedraMinaSheet'
+        : null;
+    const animSheet = sheetKey ? this.assets.getImage(sheetKey) : null;
+
+    if (enemy.kind === 'slime' || enemy.isElite) {
       const pulse = 0.55 + 0.45 * Math.sin(time * 4.5 + enemy.hopPhase);
       ctx.save();
-      const aura = ctx.createRadialGradient(cx, footY - 12 - hop, 2, cx, footY - 12 - hop, 22);
-      aura.addColorStop(0, `rgba(63, 224, 160, ${(0.36 * pulse).toFixed(2)})`);
-      aura.addColorStop(1, 'rgba(63, 224, 160, 0)');
+      const auraColor = enemy.isElite
+        ? `rgba(242, 201, 76, ${(0.42 * pulse).toFixed(2)})`
+        : `rgba(63, 224, 160, ${(0.36 * pulse).toFixed(2)})`;
+      const auraR = enemy.isElite ? 32 : 22;
+      const aura = ctx.createRadialGradient(cx, footY - 14 - hop, 2, cx, footY - 14 - hop, auraR);
+      aura.addColorStop(0, auraColor);
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = aura;
-      ctx.fillRect(cx - 22, footY - 34 - hop, 44, 44);
+      ctx.fillRect(cx - auraR, footY - 14 - auraR - hop, auraR * 2, auraR * 2);
       ctx.restore();
     }
 
-    if (crystalSlimeSheet && crystalSlimeSheet.naturalWidth >= 128 && crystalSlimeSheet.naturalHeight >= 128) {
-      const fw = Math.floor(crystalSlimeSheet.naturalWidth / 4);
-      const fh = Math.floor(crystalSlimeSheet.naturalHeight / 4);
-      const col = enemy.isMoving ? Math.floor(enemy.walkTimer * 1.4) % 4 : 0;
+    if (animSheet && animSheet.naturalWidth >= 128 && animSheet.naturalHeight >= 128) {
+      const fw = Math.floor(animSheet.naturalWidth / 4);
+      const fh = Math.floor(animSheet.naturalHeight / 4);
+      const col =
+        enemy.kind === 'bat'
+          ? Math.floor(time * 10 + enemy.hopPhase) % 4
+          : enemy.isMoving
+          ? Math.floor(enemy.walkTimer * 1.4) % 4
+          : 0;
       const row = enemy.facingDir ?? 0;
-      const size = 38;
+      const size =
+        enemy.kind === 'golem' ? (enemy.isElite ? 60 : 52) : enemy.kind === 'bat' ? 40 : 38;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       if (flash) {
@@ -8311,7 +8701,7 @@ export class Renderer {
       ctx.rotate(tilt);
       ctx.scale(scaleX, scaleY);
       ctx.drawImage(
-        crystalSlimeSheet,
+        animSheet,
         col * fw,
         row * fh,
         fw,
@@ -8324,11 +8714,12 @@ export class Renderer {
       ctx.restore();
 
       const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
-      const barY = Math.round(footY - hop - size - 1);
+      const barW = enemy.isElite ? 34 : 24;
+      const barY = Math.round(footY - hop - size - 2);
       ctx.fillStyle = PALETTE.night;
-      ctx.fillRect(cx - 12, barY, 24, 4);
-      ctx.fillStyle = '#3FE0A0';
-      ctx.fillRect(cx - 11, barY + 1, Math.round(22 * hpRatio), 2);
+      ctx.fillRect(cx - barW * 0.5, barY, barW, 4);
+      ctx.fillStyle = enemy.isElite ? '#F2C94C' : enemy.kind === 'bat' ? '#C084FC' : '#3FE0A0';
+      ctx.fillRect(cx - barW * 0.5 + 1, barY + 1, Math.round((barW - 2) * hpRatio), 2);
       return;
     }
 
@@ -8497,15 +8888,24 @@ export class Renderer {
       return;
     }
 
-    ctx.strokeStyle = slash.isCrit
+    const weaponSkinId = this.currentCosmetics?.equipped.armamento_visual ?? null;
+    const weaponGlowHex = weaponSkinId ? getCosmeticById(weaponSkinId)?.weaponGlowHex : undefined;
+
+    ctx.strokeStyle = weaponGlowHex
+      ? weaponGlowHex
+      : slash.isCrit
       ? `rgba(232, 168, 73, ${alpha.toFixed(2)})`
       : `rgba(255, 240, 184, ${alpha.toFixed(2)})`;
+    ctx.globalAlpha = weaponGlowHex ? alpha : 1;
     ctx.lineWidth = slash.isCrit ? 5 : 4;
     ctx.beginPath();
     ctx.arc(0, 0, 26, angle - 0.95 + progress * 0.35, angle + 0.95 + progress * 0.35);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(63, 224, 160, ${(alpha * 0.75).toFixed(2)})`;
+    ctx.strokeStyle = weaponGlowHex
+      ? '#FFFFFF'
+      : `rgba(63, 224, 160, ${(alpha * 0.75).toFixed(2)})`;
+    ctx.globalAlpha = alpha * 0.78;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, 31, angle - 0.8 + progress * 0.35, angle + 0.8 + progress * 0.35);

@@ -18,6 +18,17 @@ import type {
 } from '../equipment';
 import type { SavedGameSummary } from '../saveSystem';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
+import type { CosmeticsState } from '../cosmeticsRegistry';
+import type { FarmBlueprintId } from '../data/blueprints';
+
+export interface MineObjectiveSnapshot {
+  floor: number;
+  title: Record<Language, string>;
+  progress: number;
+  target: number;
+  completed: boolean;
+  isFinalFloor: boolean;
+}
 
 export type GameState = 'TITLE_MENU' | 'CHARACTER_CREATOR' | 'PLAYING';
 export type InteriorMapId =
@@ -60,6 +71,7 @@ export type OutdoorMapId =
   | 'beach'
   | 'woods'
   | 'mines'
+  | 'catacombs'
   | 'graveyard'
   | 'quarry'
   | 'waterfall'
@@ -83,6 +95,7 @@ export type PauseOptionId =
 export type LedgerTab =
   | 'inventory'
   | 'crafting'
+  | 'wardrobe'
   | 'character'
   | 'map'
   | 'cards'
@@ -125,6 +138,7 @@ export type NpcMenuOptionId =
   | 'talk'
   | 'gift'
   | 'shop'
+  | 'blueprints'
   | 'awaken_golem'
   | 'date'
   | 'propose'
@@ -351,6 +365,11 @@ export interface GameSnapshot {
   chargedToolMode: boolean;
   wateringCanWater: number;
   wateringCanMaxWater: number;
+  // Strategic Update: Cosmetics Wardrobe, Engineer Marcos Blueprints & 5-Floor Mine Objective HUD
+  cosmetics: CosmeticsState;
+  builtBlueprints: FarmBlueprintId[];
+  blueprintsModalOpen: boolean;
+  mineObjective: MineObjectiveSnapshot | null;
 }
 
 /**

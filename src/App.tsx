@@ -24,6 +24,7 @@ import {
 import { ASSET_MANIFEST } from './assetManager';
 import { DEFAULT_AUDIO_SETTINGS } from './audio';
 import { DEFAULT_APPEARANCE } from './characterCreator';
+import { createDefaultCosmeticsState } from './cosmeticsRegistry';
 import {
   computeEquipmentBonuses,
   DEFAULT_EQUIPMENT,
@@ -31,6 +32,7 @@ import {
   getToolDisplayName,
 } from './equipment';
 import { getInteriorDefinition } from './interiors';
+import { BlueprintsModal } from './components/BlueprintsModal';
 import { CalendarModal, WeatherGlyph } from './components/CalendarModal';
 import { CardArtwork } from './components/CardArtFallback';
 import { CharacterCreatorModal } from './components/CharacterCreatorModal';
@@ -127,6 +129,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     joselia: null,
     bento: null,
     vespera: null,
+    marcos: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -357,6 +360,10 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   chargedToolMode: false,
   wateringCanWater: 40,
   wateringCanMaxWater: 40,
+  cosmetics: createDefaultCosmeticsState(),
+  builtBlueprints: [],
+  blueprintsModalOpen: false,
+  mineObjective: null,
 };
 
 export default function App() {
@@ -497,7 +504,8 @@ export default function App() {
     snapshot.elevatorModalOpen ||
     snapshot.fishing !== null ||
     snapshot.golemModalMode !== null ||
-    activePlacedMachine !== null;
+    activePlacedMachine !== null ||
+    snapshot.blueprintsModalOpen;
 
   return (
     <main className="w-screen h-screen bg-[#1B2A38] flex items-center justify-center overflow-hidden">
@@ -703,8 +711,9 @@ export default function App() {
                         if (snapshot.currentMap === 'waterfall') return t.locationWaterfallName;
                         if (snapshot.currentMap === 'sewers') return t.locationSewersName;
                         if (snapshot.currentMap === 'swamp') return t.locationSwampName;
+                        if (snapshot.currentMap === 'catacombs') return t.locationCatacombsName;
                         if (snapshot.currentMap === 'mines') {
-                          return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}`;
+                          return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}/5`;
                         }
                         return t.locationName;
                       })()}
@@ -799,6 +808,34 @@ export default function App() {
                       </button>
                     </div>
                   </div>
+
+                  {/* Compact Mine Floor Challenge HUD (5 Progressive Floors) */}
+                  {snapshot.currentMap === 'mines' &&
+                    snapshot.mineObjective &&
+                    !anyBlockingModal && (
+                      <div className="parchment-frame px-3 py-1.5 border border-[#D9B45B]/90 flex flex-col gap-0.5 max-w-[340px]">
+                        <div className="flex items-center justify-between gap-3 font-pixel text-[clamp(0.56rem,0.88vw,0.74rem)]">
+                          <span className="text-[#D9B45B] font-bold">
+                            {snapshot.language === 'pt-BR'
+                              ? `Andar ${snapshot.mineObjective.floor}/5`
+                              : `Floor ${snapshot.mineObjective.floor}/5`}
+                          </span>
+                          <span
+                            className={`font-bold tabular-nums ${
+                              snapshot.mineObjective.completed
+                                ? 'text-[#3FE0A0]'
+                                : 'text-[#EFE4CE]'
+                            }`}
+                          >
+                            {snapshot.mineObjective.completed ? '✓ ' : ''}
+                            {snapshot.mineObjective.progress}/{snapshot.mineObjective.target}
+                          </span>
+                        </div>
+                        <span className="font-ui text-[clamp(0.54rem,0.82vw,0.68rem)] text-[#EFE4CE]/90 leading-snug">
+                          {snapshot.mineObjective.title[snapshot.language]}
+                        </span>
+                      </div>
+                    )}
 
                   {/* Discreet Affinity / Civic Reputation / Welcome Gift Toasts */}
                   {snapshot.toasts.length > 0 && (
@@ -1516,6 +1553,18 @@ export default function App() {
                   onPropose={(npcId) => engineRef.current?.proposeToNpc(npcId)}
                   onStartFamilyQuest={(npcId) => engineRef.current?.startFamilyQuest(npcId)}
                   onCraftMachine={(recipeId) => engineRef.current?.craftMachineRecipe(recipeId)}
+                  onEquipCosmetic={(cat, id) => engineRef.current?.equipCosmetic(cat, id)}
+                  onUnlockCosmetic={(id) => engineRef.current?.unlockCosmeticWithGold(id)}
+                />
+              )}
+
+              {/* ================= ENGINEER MARCOS WORKSHOP BLUEPRINTS MODAL ================= */}
+              {snapshot.blueprintsModalOpen && (
+                <BlueprintsModal
+                  snapshot={snapshot}
+                  t={t}
+                  onBuild={(id) => engineRef.current?.buildFarmBlueprint(id)}
+                  onClose={() => engineRef.current?.closeBlueprintsModal()}
                 />
               )}
 

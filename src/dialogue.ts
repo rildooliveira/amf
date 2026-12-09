@@ -1413,6 +1413,45 @@ export function buildChurchOrGymNpcBark(
   };
 }
 
+export function buildMarcosBark(barkCounter: number): Record<string, DialogueNode> {
+  const lines: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Olá, {name}! Sou o Engenheiro Marcos. Traga madeira, pedra, minérios e ouro da fazenda — transformo qualquer terreno vazio em galinheiro, celeiro, poço ou estaleiro!',
+        en: 'Hello, {name}! I am Engineer Marcos. Bring wood, stone, ores, and gold from your farm—I can turn bare ground into a coop, barn, stone well, or river shipyard!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Dica de engenheiro: comece construindo o Galinheiro para criar galinhas e patos, depois junte cobre das Minas para erguer o Celeiro e liberar vacas, ovelhas e seu cavalo!',
+        en: "Engineer's tip: start by building the Coop to raise chickens and ducks, then gather copper from the Mines to raise the Barn and unlock cows, sheep, and your own horse!",
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Se quiser expandir sua Casa da Fazenda com cozinha e quarto extra (+20 Energia Máxima), basta abrir minhas Plantas de Construção na bancada da oficina!',
+        en: 'Whenever you want to expand your Farmhouse with a kitchen and nursery (+20 Max Energy), just open my Construction Blueprints at the workshop desk!',
+      },
+    },
+  ];
+  const picked = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'marcos',
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
 export function buildTenorioCharityDialogue(): Record<string, DialogueNode> {
   return {
     ch_1: {

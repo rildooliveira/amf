@@ -14,6 +14,7 @@ export type AssetCategory =
   | 'hair'
   | 'items'
   | 'tiles'
+  | 'props'
   | 'ui'
   | 'xbox_store';
 
@@ -1547,6 +1548,50 @@ export const ASSET_MANIFEST = {
   },
   helperGolemMusgoSheet: {
     path: '/assets/sprites/helpers/golem_musgo_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+
+  // ===== Strategic Update: Engineer Marcos, Workshop, Mine Elevators, Catacomb Tombs & New Monsters =====
+  buildingOficinaEngenheiro: {
+    path: '/assets/buildings/oficina_engenheiro.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  propElevadorMina: {
+    path: '/assets/props/elevador_mina.png',
+    category: 'props',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propElevadorMinaQuebrado: {
+    path: '/assets/props/elevador_mina_quebrado.png',
+    category: 'props',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propTumbaCatacumba: {
+    path: '/assets/props/tumba_catacumba.png',
+    category: 'props',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  enemyMorcegoMinaSheet: {
+    path: '/assets/sprites/monsters/morcego_mina_sheet.png',
+    category: 'enemies',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  enemyGolemPedraMinaSheet: {
+    path: '/assets/sprites/monsters/golem_pedra_mina_sheet.png',
+    category: 'enemies',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  npcMarcosSheet: {
+    path: '/assets/sprites/npcs/engenheiro_marcos_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,

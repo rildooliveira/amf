@@ -645,6 +645,7 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'interior_church':
       return 'church';
     case 'graveyard':
+    case 'catacombs':
       return 'graveyard';
     case 'quarry':
       return 'quarry';

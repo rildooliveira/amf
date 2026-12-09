@@ -45,18 +45,24 @@ const SKIN_TARGETS: Record<SkinToneId, Rgb | null> = {
 
 const OUTFIT_TINTS: Record<string, Rgb | null> = {
   classic: null,
-  forest: { r: 52, g: 112, b: 78 },
-  plum: { r: 122, g: 58, b: 108 },
-  slate: { r: 62, g: 94, b: 132 },
-  terracotta: { r: 174, g: 82, b: 58 },
-  gothic_overcoat: { r: 44, g: 54, b: 72 },
-  market_vest: { r: 70, g: 120, b: 82 },
-  navigator_cloak: { r: 38, g: 88, b: 120 },
-  atelier_gala: { r: 230, g: 220, b: 200 },
-  atelier_velvet: { r: 136, g: 40, b: 70 },
+  traje_classico_vale: null,
+  forest: { r: 52, g: 122, b: 82 },
+  plum: { r: 132, g: 64, b: 120 },
+  traje_ameixa_noturna: { r: 132, g: 64, b: 120 },
+  slate: { r: 72, g: 108, b: 148 },
+  traje_ardosia_nevoa: { r: 72, g: 108, b: 148 },
+  terracotta: { r: 184, g: 88, b: 62 },
+  traje_terracota_colheita: { r: 184, g: 88, b: 62 },
+  traje_guardiao_bruma: { r: 44, g: 162, b: 132 },
+  traje_alquimista_real: { r: 212, g: 162, b: 74 },
+  gothic_overcoat: { r: 52, g: 64, b: 88 },
+  market_vest: { r: 74, g: 130, b: 86 },
+  navigator_cloak: { r: 46, g: 98, b: 138 },
+  atelier_gala: { r: 226, g: 214, b: 192 },
+  atelier_velvet: { r: 148, g: 44, b: 76 },
 };
 
-const PLATE_ARMOR_RGB: Rgb = { r: 152, g: 170, b: 192 };
+const PLATE_ARMOR_RGB: Rgb = { r: 158, g: 176, b: 198 };
 
 function clampByte(v: number): number {
   return Math.max(0, Math.min(255, Math.round(v)));
@@ -141,6 +147,44 @@ function isWarmSkinPixel(
 }
 
 /**
+ * Full-coverage tunic detector for the 30 complete spritesheets (`player_*.png`).
+ * Captures 100% of the green/olive shirt — including upper chest, collar, shoulders,
+ * sleeves, bright sunlit highlights, and deep olive shadow folds (normY 0.28..0.78) —
+ * while strictly protecting skin, hair, brown leather belt/buckles, dark trousers, and boots.
+ */
+function isGreenTunicPixel(
+  r: number,
+  g: number,
+  b: number,
+  normY: number,
+  lum255: number
+): boolean {
+  // Torso band from collar/shoulders (0.28) down to tunic hem (0.78)
+  if (normY < 0.28 || normY > 0.78) return false;
+  if (lum255 < 34 || lum255 > 236) return false;
+
+  // Exclude clear warm brown leather (belts, straps, trousers, boots) where R significantly leads G
+  if (r > g + 16) return false;
+  // Exclude pure blue-grey trousers/denim where B clearly leads G
+  if (b > g + 10) return false;
+
+  // Primary forest/sage/olive green tunic pixels (G is dominant or co-dominant with slight olive warmth)
+  const isClearGreen = g >= r - 2 && g >= b + 4;
+  // Highlighted collar/shoulder sage-cream folds & warm olive midtones
+  const isOliveHighlight = g >= r - 10 && g >= b + 6 && r - b >= 4 && lum255 >= 70;
+  // Deep shadowed moss-green armpit/collar/sleeve folds
+  const isShadowOlive =
+    normY >= 0.34 &&
+    normY <= 0.74 &&
+    g >= r - 4 &&
+    g >= b + 2 &&
+    lum255 >= 36 &&
+    lum255 <= 125;
+
+  return isClearGreen || isOliveHighlight || isShadowOlive;
+}
+
+/**
  * Resolves the exact AssetKey for the 30 complete 4x4 protagonist spritesheets:
  * `/assets/sprites/player/complete/player_${genero}_${tamanho}_${cor}.png`
  * Zero separate head/wig overlays!
@@ -184,13 +228,14 @@ export function getBodyScaleY(_bodyType: BodyTypeId): number {
 /**
  * Produces a crisp 512x512 4x4 protagonist spritesheet directly from ONE of the 30
  * complete spritesheets (`player_${g}_${len}_${col}.png`) — zero wig or head overlay!
- * Applies uniform relative-luminance skin recoloring and optional subtle torso outfit tint
- * or Iron Plate Armor sheen when equipped.
+ * Applies uniform relative-luminance skin recoloring and 100% full-tunic outfit recoloring
+ * (shoulders, collar, upper chest, sleeves & shadows) while protecting hair, belt, pants & boots.
  */
 export function buildCustomizedPlayerSheet(
   completeSheetImg: HTMLImageElement,
   config: PlayerAppearance,
-  equippedArmorId: string | null = null
+  equippedArmorId: string | null = null,
+  cosmeticOutfitId: string | null = null
 ): HTMLCanvasElement {
   const w = completeSheetImg.naturalWidth || 512;
   const h = completeSheetImg.naturalHeight || 512;
@@ -209,7 +254,9 @@ export function buildCustomizedPlayerSheet(
   const skinTarget = SKIN_TARGETS[config.skinTone] ?? null;
   const wearingPlateArmor = equippedArmorId === 'gear_armor_plate';
   const outfitKey =
-    config.outfitId && config.outfitId !== 'farm_default'
+    cosmeticOutfitId && cosmeticOutfitId !== 'traje_classico_vale'
+      ? cosmeticOutfitId
+      : config.outfitId && config.outfitId !== 'farm_default'
       ? config.outfitId
       : (config.starterOutfitColor ?? 'classic');
   const outfitTint: Rgb | null = wearingPlateArmor
@@ -239,9 +286,10 @@ export function buildCustomizedPlayerSheet(
         const lum = lum255 / 255;
 
         // Protect dark outlines & pupils
-        if (lum255 < 45) continue;
+        if (lum255 < 34) continue;
 
         const skinMatch =
+          lum255 >= 45 &&
           normY >= 0.16 &&
           normY <= 0.78 &&
           isWarmSkinPixel(r, g, b, config.hairColor, normY, frameRow);
@@ -259,21 +307,14 @@ export function buildCustomizedPlayerSheet(
           continue;
         }
 
-        // Optional subtle torso outfit / plate armor tint (strictly below neck, above boots)
-        if (
-          outfitTint &&
-          normY >= 0.46 &&
-          normY <= 0.78 &&
-          !skinMatch &&
-          lum >= 0.18 &&
-          lum <= 0.86
-        ) {
-          const rel = Math.max(0.5, Math.min(1.25, lum / 0.5));
-          const blend = wearingPlateArmor ? 0.65 : 0.42;
-          const shine = wearingPlateArmor && lum > 0.7 ? 18 : 0;
-          data[idx] = clampByte(r * (1 - blend) + outfitTint.r * rel * blend + shine);
-          data[idx + 1] = clampByte(g * (1 - blend) + outfitTint.g * rel * blend + shine);
-          data[idx + 2] = clampByte(b * (1 - blend) + outfitTint.b * rel * blend + shine);
+        // 100% uniform green-tunic recoloring (upper chest, collar, shoulders, sleeves & shadows)
+        if (outfitTint && !skinMatch && isGreenTunicPixel(r, g, b, normY, lum255)) {
+          // Preserve relative tunic shading/highlights by normalizing against mid-tunic luminance (~0.44)
+          const rel = Math.max(0.32, Math.min(1.48, Math.pow(lum / 0.44, 0.94)));
+          const shine = wearingPlateArmor && lum > 0.64 ? 22 : 0;
+          data[idx] = clampByte(outfitTint.r * rel + shine);
+          data[idx + 1] = clampByte(outfitTint.g * rel + shine);
+          data[idx + 2] = clampByte(outfitTint.b * rel + shine);
         }
       }
     }
@@ -291,7 +332,8 @@ const CUSTOM_SHEET_CACHE = new Map<string, HTMLCanvasElement>();
 export function getCustomizedPlayerSheet(
   completeSheetImg: HTMLImageElement,
   config: PlayerAppearance,
-  equippedArmorId: string | null = null
+  equippedArmorId: string | null = null,
+  cosmeticOutfitId: string | null = null
 ): HTMLCanvasElement {
   const key = [
     completeSheetImg.currentSrc || completeSheetImg.src,
@@ -299,17 +341,23 @@ export function getCustomizedPlayerSheet(
     config.starterOutfitColor || 'classic',
     config.outfitId || 'farm_default',
     equippedArmorId || 'no_armor',
+    cosmeticOutfitId || 'traje_classico_vale',
   ].join('|');
 
   const cached = CUSTOM_SHEET_CACHE.get(key);
   if (cached) return cached;
 
-  if (CUSTOM_SHEET_CACHE.size > 48) {
+  if (CUSTOM_SHEET_CACHE.size > 64) {
     const firstKey = CUSTOM_SHEET_CACHE.keys().next().value;
     if (firstKey) CUSTOM_SHEET_CACHE.delete(firstKey);
   }
 
-  const built = buildCustomizedPlayerSheet(completeSheetImg, config, equippedArmorId);
+  const built = buildCustomizedPlayerSheet(
+    completeSheetImg,
+    config,
+    equippedArmorId,
+    cosmeticOutfitId
+  );
   CUSTOM_SHEET_CACHE.set(key, built);
   return built;
 }

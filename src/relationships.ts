@@ -25,7 +25,8 @@ export type NpcId =
   | 'henrique'
   | 'joselia'
   | 'bento'
-  | 'vespera';
+  | 'vespera'
+  | 'marcos';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -437,6 +438,21 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
       en: 'Solitary guardian of the emerald waters of Mist Swamp. Brews rare elixirs from luminescent swamp mushrooms, pinecones, and wild berries, and guards deep secrets of the 12 Cards.',
     },
   },
+  marcos: {
+    id: 'marcos',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Engenheiro Marcos', en: 'Engineer Marcos' },
+    roles: {
+      'pt-BR': 'Engenheiro & Construtor · Oficina de Cinzaverde',
+      en: 'Town Engineer & Builder · Cinzaverde Workshop',
+    },
+    bio: {
+      'pt-BR':
+        'Engenheiro prático e apaixonado por plantas arquitetônicas. Transforma madeira, pedra e minérios do vale em galinheiros, celeiros, poços, reformas residenciais e até no Estaleiro do Rio.',
+      en: 'Practical master engineer with a passion for architectural blueprints. Transforms valley wood, stone, and ores into coops, barns, wells, farmhouse expansions, and even the River Shipyard.',
+    },
+  },
 };
 
 export function isRomanceCompatible(_playerGender: GenderId, npcId: NpcId): boolean {
@@ -476,6 +492,21 @@ export function evaluateGiftPreference(
   // FASE 3B: Produtos artesanais da Prensa (Geleia Artesanal e Queijo)
   if (itemId === 'food_artisan_jam' || itemId === 'proc_artisan_cheese') {
     return { tier: 'like', affinityDelta: 55 };
+  }
+
+  if (npcId === 'marcos') {
+    if (
+      itemId === 'iron_ore' ||
+      itemId === 'gold_ore' ||
+      itemId === 'food_mist_coffee' ||
+      itemId === 'copper_ore'
+    ) {
+      return { tier: 'love', affinityDelta: 85 };
+    }
+    if (itemId === 'wood' || itemId === 'stone' || itemId === 'food_clara_bread') {
+      return { tier: 'like', affinityDelta: 48 };
+    }
+    return { tier: 'neutral', affinityDelta: 20 };
   }
 
   if (npcId === 'henrique') {
@@ -764,6 +795,7 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     joselia: value,
     bento: value,
     vespera: value,
+    marcos: value,
   };
 }
 

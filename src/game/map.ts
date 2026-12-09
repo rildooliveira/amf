@@ -1,4 +1,5 @@
 import type { AssetKey } from '../assetManager';
+import type { FarmBlueprintId } from '../data/blueprints';
 import type { CraftingStationId } from '../data/economy';
 import type { FurnitureId, ShopId } from '../data/shops';
 import type { ExpansionKey, UnlockedExpansions } from '../equipment';
@@ -177,7 +178,13 @@ export type PropKind =
   | 'esgoto-saida-rio'
   | 'cogumelo-pantano'
   // Stage 3B: Mountain Mine Shaft Entrance
-  | 'mine-entrance';
+  | 'mine-entrance'
+  // Strategic Update: Engineer Marcos, Workshop, Catacomb Tombs, Blueprint Plots & Shipyard
+  | 'oficina-engenheiro'
+  | 'marcos'
+  | 'tumba-catacumba'
+  | 'build-plot'
+  | 'shipyard-dock';
 
 export interface WorldProp {
   id: string;
@@ -189,6 +196,7 @@ export interface WorldProp {
   /** Y coordinate used for painter's-algorithm depth sorting against the player */
   sortY: number;
   variant?: number;
+  blueprintId?: FarmBlueprintId;
   treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress';
   harvestKind?: 'berries' | 'pinecone' | 'apple' | 'swamp_mushroom';
   harvested?: boolean;
@@ -233,7 +241,8 @@ export interface NpcEntity {
     | 'npcHenriqueName'
     | 'npcJoseliaName'
     | 'npcBentoName'
-    | 'npcVesperaName';
+    | 'npcVesperaName'
+    | 'npcMarcosName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -256,7 +265,8 @@ export interface NpcEntity {
     | 'npcHenriqueTitle'
     | 'npcJoseliaTitle'
     | 'npcBentoTitle'
-    | 'npcVesperaTitle';
+    | 'npcVesperaTitle'
+    | 'npcMarcosTitle';
   x: number;
   y: number;
   homeX: number;
@@ -546,6 +556,19 @@ export class GameMap {
   public sewerEntranceZone: ZonePoint | null = null;
   public shadowMerchantZone: ZonePoint | null = null;
   public mineEntranceZone: ZonePoint | null = null;
+  public engineerBlueprintsZone: ZonePoint | null = null;
+  public catacombExitZone: ZonePoint | null = null;
+  public catacombTombZones: Array<{
+    id: string;
+    x: number;
+    y: number;
+    radius: number;
+    title: Record<Language, string>;
+    inscription: Record<Language, string>;
+    inspected: boolean;
+  }> = [];
+  public builtBlueprints: Set<FarmBlueprintId> = new Set();
+  private blueprintDynamicColliders: Rect[] = [];
 
   // 3 Social Hubs Interactive Zones (Samira's Salon Chairs, Tavern 3 Games, Arcade 2.0 6 Machines + Claw + Prizes)
   public salonChairZones: ZonePoint[] = [];
@@ -629,6 +652,8 @@ export class GameMap {
       this.buildWhisperingWoods();
     } else if (mapId === 'mines') {
       this.buildMinesChamber();
+    } else if (mapId === 'catacombs') {
+      this.buildCatacombsChamber();
     } else if (mapId === 'graveyard') {
       this.buildGraveyard();
     } else if (mapId === 'quarry') {
@@ -979,26 +1004,7 @@ export class GameMap {
       h: 16,
     });
 
-    // 7. Stone Well
-    const wellX = 16 * T;
-    const wellY = 4 * T + 18;
-    const wellW = 2 * T;
-    const wellH = 2 * T + 14;
-    this.props.push({
-      id: 'stone-well',
-      kind: 'well',
-      x: wellX,
-      y: wellY,
-      w: wellW,
-      h: wellH,
-      sortY: wellY + wellH - 12,
-    });
-    this.colliders.push({
-      x: wellX + 10,
-      y: wellY + 42,
-      w: wellW - 20,
-      h: 26,
-    });
+    // 7. Stone Well / Silo, Coop, Barn & Shipyard are built dynamically via Engineer Marcos blueprints!
 
     // 8. NPC "Gideão" near the East Gate
     const gideonX = 24 * T + 16;
@@ -1055,23 +1061,18 @@ export class GameMap {
       phase: 0.9,
     });
 
-    // 9. Organic Natural Farm Borders (48x34 Stardew-scale meadow — ZERO gray stone walls!):
-    // - Animated flowing river along South edge (rows 31..33) & West edge (cols 0..1, rows 8..33)
+    // 9. Organic Natural Farm Borders (48x34 Stardew-scale meadow — smooth uninterrupted southern river):
+    // - Smooth flowing river along South edge (rows 31..33) with zero 90° cut-off corners!
     // - North trail to Whispering Woods open at cols 19..21
     // - East road to Cinzaverde Square open at rows 10..11
     this.fillRectTiles(0, 31, this.cols, 3, TileType.Water);
-    this.fillRectTiles(0, 8, 2, 26, TileType.Water);
-    // Natural river bend pond in the far south-east corner
-    this.fillRectTiles(43, 28, 5, 6, TileType.Water);
     this.colliders.push(
       { x: 0, y: 31 * T - 2, w: this.width, h: 3 * T + 4 },
-      { x: 0, y: 8 * T - 2, w: 2 * T - 2, h: 24 * T + 4 },
-      { x: 43 * T - 2, y: 28 * T - 2, w: 5 * T + 4, h: 6 * T + 4 },
+      // West organic forest/rock barrier (cols 0..1)
+      { x: 0, y: 3 * T, w: 1 * T + 18, h: 28 * T },
       // East organic forest/rock barrier flanking the East road (rows 10..11)
       { x: 46 * T, y: 0, w: 2 * T, h: 10 * T - 2 },
-      { x: 46 * T, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) },
-      // Upper-west organic rocks/bushes beside Barn (rows 3..7)
-      { x: 0, y: 3 * T, w: 2 * T - 4, h: 5 * T }
+      { x: 46 * T, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) }
     );
 
     // Cobblestone trail north to Whispering Woods (cols 19..21, rows 0..8)
@@ -1087,11 +1088,7 @@ export class GameMap {
     this.addIronLamp(38, 9, 2);
     this.addLanternPost(5, 10);
 
-    // 9b. Open Meadow Pasture (wooden corral fences removed so the entire Farm meadow is free-form arable!)
-    this.addGatePost(29, 16);
-    this.addGatePost(29, 19);
-
-    // 9c. Stage 11B-3: Glass Greenhouse (estufa.png), Coop (galinheiro.png) & Livestock Barn (estabulo.png)
+    // 9c. Glass Greenhouse (estufa.png); Coop, Barn/Stable, Well/Silo & Shipyard are unlocked via Marcos Blueprints!
     const ghX = 23 * T;
     const ghY = 4 * T;
     const ghW = 5 * T;
@@ -1124,39 +1121,8 @@ export class GameMap {
       phase: 1.1,
     });
 
-    // Chicken Coop (galinheiro.png) north of the Animal Corral
-    const coopX = 31 * T;
-    const coopY = 5 * T + 18;
-    const coopW = 4 * T;
-    const coopH = 3.5 * T;
-    this.props.push({
-      id: 'farm-coop',
-      kind: 'galinheiro',
-      x: coopX,
-      y: coopY,
-      w: coopW,
-      h: coopH,
-      sortY: coopY + coopH - 4,
-    });
-    this.colliders.push({ x: coopX + 10, y: coopY + 34, w: coopW - 20, h: coopH - 40 });
-    this.coopZone = { x: coopX + coopW * 0.5, y: coopY + coopH + 10, radius: 56 };
-
-    // Livestock Stable / Barn (estabulo.png) beside the Coop
-    const stabX = 36 * T + 16;
-    const stabY = 5 * T + 8;
-    const stabW = 5 * T;
-    const stabH = 4 * T;
-    this.props.push({
-      id: 'farm-stable',
-      kind: 'estabulo',
-      x: stabX,
-      y: stabY,
-      w: stabW,
-      h: stabH,
-      sortY: stabY + stabH - 4,
-    });
-    this.colliders.push({ x: stabX + 12, y: stabY + 42, w: stabW - 24, h: stabH - 48 });
-    this.barnLivestockZone = { x: stabX + stabW * 0.5, y: stabY + stabH + 10, radius: 58 };
+    // Initialize buildable Farm structures (start as empty surveyor plots until constructed via Engineer Marcos!)
+    this.syncFarmBlueprints(this.builtBlueprints);
 
     // Breakable Stardew-style Farm Rocks (pedra_fazenda.png — 2 Pickaxe hits -> +2 Stone & sparks)
     // Strictly outside the 6x6 Farmhouse door clearing (cols 8..13, rows 8..13) & roads
@@ -1218,7 +1184,6 @@ export class GameMap {
     this.addTree(40 * T + 10, 24 * T + 14, 1, true, 'oak');
     this.addTree(43 * T + 6, 17 * T + 8, 2, true, 'apple');
     this.addTree(38 * T + 8, 4 * T + 12, 0, true, 'pinecone');
-    this.addTree(2 * T + 14, 6 * T + 10, 1, true, 'pine');
 
     // Reachable harvestable Wild Berry Bushes across Farm meadow clearings
     this.addDenseBush(5 * T + 8, 18 * T + 6, 0, true, true);
@@ -1896,10 +1861,60 @@ export class GameMap {
     ];
     sqVases.forEach((v, i) => this.addFlowerVase(v.col * T, v.row * T, i, true));
 
-    // Park benches in the southern promenade (clear of Clinic, Arcade & Salon facades)
+    // 7c) Oficina do Engenheiro Marcos (oficina_engenheiro.png) — South-Central Promenade (cols 22..26, rows 19..22)
+    this.fillRectTiles(21, 19, 7, 6, TileType.Cobblestone);
+    const engX = 22 * T;
+    const engY = 19 * T;
+    const engW = 5 * T;
+    const engH = 4 * T;
+    this.props.push({
+      id: 'building-engineer-workshop',
+      kind: 'oficina-engenheiro',
+      x: engX,
+      y: engY,
+      w: engW,
+      h: engH,
+      sortY: engY + engH - 4,
+    });
+    this.colliders.push({ x: engX + 10, y: engY + 40, w: engW - 20, h: engH - 44 });
+    this.engineerBlueprintsZone = {
+      x: 24.5 * T,
+      y: 23.2 * T,
+      radius: 58,
+    };
+    this.lights.push({
+      x: engX + engW * 0.5,
+      y: engY + engH - 12,
+      radius: 82,
+      color: 'lamp',
+      intensity: 0.66,
+      flickerSpeed: 2.5,
+      phase: 0.7,
+    });
+
+    // Engenheiro Marcos outside his workshop drafting table
+    this.addNpcEntity(
+      'npc-marcos',
+      'marcos',
+      'marcos',
+      'npcMarcosName',
+      'npcMarcosTitle',
+      27.3 * T,
+      23.2 * T,
+      {
+        patrolSpeed: 22,
+        patrolWaypoints: [
+          { x: 27.3 * T, y: 23.2 * T },
+          { x: 26.2 * T, y: 24.8 * T },
+          { x: 23.0 * T, y: 24.8 * T },
+          { x: 27.3 * T, y: 23.2 * T },
+        ],
+      }
+    );
+
+    // Park benches in the southern promenade (clear of Clinic, Arcade, Engineer Workshop & Salon facades)
     for (const [bIdx, b] of [
       { col: 7, row: 27 },
-      { col: 23, row: 22 },
       { col: 22, row: 27 },
       { col: 29, row: 27 },
     ].entries()) {
@@ -4567,6 +4582,314 @@ export class GameMap {
     });
   }
 
+  /**
+   * Strategic Update: Catacumbas de Cinzaverde (100% separated from Mines — ZERO elevators!)
+   * Ancient funereal crypts decorated with carved sarcophagi (tumba_catacumba.png), spectral
+   * torches, and examinable ancestral inscriptions.
+   */
+  private buildCatacombsChamber(): void {
+    const T = this.tileSize;
+    this.initBlankGrid(TileType.DarkForestFloor);
+    this.fillRectTiles(4, 4, 22, 13, TileType.Cobblestone);
+    // Central funereal runner aisle
+    this.fillRectTiles(13, 4, 4, 13, TileType.WoodFloor);
+
+    // Outer crypt masonry colliders
+    this.colliders.push(
+      { x: 0, y: 0, w: this.width, h: 4 * T },
+      { x: 0, y: 17 * T, w: this.width, h: 3 * T },
+      { x: 0, y: 0, w: 4 * T, h: this.height },
+      { x: 26 * T, y: 0, w: 4 * T, h: this.height }
+    );
+
+    // Northern stone stairwell back to the surface (Farm Barn Hatch or Alistair's Crypt)
+    this.catacombExitZone = { x: 15 * T, y: 4 * T + 22, radius: 52 };
+
+    // 6 Carved Stone Tombs (tumba_catacumba.png) flanking the funereal hall
+    const tombDefs: Array<{
+      id: string;
+      col: number;
+      row: number;
+      title: Record<Language, string>;
+      inscription: Record<Language, string>;
+    }> = [
+      {
+        id: 'tomb-founder-1',
+        col: 6,
+        row: 6,
+        title: { 'pt-BR': 'Tumba do Primeiro Semeador', en: 'Tomb of the First Sower' },
+        inscription: {
+          'pt-BR':
+            '"Aqui repousa Alaric Raiz-Funda, que domou a primeira bruma com sementes de nabo e ferro forjado."',
+          en: '"Here lies Alaric Deep-Root, who tamed the first mist with turnip seeds and forged iron."',
+        },
+      },
+      {
+        id: 'tomb-founder-2',
+        col: 6,
+        row: 11,
+        title: { 'pt-BR': 'Sarcófago da Tecelã da Névoa', en: 'Sarcophagus of the Mist Weaver' },
+        inscription: {
+          'pt-BR':
+            '"Onde as raízes tocam as águas antigas, a floresta lembra o nome de quem cuida do vale."',
+          en: '"Where roots touch the ancient waters, the forest remembers those who tend the valley."',
+        },
+      },
+      {
+        id: 'tomb-alistair',
+        col: 14,
+        row: 13,
+        title: { 'pt-BR': 'Altar Memorial de Alistair', en: "Alistair's Memorial Altar" },
+        inscription: {
+          'pt-BR':
+            '"Para meu herdeiro: as Catacumbas guardam nossa memória, enquanto as Minas ao norte guardam o minério para reconstruir o vale."',
+          en: '"To my heir: the Catacombs keep our memory, while the Northern Mines hold the ore to rebuild the valley."',
+        },
+      },
+      {
+        id: 'tomb-alchemist',
+        col: 20,
+        row: 6,
+        title: { 'pt-BR': 'Cripta do Boticário Antigo', en: 'Crypt of the Ancient Apothecary' },
+        inscription: {
+          'pt-BR':
+            '"Cinco andares nas Minas da Pedreira selam o coração de cristal; abaixo do quinto andar, o poço desabou há décadas."',
+          en: '"Five floors in the Quarry Mines seal the crystal heart; below the fifth floor, the shaft collapsed decades ago."',
+        },
+      },
+      {
+        id: 'tomb-navigator',
+        col: 20,
+        row: 11,
+        title: { 'pt-BR': 'Tumba do Navegador do Rio', en: 'Tomb of the River Navigator' },
+        inscription: {
+          'pt-BR':
+            '"Quando o Estaleiro do Rio for reconstruído, os barcos voltarão a cantar nas margens de Cinzaverde."',
+          en: '"When the River Shipyard is rebuilt, skiffs shall sing along the banks of Cinzaverde once again."',
+        },
+      },
+    ];
+
+    this.catacombTombZones = [];
+    for (const td of tombDefs) {
+      const tx = td.col * T;
+      const ty = td.row * T;
+      const tw = 96;
+      const th = 72;
+      this.props.push({
+        id: td.id,
+        kind: 'tumba-catacumba',
+        x: tx,
+        y: ty,
+        w: tw,
+        h: th,
+        sortY: ty + th - 8,
+      });
+      this.colliders.push({ x: tx + 12, y: ty + 20, w: tw - 24, h: th - 26 });
+      this.catacombTombZones.push({
+        id: td.id,
+        x: tx + tw * 0.5,
+        y: ty + th + 10,
+        radius: 64,
+        title: td.title,
+        inscription: td.inscription,
+        inspected: false,
+      });
+      this.lights.push({
+        x: tx + tw * 0.5,
+        y: ty + 18,
+        radius: 92,
+        color: 'rune',
+        intensity: 0.62,
+        flickerSpeed: 2.1,
+        phase: td.col * 0.4,
+      });
+    }
+
+    // Spectral crypt torches flanking the staircase & hall
+    for (const [idx, [c, r]] of (
+      [
+        [12, 4],
+        [17, 4],
+        [5, 9],
+        [24, 9],
+        [12, 16],
+        [17, 16],
+      ] as Array<[number, number]>
+    ).entries()) {
+      this.props.push({
+        id: `catacomb-torch-${idx}`,
+        kind: 'mine-torch',
+        x: c * T + 8,
+        y: r * T - 8,
+        w: 16,
+        h: 28,
+        sortY: r * T + 12,
+      });
+      this.lights.push({
+        x: c * T + 16,
+        y: r * T + 4,
+        radius: 102,
+        color: idx < 2 ? 'lamp' : 'rune',
+        intensity: 0.72,
+        flickerSpeed: 3.0 + idx * 0.3,
+        phase: idx * 0.9,
+      });
+    }
+  }
+
+  /**
+   * Synchronizes dynamically built Farm structures (Well/Silo, Coop, Barn/Stable, River Shipyard)
+   * purchased from Engineer Marcos. Unbuilt sites show wooden surveyor plots.
+   */
+  public syncFarmBlueprints(built: Iterable<FarmBlueprintId>): void {
+    if (this.id !== 'farm') return;
+    const T = this.tileSize;
+    this.builtBlueprints = new Set(built);
+
+    // Remove previous dynamic blueprint props & colliders cleanly
+    const dynamicIds = new Set([
+      'stone-well',
+      'plot-well-silo',
+      'farm-coop',
+      'plot-coop',
+      'farm-stable',
+      'plot-barn',
+      'farm-shipyard',
+      'plot-shipyard',
+    ]);
+    this.props = this.props.filter((p) => !dynamicIds.has(p.id));
+    for (const col of this.blueprintDynamicColliders) {
+      const idx = this.colliders.indexOf(col);
+      if (idx !== -1) this.colliders.splice(idx, 1);
+    }
+    this.blueprintDynamicColliders = [];
+    this.coopZone = null;
+    this.barnLivestockZone = null;
+
+    const addDynCol = (r: Rect): void => {
+      this.colliders.push(r);
+      this.blueprintDynamicColliders.push(r);
+    };
+
+    // 1) Well & Silo (cols 16..17, rows 4..6)
+    const wellX = 16 * T;
+    const wellY = 4 * T + 18;
+    const wellW = 2 * T;
+    const wellH = 2 * T + 14;
+    if (this.builtBlueprints.has('well_silo')) {
+      this.props.push({
+        id: 'stone-well',
+        kind: 'well',
+        x: wellX,
+        y: wellY,
+        w: wellW,
+        h: wellH,
+        sortY: wellY + wellH - 12,
+      });
+      addDynCol({ x: wellX + 10, y: wellY + 42, w: wellW - 20, h: 26 });
+    } else {
+      this.props.push({
+        id: 'plot-well-silo',
+        kind: 'build-plot',
+        blueprintId: 'well_silo',
+        x: wellX,
+        y: wellY + 18,
+        w: wellW,
+        h: 48,
+        sortY: wellY + 60,
+      });
+    }
+
+    // 2) Chicken Coop (cols 31..34, rows 5..9)
+    const coopX = 31 * T;
+    const coopY = 5 * T + 18;
+    const coopW = 4 * T;
+    const coopH = 3.5 * T;
+    if (this.builtBlueprints.has('coop')) {
+      this.props.push({
+        id: 'farm-coop',
+        kind: 'galinheiro',
+        x: coopX,
+        y: coopY,
+        w: coopW,
+        h: coopH,
+        sortY: coopY + coopH - 4,
+      });
+      addDynCol({ x: coopX + 10, y: coopY + 34, w: coopW - 20, h: coopH - 40 });
+      this.coopZone = { x: coopX + coopW * 0.5, y: coopY + coopH + 10, radius: 56 };
+    } else {
+      this.props.push({
+        id: 'plot-coop',
+        kind: 'build-plot',
+        blueprintId: 'coop',
+        x: coopX + 8,
+        y: coopY + 26,
+        w: coopW - 16,
+        h: coopH - 34,
+        sortY: coopY + coopH - 8,
+      });
+    }
+
+    // 3) Livestock Barn / Stable (cols 36..41, rows 5..9)
+    const stabX = 36 * T + 16;
+    const stabY = 5 * T + 8;
+    const stabW = 5 * T;
+    const stabH = 4 * T;
+    if (this.builtBlueprints.has('barn')) {
+      this.props.push({
+        id: 'farm-stable',
+        kind: 'estabulo',
+        x: stabX,
+        y: stabY,
+        w: stabW,
+        h: stabH,
+        sortY: stabY + stabH - 4,
+      });
+      addDynCol({ x: stabX + 12, y: stabY + 42, w: stabW - 24, h: stabH - 48 });
+      this.barnLivestockZone = { x: stabX + stabW * 0.5, y: stabY + stabH + 10, radius: 58 };
+    } else {
+      this.props.push({
+        id: 'plot-barn',
+        kind: 'build-plot',
+        blueprintId: 'barn',
+        x: stabX + 10,
+        y: stabY + 34,
+        w: stabW - 20,
+        h: stabH - 42,
+        sortY: stabY + stabH - 8,
+      });
+    }
+
+    // 4) River Shipyard Dock along southern riverbank (cols 19..23, row 29..31)
+    const dockX = 19 * T;
+    const dockY = 29 * T + 10;
+    const dockW = 4 * T;
+    const dockH = 2.4 * T;
+    if (this.builtBlueprints.has('shipyard')) {
+      this.props.push({
+        id: 'farm-shipyard',
+        kind: 'shipyard-dock',
+        x: dockX,
+        y: dockY,
+        w: dockW,
+        h: dockH,
+        sortY: dockY + 28,
+      });
+    } else {
+      this.props.push({
+        id: 'plot-shipyard',
+        kind: 'build-plot',
+        blueprintId: 'shipyard',
+        x: dockX + 8,
+        y: dockY - 8,
+        w: dockW - 16,
+        h: 44,
+        sortY: dockY + 30,
+      });
+    }
+  }
+
   private addHedgeWall(col: number, row: number): void {
     const T = this.tileSize;
     const x = col * T;
@@ -5435,7 +5758,7 @@ export class GameMap {
   }
 
   public addAdoptedFarmAnimal(
-    species: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'
+    species: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'
   ): void {
     if (this.id !== 'farm') return;
     const T = this.tileSize;
@@ -5448,6 +5771,22 @@ export class GameMap {
     const count = this.animals.length;
     const sx = 32 * T + ((count * 53) % (9 * T));
     const sy = 15 * T + ((count * 41) % (8 * T));
+    if (species === 'horse') {
+      this.animals.push(
+        this.createAnimal(
+          `animal-adopted-horse-${count}`,
+          'cavalo',
+          'mount',
+          'animalCavalo',
+          { 'pt-BR': 'Cavalo do Vale', en: 'Valley Horse' },
+          35 * T + 16,
+          13 * T + 16,
+          { minX: 31 * T, maxX: 40 * T, minY: 12 * T, maxY: 17 * T },
+          { speed: 20, size: 54, interactRadius: 56 }
+        )
+      );
+      return;
+    }
     if (species === 'chicken') {
       this.animals.push(
         this.createAnimal(
@@ -5455,7 +5794,7 @@ export class GameMap {
           'galinha',
           'livestock',
           'animalGalinha',
-          { 'pt-BR': 'Galinha Adotada', en: 'Adopted Hen' },
+          { 'pt-BR': 'Galinha Caipira', en: 'Farm Hen' },
           sx,
           sy,
           corralBounds,
@@ -5469,11 +5808,16 @@ export class GameMap {
           'pato',
           'livestock',
           'animalPato',
-          { 'pt-BR': 'Pato Adotado', en: 'Adopted Duck' },
+          { 'pt-BR': 'Pato do Riacho', en: 'Brook Duck' },
           sx,
           sy,
           corralBounds,
-          { speed: 22, size: 32, produceItemId: 'animal_duck_egg' }
+          {
+            speed: 22,
+            size: 32,
+            produceItemId: 'animal_duck_egg',
+            altProduceItemId: 'animal_duck_feather',
+          }
         )
       );
     } else if (species === 'goat') {
@@ -5483,11 +5827,11 @@ export class GameMap {
           'cabra',
           'livestock',
           'animalCabra',
-          { 'pt-BR': 'Cabra Adotada', en: 'Adopted Goat' },
+          { 'pt-BR': 'Cabra Serrana', en: 'Hill Goat' },
           sx,
           sy,
           corralBounds,
-          { speed: 19, size: 44, produceItemId: 'animal_milk' }
+          { speed: 19, size: 44, produceItemId: 'animal_goat_milk' }
         )
       );
     } else if (species === 'cow') {
@@ -5497,7 +5841,7 @@ export class GameMap {
           'vaca',
           'livestock',
           'animalVaca',
-          { 'pt-BR': 'Vaca Adotada', en: 'Adopted Cow' },
+          { 'pt-BR': 'Vaca Malhada', en: 'Dairy Cow' },
           sx,
           sy,
           corralBounds,
@@ -5511,7 +5855,7 @@ export class GameMap {
           'ovelha',
           'livestock',
           'animalOvelha',
-          { 'pt-BR': 'Ovelha Adotada', en: 'Adopted Sheep' },
+          { 'pt-BR': 'Ovelha da Bruma', en: 'Mist Sheep' },
           sx,
           sy,
           corralBounds,
@@ -5525,7 +5869,7 @@ export class GameMap {
           'porco',
           'livestock',
           'animalPorco',
-          { 'pt-BR': 'Porco Adotado', en: 'Adopted Pig' },
+          { 'pt-BR': 'Porco Trufeiro', en: 'Truffle Pig' },
           sx,
           sy,
           corralBounds,
@@ -5535,135 +5879,21 @@ export class GameMap {
     }
   }
 
+  public syncOwnedFarmAnimals(
+    owned: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'>
+  ): void {
+    if (this.id !== 'farm') return;
+    this.animals = [];
+    for (const sp of owned) {
+      this.addAdoptedFarmAnimal(sp);
+    }
+  }
+
   private populateFarmAnimals(): void {
-    const T = this.tileSize;
-    const corralBounds = {
-      minX: 31 * T + 20,
-      maxX: 42 * T + 12,
-      minY: 14 * T + 24,
-      maxY: 24 * T + 10,
-    };
-    this.animals = [
-      // 2 Farm Pets roaming near the Protagonist's Farmhouse (+5 Energy/day each!)
-      this.createAnimal(
-        'animal-farm-cat',
-        'gato',
-        'pet',
-        'animalGatoFazenda',
-        { 'pt-BR': 'Gato da Fazenda', en: 'Farm Cat' },
-        12 * T + 12,
-        9 * T + 10,
-        { minX: 7 * T, maxX: 16 * T, minY: 8 * T + 10, maxY: 10 * T + 16 },
-        { speed: 26, size: 32, interactRadius: 46 }
-      ),
-      this.createAnimal(
-        'animal-farm-dog',
-        'cachorro',
-        'pet',
-        'animalCachorro',
-        { 'pt-BR': 'Cão Pastor', en: 'Farm Dog' },
-        15 * T + 10,
-        8 * T + 16,
-        { minX: 11 * T, maxX: 20 * T, minY: 8 * T + 6, maxY: 10 * T + 12 },
-        { speed: 32, size: 38, interactRadius: 48 }
-      ),
-      // Mountable Horse hitched beside the Corral Gate (+55% outdoor speed!)
-      this.createAnimal(
-        'animal-farm-horse',
-        'cavalo',
-        'mount',
-        'animalCavalo',
-        { 'pt-BR': 'Cavalo do Vale', en: 'Valley Horse' },
-        27 * T + 16,
-        14 * T + 16,
-        { minX: 26 * T, maxX: 29 * T, minY: 13 * T, maxY: 16 * T },
-        { speed: 18, size: 54, interactRadius: 56 }
-      ),
-      // 6 Productive Livestock Animals inside the spacious East Wooden Corral
-      this.createAnimal(
-        'animal-farm-chicken',
-        'galinha',
-        'livestock',
-        'animalGalinha',
-        { 'pt-BR': 'Galinha Caipira', en: 'Farm Hen' },
-        33 * T,
-        16 * T,
-        corralBounds,
-        { speed: 22, size: 30, produceItemId: 'animal_egg' }
-      ),
-      this.createAnimal(
-        'animal-farm-duck',
-        'pato',
-        'livestock',
-        'animalPato',
-        { 'pt-BR': 'Pato do Riacho', en: 'Brook Duck' },
-        36 * T,
-        16 * T + 12,
-        corralBounds,
-        {
-          speed: 22,
-          size: 32,
-          produceItemId: 'animal_duck_egg',
-          altProduceItemId: 'animal_duck_feather',
-        }
-      ),
-      this.createAnimal(
-        'animal-farm-cow',
-        'vaca',
-        'livestock',
-        'animalVaca',
-        { 'pt-BR': 'Vaca Malhada', en: 'Dairy Cow' },
-        39 * T,
-        18 * T,
-        corralBounds,
-        { speed: 16, size: 52, interactRadius: 54, produceItemId: 'animal_milk' }
-      ),
-      this.createAnimal(
-        'animal-farm-goat',
-        'cabra',
-        'livestock',
-        'animalCabra',
-        { 'pt-BR': 'Cabra Serrana', en: 'Hill Goat' },
-        34 * T,
-        21 * T,
-        corralBounds,
-        { speed: 20, size: 42, produceItemId: 'animal_goat_milk' }
-      ),
-      this.createAnimal(
-        'animal-farm-sheep',
-        'ovelha',
-        'livestock',
-        'animalOvelha',
-        { 'pt-BR': 'Ovelha da Bruma', en: 'Mist Sheep' },
-        38 * T,
-        22 * T,
-        corralBounds,
-        { speed: 18, size: 42, produceItemId: 'animal_wool' }
-      ),
-      this.createAnimal(
-        'animal-farm-pig',
-        'porco',
-        'livestock',
-        'animalPorco',
-        { 'pt-BR': 'Porco Trufeiro', en: 'Truffle Pig' },
-        41 * T,
-        22 * T + 10,
-        corralBounds,
-        { speed: 20, size: 42, produceItemId: 'animal_mist_truffle' }
-      ),
-      // Southern Meadow Crow
-      this.createAnimal(
-        'animal-farm-crow',
-        'corvo',
-        'wildlife',
-        'animalCorvo',
-        { 'pt-BR': 'Corvo da Bruma', en: 'Mist Crow' },
-        18 * T + 16,
-        27 * T + 10,
-        { minX: 12 * T, maxX: 25 * T, minY: 24 * T, maxY: 29 * T },
-        { speed: 30, size: 30 }
-      ),
-    ];
+    // Earned Progression: a brand-new Farm starts with ZERO domestic animals!
+    // Build the Coop (Chickens & Ducks) and Barn (Cows, Goats, Sheep, Pigs & Horse) via Engineer Marcos,
+    // then adopt livestock at Rafael's Livestock Counter.
+    this.animals = [];
   }
 
   private populateChurchAnimals(): void {

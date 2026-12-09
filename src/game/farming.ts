@@ -604,10 +604,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'forage',
     names: { 'pt-BR': 'Madeira', en: 'Wood' },
     descriptions: {
-      'pt-BR': 'Toras recém-cortadas de carvalhos e pinheiros de Cinzaverde. Útil para venda e carpintaria.',
-      en: 'Freshly chopped oak and pine timber from Cinzaverde. Useful for selling and carpentry.',
+      'pt-BR': 'Toras cortadas no vale. Venda por 4 Ouro ou use nas Plantas do Engenheiro Marcos.',
+      en: 'Timber chopped across the valley. Sell for 4 Gold or use in Engineer Marcos blueprints.',
     },
-    sellPrice: 12,
+    sellPrice: 4,
     energyRestore: null,
   },
   hardwood: {
@@ -648,10 +648,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'ore',
     names: { 'pt-BR': 'Pedra', en: 'Stone' },
     descriptions: {
-      'pt-BR': 'Blocos de pedra cinzenta extraídos com Picareta na Fazenda e nas Catacumbas.',
-      en: 'Grey slate stone mined with a Pickaxe on the Farm and inside the Catacombs.',
+      'pt-BR': 'Blocos de pedra extraídos com Picareta. Venda por 5 Ouro ou use nas Plantas do Engenheiro Marcos.',
+      en: 'Stone mined with a Pickaxe. Sell for 5 Gold or use in Engineer Marcos blueprints.',
     },
-    sellPrice: 10,
+    sellPrice: 5,
     energyRestore: null,
   },
   copper_ore: {
@@ -659,10 +659,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'ore',
     names: { 'pt-BR': 'Minério de Cobre', en: 'Copper Ore' },
     descriptions: {
-      'pt-BR': 'Minério exclusivo das Catacumbas Municipais. Vale 45 moedas.',
-      en: 'Exclusive ore mined inside the Municipal Catacombs. Sells for 45 gold.',
+      'pt-BR': 'Minério dos andares 1–2 das Minas. Venda por 15 Ouro ou use em Plantas e Ferraria.',
+      en: 'Ore mined on Floors 1–2 of the Mines. Sell for 15 Gold or use for Blueprints & Forge.',
     },
-    sellPrice: 45,
+    sellPrice: 15,
     energyRestore: null,
   },
   iron_ore: {
@@ -670,10 +670,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'ore',
     names: { 'pt-BR': 'Minério de Ferro', en: 'Iron Ore' },
     descriptions: {
-      'pt-BR': 'Minério resistente exclusivo das galerias fundas das Catacumbas. Vale 85 moedas.',
-      en: 'Sturdy ore exclusive to the Municipal Catacombs. Sells for 85 gold.',
+      'pt-BR': 'Minério resistente dos andares 2–3 das Minas. Venda por 30 Ouro ou use em reformas e forjas.',
+      en: 'Sturdy ore from Floors 2–3 of the Mines. Sell for 30 Gold or use in upgrades & builds.',
     },
-    sellPrice: 85,
+    sellPrice: 30,
     energyRestore: null,
   },
   gold_ore: {
@@ -681,10 +681,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'ore',
     names: { 'pt-BR': 'Minério de Ouro', en: 'Gold Ore' },
     descriptions: {
-      'pt-BR': 'Pepita brilhante encontrada a partir do Andar 5 das Catacumbas. Vale 160 moedas.',
-      en: 'Gleaming gold vein mined from Floor 5 onward in the Catacombs. Sells for 160 gold.',
+      'pt-BR': 'Pepita brilhante dos andares 3–4 das Minas. Venda por 60 Ouro ou forje Ferramentas Mestras.',
+      en: 'Gleaming gold ore from Floors 3–4 of the Mines. Sell for 60 Gold or forge Master Tools.',
     },
-    sellPrice: 160,
+    sellPrice: 60,
     energyRestore: null,
   },
   mist_quartz: {
@@ -692,10 +692,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'ore',
     names: { 'pt-BR': 'Quartzo da Bruma', en: 'Mist Quartz' },
     descriptions: {
-      'pt-BR': 'Cristal opalescente exclusivo das Catacumbas Municipais. Vale 120 moedas.',
-      en: 'Opalescent crystal exclusive to the Municipal Catacombs. Sells for 120 gold.',
+      'pt-BR': 'Cristal opalescente das galerias subterrâneas. Venda por 45 Ouro ou use em receitas místicas.',
+      en: 'Opalescent crystal from underground caverns. Sells for 45 Gold or used in mystic crafts.',
     },
-    sellPrice: 120,
+    sellPrice: 45,
     energyRestore: null,
   },
   emerald_crystal: {
@@ -703,10 +703,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'ore',
     names: { 'pt-BR': 'Cristal da Bruma', en: 'Mist Crystal' },
     descriptions: {
-      'pt-BR': 'Cristal esmeralda raro encontrado nos andares profundos das Minas (9–10) e dropado por Slimes de Cristal. Usado em Ferramentas Mestras e para despertar Golens de Musgo.',
-      en: 'Rare pulsing crystal found in the deep Mines (Floors 9–10) and dropped by Crystal Slimes. Used for Master Tools and awakening Moss Golems.',
+      'pt-BR': 'Cristal esmeralda raro dos andares 4–5 das Minas. Venda por 120 Ouro, forje Ferramentas Mestras ou desperte Golens.',
+      en: 'Rare emerald crystal from Floors 4–5 of the Mines. Sell for 120 Gold, forge Master Tools, or awaken Golems.',
     },
-    sellPrice: 300,
+    sellPrice: 120,
     energyRestore: null,
   },
   mist_essence: {
@@ -1674,19 +1674,18 @@ export class FarmingSystem {
       eternal_pact_flower: 0,
     };
 
-    // Starter Small Backpack (12 slots, 6x2 grid): Slots 0..5 are Quick Hotbar; 6..9 include the 4 new farm tools
+    // Earned Farm Start: 100 Gold, basic starter tools (Hoe, Watering Can, Axe, Pickaxe, Scythe) + ONLY 5 Turnip Seeds!
+    // Additional seed varieties, animal tools, and animals must be earned/bought in town!
     this.inventory = [
       { index: 0, id: 'hoe', kind: 'tool', quantity: null },
       { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
       { index: 2, id: 'axe', kind: 'tool', quantity: null },
-      { index: 3, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 10 },
-      { index: 4, id: 'seed_golden_wheat', kind: 'seed', cropId: 'golden_wheat', quantity: 10 },
-      { index: 5, id: 'seed_ash_fennel', kind: 'seed', cropId: 'ash_fennel', quantity: 10 },
-      { index: 6, id: 'scythe', kind: 'tool', quantity: null },
-      { index: 7, id: 'milk_pail', kind: 'tool', quantity: null },
-      { index: 8, id: 'shears', kind: 'tool', quantity: null },
-      { index: 9, id: 'shovel', kind: 'tool', quantity: null },
-      { index: 10, id: 'seed_wall_strawberry', kind: 'seed', cropId: 'wall_strawberry', quantity: 10 },
+      { index: 3, id: 'iron_pickaxe', kind: 'tool', quantity: null },
+      { index: 4, id: 'scythe', kind: 'tool', quantity: null },
+      { index: 5, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 5 },
+      { index: 6, id: 'milk_pail', kind: 'tool', quantity: null },
+      { index: 7, id: 'shears', kind: 'tool', quantity: null },
+      { index: 8, id: 'shovel', kind: 'tool', quantity: null },
     ];
     const startSlots = BACKPACK_TIER_SLOTS[this.backpackTier];
     for (let i = this.inventory.length; i < startSlots; i++) {

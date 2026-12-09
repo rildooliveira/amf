@@ -39,6 +39,18 @@ import {
   FIREPLACE_RECIPES,
 } from '../data/fireplaceRecipes';
 import {
+  CosmeticCategory,
+  CosmeticsState,
+  createDefaultCosmeticsState,
+  getCosmeticById,
+  normalizeCosmeticsState,
+} from '../cosmeticsRegistry';
+import {
+  FARM_BLUEPRINTS_CATALOG,
+  FarmBlueprintId,
+  getBlueprintById,
+} from '../data/blueprints';
+import {
   buildBarnScene03Nodes,
   buildBartolomeuBark,
   buildBentoBark,
@@ -55,6 +67,7 @@ import {
   buildGideonBark,
   buildGiftReactionDialogue,
   buildHenriqueBark,
+  buildMarcosBark,
   buildMariaCardHintDialogue,
   buildMariaTaskDialogue,
   buildNpcProgressiveStoryDialogue,
@@ -225,6 +238,7 @@ const LEDGER_TABS_ORDER: LedgerTab[] = [
   'inventory',
   'crafting',
   'character',
+  'wardrobe',
   'map',
   'cards',
   'plushies',
@@ -272,6 +286,7 @@ export class GameEngine {
   public readonly beachMap: GameMap;
   public readonly woodsMap: GameMap;
   public readonly minesMap: GameMap;
+  public readonly catacombsMap: GameMap;
   public readonly graveyardMap: GameMap;
   public readonly quarryMap: GameMap;
   public readonly waterfallMap: GameMap;
@@ -376,6 +391,7 @@ export class GameEngine {
     joselia: 0,
     bento: 0,
     vespera: 0,
+    marcos: 0,
   };
   private animalFriendship: Record<string, number> = {};
   private claimedNpcStoryMilestones = new Set<string>();
@@ -444,7 +460,7 @@ export class GameEngine {
   private nextPlacedPlushieId = 1;
   private arcadeHighScores: Record<string, number> = {};
   private restoredTombstoneIds = new Set<string>();
-  private adoptedAnimals: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'> = [];
+  private adoptedAnimals: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'> = [];
   private charismaBuffMinutes = 0;
   private coffeeSpeedBuffMinutes = 0;
   private waterfallDateDoneToday = false;
@@ -459,7 +475,13 @@ export class GameEngine {
   private golemModalTargetId: string | null = null;
   private activePlacedMachineId: string | null = null;
   private chargedToolMode = false;
-  private mineEntryOrigin: 'farm' | 'quarry' = 'farm';
+  private mineEntryOrigin: 'farm' | 'quarry' = 'quarry';
+  private catacombEntryOrigin: 'farm' | 'graveyard' = 'farm';
+  private inspectedCatacombTombs = new Set<string>();
+  private cosmetics: CosmeticsState = createDefaultCosmeticsState();
+  private builtBlueprints = new Set<FarmBlueprintId>();
+  private blueprintsModalOpen = false;
+  private marcosPortraitCache: string | null = null;
   private thunderTimer = 14;
   private morningRainWateredCount = 0;
 
@@ -492,11 +514,13 @@ export class GameEngine {
     this.beachMap = new GameMap('beach');
     this.woodsMap = new GameMap('woods');
     this.minesMap = new GameMap('mines');
+    this.catacombsMap = new GameMap('catacombs');
     this.graveyardMap = new GameMap('graveyard');
     this.quarryMap = new GameMap('quarry');
     this.waterfallMap = new GameMap('waterfall');
     this.sewersMap = new GameMap('sewers');
     this.swampMap = new GameMap('swamp');
+    this.farmMap.syncFarmBlueprints(this.builtBlueprints);
     this.syncAllWelcomeNpcLocations();
     this.map = this.farmMap;
     this.player = new Player();
@@ -607,6 +631,8 @@ export class GameEngine {
         } else if (scriptId === 'barn_scene_03') {
           this.scene03Completed = true;
           this.pushToast(this.i18n.t('minesToolsReceivedToast'), 'reward');
+        } else if (scriptId === 'alistair_crypt') {
+          this.enterCatacombs('graveyard');
         } else if (scriptId === 'family_quest_new_generation') {
           this.relationships.completeFamilyQuest();
           const alreadyClaimed = this.achievements.getUnlockedIds().includes('new_generation');
@@ -717,6 +743,7 @@ export class GameEngine {
           this.assets.getImageUrl('claraNeutral'),
         bento: this.assets.getImageUrl('bentoNeutral'),
         vespera: this.assets.getImageUrl('vesperaNeutral'),
+        marcos: this.getMarcosPortraitUrl(),
       },
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
@@ -856,7 +883,37 @@ export class GameEngine {
       chargedToolMode: this.chargedToolMode,
       wateringCanWater: this.farming.wateringCanWater,
       wateringCanMaxWater: this.farming.getWateringCanMaxWater(this.toolLevels.watering_can),
+      cosmetics: {
+        unlockedIds: [...this.cosmetics.unlockedIds],
+        equipped: { ...this.cosmetics.equipped },
+      },
+      builtBlueprints: Array.from(this.builtBlueprints),
+      blueprintsModalOpen: this.blueprintsModalOpen,
+      mineObjective: this.currentMap === 'mines' ? this.mines.getObjectiveSnapshot() : null,
     };
+  }
+
+  private getMarcosPortraitUrl(): string | null {
+    if (this.marcosPortraitCache) return this.marcosPortraitCache;
+    const sheet = this.assets.getImage('npcMarcosSheet');
+    if (!sheet || typeof document === 'undefined') {
+      return this.assets.getImageUrl('npcMarcosSheet');
+    }
+    try {
+      const fw = Math.floor(sheet.width / 4) || 128;
+      const fh = Math.floor(sheet.height / 4) || 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return this.assets.getImageUrl('npcMarcosSheet');
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sheet, fw * 0.12, fh * 0.02, fw * 0.76, fh * 0.76, 0, 0, 96, 96);
+      this.marcosPortraitCache = canvas.toDataURL('image/png');
+      return this.marcosPortraitCache;
+    } catch {
+      return this.assets.getImageUrl('npcMarcosSheet');
+    }
   }
 
   private emitSnapshot(force = false): void {
@@ -1014,6 +1071,12 @@ export class GameEngine {
       snap.activePlacedMachineId ?? 'none',
       snap.chargedToolMode ? '1' : '0',
       `${snap.wateringCanWater}/${snap.wateringCanMaxWater}`,
+      `${snap.cosmetics.unlockedIds.join(',')}:${snap.cosmetics.equipped.traje ?? '-'}:${snap.cosmetics.equipped.armamento_visual ?? '-'}:${snap.cosmetics.equipped.acessorio ?? '-'}:${snap.cosmetics.equipped.decoracao ?? '-'}`,
+      snap.builtBlueprints.join(','),
+      snap.blueprintsModalOpen ? '1' : '0',
+      snap.mineObjective
+        ? `${snap.mineObjective.floor}:${snap.mineObjective.progress}/${snap.mineObjective.target}:${snap.mineObjective.completed ? 1 : 0}`
+        : 'none',
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1070,6 +1133,7 @@ export class GameEngine {
       this.npcActionMenu !== null ||
       this.golemModalMode !== null ||
       this.activePlacedMachineId !== null ||
+      this.blueprintsModalOpen ||
       this.sleepPromptOpen ||
       this.cardLoreModalId !== null ||
       this.sleepFadePhase !== 'none' ||
@@ -1179,6 +1243,8 @@ export class GameEngine {
         return this.woodsMap;
       case 'mines':
         return this.minesMap;
+      case 'catacombs':
+        return this.catacombsMap;
       case 'graveyard':
         return this.graveyardMap;
       case 'quarry':
@@ -1552,8 +1618,15 @@ export class GameEngine {
     this.golemModalMode = null;
     this.golemModalTargetId = null;
     this.activePlacedMachineId = null;
+    this.blueprintsModalOpen = false;
     if (!this.prologueCompleted) {
       this.automation.reset();
+      this.builtBlueprints.clear();
+      this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+      this.adoptedAnimals = [];
+      this.farmMap.syncOwnedFarmAnimals([]);
+      this.cosmetics = createDefaultCosmeticsState();
+      this.inspectedCatacombTombs.clear();
     }
     this.civicBoardOpen = false;
     this.npcActionMenu = null;
@@ -1718,6 +1791,9 @@ export class GameEngine {
     } else if (npcId === 'vespera') {
       const nodes = buildVesperaBark(this.barkCounters.vespera++);
       this.dialogue.start('vespera_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'marcos') {
+      const nodes = buildMarcosBark(this.barkCounters.marcos++);
+      this.dialogue.start('marcos_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else {
       const nodes = buildRomanceNpcBark(npcId as RomanceNpcId, {
         barkCounter: this.barkCounters[npcId]++,
@@ -1759,6 +1835,9 @@ export class GameEngine {
     if (shopId && introDone) availableOptions.push('shop');
     if (npc.npcId === 'vespera') {
       availableOptions.push('awaken_golem');
+    }
+    if (npc.npcId === 'marcos') {
+      availableOptions.push('blueprints');
     }
     if (npc.npcId === 'tenorio') {
       availableOptions.push('church_charity', 'church_study');
@@ -1825,6 +1904,8 @@ export class GameEngine {
       if (shopId) this.openShop(shopId);
     } else if (option === 'awaken_golem') {
       this.openAwakenGolemModal();
+    } else if (option === 'blueprints') {
+      this.openBlueprintsModal();
     } else if (option === 'church_charity') {
       this.doTenorioCharity();
     } else if (option === 'church_study') {
@@ -2650,6 +2731,19 @@ export class GameEngine {
     }
 
     if (offer.kind === 'animal' && offer.animalSpecies) {
+      if (offer.requiredBlueprint && !this.builtBlueprints.has(offer.requiredBlueprint)) {
+        const bp = getBlueprintById(offer.requiredBlueprint);
+        const needMsg = bp
+          ? lang === 'pt-BR'
+            ? `Construa a ${bp.names['pt-BR']} com o Engenheiro Marcos na Praça Central primeiro!`
+            : `Build the ${bp.names.en} with Engineer Marcos in Town Square first!`
+          : lang === 'pt-BR'
+          ? 'Construa a estrutura necessária com o Engenheiro Marcos primeiro!'
+          : 'Build the required structure with Engineer Marcos first!';
+        this.pushToast(needMsg, 'warning');
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
       if (this.farming.gold < finalPrice) {
         this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
         this.playTone(190, 0.1, 0.055);
@@ -3645,9 +3739,16 @@ export class GameEngine {
       language: this.i18n.getLanguage(),
       playerName: resolveDisplayName(this.playerName, this.i18n.getLanguage()),
       appearance: { ...this.player.appearance },
-      currentMap: this.currentMap === 'mines' ? 'farm' : this.currentMap,
-      playerX: this.currentMap === 'mines' ? 4.5 * WORLD.TILE_SIZE : Math.round(this.player.x),
-      playerY: this.currentMap === 'mines' ? 8.2 * WORLD.TILE_SIZE : Math.round(this.player.y),
+      currentMap:
+        this.currentMap === 'mines' || this.currentMap === 'catacombs' ? 'farm' : this.currentMap,
+      playerX:
+        this.currentMap === 'mines' || this.currentMap === 'catacombs'
+          ? 4.5 * WORLD.TILE_SIZE
+          : Math.round(this.player.x),
+      playerY:
+        this.currentMap === 'mines' || this.currentMap === 'catacombs'
+          ? 8.2 * WORLD.TILE_SIZE
+          : Math.round(this.player.y),
       time: timeState,
       economy: {
         gold: this.farming.gold,
@@ -3735,6 +3836,12 @@ export class GameEngine {
         completedFestivalKeys: Array.from(this.completedFestivalKeys),
       },
       equipment: { ...this.equipment },
+      cosmetics: {
+        unlockedIds: [...this.cosmetics.unlockedIds],
+        equipped: { ...this.cosmetics.equipped },
+      },
+      builtBlueprints: Array.from(this.builtBlueprints),
+      ownedFarmAnimals: [...this.adoptedAnimals],
       settings: {
         audio: this.audio.getSettings(),
       },
@@ -3839,10 +3946,20 @@ export class GameEngine {
     });
     this.restoredTombstoneIds = new Set(data.progression.restoredTombstoneIds ?? []);
     this.graveyardMap.syncRestoredTombstones(this.restoredTombstoneIds);
-    this.adoptedAnimals = [...(data.progression.adoptedAnimals ?? [])];
-    for (const sp of this.adoptedAnimals) {
-      this.farmMap.addAdoptedFarmAnimal(sp);
-    }
+    this.builtBlueprints = new Set<FarmBlueprintId>(
+      Array.isArray(data.builtBlueprints)
+        ? data.builtBlueprints.filter((id): id is FarmBlueprintId =>
+            FARM_BLUEPRINTS_CATALOG.some((b) => b.id === id)
+          )
+        : []
+    );
+    this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+    this.cosmetics = normalizeCosmeticsState(data.cosmetics);
+    const savedOwnedAnimals = Array.isArray(data.ownedFarmAnimals)
+      ? data.ownedFarmAnimals
+      : data.progression.adoptedAnimals ?? [];
+    this.adoptedAnimals = [...savedOwnedAnimals];
+    this.farmMap.syncOwnedFarmAnimals(this.adoptedAnimals);
     this.waterfallDateDoneToday = Boolean(data.progression.waterfallDateDoneToday);
     this.arcadeTickets =
       typeof data.progression.arcadeTickets === 'number' ? data.progression.arcadeTickets : 0;
@@ -3946,7 +4063,11 @@ export class GameEngine {
     this.coffeeSpeedBuffMinutes = 0;
 
     const safeMap: MapId =
-      isValidMapId(data.currentMap) && data.currentMap !== 'mines' ? data.currentMap : 'farm';
+      isValidMapId(data.currentMap) &&
+      data.currentMap !== 'mines' &&
+      data.currentMap !== 'catacombs'
+        ? data.currentMap
+        : 'farm';
     this.switchActiveMap(safeMap);
     const interiorDef = getInteriorDefinition(safeMap);
     this.player.x =
@@ -3975,6 +4096,7 @@ export class GameEngine {
     this.shopOpen = false;
     this.craftingOpenStation = null;
     this.civicBoardOpen = false;
+    this.blueprintsModalOpen = false;
     this.npcActionMenu = null;
     this.radialOpen = false;
     this.sleepPromptOpen = false;
@@ -4151,11 +4273,195 @@ export class GameEngine {
       this.emitSnapshot(true);
       return;
     }
-    if (this.mines.getUnlockedElevatorFloors().length > 1) {
-      this.openElevatorModal();
-    } else {
-      this.enterMineFloor(1);
+    this.enterCatacombs('farm');
+  }
+
+  public enterCatacombs(origin: 'farm' | 'graveyard'): void {
+    this.catacombEntryOrigin = origin;
+    if (this.player.isMountedOnHorse) {
+      this.dismountHorse(true);
+      this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
     }
+    this.audio.playDoorOpen();
+    this.beginMapTransition('catacombs', 15 * WORLD.TILE_SIZE, 5.4 * WORLD.TILE_SIZE, 'south');
+  }
+
+  public exitCatacombs(): void {
+    this.audio.playDoorClose();
+    if (this.catacombEntryOrigin === 'graveyard') {
+      this.beginMapTransition('graveyard', 20 * WORLD.TILE_SIZE, 7.6 * WORLD.TILE_SIZE, 'south');
+    } else {
+      this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
+    }
+  }
+
+  private interactCatacombTomb(tomb: {
+    id: string;
+    x: number;
+    y: number;
+    title: Record<Language, string>;
+    inscription: Record<Language, string>;
+    inspected: boolean;
+  }): void {
+    const lang = this.i18n.getLanguage();
+    const firstTime = !this.inspectedCatacombTombs.has(tomb.id);
+    this.inspectedCatacombTombs.add(tomb.id);
+    tomb.inspected = true;
+    const text = `${tomb.title[lang]}: ${tomb.inscription[lang]}`;
+    this.pushToast(text, 'affinity');
+    if (firstTime) {
+      this.farming.gold += 20;
+      this.characterStats.addAttribute('wisdom', 3);
+      this.farming.spawnBurst(tomb.x, tomb.y - 12, '#3FE0A0', '#D9B45B', 14);
+      this.playCardDiscoveryChime();
+    } else {
+      this.playTone(392, 0.07, 0.04);
+    }
+    this.emitSnapshot(true);
+  }
+
+  private interactBrokenElevator(): void {
+    const lang = this.i18n.getLanguage();
+    const msg =
+      lang === 'pt-BR'
+        ? 'Elevador Quebrado — O poço para as profundezas abaixo do 5º andar desabou. Mais andares e segredos chegarão em futuras expansões!'
+        : 'Broken Elevator — The shaft into the depths below Floor 5 has collapsed. More floors and secrets will arrive in future expansions!';
+    this.pushToast(msg, 'warning');
+    this.playTone(185, 0.14, 0.055);
+  }
+
+  public openBlueprintsModal(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.blueprintsModalOpen = true;
+    this.radialOpen = false;
+    this.npcActionMenu = null;
+    this.audio.playUiClick(1.0);
+    this.emitSnapshot(true);
+  }
+
+  public closeBlueprintsModal(): void {
+    if (!this.blueprintsModalOpen) return;
+    this.blueprintsModalOpen = false;
+    this.audio.playUiClick(0.85);
+    this.emitSnapshot(true);
+  }
+
+  public buildFarmBlueprint(blueprintId: FarmBlueprintId): void {
+    const bp = getBlueprintById(blueprintId);
+    const lang = this.i18n.getLanguage();
+    if (!bp || this.builtBlueprints.has(blueprintId)) return;
+
+    if (this.farming.gold < bp.costGold) {
+      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+    for (const mat of bp.materials) {
+      if (this.farming.getItemCount(mat.itemId) < mat.quantity) {
+        const matName = ITEM_CATALOG[mat.itemId].names[lang];
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `Faltam materiais: ${mat.quantity}x ${matName}.`
+            : `Missing materials: ${mat.quantity}x ${matName}.`,
+          'warning'
+        );
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+    }
+
+    this.farming.gold -= bp.costGold;
+    for (const mat of bp.materials) {
+      this.farming.consumeItemsById(mat.itemId, mat.quantity);
+    }
+    this.builtBlueprints.add(blueprintId);
+    this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+
+    if (blueprintId === 'house_upgrade') {
+      this.farming.addMaxEnergy(20);
+      this.farming.energy = this.farming.maxEnergy;
+    }
+
+    this.relationships.addAffinity('marcos', 25);
+    this.characterStats.addAttribute('endurance', 4);
+    this.playCardDiscoveryChime();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Obra concluída: ${bp.names['pt-BR']} erguido na sua Fazenda!`
+        : `Construction complete: ${bp.names.en} built on your Farm!`,
+      'reward'
+    );
+    this.emitSnapshot(true);
+  }
+
+  public equipCosmetic(category: CosmeticCategory, cosmeticId: string | null): void {
+    if (cosmeticId !== null) {
+      const def = getCosmeticById(cosmeticId);
+      if (!def || def.category !== category) return;
+      if (!this.cosmetics.unlockedIds.includes(cosmeticId)) return;
+    }
+    this.cosmetics = {
+      unlockedIds: [...this.cosmetics.unlockedIds],
+      equipped: {
+        ...this.cosmetics.equipped,
+        [category]: cosmeticId,
+      },
+    };
+    this.audio.playUiClick(1.1);
+    const lang = this.i18n.getLanguage();
+    const def = cosmeticId ? getCosmeticById(cosmeticId) : null;
+    this.pushToast(
+      def
+        ? lang === 'pt-BR'
+          ? `Cosmético equipado: ${def.names['pt-BR']}`
+          : `Cosmetic equipped: ${def.names.en}`
+        : lang === 'pt-BR'
+        ? 'Visual padrão restaurado.'
+        : 'Default appearance restored.',
+      'reward'
+    );
+    this.emitSnapshot(true);
+  }
+
+  public unlockCosmeticWithGold(cosmeticId: string): void {
+    const def = getCosmeticById(cosmeticId);
+    const lang = this.i18n.getLanguage();
+    if (!def) return;
+    if (this.cosmetics.unlockedIds.includes(cosmeticId)) {
+      this.equipCosmetic(def.category, cosmeticId);
+      return;
+    }
+    if (def.origin !== 'jogo' || !def.unlockGold || def.unlockGold <= 0) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Item exclusivo da Loja Especial (futuras temporadas).'
+          : 'Exclusive Special Store item (future seasons).',
+        'affinity'
+      );
+      this.playTone(320, 0.08, 0.04);
+      return;
+    }
+    if (this.farming.gold < def.unlockGold) {
+      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+    this.farming.gold -= def.unlockGold;
+    this.cosmetics = {
+      unlockedIds: [...this.cosmetics.unlockedIds, cosmeticId],
+      equipped: {
+        ...this.cosmetics.equipped,
+        [def.category]: cosmeticId,
+      },
+    };
+    this.playCardDiscoveryChime();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Desbloqueado e equipado: ${def.names['pt-BR']}!`
+        : `Unlocked & equipped: ${def.names.en}!`,
+      'reward'
+    );
+    this.emitSnapshot(true);
   }
 
   public enterMineFloor(floor: number, origin?: 'farm' | 'quarry'): void {
@@ -5139,14 +5445,42 @@ export class GameEngine {
       return;
     }
 
-    // 6e. Clicking inside Catacombs / Mines (Ladders, Elevator, Vault, Sword or Pickaxe)
+    // 6d-catacombs. Clicking inside Ancient Catacombs (Exit Staircase or Carved Tombs — NO Elevator)
+    if (this.currentMap === 'catacombs') {
+      if (
+        this.map.catacombExitZone &&
+        Math.hypot(
+          this.player.x - this.map.catacombExitZone.x,
+          this.player.y - this.map.catacombExitZone.y
+        ) <= this.map.catacombExitZone.radius &&
+        Math.hypot(worldX - this.map.catacombExitZone.x, worldY - this.map.catacombExitZone.y) <= 44
+      ) {
+        this.exitCatacombs();
+        return;
+      }
+      for (const tomb of this.map.catacombTombZones) {
+        if (
+          Math.hypot(this.player.x - tomb.x, this.player.y - tomb.y) <= tomb.radius &&
+          Math.hypot(worldX - tomb.x, worldY - tomb.y) <= 44
+        ) {
+          this.interactCatacombTomb(tomb);
+          return;
+        }
+      }
+    }
+
+    // 6e. Clicking inside Cinzaverde Mines (Ladders, Elevator, Mechanisms, Floor 5 Broken Elevator, Vault, Sword or Pickaxe)
     if (this.currentMap === 'mines' && this.mines.floorState) {
       const fl = this.mines.floorState;
       if (
         Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius &&
         Math.hypot(worldX - fl.upLadder.x, worldY - fl.upLadder.y) <= 38
       ) {
-        this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
+        if (this.mineEntryOrigin === 'quarry') {
+          this.beginMapTransition('quarry', 15 * WORLD.TILE_SIZE, 6.2 * WORLD.TILE_SIZE, 'south');
+        } else {
+          this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
+        }
         return;
       }
       if (
@@ -5163,6 +5497,41 @@ export class GameEngine {
         Math.hypot(worldX - fl.elevatorZone.x, worldY - fl.elevatorZone.y) <= 40
       ) {
         this.openElevatorModal();
+        return;
+      }
+      if (
+        fl.brokenElevatorZone &&
+        Math.hypot(this.player.x - fl.brokenElevatorZone.x, this.player.y - fl.brokenElevatorZone.y) <=
+          fl.brokenElevatorZone.radius &&
+        Math.hypot(worldX - fl.brokenElevatorZone.x, worldY - fl.brokenElevatorZone.y) <= 44
+      ) {
+        this.interactBrokenElevator();
+        return;
+      }
+      const clickedMech = fl.mechanisms.find(
+        (m) =>
+          !m.activated &&
+          Math.hypot(this.player.x - m.x, this.player.y - m.y) <= m.radius &&
+          Math.hypot(worldX - m.x, worldY - m.y) <= 40
+      );
+      if (clickedMech) {
+        const res = this.mines.interactMechanismNear(this.player.x, this.player.y);
+        if (res && res.activated) {
+          const lang = this.i18n.getLanguage();
+          this.farming.spawnBurst(res.x, res.y - 10, '#3FE0A0', '#D9B45B', 16);
+          this.playCardDiscoveryChime();
+          this.pushToast(
+            res.objectiveCompleted
+              ? lang === 'pt-BR'
+                ? 'Mecanismo ativado! A escada para o próximo andar foi destrancada!'
+                : 'Mechanism activated! The stairs to the next floor are now unlocked!'
+              : lang === 'pt-BR'
+              ? 'Alavanca antiga acionada! Ative a outra alavanca para abrir a descida.'
+              : 'Ancient lever pulled! Activate the remaining lever to unlock the stairs.',
+            'reward'
+          );
+          this.emitSnapshot(true);
+        }
         return;
       }
       if (
@@ -6438,7 +6807,28 @@ export class GameEngine {
       return;
     }
 
-    // 6d. Mines Ladders, Elevator & Floor 10 Vault
+    // 6c-catacombs. Ancient Catacombs Chamber (Exit Staircase & Carved Tombs — NO Elevator)
+    if (this.currentMap === 'catacombs') {
+      if (
+        this.map.catacombExitZone &&
+        Math.hypot(
+          this.player.x - this.map.catacombExitZone.x,
+          this.player.y - this.map.catacombExitZone.y
+        ) <= this.map.catacombExitZone.radius
+      ) {
+        this.exitCatacombs();
+        return;
+      }
+      const nearCatacombTomb = this.map.catacombTombZones.find(
+        (t) => Math.hypot(this.player.x - t.x, this.player.y - t.y) <= t.radius
+      );
+      if (nearCatacombTomb) {
+        this.interactCatacombTomb(nearCatacombTomb);
+        return;
+      }
+    }
+
+    // 6d. Mines Ladders, Elevator, Challenge Mechanisms, Floor 5 Broken Elevator & Relic Vault
     if (this.currentMap === 'mines' && this.mines.floorState) {
       const fl = this.mines.floorState;
       if (Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius) {
@@ -6461,6 +6851,34 @@ export class GameEngine {
         Math.hypot(this.player.x - fl.elevatorZone.x, this.player.y - fl.elevatorZone.y) <= fl.elevatorZone.radius
       ) {
         this.openElevatorModal();
+        return;
+      }
+      if (
+        fl.brokenElevatorZone &&
+        Math.hypot(
+          this.player.x - fl.brokenElevatorZone.x,
+          this.player.y - fl.brokenElevatorZone.y
+        ) <= fl.brokenElevatorZone.radius
+      ) {
+        this.interactBrokenElevator();
+        return;
+      }
+      const mechRes = this.mines.interactMechanismNear(this.player.x, this.player.y);
+      if (mechRes && mechRes.activated) {
+        const lang = this.i18n.getLanguage();
+        this.farming.spawnBurst(mechRes.x, mechRes.y - 10, '#3FE0A0', '#D9B45B', 16);
+        this.playCardDiscoveryChime();
+        this.pushToast(
+          mechRes.objectiveCompleted
+            ? lang === 'pt-BR'
+              ? 'Mecanismo ativado! A escada para o próximo andar foi destrancada!'
+              : 'Mechanism activated! The stairs to the next floor are now unlocked!'
+            : lang === 'pt-BR'
+            ? 'Alavanca antiga acionada! Ative a outra alavanca para abrir a descida.'
+            : 'Ancient lever pulled! Activate the remaining lever to unlock the stairs.',
+          'reward'
+        );
+        this.emitSnapshot(true);
         return;
       }
       if (
@@ -7179,6 +7597,10 @@ export class GameEngine {
       this.beginMapTransition('sewers', 15 * WORLD.TILE_SIZE, 4.4 * WORLD.TILE_SIZE, 'south', 6.5, false);
       return true;
     }
+    if (checkZone(this.map.engineerBlueprintsZone)) {
+      this.openBlueprintsModal();
+      return true;
+    }
     if (checkZone(this.map.shadowMerchantZone)) {
       this.interactShadowMerchant();
       return true;
@@ -7230,6 +7652,7 @@ export class GameEngine {
     }
     if (
       this.currentMap === 'mines' ||
+      this.currentMap === 'catacombs' ||
       this.currentMap === 'woods' ||
       this.currentMap === 'graveyard' ||
       this.currentMap === 'sewers' ||
@@ -7363,6 +7786,10 @@ export class GameEngine {
       if (input.justPressed.cancel || input.justPressed.start) {
         this.closePlacedMachineModal();
       }
+    } else if (this.blueprintsModalOpen) {
+      if (input.justPressed.cancel || input.justPressed.start) {
+        this.closeBlueprintsModal();
+      }
     } else if (this.ledgerOpen) {
       this.updateLedger(input);
     } else {
@@ -7404,7 +7831,10 @@ export class GameEngine {
     const timeSnap = this.timeManager.getSnapshot();
     this.syncTavernEveningRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
     this.audio.setTheme(this.resolveAdaptiveMusicTheme(timeSnap.phase));
-    const isSheltered = isInteriorMap(this.currentMap) || this.currentMap === 'mines';
+    const isSheltered =
+      isInteriorMap(this.currentMap) ||
+      this.currentMap === 'mines' ||
+      this.currentMap === 'catacombs';
     this.audio.setWeatherAmbience(
       this.gameState === 'PLAYING' ? timeSnap.weather : 'sunny',
       isSheltered,
@@ -7671,13 +8101,14 @@ export class GameEngine {
             : this.i18n.t('exitInteriorPromptKeyboard'),
         };
       } else if (this.map.barnHatchZone && this.isNearBarnHatch()) {
+        const lang = this.i18n.getLanguage();
         worldPrompt = {
           x: this.map.barnHatchZone.x,
           y: this.map.barnHatchZone.y - 34,
           text: this.scene03Completed
-            ? isXbox
-              ? this.i18n.t('minesEnterPromptXbox')
-              : this.i18n.t('minesEnterPromptKeyboard')
+            ? `${isXbox ? '[A]' : '[E]'} ${
+                lang === 'pt-BR' ? 'Descer às Catacumbas Antigas' : 'Descend to Ancient Catacombs'
+              }`
             : isXbox
             ? this.i18n.t('barnHatchPromptXbox')
             : this.i18n.t('barnHatchPromptKeyboard'),
@@ -7756,8 +8187,42 @@ export class GameEngine {
               : this.i18n.t('fishingPromptKeyboard'),
           };
         }
+      } else if (this.currentMap === 'catacombs') {
+        const lang = this.i18n.getLanguage();
+        const keyBtn = isXbox ? '[A]' : '[E]';
+        if (
+          this.map.catacombExitZone &&
+          Math.hypot(
+            this.player.x - this.map.catacombExitZone.x,
+            this.player.y - this.map.catacombExitZone.y
+          ) <= this.map.catacombExitZone.radius
+        ) {
+          worldPrompt = {
+            x: this.map.catacombExitZone.x,
+            y: this.map.catacombExitZone.y - 32,
+            text: `${keyBtn} ${
+              lang === 'pt-BR' ? 'Subir Escadaria de Pedra' : 'Climb Stone Staircase'
+            }`,
+          };
+        } else {
+          const nearCTomb = this.map.catacombTombZones.find(
+            (t) => Math.hypot(this.player.x - t.x, this.player.y - t.y) <= t.radius
+          );
+          if (nearCTomb) {
+            worldPrompt = {
+              x: nearCTomb.x,
+              y: nearCTomb.y - 34,
+              text: `${keyBtn} ${lang === 'pt-BR' ? 'Inspecionar Tumba' : 'Inspect Tomb'}`,
+            };
+          }
+        }
       } else if (this.currentMap === 'mines' && this.mines.floorState) {
         const fl = this.mines.floorState;
+        const lang = this.i18n.getLanguage();
+        const keyBtn = isXbox ? '[A]' : '[E]';
+        const nearMech = fl.mechanisms.find(
+          (m) => !m.activated && Math.hypot(this.player.x - m.x, this.player.y - m.y) <= m.radius
+        );
         if (Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius) {
           worldPrompt = {
             x: fl.upLadder.x,
@@ -7787,6 +8252,34 @@ export class GameEngine {
             text: isXbox
               ? this.i18n.t('minesElevatorPromptXbox')
               : this.i18n.t('minesElevatorPromptKeyboard'),
+          };
+        } else if (
+          fl.brokenElevatorZone &&
+          Math.hypot(
+            this.player.x - fl.brokenElevatorZone.x,
+            this.player.y - fl.brokenElevatorZone.y
+          ) <= fl.brokenElevatorZone.radius
+        ) {
+          worldPrompt = {
+            x: fl.brokenElevatorZone.x,
+            y: fl.brokenElevatorZone.y - 34,
+            text: `${keyBtn} ${
+              lang === 'pt-BR' ? 'Examinar Elevador Quebrado' : 'Inspect Broken Elevator'
+            }`,
+          };
+        } else if (nearMech) {
+          worldPrompt = {
+            x: nearMech.x,
+            y: nearMech.y - 28,
+            text: `${keyBtn} ${
+              nearMech.kind === 'rune'
+                ? lang === 'pt-BR'
+                  ? 'Ativar Runa da Caverna'
+                  : 'Activate Cavern Rune'
+                : lang === 'pt-BR'
+                ? 'Puxar Alavanca Selada'
+                : 'Pull Sealed Lever'
+            }`,
           };
         } else if (
           fl.vaultZone &&
@@ -7957,6 +8450,14 @@ export class GameEngine {
             x: this.map.sewerEntranceZone.x,
             y: this.map.sewerEntranceZone.y - 28,
             text: `${keyBtn} ${lang === 'pt-BR' ? 'Descer aos Esgotos Urbanos' : 'Descend to Urban Sewers'}`,
+          };
+        } else if (inZone(this.map.engineerBlueprintsZone) && this.map.engineerBlueprintsZone) {
+          worldPrompt = {
+            x: this.map.engineerBlueprintsZone.x,
+            y: this.map.engineerBlueprintsZone.y - 42,
+            text: `${keyBtn} ${
+              lang === 'pt-BR' ? 'Oficina do Engenheiro (Plantas)' : 'Engineer Workshop (Blueprints)'
+            }`,
           };
         } else if (inZone(this.map.shadowMerchantZone) && this.map.shadowMerchantZone) {
           worldPrompt = {
@@ -8326,6 +8827,7 @@ export class GameEngine {
         placedHousePlushies: this.placedHousePlushies,
         placedMachines: this.currentMap === 'farm' ? this.automation.machines : [],
         mossGolems: this.currentMap === 'farm' ? this.automation.golems : [],
+        cosmetics: this.cosmetics,
       }
     );
 

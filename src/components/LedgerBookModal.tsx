@@ -23,10 +23,26 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { getLoadedAssetUrl } from '../assetManager';
+import {
+  COSMETIC_CATEGORIES,
+  COSMETIC_CATEGORY_LABELS,
+  COSMETIC_ORIGIN_LABELS,
+  COSMETIC_RARITY_META,
+  COSMETICS_CATALOG,
+  CosmeticCategory,
+  getCosmeticById,
+} from '../cosmeticsRegistry';
 import { ECONOMY_DATA } from '../data/economy';
 import { PLUSHIE_CATALOG } from '../data/plushies';
 import { OUTFIT_CATALOG, OutfitId } from '../data/shops';
+import {
+  getBodyScaleX,
+  getBodyScaleY,
+  getCompletePlayerSheetKey,
+  getCustomizedPlayerSheet,
+} from '../playerCustomizer';
 import {
   EQUIP_SLOT_ORDER,
   EquipSlotId,
@@ -77,6 +93,126 @@ interface LedgerBookModalProps {
   onPropose: (npcId: NpcId) => void;
   onStartFamilyQuest: (npcId: NpcId) => void;
   onCraftMachine: (recipeId: string) => void;
+  onEquipCosmetic?: (category: CosmeticCategory, cosmeticId: string | null) => void;
+  onUnlockCosmetic?: (cosmeticId: string) => void;
+}
+
+/**
+ * Live 4-Direction Customized Protagonist Preview Canvas for the Wardrobe / Cosmetics Tab.
+ * Shows the exact 100% uniform tunic recolor & wearable accessories across Front, Left, Right, Back.
+ */
+function WardrobePreviewCanvas({
+  snapshot,
+  previewOutfitId,
+  previewAccessoryId,
+  directionRow,
+}: {
+  snapshot: GameSnapshot;
+  previewOutfitId: string | null;
+  previewAccessoryId: string | null;
+  directionRow: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sheetKey = getCompletePlayerSheetKey(snapshot.playerAppearance);
+  const sheetUrl = getLoadedAssetUrl(sheetKey);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !sheetUrl) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const custom = getCustomizedPlayerSheet(
+        img,
+        snapshot.playerAppearance,
+        snapshot.equipment.armor ?? null,
+        previewOutfitId
+      );
+      const fw = Math.floor(custom.width / 4);
+      const fh = Math.floor(custom.height / 4);
+      const scaleX = getBodyScaleX(snapshot.playerAppearance.bodyType);
+      const scaleY = getBodyScaleY(snapshot.playerAppearance.bodyType);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false;
+
+      // Ground pedestal shadow
+      ctx.fillStyle = 'rgba(12, 18, 26, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(64, 110, 26 * scaleX, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const drawW = Math.round(92 * scaleX);
+      const drawH = Math.round(92 * scaleY);
+      const drawX = Math.round(64 - drawW * 0.5);
+      const drawY = Math.round(112 - drawH);
+
+      ctx.drawImage(
+        custom,
+        0,
+        directionRow * fh,
+        fw,
+        fh,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+
+      // Accessory visual overlay in preview
+      const acc = previewAccessoryId ? getCosmeticById(previewAccessoryId) : null;
+      if (acc?.accessoryKind === 'emerald_aura') {
+        const grad = ctx.createRadialGradient(64, 68, 6, 64, 68, 46);
+        grad.addColorStop(0, 'rgba(63, 224, 160, 0.32)');
+        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(64, 68, 46, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (acc?.accessoryKind === 'straw_hat') {
+        ctx.fillStyle = '#D9B15E';
+        ctx.beginPath();
+        ctx.ellipse(64, drawY + 18, 22, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#C69742';
+        ctx.fillRect(52, drawY + 6, 24, 12);
+        ctx.fillStyle = '#A63A32';
+        ctx.fillRect(52, drawY + 13, 24, 4);
+      } else if (acc?.accessoryKind === 'solar_crown') {
+        ctx.fillStyle = '#F2C94C';
+        ctx.fillRect(52, drawY + 11, 24, 5);
+        ctx.fillRect(52, drawY + 4, 4, 7);
+        ctx.fillRect(62, drawY + 1, 4, 10);
+        ctx.fillRect(72, drawY + 4, 4, 7);
+        ctx.fillStyle = '#3FE0A0';
+        ctx.fillRect(62, drawY + 12, 4, 3);
+      } else if (acc?.accessoryKind === 'mist_cloak') {
+        ctx.fillStyle = 'rgba(42, 74, 96, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(49, drawY + 38);
+        ctx.lineTo(79, drawY + 38);
+        ctx.lineTo(84, 100);
+        ctx.lineTo(44, 100);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(59, drawY + 36, 10, 4);
+      }
+    };
+    img.src = sheetUrl;
+  }, [sheetUrl, snapshot.playerAppearance, snapshot.equipment.armor, previewOutfitId, previewAccessoryId, directionRow]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={128}
+      height={128}
+      className="w-28 h-28 sm:w-32 sm:h-32 pixel-canvas mx-auto"
+    />
+  );
 }
 
 /**
@@ -97,7 +233,12 @@ export function LedgerBookModal({
   onPropose,
   onStartFamilyQuest,
   onCraftMachine,
+  onEquipCosmetic,
+  onUnlockCosmetic,
 }: LedgerBookModalProps) {
+  const [wardrobeCategory, setWardrobeCategory] = useState<CosmeticCategory>('traje');
+  const [wardrobeDir, setWardrobeDir] = useState<number>(0);
+  const [hoveredCosmeticId, setHoveredCosmeticId] = useState<string | null>(null);
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
 
@@ -217,6 +358,21 @@ export function LedgerBookModal({
             >
               <User className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.ledgerTabCharacter}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'wardrobe'}
+              onClick={() => onSelectTab('wardrobe')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'wardrobe'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Shirt className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{lang === 'pt-BR' ? 'Guarda-Roupa' : 'Wardrobe'}</span>
             </button>
 
             <button
@@ -1883,6 +2039,221 @@ export function LedgerBookModal({
             </div>
           </div>
         )}
+
+        {/* ================= GUARDA-ROUPA / COSMÉTICOS (4 SLOTS + PREVIEW 4 DIREÇÕES) ================= */}
+        {snapshot.ledgerTab === 'wardrobe' && (() => {
+          const itemsInCategory = COSMETICS_CATALOG.filter((c) => c.category === wardrobeCategory);
+          const equippedId = snapshot.cosmetics.equipped[wardrobeCategory];
+          const previewOutfitId =
+            hoveredCosmeticId && getCosmeticById(hoveredCosmeticId)?.category === 'traje'
+              ? hoveredCosmeticId
+              : snapshot.cosmetics.equipped.traje;
+          const previewAccessoryId =
+            hoveredCosmeticId && getCosmeticById(hoveredCosmeticId)?.category === 'acessorio'
+              ? hoveredCosmeticId
+              : snapshot.cosmetics.equipped.acessorio;
+          const dirLabels =
+            lang === 'pt-BR'
+              ? ['Frente', 'Esquerda', 'Direita', 'Costas']
+              : ['Front', 'Left', 'Right', 'Back'];
+
+          return (
+            <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto">
+              {/* 4 Independent Cosmetic Category Sub-Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {COSMETIC_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setWardrobeCategory(cat);
+                      setHoveredCosmeticId(null);
+                    }}
+                    className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs transition-colors ${
+                      wardrobeCategory === cat
+                        ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                        : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+                    }`}
+                  >
+                    {COSMETIC_CATEGORY_LABELS[cat][lang]}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1">
+                {/* Left: Cosmetics List with Rarity, Origin, Unlock & Equip */}
+                <div className="flex flex-col gap-1.5 overflow-y-auto pr-0.5">
+                  {itemsInCategory.map((item) => {
+                    const unlocked = snapshot.cosmetics.unlockedIds.includes(item.id);
+                    const isEquipped = equippedId === item.id;
+                    const rarityStyle = COSMETIC_RARITY_META[item.rarity];
+                    const canBuyGold =
+                      !unlocked &&
+                      item.origin === 'jogo' &&
+                      item.unlockGold !== undefined &&
+                      snapshot.gold >= item.unlockGold;
+
+                    return (
+                      <div
+                        key={item.id}
+                        onMouseEnter={() => setHoveredCosmeticId(item.id)}
+                        onMouseLeave={() => setHoveredCosmeticId(null)}
+                        className={`p-2.5 flex items-center justify-between gap-2.5 transition-colors ${
+                          isEquipped
+                            ? 'bg-[#2C2820] border-2 border-[#3FE0A0]'
+                            : 'bg-[#241E1C] border border-[#4A3528] hover:border-[#D9B45B]/70'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className="w-9 h-9 shrink-0 border flex items-center justify-center"
+                            style={{
+                              backgroundColor: item.swatchHex,
+                              borderColor: rarityStyle.border,
+                            }}
+                          >
+                            <div
+                              className="w-3.5 h-3.5 border border-[#1B2A38]/50"
+                              style={{ backgroundColor: item.weaponGlowHex ?? rarityStyle.color }}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-gothic font-bold text-xs sm:text-sm text-[#EFE4CE] truncate">
+                                {item.names[lang]}
+                              </span>
+                              <span
+                                className="px-1.5 py-0.5 font-pixel text-[8px] border bg-[#191513]"
+                                style={{
+                                  color: rarityStyle.color,
+                                  borderColor: rarityStyle.border,
+                                }}
+                              >
+                                {rarityStyle.labels[lang]}
+                              </span>
+                              <span className="px-1.5 py-0.5 bg-[#191513] border border-[#4A3528] font-pixel text-[8px] text-[#EFE4CE]/70">
+                                {COSMETIC_ORIGIN_LABELS[item.origin][lang]}
+                              </span>
+                            </div>
+                            <p className="font-ui text-[10px] sm:text-[11px] text-[#EFE4CE]/75 mt-0.5 line-clamp-2">
+                              {item.descriptions[lang]}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          {unlocked ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onEquipCosmetic?.(
+                                  item.category,
+                                  isEquipped && item.category !== 'traje' ? null : item.id
+                                )
+                              }
+                              className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] whitespace-nowrap ${
+                                isEquipped
+                                  ? 'bg-[#173025] border border-[#3FE0A0] text-[#3FE0A0]'
+                                  : 'parchment-button text-[#EFE4CE] hover:text-[#D9B45B]'
+                              }`}
+                            >
+                              {isEquipped
+                                ? item.category === 'traje'
+                                  ? lang === 'pt-BR'
+                                    ? 'Equipado'
+                                    : 'Equipped'
+                                  : lang === 'pt-BR'
+                                  ? 'Remover'
+                                  : 'Remove'
+                                : lang === 'pt-BR'
+                                ? 'Equipar'
+                                : 'Equip'}
+                            </button>
+                          ) : item.origin === 'jogo' && item.unlockGold !== undefined ? (
+                            <button
+                              type="button"
+                              disabled={!canBuyGold}
+                              onClick={() => onUnlockCosmetic?.(item.id)}
+                              className={`px-2.5 py-1.5 font-pixel text-[10px] whitespace-nowrap ${
+                                canBuyGold
+                                  ? 'parchment-cta cursor-pointer'
+                                  : 'bg-[#1A1614] border border-[#4A3528] text-[#E87A7A]/75 cursor-not-allowed'
+                              }`}
+                            >
+                              {item.unlockGold} {t.goldLabel}
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#251A2E] border border-[#C084FC]/60 font-pixel text-[9px] text-[#E9D5FF] whitespace-nowrap">
+                              <Lock className="w-3 h-3" aria-hidden="true" />
+                              <span>{lang === 'pt-BR' ? 'Loja Especial' : 'Special Store'}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Right: Live 4-Direction Preview */}
+                <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col items-center justify-between gap-2.5">
+                  <div className="w-full text-center border-b border-[#4A3528] pb-1.5">
+                    <div className="font-gothic font-bold text-[#D9B45B] text-xs sm:text-sm">
+                      {lang === 'pt-BR' ? 'Prévia ao Vivo (4 Direções)' : 'Live Preview (4 Directions)'}
+                    </div>
+                    <div className="font-pixel text-[9px] text-[#EFE4CE]/65 mt-0.5">
+                      {lang === 'pt-BR'
+                        ? 'Passe o mouse para testar qualquer traje ou acessório'
+                        : 'Hover items to preview outfits & accessories live'}
+                    </div>
+                  </div>
+
+                  <div className="w-full py-2 bg-[#141A22] border border-[#4A3528] flex flex-col items-center justify-center">
+                    <WardrobePreviewCanvas
+                      snapshot={snapshot}
+                      previewOutfitId={previewOutfitId}
+                      previewAccessoryId={previewAccessoryId}
+                      directionRow={wardrobeDir}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1 w-full">
+                    {dirLabels.map((lbl, idx) => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        onClick={() => setWardrobeDir(idx)}
+                        className={`cursor-pointer py-1 font-pixel text-[9px] transition-colors ${
+                          wardrobeDir === idx
+                            ? 'bg-[#352B25] border border-[#D9B45B] text-[#D9B45B]'
+                            : 'bg-[#171311] border border-[#4A3528] text-[#EFE4CE]/70 hover:text-[#EFE4CE]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="w-full pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1 font-pixel text-[9px] text-[#EFE4CE]/80">
+                    {COSMETIC_CATEGORIES.map((cat) => {
+                      const eq = snapshot.cosmetics.equipped[cat];
+                      const eqDef = eq ? getCosmeticById(eq) : null;
+                      return (
+                        <div key={cat} className="flex items-center justify-between gap-2">
+                          <span className="text-[#EFE4CE]/60">
+                            {COSMETIC_CATEGORY_LABELS[cat][lang]}:
+                          </span>
+                          <span className="text-[#3FE0A0] truncate">
+                            {eqDef ? eqDef.names[lang] : lang === 'pt-BR' ? 'Padrão' : 'Default'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Modal Footer with Dynamic Xbox / Keyboard Prompts */}
         <div className="pt-2 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">

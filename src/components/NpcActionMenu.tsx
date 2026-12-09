@@ -8,6 +8,7 @@ import {
   MessageSquare,
   ShoppingBag,
   Sparkles,
+  Wrench,
 } from 'lucide-react';
 import type { GenderId } from '../characterCreator';
 import { Language, NpcActionMenuState, NpcMenuOptionId } from '../game/config';
@@ -112,6 +113,28 @@ export function NpcActionMenu({
               <span className="inline-flex items-center gap-2">
                 <ShoppingBag className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
                 <span>{t.shopOpenAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('blueprints') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'blueprints'}
+              onMouseEnter={() => onSelectOption('blueprints')}
+              onClick={() => onConfirm('blueprints')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'blueprints'
+                  ? 'bg-[#1D3045] border-2 border-[#9BD4FF] text-[#9BD4FF]'
+                  : 'bg-[#16202C] border border-[#6EA8DC]/60 text-[#9BD4FF]/90 hover:border-[#9BD4FF]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Wrench className="w-3.5 h-3.5 text-[#9BD4FF]" aria-hidden="true" />
+                <span>
+                  {language === 'pt-BR' ? 'Plantas de Construção' : 'Construction Blueprints'}
+                </span>
               </span>
               <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
             </button>

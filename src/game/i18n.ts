@@ -323,6 +323,9 @@ export interface TranslationDictionary {
   npcBentoTitle: string;
   npcVesperaName: string;
   npcVesperaTitle: string;
+  npcMarcosName: string;
+  npcMarcosTitle: string;
+  locationCatacombsName: string;
   locationSwampName: string;
   locationWitchCabinName: string;
   salonChairPromptXbox: string;
@@ -929,6 +932,9 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcBentoTitle: 'Relojoeiro da Praça',
     npcVesperaName: 'Bruxa Vespera',
     npcVesperaTitle: 'Herbalista do Pântano',
+    npcMarcosName: 'Engenheiro Marcos',
+    npcMarcosTitle: 'Engenheiro & Construtor de Cinzaverde',
+    locationCatacombsName: 'Catacumbas de Cinzaverde',
     locationSwampName: 'Pântano da Bruma',
     locationWitchCabinName: 'Cabana da Bruxa Vespera',
     salonChairPromptXbox: '[A] Cadeira de Beleza (Cabelo & +5 Carisma)',
@@ -1529,6 +1535,9 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcBentoTitle: 'Square Clockmaker',
     npcVesperaName: 'Witch Vespera',
     npcVesperaTitle: 'Swamp Herbalist',
+    npcMarcosName: 'Engineer Marcos',
+    npcMarcosTitle: 'Cinzaverde Engineer & Builder',
+    locationCatacombsName: 'Cinzaverde Catacombs',
     locationSwampName: 'Mist Swamp',
     locationWitchCabinName: "Witch Vespera's Cabin",
     salonChairPromptXbox: '[A] Styling Chair (Hair & +5 Charisma)',

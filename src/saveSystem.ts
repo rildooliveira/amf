@@ -18,6 +18,8 @@ import type { BackpackTier, CropId, FertilizerType, ItemId } from './game/farmin
 import type { FamilyMode, FamilyStatus, NpcId } from './relationships';
 import type { SavedMossGolem, SavedPlacedMachine } from './game/automation';
 import type { SeasonId, WeatherId } from './time';
+import type { CosmeticsState } from './cosmeticsRegistry';
+import type { FarmBlueprintId } from './data/blueprints';
 
 export const SAVE_STORAGE_KEY = 'amf_save_v1';
 export const SAVE_SCHEMA_VERSION = 1;
@@ -106,6 +108,9 @@ export interface SaveGameData {
   wateringCanWater?: number;
   beehiveDays?: number;
   toolLevels?: ToolUpgradeLevels;
+  cosmetics?: CosmeticsState;
+  builtBlueprints?: FarmBlueprintId[];
+  ownedFarmAnimals?: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'>;
   civic: {
     completedDecreeIds: DecreeId[];
     completedWorkIds: CivicWorkId[];
@@ -143,7 +148,7 @@ export interface SaveGameData {
     totalAnimalProductsCollected?: number;
     totalAnimalsPetted?: number;
     restoredTombstoneIds?: string[];
-    adoptedAnimals?: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig'>;
+    adoptedAnimals?: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'>;
     waterfallDateDoneToday?: boolean;
     arcadeTickets?: number;
     salonCharismaBuffActive?: boolean;

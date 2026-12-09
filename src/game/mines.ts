@@ -1,9 +1,18 @@
-import { Direction, WORLD } from './config';
+import { Direction, MineObjectiveSnapshot, WORLD } from './config';
 import type { ItemId } from './farming';
 
 export type MineEnemyKind = 'slime' | 'bat' | 'skeleton' | 'golem';
 
 export type MineRockKind = 'stone' | 'copper' | 'iron' | 'gold' | 'quartz' | 'emerald' | 'card11';
+
+export interface MineMechanismEntity {
+  id: string;
+  kind: 'lever' | 'rune';
+  x: number;
+  y: number;
+  radius: number;
+  activated: boolean;
+}
 
 export interface MineRockEntity {
   id: number;
@@ -21,6 +30,7 @@ export interface MineRockEntity {
 export interface MineEnemyEntity {
   id: number;
   kind: MineEnemyKind;
+  isElite?: boolean;
   x: number;
   y: number;
   vx: number;
@@ -86,9 +96,14 @@ export interface SwordSlashEffect {
 }
 
 export interface MineFloorState {
-  floor: number; // 1..10
+  floor: number; // 1..5
   initialRockCount: number;
   rocksBrokenCount: number;
+  copperMinedCount: number;
+  batsDefeatedCount: number;
+  golemsDefeatedCount: number;
+  objectiveCompleted: boolean;
+  mechanisms: MineMechanismEntity[];
   rocks: MineRockEntity[];
   enemies: MineEnemyEntity[];
   bombs: ActiveMineBomb[];
@@ -97,6 +112,7 @@ export interface MineFloorState {
   downLadder: { col: number; row: number; x: number; y: number } | null;
   upLadder: { x: number; y: number; radius: number };
   elevatorZone: { x: number; y: number; radius: number } | null;
+  brokenElevatorZone: { x: number; y: number; radius: number } | null;
   vaultZone: { x: number; y: number; radius: number; opened: boolean } | null;
 }
 
@@ -104,6 +120,7 @@ export interface SwordSwingOutcome {
   hitCount: number;
   critCount: number;
   stunnedCount?: number;
+  objectiveCompletedNow?: boolean;
   defeated: Array<{
     kind: MineEnemyKind;
     xp: number;
@@ -127,13 +144,13 @@ export interface RockStrikeOutcome {
 }
 
 export const MINE_CONFIG = {
-  MAX_FLOOR: 10,
+  MAX_FLOOR: 5,
   MAX_HP: 100,
   SWING_COOLDOWN: 0.34,
   PICKAXE_ENERGY_BASE: 3,
 } as const;
 
-export const ELEVATOR_CHECKPOINTS: readonly number[] = [1, 3, 5, 7, 9];
+export const ELEVATOR_CHECKPOINTS: readonly number[] = [1, 2, 3, 4, 5];
 
 /**
  * Procedural Municipal Catacombs / Mines System (Floors 1 to 10).
@@ -194,20 +211,148 @@ export class MinesSystem {
     this.hp = Math.max(10, Math.min(this.maxHp, Math.round(hp)));
     const valid = new Set<number>([1]);
     for (const f of elevatorFloors) {
-      if (ELEVATOR_CHECKPOINTS.includes(f)) valid.add(f);
-      if (f === 10) {
-        valid.add(3);
-        valid.add(5);
-        valid.add(7);
-        valid.add(9);
-      }
+      const clamped = Math.max(1, Math.min(MINE_CONFIG.MAX_FLOOR, Math.round(f)));
+      if (ELEVATOR_CHECKPOINTS.includes(clamped)) valid.add(clamped);
     }
     this.unlockedElevatorFloors = valid;
   }
 
+  public getObjectiveSnapshot(): MineObjectiveSnapshot | null {
+    const fl = this.floorState;
+    if (!fl) return null;
+    if (fl.floor === 1) {
+      return {
+        floor: 1,
+        title: {
+          'pt-BR': 'Desafio do Andar 1: Minere 4 veios de Cobre para revelar a escada',
+          en: 'Floor 1 Challenge: Mine 4 Copper veins to reveal the stairs',
+        },
+        progress: Math.min(4, fl.copperMinedCount),
+        target: 4,
+        completed: fl.objectiveCompleted,
+        isFinalFloor: false,
+      };
+    }
+    if (fl.floor === 2) {
+      const runeDone = fl.mechanisms.every((m) => m.activated) ? 1 : 0;
+      const batsDone = Math.min(2, fl.batsDefeatedCount);
+      return {
+        floor: 2,
+        title: {
+          'pt-BR': 'Desafio do Andar 2: Derrote 2 Morcegos e acione a Runa da Caverna',
+          en: 'Floor 2 Challenge: Defeat 2 Dark Bats & activate the Cavern Rune',
+        },
+        progress: batsDone + runeDone,
+        target: 3,
+        completed: fl.objectiveCompleted,
+        isFinalFloor: false,
+      };
+    }
+    if (fl.floor === 3) {
+      const leversDone = fl.mechanisms.filter((m) => m.activated).length;
+      return {
+        floor: 3,
+        title: {
+          'pt-BR': 'Desafio do Andar 3: Acione as 2 Alavancas Seladas da galeria',
+          en: 'Floor 3 Challenge: Activate both Sealed Levers in the cavern',
+        },
+        progress: leversDone,
+        target: 2,
+        completed: fl.objectiveCompleted,
+        isFinalFloor: false,
+      };
+    }
+    if (fl.floor === 4) {
+      return {
+        floor: 4,
+        title: {
+          'pt-BR': 'Desafio do Andar 4: Derrote o Golem de Pedra Guardião para abrir o 5º andar',
+          en: 'Floor 4 Challenge: Defeat the Guardian Stone Golem to unseal Floor 5',
+        },
+        progress: Math.min(1, fl.golemsDefeatedCount),
+        target: 1,
+        completed: fl.objectiveCompleted,
+        isFinalFloor: false,
+      };
+    }
+    return {
+      floor: 5,
+      title: {
+        'pt-BR': 'Andar 5 (Profundezas): Cristal da Bruma, Relíquias, Golem Elite & Elevador Quebrado',
+        en: 'Floor 5 (Deepest Reach): Mist Crystal, Relics, Elite Golem & Broken Elevator',
+      },
+      progress: Math.min(1, fl.golemsDefeatedCount),
+      target: 1,
+      completed: fl.golemsDefeatedCount >= 1,
+      isFinalFloor: true,
+    };
+  }
+
+  public checkAndUnlockFloorExit(): boolean {
+    const fl = this.floorState;
+    if (!fl || fl.objectiveCompleted || fl.floor >= MINE_CONFIG.MAX_FLOOR) return false;
+
+    let done = false;
+    if (fl.floor === 1) {
+      done = fl.copperMinedCount >= 4;
+    } else if (fl.floor === 2) {
+      done = fl.batsDefeatedCount >= 2 && fl.mechanisms.every((m) => m.activated);
+    } else if (fl.floor === 3) {
+      done = fl.mechanisms.length > 0 && fl.mechanisms.every((m) => m.activated);
+    } else if (fl.floor === 4) {
+      done = fl.golemsDefeatedCount >= 1;
+    }
+
+    if (!done) return false;
+    fl.objectiveCompleted = true;
+    const T = WORLD.TILE_SIZE;
+    if (!fl.downLadder) {
+      fl.downLadder = {
+        col: 15,
+        row: 14,
+        x: 15 * T + 16,
+        y: 14 * T + 16,
+      };
+    }
+    // Automatically unlock next elevator stop in the elevator registry when player clears the floor
+    if (fl.floor + 1 <= MINE_CONFIG.MAX_FLOOR) {
+      this.unlockedElevatorFloors.add(fl.floor + 1);
+    }
+    return true;
+  }
+
+  public interactMechanismNear(
+    px: number,
+    py: number
+  ): {
+    activated: boolean;
+    kind: 'lever' | 'rune';
+    x: number;
+    y: number;
+    objectiveCompleted: boolean;
+  } | null {
+    const fl = this.floorState;
+    if (!fl) return null;
+    for (const mech of fl.mechanisms) {
+      if (mech.activated) continue;
+      if (Math.hypot(px - mech.x, py - mech.y) <= mech.radius) {
+        mech.activated = true;
+        const objectiveCompleted = this.checkAndUnlockFloorExit();
+        return {
+          activated: true,
+          kind: mech.kind,
+          x: mech.x,
+          y: mech.y,
+          objectiveCompleted,
+        };
+      }
+    }
+    return null;
+  }
+
   /**
-   * Generates a clean, walkable procedural chamber for Floors 1..10.
-   * Unlocks elevator checkpoints every 2 floors (1, 3, 5, 7, 9).
+   * Generates a clean, walkable procedural Mines chamber for Floors 1..5 with themed ores,
+   * floor challenges, interactive levers/runes, Elevators (1..5), and the Broken Elevator on Floor 5.
    */
   public enterFloor(
     floor: number,
@@ -221,21 +366,26 @@ export class MinesSystem {
     this.playerInvulnTimer = 0.6;
 
     let newlyUnlockedElevator: number | null = null;
-    for (const cp of ELEVATOR_CHECKPOINTS) {
-      if (clamped >= cp && !this.unlockedElevatorFloors.has(cp)) {
-        this.unlockedElevatorFloors.add(cp);
-        newlyUnlockedElevator = cp;
-      }
+    if (!this.unlockedElevatorFloors.has(clamped)) {
+      this.unlockedElevatorFloors.add(clamped);
+      newlyUnlockedElevator = clamped;
     }
 
     const T = WORLD.TILE_SIZE;
     const rocks: MineRockEntity[] = [];
     const enemies: MineEnemyEntity[] = [];
+    const mechanisms: MineMechanismEntity[] = [];
     const occupied = new Set<string>();
 
-    // Keep entrance area (cols 12..17, rows 3..6) clear for player spawn + ladders + elevator
+    // Keep entrance area (cols 12..19, rows 3..6) clear for player spawn + ladder + Elevator
     for (let r = 3; r <= 6; r++) {
-      for (let c = 12; c <= 17; c++) {
+      for (let c = 12; c <= 19; c++) {
+        occupied.add(`${c},${r}`);
+      }
+    }
+    // Keep southern exit landing (cols 14..16, rows 13..15) clear for unlocked downLadder
+    for (let r = 13; r <= 15; r++) {
+      for (let c = 14; c <= 16; c++) {
         occupied.add(`${c},${r}`);
       }
     }
@@ -247,9 +397,48 @@ export class MinesSystem {
       return s / 4294967296;
     };
 
-    // Floor 5 Special: Glowing Card #11 rock in eastern alcove if not yet collected
+    // Floor 2: Cavern Rune pedestal
+    if (clamped === 2) {
+      const rx = 21 * T + 16;
+      const ry = 10 * T + 16;
+      occupied.add('21,10');
+      mechanisms.push({
+        id: 'floor2-rune',
+        kind: 'rune',
+        x: rx,
+        y: ry,
+        radius: 46,
+        activated: false,
+      });
+    }
+
+    // Floor 3: Two Sealed Levers guarded by rocks & enemies
+    if (clamped === 3) {
+      occupied.add('8,11');
+      occupied.add('22,11');
+      mechanisms.push(
+        {
+          id: 'floor3-lever-west',
+          kind: 'lever',
+          x: 8 * T + 16,
+          y: 11 * T + 16,
+          radius: 44,
+          activated: false,
+        },
+        {
+          id: 'floor3-lever-east',
+          kind: 'lever',
+          x: 22 * T + 16,
+          y: 11 * T + 16,
+          radius: 44,
+          activated: false,
+        }
+      );
+    }
+
+    // Floor 5 Special: Glowing Card #11 rock (if uncollected) + Ancient Vault (Card #12) + Broken Elevator
     if (clamped === 5 && !card11Collected) {
-      const c11 = 22;
+      const c11 = 7;
       const r11 = 10;
       occupied.add(`${c11},${r11}`);
       rocks.push({
@@ -266,27 +455,35 @@ export class MinesSystem {
       });
     }
 
-    // Floor 10 Special: Ancient Vault chamber center-south for Card #12
     const vaultZone =
-      clamped === 10
+      clamped === 5
         ? {
-            x: 15 * T,
-            y: 12 * T + 16,
+            x: 10 * T + 16,
+            y: 13 * T + 16,
             radius: 46,
             opened: card12Collected,
           }
         : null;
 
-    if (vaultZone) {
-      for (let r = 10; r <= 14; r++) {
-        for (let c = 13; c <= 17; c++) {
-          occupied.add(`${c},${r}`);
-        }
+    const brokenElevatorZone =
+      clamped === 5
+        ? {
+            x: 21 * T + 16,
+            y: 13 * T + 16,
+            radius: 52,
+          }
+        : null;
+
+    if (vaultZone || brokenElevatorZone) {
+      for (let r = 11; r <= 15; r++) {
+        for (let c = 9; c <= 12; c++) occupied.add(`${c},${r}`);
+        for (let c = 19; c <= 23; c++) occupied.add(`${c},${r}`);
       }
     }
 
-    // Generate 18..26 mineable rocks inside playable chamber (cols 5..24, rows 5..15)
-    const rockCount = clamped === 10 ? 16 : 20 + Math.floor(rand() * 7);
+    // Generate 18..24 mineable rocks tailored to Floors 1..5
+    const rockCount = clamped === 5 ? 18 : 20 + Math.floor(rand() * 5);
+    let copperGuaranteed = 0;
     for (let i = 0; i < rockCount * 3 && rocks.length < rockCount; i++) {
       const col = 5 + Math.floor(rand() * 20);
       const row = 5 + Math.floor(rand() * 11);
@@ -296,25 +493,30 @@ export class MinesSystem {
 
       const roll = rand();
       let kind: MineRockKind = 'stone';
-      if (clamped <= 3) {
-        // Floors 1-3: Stone + Copper Ore
-        kind = roll < 0.56 ? 'copper' : 'stone';
-      } else if (clamped <= 6) {
-        // Floors 4-6: Iron Ore + Stone/Quartz
-        if (roll < 0.56) kind = 'iron';
-        else if (roll < 0.7) kind = 'quartz';
+      if (clamped === 1) {
+        // Floor 1: Stone + guaranteed >= 8 Copper Ore veins so Challenge (4 Copper) is always crisp!
+        kind = copperGuaranteed < 8 || roll < 0.55 ? 'copper' : 'stone';
+        if (kind === 'copper') copperGuaranteed += 1;
+      } else if (clamped === 2) {
+        // Floor 2: Copper + Iron Ore
+        if (roll < 0.52) kind = 'iron';
         else if (roll < 0.82) kind = 'copper';
         else kind = 'stone';
-      } else if (clamped <= 8) {
-        // Floors 7-8: Gold Ore + Iron + Stone
-        if (roll < 0.56) kind = 'gold';
-        else if (roll < 0.78) kind = 'iron';
+      } else if (clamped === 3) {
+        // Floor 3: Iron + Gold Ore
+        if (roll < 0.48) kind = 'gold';
+        else if (roll < 0.82) kind = 'iron';
+        else kind = 'stone';
+      } else if (clamped === 4) {
+        // Floor 4: Gold + Mist Crystal
+        if (roll < 0.48) kind = 'emerald';
+        else if (roll < 0.84) kind = 'gold';
         else kind = 'stone';
       } else {
-        // Floors 9-10: Mist Crystal + Gold + rare ancient relics on break
-        if (roll < 0.58) kind = 'emerald';
-        else if (roll < 0.8) kind = 'gold';
-        else kind = 'stone';
+        // Floor 5: Mist Crystal + Relics + Gold
+        if (roll < 0.62) kind = 'emerald';
+        else if (roll < 0.86) kind = 'gold';
+        else kind = 'quartz';
       }
 
       const baseHp =
@@ -334,97 +536,93 @@ export class MinesSystem {
       });
     }
 
-    // Guarantee a hidden ladder under one of the rocks (or at 50% broken!) on floors 1..9
-    let downLadder: MineFloorState['downLadder'] = null;
-    if (clamped < MINE_CONFIG.MAX_FLOOR) {
-      const normalRocks = rocks.filter((r) => r.kind !== 'card11');
-      if (normalRocks.length > 0) {
-        const chosen = normalRocks[Math.floor(rand() * Math.min(8, normalRocks.length))];
-        chosen.hasLadder = true;
-      } else {
-        downLadder = { col: 15, row: 14, x: 15 * T + 16, y: 14 * T + 16 };
+    // Spawn floor-specific themed monsters!
+    const spawnSpecs: Array<{ kind: MineEnemyKind; isElite?: boolean }> =
+      clamped === 1
+        ? [{ kind: 'slime' }, { kind: 'slime' }]
+        : clamped === 2
+        ? [{ kind: 'slime' }, { kind: 'bat' }, { kind: 'bat' }, { kind: 'bat' }]
+        : clamped === 3
+        ? [{ kind: 'slime' }, { kind: 'slime' }, { kind: 'bat' }, { kind: 'bat' }]
+        : clamped === 4
+        ? [{ kind: 'bat' }, { kind: 'bat' }, { kind: 'golem', isElite: false }]
+        : [{ kind: 'slime' }, { kind: 'bat' }, { kind: 'golem', isElite: true }];
+
+    for (const spawn of spawnSpecs) {
+      let placed = false;
+      for (let attempt = 0; attempt < 24 && !placed; attempt++) {
+        const col = spawn.kind === 'golem' ? 14 + Math.floor(rand() * 4) : 6 + Math.floor(rand() * 18);
+        const row = spawn.kind === 'golem' ? 9 + Math.floor(rand() * 3) : 7 + Math.floor(rand() * 8);
+        const key = `${col},${row}`;
+        if (occupied.has(key)) continue;
+        occupied.add(key);
+        placed = true;
+
+        const kind = spawn.kind;
+        const isElite = Boolean(spawn.isElite);
+        const spec =
+          kind === 'golem'
+            ? isElite
+              ? { hp: 145, speed: 38, dmg: 20, xp: 110 }
+              : { hp: 105, speed: 34, dmg: 16, xp: 80 }
+            : kind === 'bat'
+            ? { hp: 32 + clamped * 5, speed: 82 + clamped * 4, dmg: 10 + clamped * 2, xp: 36 + clamped * 4 }
+            : {
+                hp: 30 + clamped * 6,
+                speed: 44 + clamped * 3,
+                dmg: 8 + clamped * 2,
+                xp: 26 + clamped * 4,
+              };
+
+        enemies.push({
+          id: this.nextEntityId++,
+          kind,
+          isElite,
+          x: col * T + 16,
+          y: row * T + 16,
+          vx: 0,
+          vy: 0,
+          moveVx: 0,
+          moveVy: 0,
+          hp: spec.hp,
+          maxHp: spec.hp,
+          speed: spec.speed,
+          damage: spec.dmg,
+          xpReward: spec.xp,
+          hitFlash: 0,
+          invulnTimer: 0,
+          aiTimer: rand() * 1.2,
+          hopPhase: rand() * Math.PI * 2,
+          walkTimer: rand() * Math.PI * 2,
+          facingLeft: rand() > 0.5,
+          facingDir: 0,
+          patrolAngle: rand() * Math.PI * 2,
+          patrolTimer: 1.2 + rand() * 2.0,
+          isMoving: false,
+          lastStompStep: 0,
+          stunTimer: 0,
+        });
       }
-    }
-
-    // Spawn 2..4 patrolling Crystal Slimes starting from Floor 2 (stronger on deeper floors),
-    // plus occasional classic catacomb guardians on deeper floors
-    const crystalSlimeCount = clamped >= 2 ? Math.min(4, 2 + Math.floor((clamped - 2) / 3)) : 0;
-    const extraGuardianCount = clamped >= 5 ? 1 : 0;
-    const totalEnemies = crystalSlimeCount + extraGuardianCount;
-
-    for (let i = 0; i < totalEnemies * 4 && enemies.length < totalEnemies; i++) {
-      const col = 6 + Math.floor(rand() * 18);
-      const row = 7 + Math.floor(rand() * 9);
-      const key = `${col},${row}`;
-      if (occupied.has(key)) continue;
-      occupied.add(key);
-
-      let kind: MineEnemyKind = 'slime';
-      if (enemies.length >= crystalSlimeCount) {
-        const eRoll = rand();
-        kind = clamped >= 7 && eRoll < 0.5 ? 'golem' : clamped >= 5 && eRoll < 0.8 ? 'skeleton' : 'bat';
-      }
-
-      const hpScale = 1 + Math.max(0, clamped - 2) * 0.14;
-      const spec =
-        kind === 'golem'
-          ? { hp: Math.round(72 * hpScale), speed: 34, dmg: 16, xp: 60 }
-          : kind === 'skeleton'
-          ? { hp: Math.round(52 * hpScale), speed: 56, dmg: 14, xp: 48 }
-          : kind === 'bat'
-          ? { hp: Math.round(36 * hpScale), speed: 74, dmg: 11, xp: 32 }
-          : // Crystal Slime: tuned so base pickaxe/axe defeats it in ~3 strikes, scaling on deeper floors
-            {
-              hp: Math.round(36 * hpScale),
-              speed: 42 + Math.min(20, (clamped - 2) * 2.5),
-              dmg: 9 + Math.floor((clamped - 1) * 1.4),
-              xp: 26 + clamped * 4,
-            };
-
-      enemies.push({
-        id: this.nextEntityId++,
-        kind,
-        x: col * T + 16,
-        y: row * T + 16,
-        vx: 0,
-        vy: 0,
-        moveVx: 0,
-        moveVy: 0,
-        hp: spec.hp,
-        maxHp: spec.hp,
-        speed: spec.speed,
-        damage: spec.dmg,
-        xpReward: spec.xp,
-        hitFlash: 0,
-        invulnTimer: 0,
-        aiTimer: rand() * 1.2,
-        hopPhase: rand() * Math.PI * 2,
-        walkTimer: rand() * Math.PI * 2,
-        facingLeft: rand() > 0.5,
-        facingDir: 0,
-        patrolAngle: rand() * Math.PI * 2,
-        patrolTimer: 1.2 + rand() * 2.0,
-        isMoving: false,
-        lastStompStep: 0,
-        stunTimer: 0,
-      });
     }
 
     this.floorState = {
       floor: clamped,
       initialRockCount: rocks.length,
       rocksBrokenCount: 0,
+      copperMinedCount: 0,
+      batsDefeatedCount: 0,
+      golemsDefeatedCount: 0,
+      objectiveCompleted: false,
+      mechanisms,
       rocks,
       enemies,
       bombs: [],
       projectiles: [],
       drops: [],
-      downLadder,
-      upLadder: { x: 14 * T + 16, y: 4 * T + 16, radius: 36 },
-      elevatorZone:
-        ELEVATOR_CHECKPOINTS.includes(clamped) || clamped === 10
-          ? { x: 17 * T + 16, y: 4 * T + 16, radius: 38 }
-          : null,
+      downLadder: null,
+      upLadder: { x: 13 * T + 16, y: 4 * T + 16, radius: 36 },
+      elevatorZone: { x: 17 * T + 16, y: 4 * T + 16, radius: 44 },
+      brokenElevatorZone,
       vaultZone,
     };
 
@@ -487,6 +685,8 @@ export class MinesSystem {
 
         if (e.hp <= 0) {
           this.floorState.enemies.splice(i, 1);
+          if (e.kind === 'bat') this.floorState.batsDefeatedCount += 1;
+          if (e.kind === 'golem') this.floorState.golemsDefeatedCount += 1;
           const drop = this.getEnemyDrop(e.kind);
           defeated.push({
             kind: e.kind,
@@ -500,6 +700,8 @@ export class MinesSystem {
       }
     }
 
+    const objectiveCompletedNow = defeated.length > 0 ? this.checkAndUnlockFloorExit() : false;
+
     this.activeSlash = {
       x: cx,
       y: cy,
@@ -509,7 +711,7 @@ export class MinesSystem {
       isCrit: critCount > 0,
     };
 
-    return { hitCount, critCount, defeated };
+    return { hitCount, critCount, objectiveCompletedNow, defeated };
   }
 
   /**
@@ -559,6 +761,8 @@ export class MinesSystem {
 
         if (e.hp <= 0) {
           this.floorState.enemies.splice(i, 1);
+          if (e.kind === 'bat') this.floorState.batsDefeatedCount += 1;
+          if (e.kind === 'golem') this.floorState.golemsDefeatedCount += 1;
           const drop = this.getEnemyDrop(e.kind);
           defeated.push({
             kind: e.kind,
@@ -573,6 +777,7 @@ export class MinesSystem {
     }
 
     if (hitCount === 0) return null;
+    const objectiveCompletedNow = defeated.length > 0 ? this.checkAndUnlockFloorExit() : false;
     this.swingCooldown = 0.3;
     this.activeSlash = {
       x: cx,
@@ -582,7 +787,12 @@ export class MinesSystem {
       duration: 0.16,
       isCrit: toolKind === 'pickaxe' && toolLevel >= 4,
     };
-    return { hitCount, critCount: toolKind === 'pickaxe' && toolLevel >= 4 ? hitCount : 0, defeated };
+    return {
+      hitCount,
+      critCount: toolKind === 'pickaxe' && toolLevel >= 4 ? hitCount : 0,
+      objectiveCompletedNow,
+      defeated,
+    };
   }
 
   /**
@@ -643,6 +853,8 @@ export class MinesSystem {
 
         if (e.hp <= 0) {
           this.floorState.enemies.splice(i, 1);
+          if (e.kind === 'bat') this.floorState.batsDefeatedCount += 1;
+          if (e.kind === 'golem') this.floorState.golemsDefeatedCount += 1;
           const drop = this.getEnemyDrop(e.kind);
           defeated.push({
             kind: e.kind,
@@ -656,6 +868,8 @@ export class MinesSystem {
       }
     }
 
+    const objectiveCompletedNow = defeated.length > 0 ? this.checkAndUnlockFloorExit() : false;
+
     this.activeSlash = {
       x: cx,
       y: cy,
@@ -666,7 +880,7 @@ export class MinesSystem {
       style: 'hammer',
     };
 
-    return { hitCount, critCount, stunnedCount, defeated };
+    return { hitCount, critCount, stunnedCount, objectiveCompletedNow, defeated };
   }
 
   /**
@@ -732,24 +946,24 @@ export class MinesSystem {
   private getEnemyDrop(kind: MineEnemyKind): { dropItem: ItemId; bonusGold: number } {
     const dropItem: ItemId =
       kind === 'slime'
-        ? this.currentFloor >= 7 || Math.random() < 0.55
+        ? this.currentFloor >= 4
           ? 'emerald_crystal'
-          : this.currentFloor >= 4
+          : this.currentFloor >= 2
           ? 'iron_ore'
           : 'copper_ore'
         : kind === 'golem'
-        ? this.currentFloor >= 6
-          ? 'emerald_crystal'
-          : 'gold_ore'
+        ? this.currentFloor >= 5
+          ? 'relic_sol_antigo'
+          : 'emerald_crystal'
         : kind === 'skeleton'
         ? 'ancient_bone'
         : 'shadow_wing';
     const bonusGold =
       kind === 'golem'
-        ? 35 + this.currentFloor * 5
+        ? 60 + this.currentFloor * 12
         : kind === 'skeleton'
-        ? 25 + this.currentFloor * 4
-        : 14 + this.currentFloor * 3;
+        ? 30 + this.currentFloor * 5
+        : 16 + this.currentFloor * 5;
     return { dropItem, bonusGold };
   }
 
@@ -767,20 +981,10 @@ export class MinesSystem {
     let revealedLadder = false;
     if (this.floorState) {
       this.floorState.rocksBrokenCount += 1;
-      const reachedHalfway =
-        this.floorState.initialRockCount > 0 &&
-        this.floorState.rocksBrokenCount >= Math.ceil(this.floorState.initialRockCount * 0.5);
-      if (
-        this.currentFloor < MINE_CONFIG.MAX_FLOOR &&
-        !this.floorState.downLadder &&
-        (rock.hasLadder || reachedHalfway || this.floorState.rocks.length <= 2)
-      ) {
-        this.floorState.downLadder = {
-          col: rock.col,
-          row: rock.row,
-          x: rock.x,
-          y: rock.y,
-        };
+      if (rock.kind === 'copper') {
+        this.floorState.copperMinedCount += 1;
+      }
+      if (this.checkAndUnlockFloorExit()) {
         revealedLadder = true;
       }
     }
@@ -791,10 +995,10 @@ export class MinesSystem {
 
     if (rock.kind === 'card11') {
       foundCard11 = true;
-      dropItem = 'iron_ore';
+      dropItem = 'emerald_crystal';
       dropQty = 2;
-    } else if (this.currentFloor >= 9 && Math.random() < 0.18) {
-      // Floors 9-10 rare ancient relics!
+    } else if (this.currentFloor >= 5 && Math.random() < 0.24) {
+      // Floor 5 Ancient Relics!
       dropItem = Math.random() < 0.55 ? 'relic_fossil_bruma' : 'relic_sol_antigo';
       dropQty = 1;
     } else if (rock.kind === 'copper') {
@@ -814,11 +1018,11 @@ export class MinesSystem {
       dropQty = hasGeologistProf && Math.random() < 0.45 ? 2 : 1;
     } else if (Math.random() < 0.35) {
       dropItem =
-        this.currentFloor >= 9
+        this.currentFloor >= 4
           ? 'emerald_crystal'
-          : this.currentFloor >= 7
+          : this.currentFloor === 3
           ? 'gold_ore'
-          : this.currentFloor >= 4
+          : this.currentFloor === 2
           ? 'iron_ore'
           : 'copper_ore';
       dropQty = 1;
@@ -834,9 +1038,9 @@ export class MinesSystem {
       foundCard11,
       miningXp:
         dropItem === 'relic_fossil_bruma' || dropItem === 'relic_sol_antigo'
-          ? 42
+          ? 45
           : rock.kind === 'emerald' || rock.kind === 'gold'
-          ? 28
+          ? 30
           : 18,
     };
   }
@@ -1033,6 +1237,9 @@ export class MinesSystem {
             e.vy = ((e.y - b.y) / mag) * 240;
             if (e.hp <= 0) {
               this.floorState.enemies.splice(ei, 1);
+              if (e.kind === 'bat') this.floorState.batsDefeatedCount += 1;
+              if (e.kind === 'golem') this.floorState.golemsDefeatedCount += 1;
+              if (this.checkAndUnlockFloorExit()) revealedLadder = true;
               combatXp += e.xpReward;
               const drop = this.getEnemyDrop(e.kind);
               this.spawnDrop(e.x, e.y, drop.dropItem, 1, drop.bonusGold);
@@ -1074,6 +1281,9 @@ export class MinesSystem {
           hit = true;
           if (e.hp <= 0) {
             this.floorState.enemies.splice(ei, 1);
+            if (e.kind === 'bat') this.floorState.batsDefeatedCount += 1;
+            if (e.kind === 'golem') this.floorState.golemsDefeatedCount += 1;
+            this.checkAndUnlockFloorExit();
             const drop = this.getEnemyDrop(e.kind);
             this.spawnDrop(e.x, e.y, drop.dropItem, 1, drop.bonusGold);
             projectileHits.push({ x: e.x, y: e.y, defeated: true, xp: e.xpReward });

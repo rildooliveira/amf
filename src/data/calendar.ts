@@ -57,6 +57,7 @@ export const NPC_BIRTHDAYS: readonly NpcBirthdayEntry[] = [
 
   // Inverno (Winter)
   { npcId: 'joselia', season: 'winter', day: 3 },
+  { npcId: 'marcos', season: 'winter', day: 8 },
   { npcId: 'valentin', season: 'winter', day: 9 },
   { npcId: 'henrique', season: 'winter', day: 16 },
   { npcId: 'livia', season: 'winter', day: 20 },
