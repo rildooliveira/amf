@@ -15,7 +15,8 @@ export type ShopId =
   | 'sewer'
   | 'livestock'
   | 'clinic'
-  | 'witch';
+  | 'witch'
+  | 'pets';
 
 export type FurnitureId =
   | 'rug_rustic'
@@ -56,7 +57,7 @@ export interface OutfitShopDef {
   swatchTrim: string;
 }
 
-export type ShopOfferKind = 'item' | 'backpack_upgrade' | 'furniture' | 'outfit' | 'animal';
+export type ShopOfferKind = 'item' | 'backpack_upgrade' | 'furniture' | 'outfit' | 'animal' | 'pet';
 
 export interface ShopOfferEntry {
   offerId: string;
@@ -66,6 +67,7 @@ export interface ShopOfferEntry {
   furnitureId?: FurnitureId;
   outfitId?: OutfitId;
   animalSpecies?: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse';
+  petSpecies?: 'cachorro' | 'gato' | 'papagaio';
   requiredBlueprint?: FarmBlueprintId;
   backpackTierTarget?: 2 | 3;
   names?: Record<Language, string>;
@@ -619,6 +621,63 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'witch_seed_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
       { offerId: 'witch_fert_organic', kind: 'item', itemId: 'fert_organic_bio', price: 65 },
       { offerId: 'witch_warp_totem', kind: 'item', itemId: 'farm_warp_totem', price: 140 },
+    ],
+  },
+  pets: {
+    id: 'pets',
+    keeperNpcId: 'bento',
+    supportsSellTab: false,
+    titles: {
+      'pt-BR': 'Loja de Pets de Cinzaverde',
+      en: 'Cinzaverde Pet Shop',
+    },
+    subtitles: {
+      'pt-BR': 'Adote filhotes carinhosos para sua Fazenda! Cuide por 5 dias ou 3 corações para vê-los crescer.',
+      en: 'Adopt loving baby pets for your Farm! Care for 5 days or 3 hearts to watch them grow to Adult.',
+    },
+    offers: [
+      {
+        offerId: 'pet_adopt_dog',
+        kind: 'pet',
+        petSpecies: 'cachorro',
+        price: 400,
+        names: { 'pt-BR': 'Filhote de Cachorro', en: 'Baby Puppy' },
+        descriptions: {
+          'pt-BR':
+            'Filhote leal e brincalhão! Quando crescer para Adulto, fareja e desenterra tesouros extras na Fazenda todos os dias.',
+          en: 'Loyal, playful puppy! Once grown to Adult, sniffs out and digs up bonus treasures on your Farm daily.',
+        },
+      },
+      {
+        offerId: 'pet_adopt_cat',
+        kind: 'pet',
+        petSpecies: 'gato',
+        price: 400,
+        names: { 'pt-BR': 'Filhote de Gato', en: 'Baby Kitten' },
+        descriptions: {
+          'pt-BR':
+            'Gatinho curioso e afetuoso! Quando crescer para Adulto, traz presentes e peixinhos fresquinhos na porta de casa pela manhã.',
+          en: 'Curious, affectionate kitten! Once grown to Adult, brings morning gifts and fresh fish to your farmhouse doorstep.',
+        },
+      },
+      {
+        offerId: 'pet_adopt_parrot',
+        kind: 'pet',
+        petSpecies: 'papagaio',
+        price: 500,
+        names: { 'pt-BR': 'Filhote de Papagaio', en: 'Baby Parrot' },
+        descriptions: {
+          'pt-BR':
+            'Papagaio esmeralda esperto! Quando crescer para Adulto, acompanha você nos mapas externos e sinaliza Cartas Lendárias ou recursos raros próximos.',
+          en: 'Clever emerald parrot! Once grown to Adult, accompanies you outdoors and pulses alerts near undiscovered Legend Cards or rare resources.',
+        },
+      },
+      {
+        offerId: 'pet_food_special',
+        kind: 'item',
+        itemId: 'pet_food',
+        price: 20,
+      },
     ],
   },
 };

@@ -16,7 +16,12 @@ export type DecreeId =
   | 'decree_bakery_flour'
   | 'decree_bread_against_mist';
 
-export type CivicWorkId = 'work_bakery_restoration' | 'work_mist_distillery';
+export type CivicWorkId =
+  | 'work_bakery_restoration'
+  | 'work_mist_distillery'
+  | 'work_capital_bridge_tax'
+  | 'work_sanctuary_gate_tax'
+  | 'work_mist_island_tax';
 
 export interface ProcessedItemEconomyDef {
   id: ItemId;
@@ -80,6 +85,7 @@ export interface CivicWorkDef {
   };
   shopDiscountRate?: number; // e.g., 0.15 = 15% permanent discount
   dailyPassiveGold?: number; // e.g., 80 gold at dawn in Day Summary
+  unlocksExpansion?: 'capitalBridge' | 'sanctuaryGate' | 'mistIsland';
 }
 
 export interface EconomyDatabase {
@@ -481,6 +487,90 @@ export const ECONOMY_DATA: EconomyDatabase = {
         tycoon: 25,
       },
       dailyPassiveGold: 80,
+    },
+    {
+      id: 'work_capital_bridge_tax',
+      path: 'benefactor',
+      titles: {
+        'pt-BR': 'Fundo de Obras: Reforma da Ponte da Capital',
+        en: 'Public Works Fund: Capital Bridge Repair',
+      },
+      subtitles: {
+        'pt-BR': 'Taxa da Prefeitura · Liberação de Passagem',
+        en: 'Town Hall Tax · Road Restoration',
+      },
+      descriptions: {
+        'pt-BR':
+          'Quita a Taxa de Obras da Prefeitura para restaurar a Ponte da Estrada da Capital (leste da Praça Central) e remover a barricada de interdição.',
+        en: 'Pays the Town Hall Public Works Tax to repair the Capital Road Bridge (east of Central Square) and remove the construction barricade.',
+      },
+      benefitsSummary: {
+        'pt-BR': 'Remove a barricada da Ponte da Capital e libera a passagem · +15 Benfeitor',
+        en: 'Removes the Capital Bridge barricade and opens the passage · +15 Benefactor',
+      },
+      costGold: 600,
+      costSeals: 0,
+      reputationEffect: {
+        benefactor: 15,
+        tycoon: 0,
+      },
+      unlocksExpansion: 'capitalBridge',
+    },
+    {
+      id: 'work_sanctuary_gate_tax',
+      path: 'benefactor',
+      titles: {
+        'pt-BR': 'Fundo de Obras: Restauração do Portão do Santuário',
+        en: 'Public Works Fund: Sanctuary Gate Restoration',
+      },
+      subtitles: {
+        'pt-BR': 'Taxa da Prefeitura · Liberação de Passagem',
+        en: 'Town Hall Tax · Forest Passage',
+      },
+      descriptions: {
+        'pt-BR':
+          'Financia a equipe da Prefeitura para desobstruir e reforçar o antigo Portão do Santuário ao norte da Floresta dos Sussurros.',
+        en: 'Funds the Town Hall crew to clear and reinforce the Ancient Sanctuary Gate north of Whispering Woods.',
+      },
+      benefitsSummary: {
+        'pt-BR': 'Remove a barricada do Santuário Antigo na Floresta · +15 Benfeitor',
+        en: 'Removes the Ancient Sanctuary barricade in the Woods · +15 Benefactor',
+      },
+      costGold: 750,
+      costSeals: 0,
+      reputationEffect: {
+        benefactor: 15,
+        tycoon: 0,
+      },
+      unlocksExpansion: 'sanctuaryGate',
+    },
+    {
+      id: 'work_mist_island_tax',
+      path: 'benefactor',
+      titles: {
+        'pt-BR': 'Fundo de Obras: Reforma do Cais da Ilha da Névoa',
+        en: 'Public Works Fund: Mist Island Pier Repair',
+      },
+      subtitles: {
+        'pt-BR': 'Taxa da Prefeitura · Liberação do Cais',
+        en: 'Town Hall Tax · Pier Restoration',
+      },
+      descriptions: {
+        'pt-BR':
+          'Contribui ao Fundo de Obras para consertar os ancoradouros e liberar o cais da travessia leste na Praia & Cais da Névoa.',
+        en: 'Contributes to the Works Fund to repair the moorings and clear the eastern crossing pier at Mist Beach & Pier.',
+      },
+      benefitsSummary: {
+        'pt-BR': 'Remove a interdição do Cais Leste na Praia · +15 Benfeitor',
+        en: 'Removes the eastern pier blockade at the Beach · +15 Benefactor',
+      },
+      costGold: 900,
+      costSeals: 0,
+      reputationEffect: {
+        benefactor: 15,
+        tycoon: 0,
+      },
+      unlocksExpansion: 'mistIsland',
     },
   ],
 };

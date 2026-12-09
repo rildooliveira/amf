@@ -364,6 +364,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   builtBlueprints: [],
   blueprintsModalOpen: false,
   mineObjective: null,
+  ownedPets: [],
 };
 
 export default function App() {
@@ -1032,8 +1033,10 @@ export default function App() {
                       </svg>
                     </div>
 
-                    {/* Mines / Catacombs HP Bar (Visible Inside Mines) */}
-                    {snapshot.currentMap === 'mines' && (() => {
+                    {/* Mines / Catacombs / Swamp HP Bar */}
+                    {(snapshot.currentMap === 'mines' ||
+                      snapshot.currentMap === 'catacombs' ||
+                      snapshot.currentMap === 'swamp') && (() => {
                       const hpRatio = Math.max(
                         0,
                         Math.min(1, snapshot.mineHp / Math.max(1, snapshot.mineMaxHp))

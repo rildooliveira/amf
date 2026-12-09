@@ -862,7 +862,13 @@ export const ASSET_MANIFEST = {
     frameHeight: 192,
   },
   buildingEsgotoSaidaRio: {
-    path: '/assets/buildings/esgoto_saida_rio.png',
+    path: '/assets/props/esgoto_saida_rio.png',
+    category: 'buildings',
+    frameWidth: 192,
+    frameHeight: 192,
+  },
+  buildingLojaPets: {
+    path: '/assets/buildings/loja_pets.png',
     category: 'buildings',
     frameWidth: 192,
     frameHeight: 192,
@@ -1100,6 +1106,24 @@ export const ASSET_MANIFEST = {
   propQuadroAvisos: {
     path: '/assets/props/quadro_avisos.png',
     category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propPlacaTerrenoReservado: {
+    path: '/assets/props/placa_terreno_reservado.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propBarricadaObraPrefeitura: {
+    path: '/assets/props/barricada_obra_prefeitura.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  enemyEspectroCatacumbaSheet: {
+    path: '/assets/sprites/monsters/espectro_catacumba_sheet.png',
+    category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
   },
@@ -1675,7 +1699,7 @@ export class AssetManager {
       }
 
       const objectUrl = URL.createObjectURL(blob);
-      const img = await this.decodeImage(objectUrl);
+      let img = await this.decodeImage(objectUrl);
 
       if (this.destroyed || !img || img.naturalWidth === 0 || img.naturalHeight === 0) {
         URL.revokeObjectURL(objectUrl);
@@ -1683,18 +1707,127 @@ export class AssetManager {
         return null;
       }
 
+      let finalUrl = objectUrl;
+      if (entry.category === 'buildings' && entry.path.toLowerCase().endsWith('.png')) {
+        const cleaned = await this.cleanOrphanPixels(img);
+        if (cleaned) {
+          URL.revokeObjectURL(objectUrl);
+          img = cleaned.img;
+          finalUrl = cleaned.url;
+        }
+      }
+
       const prevUrl = this.objectUrls.get(key);
       if (prevUrl) {
         URL.revokeObjectURL(prevUrl);
       }
 
-      this.objectUrls.set(key, objectUrl);
-      loadedAssetUrls.set(key, objectUrl);
+      this.objectUrls.set(key, finalUrl);
+      loadedAssetUrls.set(key, finalUrl);
       this.images.set(key, img);
       this.notify(this.getStats(), key);
       return img;
     } catch {
       this.images.set(key, null);
+      return null;
+    }
+  }
+
+  /**
+   * Automatic offscreen cleanup for building PNGs:
+   * Finds connected components of opaque pixels (alpha > 16) via BFS and removes any
+   * disconnected orphan island smaller than 1.5% of the main building's pixel area
+   * (e.g., stray border scraps left by transparent cutout tools beside Barn/Stable).
+   */
+  private async cleanOrphanPixels(
+    img: HTMLImageElement
+  ): Promise<{ img: HTMLImageElement; url: string } | null> {
+    try {
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (w <= 0 || h <= 0 || w * h > 2048 * 2048) return null;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0);
+
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+      const total = w * h;
+      const labels = new Int32Array(total);
+      const compSizes: number[] = [0]; // 1-indexed component IDs
+      const queue = new Int32Array(total);
+      let nextLabel = 0;
+
+      for (let i = 0; i < total; i++) {
+        if (labels[i] !== 0 || data[i * 4 + 3] <= 16) continue;
+        nextLabel += 1;
+        let head = 0;
+        let tail = 0;
+        queue[tail++] = i;
+        labels[i] = nextLabel;
+
+        while (head < tail) {
+          const idx = queue[head++];
+          const x = idx % w;
+          const y = (idx - x) / w;
+
+          // 8-connectivity so thin eaves/chimneys stay attached to main structure
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= h) continue;
+            const rowOffset = ny * w;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = x + dx;
+              if (nx < 0 || nx >= w) continue;
+              const nIdx = rowOffset + nx;
+              if (labels[nIdx] === 0 && data[nIdx * 4 + 3] > 16) {
+                labels[nIdx] = nextLabel;
+                queue[tail++] = nIdx;
+              }
+            }
+          }
+        }
+        compSizes.push(tail);
+      }
+
+      if (nextLabel <= 1) return null;
+
+      let maxArea = 0;
+      for (let id = 1; id <= nextLabel; id++) {
+        if (compSizes[id] > maxArea) maxArea = compSizes[id];
+      }
+      if (maxArea <= 0) return null;
+
+      const minKeepArea = maxArea * 0.015;
+      let removedAny = false;
+      for (let i = 0; i < total; i++) {
+        const lbl = labels[i];
+        if (lbl > 0 && compSizes[lbl] < minKeepArea) {
+          data[i * 4 + 3] = 0;
+          removedAny = true;
+        }
+      }
+
+      if (!removedAny) return null;
+      ctx.putImageData(imageData, 0, 0);
+
+      const cleanedBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (!cleanedBlob || this.destroyed) return null;
+      const cleanedUrl = URL.createObjectURL(cleanedBlob);
+      const cleanedImg = await this.decodeImage(cleanedUrl);
+      if (!cleanedImg || cleanedImg.naturalWidth === 0 || this.destroyed) {
+        URL.revokeObjectURL(cleanedUrl);
+        return null;
+      }
+      return { img: cleanedImg, url: cleanedUrl };
+    } catch {
       return null;
     }
   }

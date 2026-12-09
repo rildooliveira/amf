@@ -370,6 +370,22 @@ export interface GameSnapshot {
   builtBlueprints: FarmBlueprintId[];
   blueprintsModalOpen: boolean;
   mineObjective: MineObjectiveSnapshot | null;
+  // Pre-3C: Adoptable Pets with 2-stage Growth (Filhote -> Adulto)
+  ownedPets: OwnedPetState[];
+}
+
+export type PetSpecies = 'cachorro' | 'gato' | 'papagaio';
+export type PetGrowthStage = 'baby' | 'adult';
+
+export interface OwnedPetState {
+  id: string;
+  species: PetSpecies;
+  name: string;
+  stage: PetGrowthStage;
+  daysCared: number;
+  friendship: number; // 100 pts per heart; 300 (3 hearts) or 5 daysCared -> adult
+  caredToday: boolean;
+  fedToday: boolean;
 }
 
 /**

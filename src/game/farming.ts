@@ -115,6 +115,7 @@ export type ItemId =
   | 'proc_artisan_cheese'
   | 'proc_fine_fabric'
   | 'hay_bundle'
+  | 'pet_food'
   | 'ancient_relic'
   | 'mine_bomb'
   | 'gear_magnet_ring'
@@ -1140,6 +1141,18 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       en: 'Fresh hay cut with the Scythe. Feed to farm animals to cheer them up or sell for coins!',
     },
     sellPrice: 15,
+    energyRestore: null,
+  },
+  pet_food: {
+    id: 'pet_food',
+    kind: 'forage',
+    names: { 'pt-BR': 'Ração Especial de Pet', en: 'Special Pet Food' },
+    descriptions: {
+      'pt-BR':
+        'Petisco nutritivo da Loja de Pets. Alimente seu Cachorro, Gato ou Papagaio com [E]/[X] para acelerar a amizade e o crescimento para Adulto!',
+      en: 'Nutritious treat from the Pet Shop. Feed to your Dog, Cat, or Parrot with [E]/[X] to boost friendship and accelerate growth to Adult!',
+    },
+    sellPrice: 10,
     energyRestore: null,
   },
   ancient_relic: {

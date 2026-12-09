@@ -8,6 +8,7 @@ import type {
   InventorySlotSnapshot,
   Language,
   MapId,
+  OwnedPetState,
   PlacedHousePlushie,
   PlacedSprinkler,
   ToolUpgradeLevels,
@@ -111,6 +112,7 @@ export interface SaveGameData {
   cosmetics?: CosmeticsState;
   builtBlueprints?: FarmBlueprintId[];
   ownedFarmAnimals?: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'>;
+  ownedPets?: OwnedPetState[];
   civic: {
     completedDecreeIds: DecreeId[];
     completedWorkIds: CivicWorkId[];
