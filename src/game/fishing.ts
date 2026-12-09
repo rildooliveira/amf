@@ -92,20 +92,36 @@ export class FishingMinigameSystem {
     hasBait: boolean;
     isEveningOrNight: boolean;
     isShadowDay: boolean;
+    isFoggy?: boolean;
     catchingCard10: boolean;
   }): void {
     this.active = true;
     this.isCard10Catch = options.catchingCard10;
 
-    // Select fish species weighted by time of day & bait
+    // Select fish species weighted by time of day, weather (Fog boosts rare fish!) & bait
     if (options.catchingCard10) {
       this.fishDef = FISH_SPECIES[2];
     } else {
-      const canCatchGhost = options.isEveningOrNight || options.isShadowDay;
+      const canCatchGhost =
+        options.isEveningOrNight || options.isShadowDay || Boolean(options.isFoggy);
       const roll = Math.random();
-      if (canCatchGhost && roll < (options.hasBait ? 0.34 : 0.22)) {
+      const ghostChance = options.isFoggy
+        ? options.hasBait
+          ? 0.48
+          : 0.36
+        : options.hasBait
+        ? 0.34
+        : 0.22;
+      const catfishChance = options.isFoggy
+        ? options.hasBait
+          ? 0.84
+          : 0.72
+        : options.hasBait
+        ? 0.72
+        : 0.56;
+      if (canCatchGhost && roll < ghostChance) {
         this.fishDef = FISH_SPECIES[2];
-      } else if (roll < (options.hasBait ? 0.72 : 0.56)) {
+      } else if (roll < catfishChance) {
         this.fishDef = FISH_SPECIES[1];
       } else {
         this.fishDef = FISH_SPECIES[0];

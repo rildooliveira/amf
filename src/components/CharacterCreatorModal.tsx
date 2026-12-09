@@ -39,9 +39,8 @@ import {
 import {
   getBodyScaleX,
   getBodyScaleY,
-  getBodySheetUrl,
+  getCompletePlayerSheetUrl,
   getCustomizedPlayerSheet,
-  getHeadStripUrl,
 } from '../playerCustomizer';
 import { ControlPromptBadge } from './ControlPrompts';
 
@@ -67,20 +66,6 @@ interface CharacterCreatorModalProps {
 }
 
 const PREVIEW_DIRECTIONS: readonly Direction[] = ['south', 'west', 'east', 'north'];
-
-const BODY_SHEET_URLS: Record<BodyTypeId, string> = {
-  slim: getBodySheetUrl('slim'),
-  corpulento: getBodySheetUrl('corpulento'),
-  forte: getBodySheetUrl('forte'),
-  gordo: getBodySheetUrl('gordo'),
-};
-
-const HEAD_STRIP_URLS: Record<HairStyleId, string> = {
-  short: getHeadStripUrl('short'),
-  long: getHeadStripUrl('long'),
-  curly: getHeadStripUrl('curly'),
-  bun: getHeadStripUrl('bun'),
-};
 
 const PREVIEW_DIR_ROW: Record<Direction, number> = {
   south: 0,
@@ -117,42 +102,44 @@ export function CharacterCreatorModal({
 }: CharacterCreatorModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const bodySheetCacheRef = useRef<Partial<Record<BodyTypeId, HTMLImageElement>>>({});
-  const headCacheRef = useRef<Partial<Record<HairStyleId, HTMLImageElement>>>({});
+  const completeSheetCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const [sheetReadyTick, setSheetReadyTick] = useState(0);
   const [selectedDirIdx, setSelectedDirIdx] = useState(0);
   const [autoRotate, setAutoRotate] = useState(true);
 
-  // Preload all 4 headless body biotipos + all 4 complete 4-direction heads with integrated hair
+  const activeSheetUrl = getCompletePlayerSheetUrl(appearance);
+
+  // Load the exact complete 4x4 protagonist spritesheet on demand & cache all viewed combinations
   useEffect(() => {
     let mounted = true;
-    (Object.keys(BODY_SHEET_URLS) as BodyTypeId[]).forEach((bodyId) => {
-      if (bodySheetCacheRef.current[bodyId]) return;
-      const bodyImg = new Image();
-      bodyImg.onload = () => {
-        if (!mounted) return;
-        bodySheetCacheRef.current[bodyId] = bodyImg;
-        setSheetReadyTick((n) => n + 1);
-      };
-      bodyImg.src = BODY_SHEET_URLS[bodyId];
-    });
-
-    (Object.keys(HEAD_STRIP_URLS) as HairStyleId[]).forEach((style) => {
-      if (headCacheRef.current[style]) return;
+    const ensureLoaded = (url: string) => {
+      if (completeSheetCacheRef.current[url]) return;
       const img = new Image();
       img.onload = () => {
         if (!mounted) return;
-        headCacheRef.current[style] = img;
+        completeSheetCacheRef.current[url] = img;
         setSheetReadyTick((n) => n + 1);
       };
-      img.src = HEAD_STRIP_URLS[style];
-    });
+      img.src = url;
+    };
+
+    ensureLoaded(activeSheetUrl);
+    // Warm the 5 hair colors for the currently chosen gender & length for instant clicks
+    for (const pal of HAIR_COLOR_PALETTES) {
+      ensureLoaded(
+        getCompletePlayerSheetUrl({
+          gender: appearance.gender,
+          hairStyle: appearance.hairStyle,
+          hairColor: pal.id,
+        })
+      );
+    }
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [activeSheetUrl, appearance.gender, appearance.hairStyle]);
 
-  // Live 3x animated pixel-art preview using the modular headless body + full 4-dir head sheet
+  // Live 3x animated pixel-art preview using ONE complete 512x512 4x4 spritesheet
   useEffect(() => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
@@ -160,15 +147,10 @@ export function CharacterCreatorModal({
     if (!ctx) return;
 
     const normBody = normalizeBodyType(appearance.bodyType);
-    const normHead = normalizeHairStyle(appearance.hairStyle);
-    const bodySheet =
-      bodySheetCacheRef.current[normBody] ??
-      bodySheetCacheRef.current.slim ??
-      null;
-    const headStrip = headCacheRef.current[normHead] ?? headCacheRef.current.short ?? null;
+    const completeImg = completeSheetCacheRef.current[activeSheetUrl] ?? null;
     const customSheet =
-      bodySheet && bodySheet.complete && bodySheet.naturalWidth >= 256
-        ? getCustomizedPlayerSheet(bodySheet, appearance, headStrip, null)
+      completeImg && completeImg.complete && completeImg.naturalWidth >= 256
+        ? getCustomizedPlayerSheet(completeImg, appearance, null)
         : null;
     const bodyScaleX = getBodyScaleX(normBody);
     const bodyScaleY = getBodyScaleY(normBody);
@@ -229,7 +211,7 @@ export function CharacterCreatorModal({
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [appearance, selectedDirIdx, autoRotate, sheetReadyTick]);
+  }, [appearance, activeSheetUrl, selectedDirIdx, autoRotate, sheetReadyTick]);
 
   const genderLabel = (id: GenderId): string => {
     if (id === 'male') return t.genderMale;
@@ -533,7 +515,7 @@ export function CharacterCreatorModal({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-1">
+                  <div className="grid grid-cols-3 gap-1">
                     {BODY_TYPE_OPTIONS.map((b) => (
                       <button
                         key={b}
@@ -732,7 +714,7 @@ export function CharacterCreatorModal({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-1">
+                  <div className="grid grid-cols-2 gap-1">
                     {HAIR_STYLE_OPTIONS.map((styleId) => (
                       <button
                         key={styleId}

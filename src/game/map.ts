@@ -5140,6 +5140,21 @@ export class GameMap {
     }
   }
 
+  /**
+   * Stage 3A: Dense Fog mornings bloom all Swamp Mushrooms immediately for extra foraging!
+   */
+  public bloomFogSwampMushrooms(): number {
+    let bloomed = 0;
+    for (const p of this.props) {
+      if (p.harvestKind === 'swamp_mushroom') {
+        p.harvested = false;
+        p.regrowDaysLeft = 0;
+        bloomed += 1;
+      }
+    }
+    return bloomed;
+  }
+
   private addFlowerVase(x: number, y: number, variant = 0, solid = true): void {
     let col: Rect | undefined;
     if (solid) {

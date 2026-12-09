@@ -5,10 +5,8 @@ import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../int
 import {
   getBodyScaleX,
   getBodyScaleY,
-  getBodySheetKey,
+  getCompletePlayerSheetKey,
   getCustomizedPlayerSheet,
-  getHeadAssetKeyForStyle,
-  getPlayerBaseSheetKey,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
 import { TimeSnapshot } from '../time';
@@ -1038,9 +1036,12 @@ export class Renderer {
     ctx.save();
     ctx.translate(-this.camX, -this.camY);
 
-    // 3. Dynamic tilled / watered soil tiles & animated rivers/brooks
+    // 3. Dynamic tilled / watered soil tiles & HD animated rivers/brooks + bridges
     if (isFarm || isGreenhouse) {
       if (isFarm) {
+        if (timeSnap.season === 'winter') {
+          this.drawWinterGroundOverlay(ctx, map);
+        }
         this.drawFarmRiverAnimation(ctx, map, time);
       }
       this.drawTilledPlots(ctx, farming, isGreenhouse);
@@ -1078,6 +1079,9 @@ export class Renderer {
         this.drawBarnGroundGlow(ctx, time);
       }
     } else if (map.id === 'square') {
+      if (timeSnap.season === 'winter') {
+        this.drawWinterGroundOverlay(ctx, map);
+      }
       this.drawFarmRiverAnimation(ctx, map, time);
       this.drawSquareDampSheen(ctx, time);
     } else if (
@@ -1085,13 +1089,25 @@ export class Renderer {
       map.id === 'woods' ||
       map.id === 'quarry' ||
       map.id === 'sewers' ||
-      map.id === 'swamp'
+      map.id === 'swamp' ||
+      map.id === 'graveyard' ||
+      map.id === 'gym'
     ) {
+      if (timeSnap.season === 'winter' && map.id !== 'sewers') {
+        this.drawWinterGroundOverlay(ctx, map);
+      }
       this.drawFarmRiverAnimation(ctx, map, time);
     } else if (map.id === 'waterfall') {
+      if (timeSnap.season === 'winter') {
+        this.drawWinterGroundOverlay(ctx, map);
+      }
       this.drawFarmRiverAnimation(ctx, map, time);
       this.drawWaterfallCascade(ctx, time);
     } else if (map.id === 'beach') {
+      if (timeSnap.season === 'winter') {
+        this.drawWinterGroundOverlay(ctx, map);
+      }
+      this.drawFarmRiverAnimation(ctx, map, time);
       this.drawBeachWaterAnimation(ctx, map, time, showGhostShipShimmer);
     } else if (isMines && mineFloorState) {
       this.drawMineFloorGroundFeatures(ctx, mineFloorState, time);
@@ -1421,8 +1437,12 @@ export class Renderer {
       this.drawChimneySmoke(ctx, map, time);
     }
     if (!isIndoor) {
-      this.drawFireflies(ctx, map, time);
-      // 10. Drifting low fog (#5B587A) intensified smoothly during twilight & night
+      this.drawFireflies(ctx, map, time, timeSnap.season);
+      // 9b. Stage 3A: Day 14 Grand Seasonal Festival decorations (bunting, river lanterns, gala garlands)
+      if (timeSnap.day === 14 && !isMines && map.id !== 'sewers') {
+        this.drawFestivalDecorations(ctx, map, timeSnap.season, time);
+      }
+      // 10. Drifting low fog (#5B587A) intensified smoothly during twilight, night & Fog weather
       this.drawEdgeFog(ctx, map, time, fogMultiplier);
       // 10b. Card #02 passive visual: subtle emerald shimmer drifting across misty nights
       if (cards.isUnlocked(2) && timeSnap.nightCardWindow) {
@@ -1431,6 +1451,11 @@ export class Renderer {
     }
 
     ctx.restore();
+
+    // 10c. Stage 3A: 60 FPS Screen-Space Seasonal Particles (Petals, Leaves, Snow) & Dynamic Weather (Rain, Storm, Dense Fog)
+    if (!isIndoor && !isMines && map.id !== 'sewers') {
+      this.drawSeasonalAndWeatherOverlay(ctx, timeSnap, time);
+    }
 
     // 11. Dynamic Cozy-Gothic Time-of-Day Lighting Layer (Morning -> Afternoon -> Twilight -> Night cutouts)
     this.drawDynamicLighting(
@@ -1511,7 +1536,9 @@ export class Renderer {
   }
 
   /**
-   * Animated sparkling current ripples along the natural Farm border river.
+   * Stage 3A: HD Continuous River with Worked Banks (`rio_margem_esquerda.png` / `rio_margem_direita.png`),
+   * Southward-Flowing Current (`rio_agua_correnteza.png`), and HD Stone-and-Wood Crossing Bridges
+   * (`rio_ponte_madeira_pedra.png`) across Waterfall -> Woods -> Square -> Swamp -> Beach -> Sea!
    */
   private drawFarmRiverAnimation(
     ctx: CanvasRenderingContext2D,
@@ -1519,48 +1546,398 @@ export class Renderer {
     time: number
   ): void {
     const T = map.tileSize;
+    const isSwamp = map.id === 'swamp';
+    const isBeach = map.id === 'beach';
+    const waterImg = this.assets.getImage('tileRioAgua');
+    const leftBankImg = this.assets.getImage('tileRioMargemEsq');
+    const rightBankImg = this.assets.getImage('tileRioMargemDir');
+    const bridgeImg = this.assets.getImage('tileRioPonte');
+    const hasWaterTile = Boolean(waterImg && waterImg.naturalWidth > 0);
+    const scrollPx = Math.floor((time * (isSwamp ? 18 : 28)) % T);
+
     for (let r = 0; r < map.rows; r++) {
+      // On Beach, only apply HD river rendering to the east river mouth (rows 0..13, cols 41..47)
+      if (isBeach && r >= 14) continue;
       for (let c = 0; c < map.cols; c++) {
+        if (isBeach && c < 41) continue;
         if (map.tiles[r]?.[c] !== TileType.Water) continue;
         const x = c * T;
         const y = r * T;
         if (
-          x + T < this.camX ||
-          x > this.camX + SCREEN.WIDTH ||
-          y + T < this.camY ||
-          y > this.camY + SCREEN.HEIGHT
+          x + T < this.camX - T ||
+          x > this.camX + SCREEN.WIDTH + T ||
+          y + T < this.camY - T ||
+          y > this.camY + SCREEN.HEIGHT + T
         ) {
           continue;
         }
-        const isSwamp = map.id === 'swamp';
+
+        const isLeftBank = c > 0 && map.tiles[r]?.[c - 1] !== TileType.Water;
+        const isRightBank = c < map.cols - 1 && map.tiles[r]?.[c + 1] !== TileType.Water;
+
+        // 1. Center flowing current using seamlessly vertically scrolled rio_agua_correnteza.png
+        if (hasWaterTile && waterImg) {
+          const sw = waterImg.naturalWidth;
+          const sh = waterImg.naturalHeight;
+          const frac = scrollPx / T;
+          const splitSrcY = Math.max(0, Math.min(sh, Math.round(sh * (1 - frac))));
+          ctx.imageSmoothingEnabled = false;
+          if (scrollPx > 0 && splitSrcY < sh) {
+            ctx.drawImage(
+              waterImg,
+              0,
+              splitSrcY,
+              sw,
+              sh - splitSrcY,
+              x,
+              y,
+              T,
+              scrollPx
+            );
+          }
+          if (scrollPx < T && splitSrcY > 0) {
+            ctx.drawImage(
+              waterImg,
+              0,
+              0,
+              sw,
+              splitSrcY,
+              x,
+              y + scrollPx,
+              T,
+              T - scrollPx
+            );
+          }
+        }
+
+        // 2. Worked HD Left & Right Riverbanks (grass, roots, stones, cattails & white foam)
+        if (isLeftBank && leftBankImg && leftBankImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            leftBankImg,
+            0,
+            0,
+            leftBankImg.naturalWidth,
+            leftBankImg.naturalHeight,
+            x,
+            y,
+            T,
+            T
+          );
+        } else if (isRightBank && rightBankImg && rightBankImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            rightBankImg,
+            0,
+            0,
+            rightBankImg.naturalWidth,
+            rightBankImg.naturalHeight,
+            x,
+            y,
+            T,
+            T
+          );
+        } else if (!hasWaterTile) {
+          // Procedural fallback if tile textures are still loading
+          if (r > 0 && map.tiles[r - 1]?.[c] !== TileType.Water) {
+            ctx.fillStyle = isSwamp ? '#2D4D38' : '#3B5C47';
+            ctx.fillRect(x, y, T, 4);
+          }
+          const drift = Math.floor((time * (isSwamp ? 12 : 18) + c * 9 + r * 7) % 24);
+          ctx.fillStyle = isSwamp ? 'rgba(118, 212, 158, 0.38)' : 'rgba(164, 216, 223, 0.45)';
+          ctx.fillRect(x + drift, y + 10 + ((c + r) % 3) * 4, 8, 2);
+        }
+
+        // Subtle emerald-moss bog overlay for the Mist Swamp river
         if (isSwamp) {
-          // Murky emerald-teal bog tint over swamp river waters
-          ctx.fillStyle = 'rgba(28, 76, 58, 0.34)';
+          ctx.fillStyle = 'rgba(24, 72, 54, 0.22)';
           ctx.fillRect(x, y, T, T);
         }
-        // Soft sandy/mossy river bank edge where water meets grass
-        if (r > 0 && map.tiles[r - 1]?.[c] !== TileType.Water) {
-          ctx.fillStyle = isSwamp ? '#2D4D38' : '#3B5C47';
-          ctx.fillRect(x, y, T, 4);
-          ctx.fillStyle = isSwamp ? 'rgba(138, 224, 178, 0.30)' : 'rgba(218, 240, 244, 0.34)';
-          const foam = Math.round(Math.sin(time * 2.2 + c * 0.9) * 1.5);
-          ctx.fillRect(x + 2, y + 4 + foam, T - 4, 2);
+
+        // Soft animated specular glint on the center flowing channel
+        if (!isLeftBank && !isRightBank) {
+          const glintY = Math.floor((time * (isSwamp ? 18 : 28) + c * 11 + r * 17) % (T - 4));
+          ctx.fillStyle = isSwamp ? 'rgba(176, 245, 206, 0.24)' : 'rgba(232, 248, 252, 0.30)';
+          ctx.fillRect(x + 6 + ((c * 7 + r * 5) % 14), y + glintY, 6, 2);
         }
-        if (c < map.cols - 1 && map.tiles[r]?.[c + 1] !== TileType.Water) {
-          ctx.fillStyle = isSwamp ? '#2D4D38' : '#3B5C47';
-          ctx.fillRect(x + T - 4, y, 4, T);
-          ctx.fillStyle = isSwamp ? 'rgba(138, 224, 178, 0.28)' : 'rgba(218, 240, 244, 0.32)';
-          const foamX = Math.round(Math.cos(time * 2.1 + r * 0.8) * 1.5);
-          ctx.fillRect(x + T - 6 + foamX, y + 2, 2, T - 4);
-        }
-        // Flowing current shimmer lines
-        const drift = Math.floor((time * (isSwamp ? 12 : 18) + c * 9 + r * 7) % 24);
-        ctx.fillStyle = isSwamp ? 'rgba(118, 212, 158, 0.38)' : 'rgba(164, 216, 223, 0.45)';
-        ctx.fillRect(x + drift, y + 10 + ((c + r) % 3) * 4, 8, 2);
-        ctx.fillStyle = isSwamp ? 'rgba(196, 248, 212, 0.26)' : 'rgba(232, 248, 250, 0.32)';
-        ctx.fillRect(x + ((drift + 14) % 22), y + 21, 5, 1);
       }
     }
+
+    // 3. HD Stone-and-Wood River Bridges (`rio_ponte_madeira_pedra.png`) over main crossings
+    if (bridgeImg && bridgeImg.naturalWidth > 0) {
+      const bridges: Array<{ x: number; y: number; w: number; h: number }> = [];
+      if (map.id === 'square') {
+        bridges.push(
+          { x: 41.4 * T, y: 9.7 * T, w: 6.2 * T, h: 2.6 * T },
+          { x: 41.4 * T, y: 14.7 * T, w: 6.2 * T, h: 2.6 * T }
+        );
+      } else if (map.id === 'beach') {
+        bridges.push({ x: 41.4 * T, y: 6.9 * T, w: 6.2 * T, h: 3.2 * T });
+      } else if (map.id === 'swamp') {
+        bridges.push({ x: 3.4 * T, y: 12.9 * T, w: 8.2 * T, h: 3.2 * T });
+      }
+
+      for (const b of bridges) {
+        if (
+          b.x + b.w < this.camX - 16 ||
+          b.x > this.camX + SCREEN.WIDTH + 16 ||
+          b.y + b.h < this.camY - 16 ||
+          b.y > this.camY + SCREEN.HEIGHT + 16
+        ) {
+          continue;
+        }
+        AssetManager.drawCrisp(
+          ctx,
+          bridgeImg,
+          0,
+          0,
+          bridgeImg.naturalWidth,
+          bridgeImg.naturalHeight,
+          Math.round(b.x),
+          Math.round(b.y),
+          Math.round(b.w),
+          Math.round(b.h)
+        );
+      }
+    }
+  }
+
+  /**
+   * Subtle crisp frost & snow sheen laid gently over outdoor ground tiles during Winter.
+   */
+  private drawWinterGroundOverlay(ctx: CanvasRenderingContext2D, map: GameMap): void {
+    const T = map.tileSize;
+    const startC = Math.max(0, Math.floor(this.camX / T));
+    const endC = Math.min(map.cols - 1, Math.ceil((this.camX + SCREEN.WIDTH) / T));
+    const startR = Math.max(0, Math.floor(this.camY / T));
+    const endR = Math.min(map.rows - 1, Math.ceil((this.camY + SCREEN.HEIGHT) / T));
+
+    ctx.save();
+    for (let r = startR; r <= endR; r++) {
+      for (let c = startC; c <= endC; c++) {
+        const tile = map.tiles[r]?.[c];
+        if (tile === TileType.Water || tile === TileType.WoodFloor) continue;
+        const x = c * T;
+        const y = r * T;
+        const seed = map.tileSeeds[r]?.[c] ?? 0;
+        ctx.fillStyle =
+          tile === TileType.Cobblestone || tile === TileType.Sand
+            ? 'rgba(220, 236, 252, 0.22)'
+            : 'rgba(228, 240, 255, 0.42)';
+        ctx.fillRect(x, y, T, T);
+        if (seed % 3 === 0) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.46)';
+          ctx.fillRect(x + (seed % 18) + 3, y + ((seed * 5) % 18) + 4, 8, 3);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Day 14 Grand Seasonal Festival world decorations (Spring bunting flags on Square,
+   * Summer glowing river lanterns, Autumn lantern garlands on Church/Graveyard, Winter Gala lights).
+   */
+  private drawFestivalDecorations(
+    ctx: CanvasRenderingContext2D,
+    map: GameMap,
+    season: TimeSnapshot['season'],
+    time: number
+  ): void {
+    const T = map.tileSize;
+    ctx.save();
+
+    if ((season === 'spring' || season === 'winter') && map.id === 'square') {
+      // Festive bunting flag lines strung across Central Square promenade
+      const colors =
+        season === 'spring'
+          ? ['#E85D75', '#D9B45B', '#3FE0A0', '#EFE4CE', '#7FB2C4']
+          : ['#D9B45B', '#EFE4CE', '#9CC4E8', '#E8A849', '#FFFFFF'];
+      const lines = [
+        { x1: 8 * T, y1: 11 * T, x2: 24 * T, y2: 11 * T },
+        { x1: 8 * T, y1: 16 * T, x2: 24 * T, y2: 16 * T },
+      ];
+      for (const ln of lines) {
+        ctx.strokeStyle = 'rgba(217, 180, 91, 0.72)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ln.x1, ln.y1);
+        ctx.quadraticCurveTo((ln.x1 + ln.x2) * 0.5, ln.y1 + 14, ln.x2, ln.y2);
+        ctx.stroke();
+
+        const count = 16;
+        for (let i = 1; i < count; i++) {
+          const u = i / count;
+          const fx = ln.x1 + (ln.x2 - ln.x1) * u;
+          const sag = Math.sin(u * Math.PI) * 7 + Math.sin(time * 2.5 + i) * 1.2;
+          const fy = ln.y1 + sag;
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.beginPath();
+          ctx.moveTo(fx - 4, fy);
+          ctx.lineTo(fx + 4, fy);
+          ctx.lineTo(fx, fy + 8);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    } else if (season === 'summer' && (map.id === 'square' || map.id === 'beach' || map.id === 'swamp')) {
+      // Glowing paper boats & floating lanterns drifting south along the river!
+      const riverCol = map.id === 'swamp' ? 7 : 44;
+      for (let i = 0; i < 8; i++) {
+        const lx = riverCol * T + Math.sin(time * 1.2 + i * 1.7) * 18;
+        const ly = ((time * 22 + i * 135) % (map.height - 64)) + 32;
+        const pulse = 0.75 + 0.25 * Math.sin(time * 3.5 + i);
+        ctx.fillStyle = `rgba(232, 168, 73, ${(0.32 * pulse).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#EFE4CE';
+        ctx.fillRect(Math.round(lx - 4), Math.round(ly - 2), 8, 5);
+        ctx.fillStyle = '#FFF0B8';
+        ctx.fillRect(Math.round(lx - 2), Math.round(ly - 4), 4, 4);
+      }
+    } else if (season === 'autumn' && (map.id === 'church' || map.id === 'graveyard')) {
+      // Floating emerald & amber Mist Lanterns hovering gently around Church Square & Graveyard
+      for (let i = 0; i < 12; i++) {
+        const lx = 8 * T + ((i * 89) % (28 * T));
+        const ly = 6 * T + ((i * 67) % (18 * T)) + Math.sin(time * 1.8 + i) * 5;
+        const isEmerald = i % 2 === 0;
+        ctx.fillStyle = isEmerald ? 'rgba(63, 224, 160, 0.3)' : 'rgba(232, 168, 73, 0.34)';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isEmerald ? '#A6FFE0' : '#FFF0B8';
+        ctx.fillRect(Math.round(lx - 2), Math.round(ly - 3), 5, 6);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 60 FPS Screen-Space Seasonal Particles (Spring petals, Autumn leaves, Winter snowflakes)
+   * and Dynamic Weather Layers (Rain streaks + splash rings, Storm lightning, Dense drifting Fog).
+   */
+  private drawSeasonalAndWeatherOverlay(
+    ctx: CanvasRenderingContext2D,
+    timeSnap: TimeSnapshot,
+    time: number
+  ): void {
+    const W = SCREEN.WIDTH;
+    const H = SCREEN.HEIGHT;
+    const { season, weather } = timeSnap;
+
+    ctx.save();
+
+    // 1. Seasonal Ambient Particles
+    if (season === 'spring' && weather !== 'storm') {
+      // Pink & ivory cherry/meadow petals drifting lazily on the spring breeze
+      for (let i = 0; i < 22; i++) {
+        const speedX = 16 + (i % 5) * 4;
+        const speedY = 14 + (i % 4) * 3.5;
+        const px = ((i * 73 + time * speedX + Math.sin(time * 1.4 + i) * 16) % (W + 20)) - 10;
+        const py = ((i * 47 + time * speedY) % (H + 20)) - 10;
+        const flutter = Math.sin(time * 4.5 + i * 1.9);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 240, 244, 0.78)' : 'rgba(244, 178, 200, 0.76)';
+        ctx.fillRect(Math.round(px), Math.round(py), flutter > 0 ? 3 : 2, 2);
+      }
+    } else if (season === 'autumn') {
+      // Warm amber, crimson & terracotta dry autumn leaves falling & swaying
+      const leafColors = ['#D97B38', '#B84A2E', '#E8A849', '#8E3824'];
+      for (let i = 0; i < 24; i++) {
+        const speedX = 18 + (i % 4) * 5;
+        const speedY = 20 + (i % 5) * 4;
+        const px = ((i * 61 + time * speedX + Math.sin(time * 2.1 + i) * 20) % (W + 24)) - 12;
+        const py = ((i * 53 + time * speedY) % (H + 24)) - 12;
+        ctx.fillStyle = leafColors[i % leafColors.length];
+        ctx.fillRect(Math.round(px), Math.round(py), 3, 2);
+        ctx.fillStyle = 'rgba(255, 224, 152, 0.45)';
+        ctx.fillRect(Math.round(px), Math.round(py), 1, 1);
+      }
+    } else if (season === 'winter') {
+      // Falling snowflakes (extra dense during Winter rain/snowstorm days!)
+      const count = weather === 'storm' ? 76 : weather === 'rain' ? 54 : 30;
+      const windX = weather === 'storm' ? -46 : -14;
+      for (let i = 0; i < count; i++) {
+        const speedY = (weather === 'storm' ? 56 : 28) + (i % 5) * 6;
+        const rawX = i * 41 + time * windX + Math.sin(time * 1.6 + i) * 12;
+        const px = ((rawX % (W + 20)) + (W + 20)) % (W + 20) - 10;
+        const py = ((i * 37 + time * speedY) % (H + 20)) - 10;
+        const size = i % 4 === 0 ? 2 : 1.5;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.88)' : 'rgba(214, 236, 255, 0.72)';
+        ctx.fillRect(Math.round(px), Math.round(py), Math.ceil(size), Math.ceil(size));
+      }
+    }
+
+    // 2. Dynamic Rain & Storm Streaks + Ground Splash Ripples (Spring / Summer / Autumn)
+    if (season !== 'winter' && (weather === 'rain' || weather === 'storm')) {
+      const isStorm = weather === 'storm';
+      const dropCount = isStorm ? 96 : 62;
+      const slantX = isStorm ? -6 : -3.5;
+      const dropLen = isStorm ? 12 : 9;
+      ctx.strokeStyle = isStorm ? 'rgba(196, 224, 246, 0.48)' : 'rgba(178, 214, 238, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < dropCount; i++) {
+        const speed = (isStorm ? 340 : 250) + (i % 5) * 28;
+        const rx = ((i * 59 + time * (isStorm ? -135 : -78)) % (W + 40) + (W + 40)) % (W + 40) - 20;
+        const ry = ((i * 43 + time * speed) % (H + 30)) - 15;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + slantX, ry + dropLen);
+      }
+      ctx.stroke();
+
+      // Tiny puddle splash rings on the ground
+      ctx.strokeStyle = 'rgba(218, 240, 255, 0.34)';
+      for (let i = 0; i < (isStorm ? 18 : 11); i++) {
+        const cycle = (time * 2.4 + i * 0.41) % 1;
+        const sx = ((i * 97 + Math.floor(time * 2.4 + i * 0.41) * 31) % (W - 32)) + 16;
+        const sy = ((i * 67 + Math.floor(time * 2.4 + i * 0.41) * 53) % (H - 48)) + 36;
+        const rad = 1.5 + cycle * 4.5;
+        ctx.globalAlpha = (1 - cycle) * 0.55;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, rad, rad * 0.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Occasional soft atmospheric lightning flash during Storm
+      if (isStorm) {
+        const flashCycle = time % 13.7;
+        if (flashCycle > 0.0 && flashCycle < 0.24) {
+          const flashAlpha = Math.sin((flashCycle / 0.24) * Math.PI) * 0.22;
+          ctx.fillStyle = `rgba(226, 240, 255, ${flashAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+    }
+
+    // 3. Dense Drifting Fog Layers (`weather === 'fog'`)
+    if (weather === 'fog') {
+      ctx.fillStyle = 'rgba(176, 184, 206, 0.14)';
+      ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 7; i++) {
+        const bw = 240 + (i % 3) * 80;
+        const bh = 64 + (i % 2) * 28;
+        const bx = ((time * (10 + i * 2.5) + i * 115) % (W + bw)) - bw;
+        const by = 24 + i * 48 + Math.sin(time * 0.6 + i) * 8;
+        const grad = ctx.createRadialGradient(
+          bx + bw * 0.5,
+          by + bh * 0.5,
+          8,
+          bx + bw * 0.5,
+          by + bh * 0.5,
+          bw * 0.5
+        );
+        grad.addColorStop(0, 'rgba(202, 212, 228, 0.26)');
+        grad.addColorStop(0.6, 'rgba(156, 168, 194, 0.12)');
+        grad.addColorStop(1, 'rgba(156, 168, 194, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(Math.round(bx), Math.round(by), bw, bh);
+      }
+    }
+
+    ctx.restore();
   }
 
   /**
@@ -6094,22 +6471,17 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Select the gender-matched bald paper-doll base sheet (male / female / other)
+    // Stage 3A: Load ONE 100% Complete 4x4 Protagonist Spritesheet directly (zero separate head/wig!)
+    const completeKey = getCompletePlayerSheetKey(player.appearance);
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
         ? 'playerFemaleSheet'
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
-    const bodySheetKey = getBodySheetKey(player.appearance.bodyType);
-    const baseGenderKey = getPlayerBaseSheetKey(player.appearance.gender);
     const sheetImg =
-      this.assets.getImage(bodySheetKey) ??
-      this.assets.getImage(baseGenderKey) ??
-      this.assets.getImage('playerBaseSheet') ??
+      this.assets.getImage(completeKey) ??
       this.assets.getImage(fallbackGenderKey);
-    const headAssetKey = getHeadAssetKeyForStyle(player.appearance.hairStyle);
-    const headStripImg = this.assets.getImage(headAssetKey);
 
     const facingNorthAction =
       player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
@@ -6182,7 +6554,6 @@ export class Renderer {
       const customSheet = getCustomizedPlayerSheet(
         sheetImg,
         player.appearance,
-        headStripImg,
         this.currentEquippedArmorId
       );
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
@@ -6509,14 +6880,22 @@ export class Renderer {
     }
   }
 
-  private drawFireflies(ctx: CanvasRenderingContext2D, map: GameMap, time: number): void {
+  private drawFireflies(
+    ctx: CanvasRenderingContext2D,
+    map: GameMap,
+    time: number,
+    season: TimeSnapshot['season'] = 'spring'
+  ): void {
     const isSwamp = map.id === 'swamp';
+    const summerBoost = season === 'summer' ? 1.28 : 1.0;
     for (const f of this.fireflies) {
       // Barn runic motes only belong on Deep-Root Farm & Mist Swamp
       if (f.isRune && map.id !== 'farm' && !isSwamp) continue;
+      // Winter suppresses warm meadow fireflies (keeps swamp/barn runes magical)
+      if (season === 'winter' && !f.isRune && !isSwamp) continue;
       const x = Math.round(f.baseX + Math.cos(time * f.speed + f.phase) * f.radiusX);
       const y = Math.round(f.baseY + Math.sin(time * f.speed * 1.3 + f.phase) * f.radiusY);
-      const glow = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.1 + f.phase));
+      const glow = Math.min(1, (0.35 + 0.65 * Math.abs(Math.sin(time * 2.1 + f.phase))) * summerBoost);
 
       if (f.isRune || isSwamp) {
         ctx.fillStyle = `rgba(63, 224, 160, ${(glow * 0.42).toFixed(2)})`;
@@ -6524,7 +6903,7 @@ export class Renderer {
         ctx.fillStyle = `rgba(182, 255, 210, ${glow.toFixed(2)})`;
         ctx.fillRect(x, y, 2, 2);
       } else {
-        ctx.fillStyle = `rgba(232, 168, 73, ${(glow * 0.3).toFixed(2)})`;
+        ctx.fillStyle = `rgba(232, 168, 73, ${(glow * 0.34).toFixed(2)})`;
         ctx.fillRect(x - 1, y - 1, 4, 4);
         ctx.fillStyle = `rgba(255, 240, 184, ${glow.toFixed(2)})`;
         ctx.fillRect(x, y, 2, 2);
@@ -6611,6 +6990,38 @@ export class Renderer {
       tintG = 42;
       tintB = 56;
       darknessAlpha = 0.6 + 0.12 * t;
+    }
+
+    // Stage 3A: Seasonal Daylight Atmosphere & Cloudy Rain/Storm Tint (outdoors only)
+    if (!isMines && !interiorDef && minutes < 18 * 60) {
+      if (timeSnap.season === 'summer') {
+        tintR = 248;
+        tintG = 198;
+        tintB = 96;
+        darknessAlpha = Math.max(darknessAlpha, 0.08);
+      } else if (timeSnap.season === 'autumn') {
+        tintR = 214;
+        tintG = 128;
+        tintB = 64;
+        darknessAlpha = Math.max(darknessAlpha, 0.12);
+      } else if (timeSnap.season === 'winter') {
+        tintR = 144;
+        tintG = 186;
+        tintB = 228;
+        darknessAlpha = Math.max(darknessAlpha, 0.14);
+      }
+
+      if (timeSnap.weather === 'rain') {
+        tintR = Math.round(tintR * 0.55 + 48 * 0.45);
+        tintG = Math.round(tintG * 0.55 + 66 * 0.45);
+        tintB = Math.round(tintB * 0.55 + 92 * 0.45);
+        darknessAlpha = Math.max(darknessAlpha, 0.22);
+      } else if (timeSnap.weather === 'storm') {
+        tintR = 34;
+        tintG = 48;
+        tintB = 72;
+        darknessAlpha = Math.max(darknessAlpha, 0.34);
+      }
     }
 
     // Collect active dynamic light sources in screen space

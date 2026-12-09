@@ -1,8 +1,10 @@
-import { CheckCircle2, Coins, Landmark, Scale, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { Calendar, CheckCircle2, Coins, Landmark, Scale, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { getWeatherLabel } from '../data/calendar';
 import { CivicWorkId, DecreeId, ECONOMY_DATA } from '../data/economy';
 import { CivicBoardTab, GameSnapshot } from '../game/config';
 import { ITEM_CATALOG } from '../game/farming';
 import { TranslationDictionary } from '../game/i18n';
+import { WeatherGlyph } from './CalendarModal';
 import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
 
@@ -10,6 +12,7 @@ interface CivicBoardModalProps {
   snapshot: GameSnapshot;
   t: TranslationDictionary;
   onClose: () => void;
+  onOpenCalendar?: () => void;
   onSelectTab: (tab: CivicBoardTab) => void;
   onSelectIndex: (index: number) => void;
   onDeliverDecree: (decreeId: DecreeId) => void;
@@ -25,6 +28,7 @@ export function CivicBoardModal({
   snapshot,
   t,
   onClose,
+  onOpenCalendar,
   onSelectTab,
   onSelectIndex,
   onDeliverDecree,
@@ -147,6 +151,33 @@ export function CivicBoardModal({
           </button>
 
           <ControlPromptBadge isXbox={isXbox} xboxButton="RB" keyboardKey="E" />
+
+          {/* Stage 3A: Tomorrow Weather Forecast + Monthly Calendar [C] shortcut on Square Notice Board */}
+          <div className="ml-auto flex items-center gap-2 bg-[#1D1816] border border-[#4A3528] px-2.5 py-1">
+            <span className="inline-flex items-center gap-1 font-pixel text-[10px] text-[#EFE4CE]/85 whitespace-nowrap">
+              <WeatherGlyph
+                weather={snapshot.tomorrowWeather}
+                season={snapshot.season}
+                className="w-3.5 h-3.5"
+              />
+              <span>
+                {lang === 'pt-BR' ? 'Amanhã: ' : 'Tomorrow: '}
+                <strong className="text-[#D9B45B]">
+                  {getWeatherLabel(snapshot.tomorrowWeather, snapshot.season, lang)}
+                </strong>
+              </span>
+            </span>
+            {onOpenCalendar && (
+              <button
+                type="button"
+                onClick={onOpenCalendar}
+                className="cursor-pointer px-2 py-0.5 bg-[#352B25] border border-[#D9B45B] text-[#D9B45B] hover:bg-[#D9B45B] hover:text-[#241E1C] font-pixel text-[10px] inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <Calendar className="w-3 h-3" aria-hidden="true" />
+                <span>{lang === 'pt-BR' ? 'Calendário [C]' : 'Calendar [C]'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* ================= TAB 1: TOWN HALL DECREES ================= */}

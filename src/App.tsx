@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Baby,
   Backpack,
+  Cake,
+  Calendar,
   Compass,
   Flame,
   Gamepad2,
@@ -27,9 +29,11 @@ import {
   DEFAULT_UNLOCKED_EXPANSIONS,
 } from './equipment';
 import { getInteriorDefinition } from './interiors';
+import { CalendarModal, WeatherGlyph } from './components/CalendarModal';
 import { CardArtwork } from './components/CardArtFallback';
 import { CharacterCreatorModal } from './components/CharacterCreatorModal';
 import { CivicBoardModal } from './components/CivicBoardModal';
+import { getFestivalForSeason, getWeatherLabel } from './data/calendar';
 import { DynamicControlLegend } from './components/ControlPrompts';
 import { CraftingModal } from './components/CraftingModal';
 import { DialogueBox } from './components/DialogueBox';
@@ -128,6 +132,12 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   weekdayIndex: 0,
   dayPhase: 'morning',
   lanternActive: false,
+  weather: 'sunny',
+  tomorrowWeather: 'sunny',
+  calendarOpen: false,
+  todayBirthdayNpcIds: [],
+  todayFestivalId: null,
+  festivalCompletedThisSeason: false,
   sleepPromptOpen: false,
   sleepFocus: 'yes',
   daySummary: null,
@@ -421,6 +431,7 @@ export default function App() {
     snapshot.dialogue !== null ||
     snapshot.ledgerOpen ||
     snapshot.worldMapOpen ||
+    snapshot.calendarOpen ||
     snapshot.chestOpen ||
     snapshot.cookingOpen ||
     snapshot.salonOpen ||
@@ -800,7 +811,7 @@ export default function App() {
                 <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
                   <div className="parchment-frame px-3 py-1.5 sm:px-3.5 sm:py-2 min-w-[clamp(155px,19vw,234px)] flex flex-col gap-1">
                     {/* Clock + Season & Day */}
-                    <div className="flex items-center justify-between gap-3 leading-none">
+                    <div className="flex items-center justify-between gap-2 leading-none">
                       <span className="inline-flex items-center gap-1.5 font-pixel font-bold text-[#EFE4CE] tabular-nums text-[clamp(0.76rem,1.25vw,1rem)]">
                         {isNightPhase ? (
                           <Moon className="w-3.5 h-3.5 text-[#3FE0A0]" aria-hidden="true" />
@@ -815,9 +826,41 @@ export default function App() {
                       </span>
                     </div>
 
-                    {/* Civic Weekday */}
-                    <div className="font-pixel text-[#D9B45B] leading-none whitespace-nowrap text-[clamp(0.54rem,0.84vw,0.72rem)]">
-                      {weekdayLabel}
+                    {/* Civic Weekday + Dynamic Weather Icon + Calendar [C] shortcut */}
+                    <div className="flex items-center justify-between gap-2 leading-none">
+                      <span className="font-pixel text-[#D9B45B] whitespace-nowrap text-[clamp(0.54rem,0.84vw,0.72rem)]">
+                        {weekdayLabel}
+                      </span>
+
+                      <div className="inline-flex items-center gap-1.5">
+                        <span
+                          className="inline-flex items-center gap-1 font-pixel text-[#EFE4CE]/90 whitespace-nowrap text-[clamp(0.52rem,0.8vw,0.68rem)]"
+                          title={getWeatherLabel(snapshot.weather, snapshot.season, snapshot.language)}
+                        >
+                          <WeatherGlyph
+                            weather={snapshot.weather}
+                            season={snapshot.season}
+                            className="w-3.5 h-3.5"
+                          />
+                          <span>
+                            {getWeatherLabel(snapshot.weather, snapshot.season, snapshot.language)}
+                          </span>
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => engineRef.current?.toggleCalendar(true)}
+                          title={
+                            snapshot.language === 'pt-BR'
+                              ? 'Calendário, Clima & Festivais [C]'
+                              : 'Calendar, Weather & Festivals [C]'
+                          }
+                          className="cursor-pointer inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-[#2A221D] border border-[#D9B45B]/55 hover:border-[#D9B45B] text-[#D9B45B] hover:text-[#EFE4CE] font-pixel text-[clamp(0.48rem,0.74vw,0.62rem)] transition-colors"
+                        >
+                          <Calendar className="w-3 h-3" aria-hidden="true" />
+                          <span>[C]</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Ledger Divider + Gold + Civic Seals */}
@@ -948,6 +991,41 @@ export default function App() {
                       );
                     })()}
                   </div>
+
+                  {/* Subtle Today's Birthday & Seasonal Festival HUD Notices */}
+                  {!anyBlockingModal && snapshot.todayBirthdayNpcIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.toggleCalendar(true)}
+                      className="parchment-frame cursor-pointer px-2.5 py-1 border border-[#E8A849]/90 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#EFE4CE] hover:border-[#D9B45B] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Cake className="w-3.5 h-3.5 text-[#E8A849] shrink-0" aria-hidden="true" />
+                      <span>
+                        {snapshot.language === 'pt-BR'
+                          ? `Hoje é aniversário de ${snapshot.todayBirthdayNpcIds
+                              .map((id) => NPC_CATALOG[id]?.names['pt-BR'] ?? id)
+                              .join(' & ')}!`
+                          : `Today is ${snapshot.todayBirthdayNpcIds
+                              .map((id) => NPC_CATALOG[id]?.names.en ?? id)
+                              .join(' & ')}'s birthday!`}
+                      </span>
+                    </button>
+                  )}
+
+                  {!anyBlockingModal && snapshot.todayFestivalId && !snapshot.festivalCompletedThisSeason && (
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.toggleCalendar(true)}
+                      className="parchment-cta cursor-pointer px-2.5 py-1 border border-[#D9B45B] font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#EFE4CE] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#D9B45B] shrink-0" aria-hidden="true" />
+                      <span>
+                        {snapshot.language === 'pt-BR'
+                          ? `Festival Hoje: ${getFestivalForSeason(snapshot.season).titles['pt-BR']} [C]`
+                          : `Festival Today: ${getFestivalForSeason(snapshot.season).titles.en} [C]`}
+                      </span>
+                    </button>
+                  )}
 
                   {/* Active Gameplay Buff Badges (Mounted Horse + Fish Stew Speed Buff) + Debug Shortcuts */}
                   {!anyBlockingModal && (
@@ -1430,10 +1508,25 @@ export default function App() {
                   snapshot={snapshot}
                   t={t}
                   onClose={() => engineRef.current?.closeCivicBoard()}
+                  onOpenCalendar={() => {
+                    engineRef.current?.closeCivicBoard();
+                    engineRef.current?.toggleCalendar(true);
+                  }}
                   onSelectTab={(tab) => engineRef.current?.setCivicBoardTab(tab)}
                   onSelectIndex={(idx) => engineRef.current?.selectCivicBoardIndex(idx)}
                   onDeliverDecree={(id) => engineRef.current?.deliverDecree(id)}
                   onBuildWork={(id) => engineRef.current?.buildCivicWork(id)}
+                />
+              )}
+
+              {/* ================= MONTHLY CALENDAR, 4 SEASONAL FESTIVALS & NPC BIRTHDAYS ([C]) ================= */}
+              {snapshot.calendarOpen && (
+                <CalendarModal
+                  snapshot={snapshot}
+                  onClose={() => engineRef.current?.closeCalendar()}
+                  onJoinFestival={(partnerNpcId) =>
+                    engineRef.current?.participateInCurrentFestival(partnerNpcId)
+                  }
                 />
               )}
 

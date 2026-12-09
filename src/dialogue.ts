@@ -1,7 +1,7 @@
 import { AssetKey } from './assetManager';
 import type { GenderId } from './characterCreator';
 import { Language } from './game/config';
-import { ItemId } from './game/farming';
+import { ITEM_CATALOG, ItemId } from './game/farming';
 import { formatDialogue, PlayerIdentityContext } from './pronouns';
 import { GiftReactionTier, NPC_CATALOG, NpcId, ReputationKind } from './relationships';
 
@@ -2664,3 +2664,182 @@ export function buildNpcProgressiveStoryDialogue(
     },
   };
 }
+
+/**
+ * Stage 3A: Exclusive birthday gift thank-you dialogue (3x affinity bonus!).
+ */
+export function buildBirthdayGiftReactionDialogue(
+  npcId: NpcId,
+  itemId: ItemId,
+  tier: 'love' | 'like' | 'neutral'
+): Record<string, DialogueNode> {
+  const itemDef = ITEM_CATALOG[itemId];
+  const itemPt = itemDef?.names['pt-BR'] ?? itemId;
+  const itemEn = itemDef?.names.en ?? itemId;
+
+  const ptLine =
+    tier === 'love'
+      ? `Oh, meu coração! Você lembrou do meu aniversário e ainda trouxe ${itemPt}, {name}?! Esse é o melhor presente que eu poderia sonhar em Cinzaverde! Obrigado(a) de todo coração!`
+      : `Que surpresa maravilhosa, {name}! Você lembrou do meu aniversário e trouxe ${itemPt}! Isso aqueceu meu dia inteiro aqui no vale — muito obrigado(a)!`;
+
+  const enLine =
+    tier === 'love'
+      ? `Oh, my heart! You remembered my birthday and even brought ${itemEn}, {name}?! That is the best gift I could ever dream of in Cinzaverde! Thank you with all my heart!`
+      : `What a wonderful surprise, {name}! You remembered my birthday and brought ${itemEn}! That warmed my whole day here in the valley—thank you so much!`;
+
+  return {
+    bday_gift: {
+      id: 'bday_gift',
+      speakerId: npcId,
+      expression: 'happy',
+      text: { 'pt-BR': ptLine, en: enLine },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Stage 3A: Celebratory bilingual dialogues for the 4 Seasonal Festivals (Day 14 of each season).
+ */
+export function buildFestivalCelebrationDialogue(
+  season: 'spring' | 'summer' | 'autumn' | 'winter',
+  partnerNpcId?: NpcId
+): Record<string, DialogueNode> {
+  if (season === 'spring') {
+    return {
+      fest_1: {
+        id: 'fest_1',
+        speakerId: 'clara',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'A Feira da Colheita está radiante hoje, {name}! As bancas da Praça Central estão cobertas de flores frescas, pão quentinho e a música dos vizinhos celebrando a Primavera!',
+          en: 'The Harvest Fair is glowing today, {name}! The Central Square stalls are draped in fresh blossoms, warm bread, and neighbors celebrating Spring together!',
+        },
+        nextNodeId: 'fest_2',
+      },
+      fest_2: {
+        id: 'fest_2',
+        speakerId: 'bartolomeu',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Em nome de toda Cinzaverde, {name}, agradecemos pelo seu empenho na Fazenda Raiz-Funda! Aceite o prêmio oficial da Feira: +250 moedas e 1 Selo Cívico pela prosperidade do vale!',
+          en: 'On behalf of all Cinzaverde, {name}, we thank you for revitalizing Deep-Root Farm! Please accept the official Fair prize: +250 gold and 1 Civic Seal for the valley’s prosperity!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (season === 'summer') {
+    return {
+      fest_1: {
+        id: 'fest_1',
+        speakerId: 'mateus',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Olha o rio brilhando, {name}! A Regata das Lanternas de Verão encheu a correnteza de barquinhos iluminados descendo da Cachoeira até a Praia!',
+          en: 'Look at the river shining, {name}! The Summer Lantern Regatta filled the current with glowing little boats drifting all the way from the Waterfall to the Beach!',
+        },
+        nextNodeId: 'fest_2',
+      },
+      fest_2: {
+        id: 'fest_2',
+        speakerId: 'sofia',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Teu barquinho venceu a curva da ponte com folga, {name}! Toma aqui +200 moedas do prêmio da Regata e uma brisa marítima que renovou toda a sua Energia!',
+          en: 'Your lantern boat cleared the bridge bend in first place, {name}! Here is +200 gold from the Regatta prize and a sea breeze that restored your Energy to full!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (season === 'autumn') {
+    return {
+      fest_1: {
+        id: 'fest_1',
+        speakerId: 'tenorio',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Na Noite das Lanternas da Bruma, {name}, acendemos velas douradas da Igreja até o Cemitério em memória de Alistair e dos fundadores de Cinzaverde. A paz no ar hoje é comovente.',
+          en: 'On the Night of Mist Lanterns, {name}, we light golden candles from the Church to the Graveyard in memory of Alistair and Cinzaverde’s founders. The peace in the air tonight is deeply moving.',
+        },
+        nextNodeId: 'fest_2',
+      },
+      fest_2: {
+        id: 'fest_2',
+        speakerId: 'vespera',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'A névoa de Outono sussurrou seu nome entre as lanternas, {name}. Leve este Elixir de Clareza da Bruma e +250 moedas como bênção da noite mais mística do vale!',
+          en: 'The Autumn mist whispered your name among the lanterns, {name}. Take this Mist Clarity Elixir and +250 gold as a blessing of the valley’s most mystical night!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  // Winter: Baile de Gala da Névoa (with optional romantic dance partner!)
+  const partnerNamePt = partnerNpcId ? NPC_CATALOG[partnerNpcId]?.names['pt-BR'] : null;
+  const partnerNameEn = partnerNpcId ? NPC_CATALOG[partnerNpcId]?.names.en : null;
+
+  if (partnerNpcId && partnerNamePt && partnerNameEn) {
+    return {
+      fest_1: {
+        id: 'fest_1',
+        speakerId: 'samira',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'O Baile de Gala da Névoa está um espetáculo sob a neve, {name}! A Praça Central nunca brilhou tanto — e olha quem está esperando por uma valsa contigo...',
+          en: 'The Winter Mist Gala Ball is dazzling under the snowfall, {name}! Central Square has never sparkled like this—and look who is waiting to share a waltz with you...',
+        },
+        nextNodeId: 'fest_2',
+      },
+      fest_2: {
+        id: 'fest_2',
+        speakerId: partnerNpcId,
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Dançar contigo sob os flocos de neve, {name}, fez este inverno parecer o mais quente da minha vida... Obrigado(a) por escolher passar a noite do Baile comigo. Nunca vou esquecer este momento. ♥',
+          en: 'Dancing with you under the falling snow, {name}, made this winter feel like the warmest of my life... Thank you for choosing to spend the Gala night with me. I will never forget this moment. ♥',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    fest_1: {
+      id: 'fest_1',
+      speakerId: 'samira',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Que noite inesquecível no Baile de Gala da Névoa, {name}! Luzes douradas, neve caindo devagar e todos os moradores de Cinzaverde brindando juntos!',
+        en: 'What an unforgettable night at the Mist Gala Ball, {name}! Golden lights, soft falling snow, and all of Cinzaverde raising a toast together!',
+      },
+      nextNodeId: 'fest_2',
+    },
+    fest_2: {
+      id: 'fest_2',
+      speakerId: 'valentin',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Seu visual está impecável sob as luzes do baile, {name}! Toda a cidade ganhou afinidade contigo esta noite — e leve +300 moedas do sorteio festivo de Inverno!',
+        en: 'Your look is radiant under the gala lights, {name}! The entire town grew closer to you tonight—and take +300 gold from the Winter festival raffle!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+

@@ -1,8 +1,10 @@
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
 export type DayPhase = 'morning' | 'afternoon' | 'twilight' | 'night';
+export type WeatherId = 'sunny' | 'rain' | 'storm' | 'fog';
 
 export const SEASONS_ORDER: readonly SeasonId[] = ['spring', 'summer', 'autumn', 'winter'];
 export const DAYS_PER_SEASON = 28;
+export const FESTIVAL_DAY = 14;
 
 export const TIME_CONSTANTS = {
   START_MINUTES: 6 * 60, // 06:00
@@ -22,8 +24,51 @@ export interface TimeSnapshot {
   year: number;
   weekdayIndex: number; // 0 (Mon/Seg) .. 6 (Sun/Dom)
   phase: DayPhase;
+  weather: WeatherId;
+  tomorrowWeather: WeatherId;
   lanternActive: boolean;
   nightCardWindow: boolean;
+}
+
+function isValidWeather(w: unknown): w is WeatherId {
+  return w === 'sunny' || w === 'rain' || w === 'storm' || w === 'fog';
+}
+
+/**
+ * Season-weighted weather generator:
+ * - Festival Day 14 always opens with clear skies so town festivals shine!
+ * - Spring: fresh sun & frequent gentle rain + occasional mist
+ * - Summer: vibrant sun & dramatic afternoon/day thunderstorms
+ * - Autumn: crisp amber sun, cozy rain & rich misty fog
+ * - Winter: crisp cold skies, snowfall (rain/storm) & frosted mist
+ */
+export function rollWeatherForDate(season: SeasonId, day: number): WeatherId {
+  if (day === FESTIVAL_DAY) {
+    return 'sunny';
+  }
+  const r = Math.random();
+  switch (season) {
+    case 'spring':
+      if (r < 0.48) return 'sunny';
+      if (r < 0.78) return 'rain';
+      if (r < 0.88) return 'storm';
+      return 'fog';
+    case 'summer':
+      if (r < 0.62) return 'sunny';
+      if (r < 0.78) return 'rain';
+      if (r < 0.94) return 'storm';
+      return 'fog';
+    case 'autumn':
+      if (r < 0.4) return 'sunny';
+      if (r < 0.65) return 'rain';
+      if (r < 0.75) return 'storm';
+      return 'fog';
+    case 'winter':
+      if (r < 0.42) return 'sunny';
+      if (r < 0.72) return 'rain';
+      if (r < 0.84) return 'storm';
+      return 'fog';
+  }
 }
 
 export class TimeManager {
@@ -33,6 +78,8 @@ export class TimeManager {
   private seasonIndex = 0;
   private year = 1;
   private totalDaysElapsed = 0;
+  private weather: WeatherId = 'sunny';
+  private tomorrowWeather: WeatherId = 'rain';
 
   public reset(): void {
     this.minutes = TIME_CONSTANTS.START_MINUTES;
@@ -41,11 +88,13 @@ export class TimeManager {
     this.seasonIndex = 0;
     this.year = 1;
     this.totalDaysElapsed = 0;
+    this.weather = 'sunny';
+    this.tomorrowWeather = rollWeatherForDate('spring', 2);
   }
 
   /**
    * Advances real-time accumulator when not paused.
-   * Returns true if the clock reached 02:00 (exhaustion sleep trigger).
+   * Returns true if the clock reached 00:00 (midnight fainting trigger).
    */
   public update(dt: number, paused: boolean): boolean {
     if (paused) return false;
@@ -66,8 +115,7 @@ export class TimeManager {
   }
 
   /**
-   * Debug/test shortcut ([T]): advances clock by +2 hours (clamped to 02:00).
-   * Returns true if exhaustion time (02:00) was reached.
+   * Debug/test shortcut ([T]): advances clock by +2 hours.
    */
   public advanceHours(hours = 2): boolean {
     this.accumulator = 0;
@@ -79,7 +127,8 @@ export class TimeManager {
   }
 
   /**
-   * Advances the calendar by 1 day (cycling 28-day seasons & 7-day civic week)
+   * Advances the calendar by 1 day (cycling 4 seasons of 28 days & 7-day civic week),
+   * promotes tomorrow's forecasted weather to today, rolls a new forecast for tomorrow,
    * and resets the clock to 06:00.
    */
   public advanceDay(): void {
@@ -92,6 +141,14 @@ export class TimeManager {
         this.year += 1;
       }
     }
+    const nextDay = this.day >= DAYS_PER_SEASON ? 1 : this.day + 1;
+    const nextSeason =
+      this.day >= DAYS_PER_SEASON
+        ? SEASONS_ORDER[(this.seasonIndex + 1) % SEASONS_ORDER.length]
+        : this.getSeason();
+
+    this.weather = this.day === FESTIVAL_DAY ? 'sunny' : this.tomorrowWeather;
+    this.tomorrowWeather = rollWeatherForDate(nextSeason, nextDay);
     this.minutes = TIME_CONSTANTS.START_MINUTES;
     this.accumulator = 0;
   }
@@ -110,6 +167,18 @@ export class TimeManager {
 
   public getYear(): number {
     return this.year;
+  }
+
+  public getWeather(): WeatherId {
+    return this.weather;
+  }
+
+  public getTomorrowWeather(): WeatherId {
+    return this.tomorrowWeather;
+  }
+
+  public setWeather(w: WeatherId): void {
+    this.weather = w;
   }
 
   /** 0 = Mon (Dia da Prefeitura), ..., 6 = Sun (Dia das Sombras) */
@@ -143,16 +212,20 @@ export class TimeManager {
   }
 
   /**
-   * Smooth atmospheric fog visibility multiplier: subtle in morning/afternoon,
-   * rising cleanly during twilight (17:00-20:00) and deepest at night (20:00-02:00).
+   * Smooth atmospheric fog visibility multiplier: boosted further on Fog & Storm days!
    */
   public getFogMultiplier(): number {
-    if (this.minutes < 16 * 60) return 0.65;
-    if (this.minutes < 20 * 60) {
+    let base = 0.65;
+    if (this.minutes >= 20 * 60) {
+      base = 1.65;
+    } else if (this.minutes >= 16 * 60) {
       const t = (this.minutes - 16 * 60) / (4 * 60);
-      return 0.65 + t * 0.95; // 0.65 -> 1.60
+      base = 0.65 + t * 0.95;
     }
-    return 1.65;
+    if (this.weather === 'fog') return base * 1.85;
+    if (this.weather === 'storm') return base * 1.25;
+    if (this.weather === 'rain') return base * 1.1;
+    return base;
   }
 
   public isEveningCardWindow(): boolean {
@@ -169,6 +242,8 @@ export class TimeManager {
     season: SeasonId;
     year: number;
     totalDaysElapsed: number;
+    weather: WeatherId;
+    tomorrowWeather: WeatherId;
   } {
     return {
       minutes: this.minutes,
@@ -176,6 +251,8 @@ export class TimeManager {
       season: this.getSeason(),
       year: this.year,
       totalDaysElapsed: this.totalDaysElapsed,
+      weather: this.weather,
+      tomorrowWeather: this.tomorrowWeather,
     };
   }
 
@@ -185,6 +262,8 @@ export class TimeManager {
     season: SeasonId;
     year: number;
     totalDaysElapsed: number;
+    weather?: WeatherId;
+    tomorrowWeather?: WeatherId;
   }): void {
     this.minutes = Math.max(
       TIME_CONSTANTS.START_MINUTES,
@@ -195,6 +274,15 @@ export class TimeManager {
     this.seasonIndex = sIdx >= 0 ? sIdx : 0;
     this.year = Math.max(1, Math.round(data.year ?? 1));
     this.totalDaysElapsed = Math.max(0, Math.round(data.totalDaysElapsed ?? 0));
+    this.weather = isValidWeather(data.weather) ? data.weather : 'sunny';
+    const nextDay = this.day >= DAYS_PER_SEASON ? 1 : this.day + 1;
+    const nextSeason =
+      this.day >= DAYS_PER_SEASON
+        ? SEASONS_ORDER[(this.seasonIndex + 1) % SEASONS_ORDER.length]
+        : this.getSeason();
+    this.tomorrowWeather = isValidWeather(data.tomorrowWeather)
+      ? data.tomorrowWeather
+      : rollWeatherForDate(nextSeason, nextDay);
     this.accumulator = 0;
   }
 
@@ -207,6 +295,8 @@ export class TimeManager {
       year: this.year,
       weekdayIndex: this.getWeekdayIndex(),
       phase: this.getPhase(),
+      weather: this.weather,
+      tomorrowWeather: this.tomorrowWeather,
       lanternActive: this.isLanternActive(),
       nightCardWindow: this.isNightCardWindow(),
     };

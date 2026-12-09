@@ -2511,6 +2511,20 @@ export class FarmingSystem {
     return grownCount;
   }
 
+  /**
+   * Stage 3A: Rain & Storm weather automatically waters 100% of outdoor tilled farm plots at dawn.
+   */
+  public waterAllFarmPlots(): number {
+    let wateredCount = 0;
+    this.tiles.forEach((tile) => {
+      if (tile.tilled) {
+        tile.watered = true;
+        wateredCount += 1;
+      }
+    });
+    return wateredCount;
+  }
+
   private computeGrowthStage(daysGrown: number, daysToMature: number): 0 | 1 | 2 | 3 | 4 {
     if (daysGrown >= daysToMature) return 4;
     if (daysGrown <= 0) return 0;

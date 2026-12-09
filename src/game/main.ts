@@ -42,6 +42,7 @@ import {
   buildBarnScene03Nodes,
   buildBartolomeuBark,
   buildBentoBark,
+  buildBirthdayGiftReactionDialogue,
   buildChurchOrGymNpcBark,
   buildCitizenDialogueNodes,
   buildClaraBark,
@@ -50,6 +51,7 @@ import {
   buildDatingScene,
   buildFamilyQuestScene,
   buildFamilyStartScene,
+  buildFestivalCelebrationDialogue,
   buildGideonBark,
   buildGiftReactionDialogue,
   buildHenriqueBark,
@@ -70,6 +72,12 @@ import {
   getPortraitAssetKey,
   RomanceNpcId,
 } from '../dialogue';
+import {
+  FESTIVAL_DAY,
+  getBirthdaysOn,
+  getFestivalForSeason,
+  isNpcBirthday,
+} from '../data/calendar';
 import {
   getPlushieDef,
   isPlushieItemId,
@@ -229,6 +237,7 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
 
 const PAUSE_OPTIONS: readonly PauseOptionId[] = [
   'resume',
+  'calendar',
   'volume_master',
   'volume_music',
   'volume_sfx',
@@ -428,6 +437,12 @@ export class GameEngine {
   private waterfallDateDoneToday = false;
   private stagecoachBonusDoneToday = false;
   private lastTavernEveningState: boolean | null = null;
+
+  // Stage 3A: Monthly Calendar, 4 Seasonal Festivals, NPC Birthdays & Storm Thunder Timer
+  private calendarOpen = false;
+  private completedFestivalKeys = new Set<string>();
+  private thunderTimer = 14;
+  private morningRainWateredCount = 0;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -703,6 +718,15 @@ export class GameEngine {
       weekdayIndex: timeSnap.weekdayIndex,
       dayPhase: timeSnap.phase,
       lanternActive: timeSnap.lanternActive,
+      weather: timeSnap.weather,
+      tomorrowWeather: timeSnap.tomorrowWeather,
+      calendarOpen: this.calendarOpen,
+      todayBirthdayNpcIds: getBirthdaysOn(timeSnap.season, timeSnap.day).map((b) => b.npcId),
+      todayFestivalId:
+        timeSnap.day === FESTIVAL_DAY ? getFestivalForSeason(timeSnap.season).id : null,
+      festivalCompletedThisSeason: this.completedFestivalKeys.has(
+        `${timeSnap.year}_${timeSnap.season}`
+      ),
       sleepPromptOpen: this.sleepPromptOpen,
       sleepFocus: this.sleepFocus,
       daySummary: this.daySummary,
@@ -859,6 +883,12 @@ export class GameEngine {
       snap.season,
       snap.weekdayIndex,
       snap.lanternActive ? '1' : '0',
+      snap.weather,
+      snap.tomorrowWeather,
+      snap.calendarOpen ? '1' : '0',
+      snap.todayBirthdayNpcIds.join(','),
+      snap.todayFestivalId ?? '',
+      snap.festivalCompletedThisSeason ? '1' : '0',
       snap.sleepPromptOpen ? '1' : '0',
       snap.sleepFocus,
       snap.daySummary
@@ -989,6 +1019,7 @@ export class GameEngine {
     return (
       this.pauseOpen ||
       this.worldMapOpen ||
+      this.calendarOpen ||
       this.chestOpen ||
       this.cookingOpen ||
       this.salonOpen ||
@@ -1469,6 +1500,8 @@ export class GameEngine {
     this.gameState = 'PLAYING';
     this.ledgerOpen = false;
     this.worldMapOpen = false;
+    this.calendarOpen = false;
+    this.completedFestivalKeys.clear();
     this.shopOpen = false;
     this.craftingOpenStation = null;
     this.civicBoardOpen = false;
@@ -2090,9 +2123,24 @@ export class GameEngine {
 
     const wasLoveUnlocked = this.relationships.isLoveUnlocked(npcId);
     const { tier, affinityDelta } = evaluateGiftPreference(npcId, itemId);
+    const timeSnap = this.timeManager.getSnapshot();
+    const isBirthdayToday = isNpcBirthday(npcId, timeSnap.season, timeSnap.day);
+    const finalAffinityDelta = isBirthdayToday ? affinityDelta * 3 : affinityDelta;
     this.relationships.markGiftedToday(npcId);
     const callbacks = this.getDialogueCallbacks();
-    callbacks.onAffinityChange(npcId, affinityDelta);
+    callbacks.onAffinityChange(npcId, finalAffinityDelta);
+
+    if (isBirthdayToday) {
+      const lang = this.i18n.getLanguage();
+      const npcDisplayName = NPC_CATALOG[npcId]?.names[lang] ?? npcId;
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🎂 Presente de Aniversário para ${npcDisplayName}! (3× Afinidade: +${finalAffinityDelta})`
+          : `🎂 Birthday Gift for ${npcDisplayName}! (3× Affinity: +${finalAffinityDelta})`,
+        'reward'
+      );
+      this.audio.playAchievement();
+    }
 
     if (!wasLoveUnlocked && this.relationships.isLoveUnlocked(npcId)) {
       const lang = this.i18n.getLanguage();
@@ -2108,14 +2156,27 @@ export class GameEngine {
 
     const npcEntity = this.map.npcs.find((n) => n.npcId === npcId);
     if (npcEntity) {
-      const burstColor = tier === 'love' ? '#E8A849' : tier === 'like' ? '#3FE0A0' : '#D9B45B';
-      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 26, burstColor, '#EFE4CE', 14);
+      const burstColor = isBirthdayToday
+        ? '#F6D36B'
+        : tier === 'love'
+        ? '#E8A849'
+        : tier === 'like'
+        ? '#3FE0A0'
+        : '#D9B45B';
+      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 26, burstColor, '#EFE4CE', isBirthdayToday ? 22 : 14);
     }
 
-    const reactionNodes = buildGiftReactionDialogue(npcId, tier, itemId);
-    this.dialogue.start(`gift_${npcId}`, reactionNodes, 'gift', callbacks);
-    this.playTone(tier === 'love' ? 659.25 : 554.37, 0.08, 0.05);
-    if (tier === 'love') {
+    const reactionNodes = isBirthdayToday
+      ? buildBirthdayGiftReactionDialogue(npcId, itemId, tier)
+      : buildGiftReactionDialogue(npcId, tier, itemId);
+    this.dialogue.start(
+      isBirthdayToday ? `bday_gift_${npcId}` : `gift_${npcId}`,
+      reactionNodes,
+      isBirthdayToday ? 'bday_gift' : 'gift',
+      callbacks
+    );
+    this.playTone(tier === 'love' || isBirthdayToday ? 659.25 : 554.37, 0.08, 0.05);
+    if (tier === 'love' || isBirthdayToday) {
       setTimeout(() => this.playTone(880, 0.12, 0.05), 75);
     }
     this.emitSnapshot(true);
@@ -2744,6 +2805,121 @@ export class GameEngine {
     this.toggleWorldMap(false);
   }
 
+  public toggleCalendar(forceState?: boolean): void {
+    if (this.gameState !== 'PLAYING') return;
+    if (
+      !this.calendarOpen &&
+      (this.pauseOpen ||
+        this.elevatorModalOpen ||
+        this.fishing.isActive() ||
+        this.dialogue.isActive() ||
+        this.shopOpen ||
+        this.craftingOpenStation !== null ||
+        this.civicBoardOpen ||
+        this.npcActionMenu !== null ||
+        this.sleepPromptOpen ||
+        this.sleepFadePhase !== 'none' ||
+        this.mapFadePhase !== 'none' ||
+        this.cardLoreModalId !== null ||
+        this.characterStats.getPendingProfessionSkill() !== null)
+    ) {
+      return;
+    }
+    const next = forceState !== undefined ? forceState : !this.calendarOpen;
+    if (next === this.calendarOpen) return;
+    this.calendarOpen = next;
+    if (next) {
+      this.ledgerOpen = false;
+      this.worldMapOpen = false;
+      this.radialOpen = false;
+    }
+    this.playTone(next ? 587.33 : 415.3, 0.06, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  public closeCalendar(): void {
+    this.toggleCalendar(false);
+  }
+
+  public participateInCurrentFestival(partnerNpcId?: NpcId): void {
+    const timeSnap = this.timeManager.getSnapshot();
+    if (timeSnap.day !== FESTIVAL_DAY) return;
+    const key = `${timeSnap.year}_${timeSnap.season}`;
+    if (this.completedFestivalKeys.has(key)) return;
+
+    this.completedFestivalKeys.add(key);
+    this.calendarOpen = false;
+    const lang = this.i18n.getLanguage();
+    const callbacks = this.getDialogueCallbacks();
+
+    if (timeSnap.season === 'spring') {
+      this.farming.gold += 250;
+      this.civic.civicSeals += 1;
+      callbacks.onAffinityChange('clara', 60);
+      callbacks.onAffinityChange('bartolomeu', 60);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🌸 Feira da Colheita celebrada! +250 Ouro & +1 Selo Cívico!'
+          : '🌸 Harvest Fair celebrated! +250 Gold & +1 Civic Seal!',
+        'reward'
+      );
+    } else if (timeSnap.season === 'summer') {
+      this.farming.gold += 200;
+      this.farming.restoreFullEnergy(20);
+      callbacks.onAffinityChange('mateus', 60);
+      callbacks.onAffinityChange('sofia', 60);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '⛵ Regata das Lanternas! +200 Ouro & Energia Plena!'
+          : '⛵ Lantern Regatta! +200 Gold & Full Energy!',
+        'reward'
+      );
+    } else if (timeSnap.season === 'autumn') {
+      this.farming.gold += 250;
+      this.farming.addItemToInventory('potion_mist_clarity', 1);
+      callbacks.onAffinityChange('vespera', 70);
+      callbacks.onAffinityChange('tenorio', 70);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🏮 Noite das Lanternas da Bruma! +250 Ouro & Elixir da Bruma!'
+          : '🏮 Night of Mist Lanterns! +250 Gold & Mist Clarity Elixir!',
+        'reward'
+      );
+    } else {
+      // Winter Gala Ball
+      this.farming.gold += 300;
+      callbacks.onAffinityChange('samira', 75);
+      callbacks.onAffinityChange('valentin', 75);
+      if (partnerNpcId) {
+        this.relationships.addAffinity(partnerNpcId, 80);
+        if (this.relationships.isLoveUnlocked(partnerNpcId)) {
+          // Bonus Secret Love Points for dancing together at the Winter Mist Gala!
+          this.relationships.addAffinity(partnerNpcId, 120);
+        }
+        const partnerName = NPC_CATALOG[partnerNpcId]?.names[lang] ?? partnerNpcId;
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `❄️ Baile de Gala com ${partnerName}! +300 Ouro & +Amor Secreto ♥`
+            : `❄️ Gala Waltz with ${partnerName}! +300 Gold & +Secret Love ♥`,
+          'affinity'
+        );
+      } else {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '❄️ Baile de Gala da Névoa! +300 Ouro & Afinidade na cidade!'
+            : '❄️ Mist Gala Ball! +300 Gold & Town-wide Friendship!',
+          'reward'
+        );
+      }
+    }
+
+    this.audio.playAchievement();
+    this.farming.spawnBurst(this.player.x, this.player.y - 16, '#D9B45B', '#3FE0A0', 22);
+    const nodes = buildFestivalCelebrationDialogue(timeSnap.season, partnerNpcId);
+    this.dialogue.start(`festival_${timeSnap.season}`, nodes, 'fest_1', callbacks);
+    this.emitSnapshot(true);
+  }
+
   public setLedgerTab(tab: LedgerTab): void {
     if (this.ledgerTab === tab) return;
     this.ledgerTab = tab;
@@ -3006,6 +3182,7 @@ export class GameEngine {
     this.salonOpen = false;
     this.activeMinigame = null;
     this.worldMapOpen = false;
+    this.calendarOpen = false;
     this.pauseOpen = false;
     this.elevatorModalOpen = false;
     this.fishing.cancel();
@@ -3035,6 +3212,12 @@ export class GameEngine {
         ? RELATIONSHIP_CONFIG.SPOUSE_MORNING_ENERGY_BONUS
         : 0;
     this.farming.simulateNextDay(this.civic.getDailyPassiveGold(), spouseBonus);
+    // Stage 3A: Dynamic Daily Weather morning automation
+    const newWeather = this.timeManager.getWeather();
+    this.morningRainWateredCount = 0;
+    if (newWeather === 'rain' || newWeather === 'storm') {
+      this.morningRainWateredCount = this.farming.waterAllFarmPlots();
+    }
     this.beehiveDaysElapsed += 1;
     this.relationships.resetDailyGifts();
     this.characterStats.resetDailyLimits();
@@ -3067,6 +3250,9 @@ export class GameEngine {
     this.graveyardMap.advanceHarvestRegrowthDay();
     this.waterfallMap.advanceHarvestRegrowthDay();
     this.swampMap.advanceHarvestRegrowthDay();
+    if (newWeather === 'fog') {
+      this.swampMap.bloomFogSwampMushrooms();
+    }
     this.dismountHorse(true);
     this.stewSpeedBuffMinutes = 0;
     this.charismaBuffMinutes = 0;
@@ -3129,6 +3315,53 @@ export class GameEngine {
     }
     if (spouseBonus > 0) {
       this.pushToast(this.i18n.t('romanceMarriedMorningToast'), 'affinity');
+    }
+
+    // Stage 3A: Morning Weather, Birthday & Festival Announcements
+    const morningSnap = this.timeManager.getSnapshot();
+    const lang = this.i18n.getLanguage();
+    if (morningSnap.weather === 'rain' || morningSnap.weather === 'storm') {
+      const isWinter = morningSnap.season === 'winter';
+      this.pushToast(
+        lang === 'pt-BR'
+          ? isWinter
+            ? '❄️ Nevasca suave regou naturalmente todas as plantações externas!'
+            : '🌧️ A chuva regou automaticamente 100% da sua lavoura hoje!'
+          : isWinter
+          ? '❄️ Gentle snowfall naturally watered all outdoor crops today!'
+          : '🌧️ Rain automatically watered 100% of your farm crops today!',
+        'reward'
+      );
+    } else if (morningSnap.weather === 'fog') {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🌫️ Nevoeiro denso! Cogumelos do Pântano brotaram e peixes raros estão ativos!'
+          : '🌫️ Dense fog! Swamp Mushrooms bloomed and rare fish are biting!',
+        'reward'
+      );
+    }
+
+    const todaysBirthdays = getBirthdaysOn(morningSnap.season, morningSnap.day);
+    if (todaysBirthdays.length > 0) {
+      const bNames = todaysBirthdays
+        .map((b) => NPC_CATALOG[b.npcId]?.names[lang] ?? b.npcId)
+        .join(' & ');
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🎂 Hoje é aniversário de ${bNames}! (Presentes valem 3×!)`
+          : `🎂 Today is ${bNames}'s birthday! (Gifts grant 3× affinity!)`,
+        'affinity'
+      );
+    }
+
+    if (morningSnap.day === FESTIVAL_DAY) {
+      const fest = getFestivalForSeason(morningSnap.season);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `✨ Hoje é dia de festival: ${fest.titles['pt-BR']}! Abra o Calendário [C]!`
+          : `✨ Festival day: ${fest.titles.en}! Open Calendar [C] to join!`,
+        'reward'
+      );
     }
 
     this.daySummary = null;
@@ -3235,6 +3468,7 @@ export class GameEngine {
         arcadeHighScores: { ...this.arcadeHighScores },
         animalFriendship: { ...this.animalFriendship },
         claimedNpcStoryMilestones: Array.from(this.claimedNpcStoryMilestones),
+        completedFestivalKeys: Array.from(this.completedFestivalKeys),
       },
       equipment: { ...this.equipment },
       settings: {
@@ -3356,6 +3590,7 @@ export class GameEngine {
     this.arcadeHighScores = { ...(data.progression.arcadeHighScores ?? {}) };
     this.animalFriendship = { ...(data.progression.animalFriendship ?? {}) };
     this.claimedNpcStoryMilestones = new Set(data.progression.claimedNpcStoryMilestones ?? []);
+    this.completedFestivalKeys = new Set(data.progression.completedFestivalKeys ?? []);
     this.pendingClinicFaint = false;
     this.faintOverlayMessage = null;
     this.pendingClinicWakeDialogue = null;
@@ -3454,6 +3689,7 @@ export class GameEngine {
     this.gameState = 'PLAYING';
     this.pauseOpen = false;
     this.worldMapOpen = false;
+    this.calendarOpen = false;
     this.chestOpen = false;
     this.cookingOpen = false;
     this.salonOpen = false;
@@ -3513,6 +3749,9 @@ export class GameEngine {
     const chosen = opt ?? PAUSE_OPTIONS[this.pauseSelectedIndex];
     if (chosen === 'resume') {
       this.togglePause(false);
+    } else if (chosen === 'calendar') {
+      this.pauseOpen = false;
+      this.toggleCalendar(true);
     } else if (
       chosen === 'volume_master' ||
       chosen === 'volume_music' ||
@@ -3585,6 +3824,7 @@ export class GameEngine {
       hasBait,
       isEveningOrNight,
       isShadowDay,
+      isFoggy: timeSnap.weather === 'fog',
       catchingCard10,
     });
     this.player.triggerAction('fishing_rod', this.player.x, this.player.y + 18);
@@ -6448,6 +6688,14 @@ export class GameEngine {
       ) {
         this.closeWorldMap();
       }
+    } else if (this.calendarOpen) {
+      if (
+        input.justPressed.cancel ||
+        input.justPressed.toggleCalendar ||
+        input.justPressed.start
+      ) {
+        this.closeCalendar();
+      }
     } else if (this.ledgerOpen) {
       this.updateLedger(input);
     } else {
@@ -6472,6 +6720,24 @@ export class GameEngine {
     const timeSnap = this.timeManager.getSnapshot();
     this.syncTavernEveningRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
     this.audio.setTheme(this.resolveAdaptiveMusicTheme(timeSnap.phase));
+    const isSheltered = isInteriorMap(this.currentMap) || this.currentMap === 'mines';
+    this.audio.setWeatherAmbience(
+      this.gameState === 'PLAYING' ? timeSnap.weather : 'sunny',
+      isSheltered,
+      timeSnap.season === 'winter'
+    );
+    if (
+      this.gameState === 'PLAYING' &&
+      timeSnap.weather === 'storm' &&
+      timeSnap.season !== 'winter' &&
+      !isSheltered
+    ) {
+      this.thunderTimer -= dt;
+      if (this.thunderTimer <= 0) {
+        this.audio.playThunderRumble();
+        this.thunderTimer = 15 + Math.random() * 11;
+      }
+    }
     this.audio.update(dt);
     const fogMultiplier =
       this.gameState !== 'PLAYING' ? 1.35 : this.timeManager.getFogMultiplier();
@@ -7950,9 +8216,13 @@ export class GameEngine {
       return;
     }
 
-    // 3. Toggle Livro-Caixa ([Y] Xbox or [I] / [Tab] Keyboard) & World Map ([M] / [View])
+    // 3. Toggle Livro-Caixa ([Y] Xbox or [I] / [Tab] Keyboard), World Map ([M] / [View]) & Calendar ([C])
     if (jp.toggleWorldMap) {
       this.toggleWorldMap(true);
+      return;
+    }
+    if (jp.toggleCalendar) {
+      this.toggleCalendar(true);
       return;
     }
     if (jp.toggleLedger) {

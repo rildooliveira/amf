@@ -16,7 +16,7 @@ import type { PlushieItemId } from './data/plushies';
 import type { EquipmentLoadout, UnlockedExpansions } from './equipment';
 import type { BackpackTier, CropId, FertilizerType, ItemId } from './game/farming';
 import type { FamilyMode, FamilyStatus, NpcId } from './relationships';
-import type { SeasonId } from './time';
+import type { SeasonId, WeatherId } from './time';
 
 export const SAVE_STORAGE_KEY = 'amf_save_v1';
 export const SAVE_SCHEMA_VERSION = 1;
@@ -78,6 +78,8 @@ export interface SaveGameData {
     season: SeasonId;
     year: number;
     totalDaysElapsed: number;
+    weather?: WeatherId;
+    tomorrowWeather?: WeatherId;
   };
   economy: {
     gold: number;
@@ -146,6 +148,7 @@ export interface SaveGameData {
     arcadeHighScores?: Record<string, number>;
     animalFriendship?: Record<string, number>;
     claimedNpcStoryMilestones?: string[];
+    completedFestivalKeys?: string[];
   };
   equipment?: EquipmentLoadout;
   settings?: {

@@ -69,6 +69,11 @@ export class CozyGothicAudioEngine {
   private fadeTimer = 0;
   private tavernTrackIndex = 0;
   private destroyed = false;
+  private rainSource: AudioBufferSourceNode | null = null;
+  private rainGain: GainNode | null = null;
+  private rainTargetGain = 0;
+  private thunderTimer = 11;
+  private activeWeatherAmbience: 'none' | 'rain' | 'storm' = 'none';
 
   // Melodic note tables in Hz
   private static readonly FARM_DAY_ARP: readonly number[] = [
@@ -224,13 +229,93 @@ export class CozyGothicAudioEngine {
 
   private createNoiseBuffer(ctx: AudioContext): AudioBuffer {
     const sampleRate = ctx.sampleRate;
-    const length = Math.floor(sampleRate * 0.5);
+    const length = Math.floor(sampleRate * 2.0);
     const buffer = ctx.createBuffer(1, length, sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < length; i++) {
       data[i] = Math.random() * 2 - 1;
     }
     return buffer;
+  }
+
+  /**
+   * Smooth procedural Web Audio rain/storm ambience (automatically softened indoors).
+   */
+  public setWeatherAmbience(
+    weather: 'sunny' | 'rain' | 'storm' | 'fog',
+    isIndoor: boolean,
+    isWinter: boolean
+  ): void {
+    if (isWinter || (weather !== 'rain' && weather !== 'storm')) {
+      this.activeWeatherAmbience = 'none';
+      this.rainTargetGain = 0;
+    } else {
+      this.activeWeatherAmbience = weather;
+      const baseVol = weather === 'storm' ? 0.14 : 0.085;
+      this.rainTargetGain = isIndoor ? baseVol * 0.25 : baseVol;
+    }
+    this.syncRainAmbienceNode();
+  }
+
+  private syncRainAmbienceNode(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    if (this.rainTargetGain > 0.001 && !this.rainSource) {
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        src.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(980, this.ctx.currentTime);
+        filter.Q.setValueAtTime(0.65, this.ctx.currentTime);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.sfxGain);
+        src.start();
+
+        this.rainSource = src;
+        this.rainGain = gain;
+      } catch {
+        // Ignore audio node errors
+      }
+    }
+
+    if (this.rainGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.rainGain.gain.cancelScheduledValues(now);
+      this.rainGain.gain.setTargetAtTime(this.rainTargetGain, now, 0.35);
+    }
+  }
+
+  public playThunderRumble(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(160, now);
+      filter.frequency.exponentialRampToValueAtTime(55, now + 1.6);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(now);
+      src.stop(now + 1.9);
+    } catch {
+      // Ignore Web Audio errors
+    }
   }
 
   private applyGainSettings(): void {
@@ -274,6 +359,19 @@ export class CozyGothicAudioEngine {
 
   public update(dt: number): void {
     if (this.destroyed || !this.ctx || this.ctx.state !== 'running') return;
+
+    // Maintain rain ambience & occasional distant storm thunder
+    if (this.rainTargetGain > 0.001) {
+      this.syncRainAmbienceNode();
+      if (this.activeWeatherAmbience === 'storm') {
+        this.thunderTimer -= dt;
+        if (this.thunderTimer <= 0) {
+          this.thunderTimer = 14 + Math.random() * 14;
+          this.playThunderRumble();
+        }
+      }
+    }
+
     if (this.settings.master <= 0.001 || this.settings.music <= 0.001) return;
 
     if (this.isFadingOut) {
@@ -763,6 +861,13 @@ export class CozyGothicAudioEngine {
 
   public destroy(): void {
     this.destroyed = true;
+    try {
+      this.rainSource?.stop();
+    } catch {
+      // Ignore stop errors
+    }
+    this.rainSource = null;
+    this.rainGain = null;
     if (this.ctx) {
       void this.ctx.close().catch(() => undefined);
       this.ctx = null;

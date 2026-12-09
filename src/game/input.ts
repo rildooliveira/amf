@@ -31,6 +31,7 @@ export interface InputState {
     // Stage 04: Livro-Caixa (Ledger Book), Eat Crop, Radial Wheel release
     toggleLedger: boolean;
     toggleWorldMap: boolean;
+    toggleCalendar: boolean;
     eatItem: boolean;
     tabPrev: boolean;
     tabNext: boolean;
@@ -80,6 +81,7 @@ export class InputManager {
     selectSlotIndex: null as number | null,
     toggleLedger: false,
     toggleWorldMap: false,
+    toggleCalendar: false,
     eatItem: false,
     tabPrev: false,
     tabNext: false,
@@ -139,6 +141,7 @@ export class InputManager {
       selectSlotIndex: null,
       toggleLedger: false,
       toggleWorldMap: false,
+      toggleCalendar: false,
       eatItem: false,
       tabPrev: false,
       tabNext: false,
@@ -265,7 +268,7 @@ export class InputManager {
     } else if (code === 'KeyM') {
       this.queuedActions.toggleWorldMap = true;
     } else if (code === 'KeyC') {
-      this.queuedActions.eatItem = true;
+      this.queuedActions.toggleCalendar = true;
     } else if (code === 'KeyX') {
       this.queuedActions.useItem = true;
       this.queuedActions.eatItem = true;
@@ -337,6 +340,7 @@ export class InputManager {
     jp.selectSlotIndex = this.queuedActions.selectSlotIndex;
     jp.toggleLedger = this.queuedActions.toggleLedger;
     jp.toggleWorldMap = this.queuedActions.toggleWorldMap;
+    jp.toggleCalendar = this.queuedActions.toggleCalendar;
     jp.eatItem = this.queuedActions.eatItem;
     jp.tabPrev = this.queuedActions.tabPrev;
     jp.tabNext = this.queuedActions.tabNext;
@@ -362,6 +366,7 @@ export class InputManager {
     this.queuedActions.selectSlotIndex = null;
     this.queuedActions.toggleLedger = false;
     this.queuedActions.toggleWorldMap = false;
+    this.queuedActions.toggleCalendar = false;
     this.queuedActions.eatItem = false;
     this.queuedActions.tabPrev = false;
     this.queuedActions.tabNext = false;

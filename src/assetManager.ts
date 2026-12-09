@@ -13,6 +13,7 @@ export type AssetCategory =
   | 'machines'
   | 'hair'
   | 'items'
+  | 'tiles'
   | 'ui'
   | 'xbox_store';
 
@@ -321,74 +322,43 @@ export const ASSET_MANIFEST = {
     frameHeight: 128,
   },
 
-  playerBodyEsguio: {
-    path: '/assets/sprites/player/body_esguio_sheet.png',
-    category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  playerBodyForte: {
-    path: '/assets/sprites/player/body_forte_sheet.png',
-    category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  playerBodyGordo: {
-    path: '/assets/sprites/player/body_gordo_sheet.png',
-    category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  // ===== 4 Complete 4-Direction Heads with Integrated Hair (512x128: Down, Left, Right, Up) =====
-  playerHeadShort: {
-    path: '/assets/sprites/player/head_short_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  playerHeadLong: {
-    path: '/assets/sprites/player/head_long_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  playerHeadCurly: {
-    path: '/assets/sprites/player/head_curly_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  playerHeadBun: {
-    path: '/assets/sprites/player/head_bun_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  // Legacy hair strips retained for fallback compatibility
-  hairShort: {
-    path: '/assets/sprites/player/hair_short_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  hairLong: {
-    path: '/assets/sprites/player/hair_long_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  hairCurly: {
-    path: '/assets/sprites/player/hair_curly_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  hairBun: {
-    path: '/assets/sprites/player/hair_bun_4dir.png',
-    category: 'hair',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
+  // ===== Stage 3A: 30 Complete Protagonist 4x4 Spritesheets (512x512 HD, 128x128/frame) =====
+  playerComplete_m_curto_preto: { path: '/assets/sprites/player/complete/player_m_curto_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_curto_castanho: { path: '/assets/sprites/player/complete/player_m_curto_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_curto_ruivo: { path: '/assets/sprites/player/complete/player_m_curto_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_curto_loiro: { path: '/assets/sprites/player/complete/player_m_curto_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_curto_prata: { path: '/assets/sprites/player/complete/player_m_curto_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_longo_preto: { path: '/assets/sprites/player/complete/player_m_longo_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_longo_castanho: { path: '/assets/sprites/player/complete/player_m_longo_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_longo_ruivo: { path: '/assets/sprites/player/complete/player_m_longo_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_longo_loiro: { path: '/assets/sprites/player/complete/player_m_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_m_longo_prata: { path: '/assets/sprites/player/complete/player_m_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_curto_preto: { path: '/assets/sprites/player/complete/player_f_curto_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_curto_castanho: { path: '/assets/sprites/player/complete/player_f_curto_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_curto_ruivo: { path: '/assets/sprites/player/complete/player_f_curto_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_curto_loiro: { path: '/assets/sprites/player/complete/player_f_curto_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_curto_prata: { path: '/assets/sprites/player/complete/player_f_curto_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_longo_preto: { path: '/assets/sprites/player/complete/player_f_longo_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_longo_castanho: { path: '/assets/sprites/player/complete/player_f_longo_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_longo_ruivo: { path: '/assets/sprites/player/complete/player_f_longo_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_longo_loiro: { path: '/assets/sprites/player/complete/player_f_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_f_longo_prata: { path: '/assets/sprites/player/complete/player_f_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_curto_preto: { path: '/assets/sprites/player/complete/player_o_curto_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_curto_castanho: { path: '/assets/sprites/player/complete/player_o_curto_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_curto_ruivo: { path: '/assets/sprites/player/complete/player_o_curto_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_curto_loiro: { path: '/assets/sprites/player/complete/player_o_curto_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_curto_prata: { path: '/assets/sprites/player/complete/player_o_curto_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_longo_preto: { path: '/assets/sprites/player/complete/player_o_longo_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_longo_castanho: { path: '/assets/sprites/player/complete/player_o_longo_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_longo_ruivo: { path: '/assets/sprites/player/complete/player_o_longo_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_longo_loiro: { path: '/assets/sprites/player/complete/player_o_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  playerComplete_o_longo_prata: { path: '/assets/sprites/player/complete/player_o_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+
+  // ===== Stage 3A: 4 HD Continuous River Tiles =====
+  tileRioAgua: { path: '/assets/tiles/rio_agua_correnteza.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },
+  tileRioMargemEsq: { path: '/assets/tiles/rio_margem_esquerda.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },
+  tileRioMargemDir: { path: '/assets/tiles/rio_margem_direita.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },
+  tileRioPonte: { path: '/assets/tiles/rio_ponte_madeira_pedra.png', category: 'tiles', frameWidth: 256, frameHeight: 128 },
 
   // ===== 16 NPC 4x4 Spritesheets (512x512 HD, 128x128 per frame) =====
   gideonSheet: {

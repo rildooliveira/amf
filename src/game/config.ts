@@ -3,9 +3,10 @@ import type { CreatorRowId, PlayerAppearance } from '../characterCreator';
 import type { CivicWorkId, CraftingStationId, DecreeId } from '../data/economy';
 import type { PlushieItemId } from '../data/plushies';
 import type { FurnitureId, OutfitId, ShopId } from '../data/shops';
+import type { SeasonalFestivalId } from '../data/calendar';
 import type { DialogueSnapshot } from '../dialogue';
 import type { NpcId, RelationshipsSnapshot } from '../relationships';
-import type { DayPhase, SeasonId } from '../time';
+import type { DayPhase, SeasonId, WeatherId } from '../time';
 import type { AchievementBannerState, AchievementId } from './achievements';
 import type { CharacterStatsSnapshot } from './characterStats';
 import type { BackpackTier, CropId, ItemId, ItemKind } from './farming';
@@ -70,6 +71,7 @@ export type InputMode = 'gamepad' | 'keyboard';
 export type TitleFocus = 'lang-pt' | 'lang-en' | 'continue' | 'play';
 export type PauseOptionId =
   | 'resume'
+  | 'calendar'
   | 'volume_master'
   | 'volume_music'
   | 'volume_sfx'
@@ -330,6 +332,13 @@ export interface GameSnapshot {
   // Stage 2C: Animal Friendship & 4-Stage Progressive NPC Story Milestones
   animalFriendship: Record<string, number>;
   claimedNpcStoryMilestones: string[];
+  // Stage 3A: Dynamic Weather, Tomorrow Forecast, Interactive Monthly Calendar, 4 Festivals & NPC Birthdays
+  weather: WeatherId;
+  tomorrowWeather: WeatherId;
+  calendarOpen: boolean;
+  todayBirthdayNpcIds: NpcId[];
+  todayFestivalId: SeasonalFestivalId | null;
+  festivalCompletedThisSeason: boolean;
 }
 
 /**

@@ -1,9 +1,9 @@
 import type { Direction, Language } from './game/config';
 
 export type GenderId = 'male' | 'female' | 'other';
-export type BodyTypeId = 'slim' | 'corpulento' | 'forte' | 'gordo';
+export type BodyTypeId = 'slim' | 'standard' | 'sturdy';
 export type SkinToneId = 'fair' | 'warm' | 'olive' | 'deep';
-export type HairStyleId = 'short' | 'long' | 'curly' | 'bun';
+export type HairStyleId = 'short' | 'long';
 export type HairColorId = 'ebony' | 'chestnut' | 'auburn' | 'golden' | 'silver';
 export type StartingOutfitColorId = 'classic' | 'forest' | 'plum' | 'slate' | 'terracotta';
 
@@ -56,21 +56,20 @@ export interface OutfitPalette {
 }
 
 export const GENDER_OPTIONS: readonly GenderId[] = ['male', 'female', 'other'];
-export const BODY_TYPE_OPTIONS: readonly BodyTypeId[] = ['slim', 'corpulento', 'forte', 'gordo'];
+export const BODY_TYPE_OPTIONS: readonly BodyTypeId[] = ['slim', 'standard', 'sturdy'];
 export const BODY_TYPE_LABELS: Record<BodyTypeId, Record<Language, string>> = {
   slim: { 'pt-BR': 'Esguio', en: 'Slim' },
-  corpulento: { 'pt-BR': 'Corpulento', en: 'Broad' },
-  forte: { 'pt-BR': 'Forte', en: 'Strong' },
-  gordo: { 'pt-BR': 'Gordo', en: 'Heavy' },
+  standard: { 'pt-BR': 'Padrão', en: 'Standard' },
+  sturdy: { 'pt-BR': 'Robusto', en: 'Sturdy' },
 };
 
 export function normalizeBodyType(bodyType: unknown): BodyTypeId {
-  if (bodyType === 'slim' || bodyType === 'corpulento' || bodyType === 'forte' || bodyType === 'gordo') {
+  if (bodyType === 'slim' || bodyType === 'standard' || bodyType === 'sturdy') {
     return bodyType;
   }
-  if (bodyType === 'standard') return 'corpulento';
-  if (bodyType === 'sturdy') return 'forte';
-  return 'slim';
+  if (bodyType === 'corpulento') return 'standard';
+  if (bodyType === 'forte' || bodyType === 'gordo') return 'sturdy';
+  return 'standard';
 }
 export interface StartingOutfitColorSwatch {
   id: StartingOutfitColorId;
@@ -118,21 +117,15 @@ export const STARTING_OUTFIT_COLOR_OPTIONS: readonly StartingOutfitColorId[] =
 export const HAIR_STYLE_OPTIONS: readonly HairStyleId[] = [
   'short',
   'long',
-  'curly',
-  'bun',
 ];
 
 export const HAIR_STYLE_LABELS: Record<HairStyleId, Record<Language, string>> = {
   short: { 'pt-BR': 'Curto', en: 'Short' },
   long: { 'pt-BR': 'Longo', en: 'Long' },
-  curly: { 'pt-BR': 'Cacheado', en: 'Curly' },
-  bun: { 'pt-BR': 'Coque', en: 'Bun' },
 };
 
 export function normalizeHairStyle(style: unknown): HairStyleId {
-  if (style === 'short' || style === 'long' || style === 'curly' || style === 'bun') {
-    return style;
-  }
+  if (style === 'long' || style === 'bun') return 'long';
   return 'short';
 }
 
@@ -264,7 +257,7 @@ export const OUTFIT_PALETTES: Record<string, OutfitPalette> = {
 
 export const DEFAULT_APPEARANCE: PlayerAppearance = {
   gender: 'male',
-  bodyType: 'slim',
+  bodyType: 'standard',
   skinTone: 'warm',
   hairStyle: 'short',
   hairColor: 'chestnut',
@@ -331,12 +324,10 @@ export function drawLayeredPlayerSprite(
 
   // Body-type proportions in base pixel units (32x48 sprite frame)
   const bodyNorm = normalizeBodyType(appearance.bodyType);
-  const torsoHalfW =
-    bodyNorm === 'slim' ? 6 : bodyNorm === 'corpulento' ? 7 : bodyNorm === 'forte' ? 9 : 10;
-  const legOffset =
-    bodyNorm === 'slim' ? 3 : bodyNorm === 'corpulento' ? 4 : bodyNorm === 'forte' ? 5 : 5;
+  const torsoHalfW = bodyNorm === 'slim' ? 6 : bodyNorm === 'standard' ? 7 : 9;
+  const legOffset = bodyNorm === 'slim' ? 3 : bodyNorm === 'standard' ? 4 : 5;
   const shoulderW = torsoHalfW * 2;
-  const armW = bodyNorm === 'forte' || bodyNorm === 'gordo' ? 4 : 3;
+  const armW = bodyNorm === 'sturdy' ? 4 : 3;
 
   ctx.save();
   ctx.translate(Math.round(centerX), Math.round(feetY));
@@ -514,43 +505,6 @@ function drawHairLayer(
         r(1, headY + 1, 7, 15, hair.dark);
         r(2, headY + 2, 5, 13, hair.base);
         r(-6, headY + 1, 6, 3, hair.base);
-      }
-      break;
-    }
-
-    case 'curly': {
-      // Voluminous curls framing crown & sides
-      r(-8, headY - 3, 16, 5, hair.dark);
-      r(-7, headY - 3, 14, 4, hair.base);
-      r(-5, headY - 2, 4, 2, hair.highlight);
-      r(2, headY - 2, 3, 2, hair.highlight);
-      if (facing === 'north') {
-        r(-8, headY + 1, 16, 10, hair.dark);
-        r(-7, headY + 2, 14, 8, hair.base);
-      } else {
-        r(-8, headY + 1, 3, 8, hair.base);
-        r(5, headY + 1, 3, 8, hair.base);
-        r(-6, headY + 1, 3, 3, hair.base);
-        r(3, headY + 1, 3, 3, hair.base);
-        r(-2, headY + 1, 4, 2, hair.highlight);
-      }
-      break;
-    }
-
-    case 'bun': {
-      // Top-knot bun + gold ribbon tie
-      r(-3, headY - 6, 6, 5, hair.dark);
-      r(-2, headY - 6, 4, 4, hair.base);
-      r(-1, headY - 5, 2, 2, hair.highlight);
-      r(-3, headY - 2, 6, 1, '#D9B45B');
-      if (facing === 'south') {
-        r(-7, headY + 1, 2, 5, hair.dark);
-        r(5, headY + 1, 2, 5, hair.dark);
-        r(-5, headY + 1, 10, 2, hair.base);
-      } else if (facing === 'east') {
-        r(-7, headY + 1, 5, 6, hair.base);
-      } else if (facing === 'west') {
-        r(2, headY + 1, 5, 6, hair.base);
       }
       break;
     }

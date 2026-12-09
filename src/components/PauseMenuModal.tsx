@@ -1,5 +1,6 @@
 import { ChangeEvent, useRef } from 'react';
 import {
+  Calendar,
   Download,
   Globe,
   Minus,
@@ -34,6 +35,7 @@ interface PauseMenuModalProps {
 
 export const PAUSE_MENU_ITEMS: readonly PauseOptionId[] = [
   'resume',
+  'calendar',
   'volume_master',
   'volume_music',
   'volume_sfx',
@@ -115,6 +117,12 @@ export function PauseMenuModal({
     switch (opt) {
       case 'resume':
         return { label: t.pauseResume, Icon: Play, accent: true };
+      case 'calendar':
+        return {
+          label: language === 'pt-BR' ? 'Calendário & Festivais [C]' : 'Calendar & Festivals [C]',
+          Icon: Calendar,
+          accent: false,
+        };
       case 'save':
         return { label: t.pauseSaveNow, Icon: Save, accent: false };
       case 'export':
