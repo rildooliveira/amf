@@ -5,6 +5,8 @@ import type { FurnitureId, OutfitId } from './data/shops';
 import type { AttributeId, ProfessionId, SkillId } from './game/characterStats';
 import type { AchievementId } from './game/achievements';
 import type {
+  ActiveFoodBuffState,
+  FishAlbumEntry,
   InventorySlotSnapshot,
   Language,
   MapId,
@@ -160,6 +162,11 @@ export interface SaveGameData {
     animalFriendship?: Record<string, number>;
     claimedNpcStoryMilestones?: string[];
     completedFestivalKeys?: string[];
+    fishingAlbum?: Record<string, FishAlbumEntry>;
+    museumDonatedIds?: string[];
+    museumClaimedMilestones?: number[];
+    secretCookingRecipeUnlocked?: boolean;
+    activeFoodBuffs?: ActiveFoodBuffState[];
   };
   equipment?: EquipmentLoadout;
   settings?: {

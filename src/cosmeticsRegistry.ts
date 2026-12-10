@@ -118,6 +118,20 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     outfitTintRgb: { r: 72, g: 108, b: 148 },
   },
   {
+    id: 'traje_curador_museu',
+    names: { 'pt-BR': 'Traje do Curador Real', en: 'Royal Curator Attire' },
+    descriptions: {
+      'pt-BR': 'Sobretudo bordô-dourado exclusivo desbloqueado ao doar 6 peças raras ao Museu de Cinzaverde.',
+      en: 'Exclusive burgundy-and-gold coat unlocked by donating 6 rare specimens to the Cinzaverde Museum.',
+    },
+    category: 'traje',
+    rarity: 'raro',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#923444',
+    outfitTintRgb: { r: 148, g: 52, b: 68 },
+  },
+  {
     id: 'traje_terracota_colheita',
     names: { 'pt-BR': 'Túnica Terracota da Colheita', en: 'Harvest Terracotta Tunic' },
     descriptions: {

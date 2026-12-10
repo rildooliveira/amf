@@ -1,7 +1,8 @@
 import { AssetKey, AssetManager } from '../assetManager';
 import { getBlueprintById } from '../data/blueprints';
 import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
-import { getPlushieDef } from '../data/plushies';
+import { MUSEUM_DONATIONS_CATALOG } from '../data/museum';
+import { getPlushieDef, PlushieItemId } from '../data/plushies';
 import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
 import {
   getBodyScaleX,
@@ -991,6 +992,12 @@ export class Renderer {
         alertX: number | null;
         alertY: number | null;
       };
+      // Phase 3C: Upgraded Farmhouse, 20-Plushie Shelf, Nursery & Museum Vitrines
+      houseUpgraded?: boolean;
+      unlockedPlushieIds?: PlushieItemId[];
+      cribInstalled?: boolean;
+      hasChild?: boolean;
+      museumDonatedIds?: string[];
     }
   ): void {
     const ctx = this.ctx;
@@ -1034,10 +1041,24 @@ export class Renderer {
 
     // 2. Draw dedicated 16:9 pixel-art interior background full-screen (640x360) OR blit outdoor baked ground
     const activeInteriorDef = isIndoor ? getInteriorDefinition(map.id) : null;
-    const interiorBgImg = activeInteriorDef ? this.assets.getImage(activeInteriorDef.bgAssetKey) : null;
+    const isUpgradedHouse = map.id === 'house' && Boolean(stage11b2?.houseUpgraded);
+    const interiorBgImg = isUpgradedHouse
+      ? this.assets.getImage('interiorCasaUpgrade')
+      : activeInteriorDef
+      ? this.assets.getImage(activeInteriorDef.bgAssetKey)
+      : null;
     if (interiorBgImg) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+    } else if (isUpgradedHouse) {
+      this.drawUpgradedHouseInteriorFallback(
+        ctx,
+        time,
+        Boolean(stage11b2?.cribInstalled || stage11b2?.hasChild),
+        Boolean(stage11b2?.hasChild)
+      );
+    } else if (map.id === 'interior_museum') {
+      this.drawMuseumInteriorFallback(ctx, time, (stage11b2?.museumDonatedIds?.length ?? 0) >= 9);
     } else if (isMines) {
       const mineBg = this.assets.getImage('interiorMinaAndar');
       if (mineBg && mineBg.naturalWidth > 0) {
@@ -1142,6 +1163,16 @@ export class Renderer {
       this.drawChurchFloorLightBeams(ctx, time);
     } else if (map.id === 'interior_tavern') {
       this.drawTavernGameHotspots(ctx, time);
+    } else if (isUpgradedHouse) {
+      this.drawUpgradedHouseLiveDetails(
+        ctx,
+        time,
+        stage11b2?.unlockedPlushieIds ?? [],
+        Boolean(stage11b2?.hasChild),
+        (stage11b2?.museumDonatedIds?.length ?? 0) >= 9
+      );
+    } else if (map.id === 'interior_museum') {
+      this.drawMuseumVitrines(ctx, time, stage11b2?.museumDonatedIds ?? []);
     }
 
     // 5a. Subtle luminous directional trail arrows on all open outdoor map exits
@@ -2867,6 +2898,9 @@ export class Renderer {
         break;
       case 'chapel':
         this.drawChapel(ctx, prop.x, prop.y, prop.w, prop.h, isTwilightOrNight, time);
+        break;
+      case 'museu-cinzaverde':
+        this.drawMuseuCinzaverde(ctx, prop.x, prop.y, prop.w, prop.h, isTwilightOrNight, time);
         break;
       case 'bell-tower':
         this.drawBellTower(ctx, prop.x, prop.y, prop.w, prop.h, time);
@@ -11696,6 +11730,465 @@ export class Renderer {
     // Gleaming star highlight
     ctx.fillStyle = glint ? '#FFF7D1' : '#F7D269';
     ctx.fillRect(rx + 9, ry + 9, 4, 4);
+  }
+
+  // ===== Phase 3C: Museu de Cinzaverde Exterior + Interior Vitrines & Upgraded Farmhouse =====
+
+  private drawMuseuCinzaverde(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    isNight: boolean,
+    time: number
+  ): void {
+    const img = this.assets.getImage('buildingMuseuCinzaverde');
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const rw = Math.round(w);
+    const rh = Math.round(h);
+
+    // Subtle ground contact shadow
+    ctx.fillStyle = 'rgba(20, 28, 38, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(rx + rw * 0.5, ry + rh - 4, rw * 0.46, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (img && img.naturalWidth > 0) {
+      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, rx, ry - 18, rw, rh + 18);
+      return;
+    }
+
+    // Crisp Cozy-Gothic Limestone & Brass Museum Facade Fallback
+    // Stone base plinth & grand steps
+    ctx.fillStyle = '#4B5260';
+    ctx.fillRect(rx + 8, ry + rh - 20, rw - 16, 18);
+    ctx.fillStyle = '#6A7282';
+    ctx.fillRect(rx + Math.floor(rw / 2) - 34, ry + rh - 10, 68, 10);
+
+    // Main ashlar limestone facade
+    ctx.fillStyle = '#CFC7B6';
+    ctx.fillRect(rx + 14, ry + 48, rw - 28, rh - 66);
+    ctx.fillStyle = '#B5AC9A';
+    ctx.fillRect(rx + 14, ry + 48, rw - 28, 8);
+
+    // Neo-classical pediment & copper-emerald dome roof
+    ctx.fillStyle = '#2E5951';
+    ctx.beginPath();
+    ctx.arc(rx + rw * 0.5, ry + 36, 46, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#3FE0A0';
+    ctx.fillRect(rx + Math.floor(rw / 2) - 2, ry - 14, 4, 14);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(rx + Math.floor(rw / 2) - 4, ry - 16, 8, 5);
+
+    ctx.fillStyle = '#8F8575';
+    ctx.beginPath();
+    ctx.moveTo(rx + 6, ry + 52);
+    ctx.lineTo(rx + rw * 0.5, ry + 18);
+    ctx.lineTo(rx + rw - 6, ry + 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 4 Classical Fluted Columns
+    const colXs = [rx + 26, rx + 64, rx + rw - 78, rx + rw - 40];
+    for (const cx of colXs) {
+      ctx.fillStyle = '#E5DEC9';
+      ctx.fillRect(cx, ry + 54, 14, rh - 74);
+      ctx.fillStyle = '#B5AC9A';
+      ctx.fillRect(cx + 10, ry + 54, 4, rh - 74);
+      ctx.fillStyle = '#D9B45B';
+      ctx.fillRect(cx - 2, ry + 52, 18, 4);
+      ctx.fillRect(cx - 2, ry + rh - 22, 18, 4);
+    }
+
+    // Tall arched gallery windows (warm amber glow at night)
+    const glow = isNight ? 0.92 + 0.08 * Math.sin(time * 2.4) : 0.45;
+    ctx.fillStyle = isNight ? `rgba(232, 168, 73, ${glow.toFixed(2)})` : '#2B3E4E';
+    ctx.fillRect(rx + 44, ry + 74, 16, 42);
+    ctx.fillRect(rx + rw - 60, ry + 74, 16, 42);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(rx + 44, ry + 74, 16, 42);
+    ctx.strokeRect(rx + rw - 60, ry + 74, 16, 42);
+
+    // Grand mahogany double entrance doors
+    const dx = rx + Math.floor(rw / 2) - 22;
+    const dy = ry + rh - 64;
+    ctx.fillStyle = '#3E251E';
+    ctx.fillRect(dx, dy, 44, 54);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dx, dy, 44, 54);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(dx + 21, dy, 2, 54);
+    ctx.fillRect(dx + 16, dy + 28, 3, 5);
+    ctx.fillRect(dx + 25, dy + 28, 3, 5);
+
+    // Golden plaque above entrance
+    ctx.fillStyle = '#241E1C';
+    ctx.fillRect(rx + Math.floor(rw / 2) - 44, ry + 56, 88, 14);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rx + Math.floor(rw / 2) - 44, ry + 56, 88, 14);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      this.currentLanguage === 'pt-BR' ? 'MUSEU' : 'MUSEUM',
+      rx + rw * 0.5,
+      ry + 66
+    );
+    ctx.textAlign = 'left';
+  }
+
+  private drawUpgradedHouseInteriorFallback(
+    ctx: CanvasRenderingContext2D,
+    time: number,
+    hasCrib: boolean,
+    hasChild: boolean
+  ): void {
+    // Rich Upgraded Cozy-Gothic Farmhouse (Kitchen Left, 20-Plushie Wall Center, Master Bed & Nursery Right)
+    ctx.fillStyle = '#181412';
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+    // Warm timber wainscoting & plaster wall
+    ctx.fillStyle = '#3C2B22';
+    ctx.fillRect(46, 36, 548, 96);
+    ctx.fillStyle = '#5C4232';
+    ctx.fillRect(46, 114, 548, 18);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(46, 130, 548, 3);
+
+    // Polished oak floorboards
+    ctx.fillStyle = '#6B4E3B';
+    ctx.fillRect(46, 133, 548, 182);
+    ctx.fillStyle = '#5E4332';
+    for (let fy = 136; fy < 312; fy += 16) {
+      ctx.fillRect(46, fy, 548, 1);
+      for (let fx = 52 + ((fy / 16) % 2) * 32; fx < 586; fx += 64) {
+        ctx.fillRect(fx, fy, 1, 16);
+      }
+    }
+
+    // Woven central parlor rug
+    ctx.fillStyle = '#6B2A3C';
+    ctx.fillRect(228, 178, 184, 96);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(234, 184, 172, 84);
+
+    // 1) Left Kitchen Counter & Cast-Iron Stove
+    ctx.fillStyle = '#4A3528';
+    ctx.fillRect(54, 108, 150, 48);
+    ctx.fillStyle = '#C9B99B';
+    ctx.fillRect(54, 108, 150, 12);
+    // Cast-iron Stove with glowing embers & simmering pot
+    ctx.fillStyle = '#2B303A';
+    ctx.fillRect(98, 104, 58, 52);
+    ctx.fillStyle = '#4E5869';
+    ctx.fillRect(102, 106, 50, 14);
+    const flame = 0.72 + 0.28 * Math.sin(time * 7.5);
+    ctx.fillStyle = `rgba(232, 140, 55, ${flame.toFixed(2)})`;
+    ctx.fillRect(112, 128, 30, 16);
+    ctx.fillStyle = '#FFF0B8';
+    ctx.fillRect(118, 133, 18, 8);
+    // Copper cooking pot on burner
+    ctx.fillStyle = '#C87846';
+    ctx.fillRect(114, 96, 26, 14);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(112, 95, 30, 3);
+
+    // Lower-left Kitchen Dining Table
+    ctx.fillStyle = '#5C4232';
+    ctx.fillRect(68, 232, 96, 48);
+    ctx.fillStyle = '#755640';
+    ctx.fillRect(72, 235, 88, 40);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(92, 246, 14, 14);
+    ctx.fillRect(126, 246, 14, 14);
+
+    // 2) Center-North 20-Plushie Collection Display Shelf
+    ctx.fillStyle = '#4A3224';
+    ctx.fillRect(236, 50, 168, 86);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(236, 50, 168, 86);
+    // 2 oak display shelves
+    ctx.fillStyle = '#755640';
+    ctx.fillRect(240, 88, 160, 5);
+    ctx.fillRect(240, 126, 160, 6);
+
+    // 3) Upper-Right Master Bedroom Double Bed
+    ctx.fillStyle = '#4A2F22';
+    ctx.fillRect(462, 108, 120, 74);
+    ctx.fillStyle = '#8C2F39';
+    ctx.fillRect(468, 132, 108, 46);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(470, 118, 46, 18);
+    ctx.fillRect(526, 118, 46, 18);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(462, 106, 120, 5);
+
+    // 4) Lower-Right Nursery Corner & Wooden Crib
+    ctx.fillStyle = '#2B403A';
+    ctx.fillRect(482, 210, 100, 72);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(486, 214, 92, 64);
+    // Crib frame (always ready in upgraded nursery, glows warmer when crib/baby active)
+    ctx.fillStyle = '#8A6242';
+    ctx.fillRect(504, 224, 56, 38);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(510, 230, 44, 26);
+    ctx.fillStyle = hasChild ? '#3FE0A0' : hasCrib ? '#D9B45B' : '#A6C4D4';
+    ctx.fillRect(512, 240, 40, 14);
+    if (hasChild) {
+      // Sleeping baby peeking gently from blanket
+      ctx.fillStyle = '#F2C9A4';
+      ctx.beginPath();
+      ctx.arc(532, 236, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#241E1C';
+      ctx.fillRect(529, 235, 2, 1);
+      ctx.fillRect(534, 235, 2, 1);
+    }
+
+    // Exit doormat
+    ctx.fillStyle = '#A65238';
+    ctx.fillRect(286, 304, 68, 22);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(288, 306, 64, 18);
+  }
+
+  private drawUpgradedHouseLiveDetails(
+    ctx: CanvasRenderingContext2D,
+    time: number,
+    unlockedPlushieIds: PlushieItemId[],
+    hasChild: boolean,
+    hasMuseumTrophy: boolean
+  ): void {
+    // Live 20-Plushie Collection Shelf Overlay (renders up to 20 unlocked plushies in 2 rows of 10!)
+    const startX = 246;
+    const rowYs = [62, 100];
+    const slotW = 15;
+
+    for (let i = 0; i < Math.min(20, unlockedPlushieIds.length); i++) {
+      const plushId = unlockedPlushieIds[i];
+      const def = getPlushieDef(plushId);
+      if (!def) continue;
+      const row = Math.floor(i / 10);
+      const col = i % 10;
+      const px = startX + col * slotW;
+      const py = rowYs[row];
+      const img = this.assets.getImage(def.assetKey);
+      if (img && img.naturalWidth > 0) {
+        AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, px, py, 16, 16);
+      } else {
+        ctx.fillStyle = i % 2 === 0 ? '#D9B45B' : '#3FE0A0';
+        ctx.fillRect(px + 3, py + 4, 10, 10);
+      }
+    }
+
+    // Subtle rising steam above Kitchen Stove
+    const steamY = (time * 14) % 16;
+    ctx.fillStyle = 'rgba(239, 228, 206, 0.34)';
+    ctx.fillRect(122, Math.round(92 - steamY), 3, 4);
+    ctx.fillRect(131, Math.round(96 - ((steamY + 8) % 16)), 3, 4);
+
+    // Floating heart above Nursery Crib when baby is home
+    if (hasChild) {
+      const bob = Math.sin(time * 2.8) * 3;
+      ctx.fillStyle = '#E85D75';
+      ctx.fillRect(530, Math.round(212 + bob), 5, 5);
+      ctx.fillRect(528, Math.round(210 + bob), 3, 3);
+      ctx.fillRect(534, Math.round(210 + bob), 3, 3);
+    }
+
+    // Museum Guardian Golden Trophy displayed proudly on kitchen/parlor side shelf when 9/9 complete!
+    if (hasMuseumTrophy) {
+      this.drawGamerTrophy(ctx, 412, 92, time);
+    }
+  }
+
+  private drawMuseumInteriorFallback(
+    ctx: CanvasRenderingContext2D,
+    time: number,
+    collectionComplete: boolean
+  ): void {
+    // Grand Cozy-Gothic Marble Museum Gallery (640x360)
+    ctx.fillStyle = '#181922';
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+    // Gallery stone walls & gilded trim
+    ctx.fillStyle = '#2E2B38';
+    ctx.fillRect(42, 34, 556, 94);
+    ctx.fillStyle = '#474257';
+    ctx.fillRect(42, 110, 556, 16);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(42, 125, 556, 3);
+
+    // Checkered marble floor
+    ctx.fillStyle = '#383A47';
+    ctx.fillRect(42, 128, 556, 192);
+    ctx.fillStyle = '#444656';
+    for (let fy = 128; fy < 320; fy += 24) {
+      for (let fx = 42; fx < 598; fx += 24) {
+        if (((fx + fy) / 24) % 2 === 0) {
+          ctx.fillRect(fx, fy, 24, 24);
+        }
+      }
+    }
+
+    // Crimson & gold central carpet runner
+    ctx.fillStyle = '#6B2432';
+    ctx.fillRect(272, 134, 96, 184);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(276, 138, 88, 176);
+
+    // Central Curator Counter (north-center)
+    ctx.fillStyle = '#3E2723';
+    ctx.fillRect(258, 112, 124, 40);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(258, 112, 124, 4);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(302, 120, 36, 14);
+
+    // Hanging historical banners on gallery back wall
+    const bannerXs = [108, 198, 434, 520];
+    for (const bx of bannerXs) {
+      ctx.fillStyle = '#1E463B';
+      ctx.fillRect(bx, 48, 28, 48);
+      ctx.strokeStyle = '#D9B45B';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, 48, 28, 48);
+    }
+
+    // Museum Exit Doormat
+    ctx.fillStyle = '#8C2F39';
+    ctx.fillRect(284, 308, 72, 22);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(286, 310, 68, 18);
+
+    if (collectionComplete) {
+      this.drawGamerTrophy(ctx, 307, 74, time);
+    }
+  }
+
+  private drawMuseumVitrines(
+    ctx: CanvasRenderingContext2D,
+    time: number,
+    donatedIds: string[]
+  ): void {
+    const donatedSet = new Set(donatedIds);
+    const museumAssetMap: Record<string, AssetKey> = {
+      relic_fossil_bruma: 'relicFossilBruma',
+      relic_sol_antigo: 'relicSolAntigo',
+      copper_ore: 'oreCobre',
+      iron_ore: 'oreFerro',
+      gold_ore: 'oreOuro',
+      emerald_crystal: 'oreCristalBruma',
+      fish_esturjao_antigo: 'fishEsturjaoAntigo',
+      fish_enguia_luminosa: 'fishEnguiaLuminosa',
+      fish_peixe_lua_bruma: 'fishPeixeLuaBruma',
+    };
+
+    for (let i = 0; i < MUSEUM_DONATIONS_CATALOG.length; i++) {
+      const exhibit = MUSEUM_DONATIONS_CATALOG[i];
+      const cx = exhibit.pedestalX;
+      const cy = exhibit.pedestalY;
+      const isDonated = donatedSet.has(exhibit.itemId);
+
+      // Mahogany & brass vitrine pedestal base
+      ctx.fillStyle = '#241E1C';
+      ctx.fillRect(cx - 20, cy - 4, 40, 22);
+      ctx.strokeStyle = isDonated ? '#D9B45B' : '#4A4352';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cx - 20, cy - 4, 40, 22);
+
+      // Illuminated velvet cushion
+      ctx.fillStyle = isDonated ? '#5C1F2B' : '#2C2933';
+      ctx.fillRect(cx - 16, cy - 10, 32, 10);
+
+      // Glass display dome
+      const pulse = 0.22 + 0.1 * Math.sin(time * 2.5 + i * 0.7);
+      ctx.fillStyle = isDonated
+        ? `rgba(217, 180, 91, ${pulse.toFixed(2)})`
+        : 'rgba(130, 150, 175, 0.12)';
+      ctx.fillRect(cx - 17, cy - 34, 34, 28);
+      ctx.strokeStyle = isDonated ? 'rgba(239, 228, 206, 0.7)' : 'rgba(130, 150, 175, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 17, cy - 34, 34, 28);
+
+      if (isDonated) {
+        // Spotlight glow
+        const grad = ctx.createRadialGradient(cx, cy - 20, 2, cx, cy - 20, 24);
+        grad.addColorStop(0, `${exhibit.glowColor}66`);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 20, 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bob = Math.sin(time * 2.2 + i) * 1.5;
+        const assetKey = museumAssetMap[exhibit.itemId];
+        const img = assetKey ? this.assets.getImage(assetKey) : null;
+        if (img && img.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            img,
+            0,
+            0,
+            img.naturalWidth,
+            img.naturalHeight,
+            Math.round(cx - 12),
+            Math.round(cy - 32 + bob),
+            24,
+            24
+          );
+        } else {
+          // Crisp color-coded exhibit gem/relic/fish icon inside vitrine
+          ctx.fillStyle = exhibit.glowColor;
+          if (exhibit.category === 'fish') {
+            ctx.beginPath();
+            ctx.ellipse(cx, cy - 20 + bob, 9, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillRect(cx - 12, cy - 23 + bob, 4, 6);
+          } else if (exhibit.category === 'relic') {
+            ctx.fillRect(cx - 7, cy - 27 + bob, 14, 14);
+            ctx.fillStyle = '#EFE4CE';
+            ctx.fillRect(cx - 3, cy - 23 + bob, 6, 6);
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 29 + bob);
+            ctx.lineTo(cx + 8, cy - 20 + bob);
+            ctx.lineTo(cx, cy - 11 + bob);
+            ctx.lineTo(cx - 8, cy - 20 + bob);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      } else {
+        // Subtle empty plaque "?" marker
+        ctx.fillStyle = 'rgba(239, 228, 206, 0.25)';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('?', cx, cy - 16);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // Golden Guardian Trophy on central Curator Counter when 9/9 donated!
+    if (donatedIds.length >= 9) {
+      this.drawGamerTrophy(ctx, 307, 82, time);
+    }
   }
 }
 

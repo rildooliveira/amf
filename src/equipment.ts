@@ -643,6 +643,7 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
       return 'square';
     case 'church':
     case 'interior_church':
+    case 'interior_museum':
       return 'church';
     case 'graveyard':
     case 'catacombs':

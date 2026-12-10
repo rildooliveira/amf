@@ -489,8 +489,19 @@ export function evaluateGiftPreference(
     return { tier: 'like', affinityDelta: 55 };
   }
 
-  // FASE 3B: Produtos artesanais da Prensa (Geleia Artesanal e Queijo)
-  if (itemId === 'food_artisan_jam' || itemId === 'proc_artisan_cheese') {
+  // FASE 3B/3C: Produtos artesanais e pratos cozinhados na casa reformada
+  if (itemId === 'food_bolo_pinha') {
+    return { tier: 'love', affinityDelta: 80 };
+  }
+  if (
+    itemId === 'food_artisan_jam' ||
+    itemId === 'proc_artisan_cheese' ||
+    itemId === 'food_sopa_cogumelos' ||
+    itemId === 'food_torta_frutas' ||
+    itemId === 'food_maca_mel' ||
+    itemId === 'food_peixe_grelhado' ||
+    itemId === 'food_cha_bruma'
+  ) {
     return { tier: 'like', affinityDelta: 55 };
   }
 

@@ -1627,6 +1627,106 @@ export const ASSET_MANIFEST = {
     frameHeight: 128,
   },
 
+  // ===== Phase 3C: House Upgrade, Cinzaverde Museum, 8-Recipe Cooking & 8-Species Fishing Album =====
+  interiorCasaUpgrade: {
+    path: '/assets/interiors/interior_casa_upgrade.jpg',
+    category: 'interiors',
+  },
+  buildingMuseuCinzaverde: {
+    path: '/assets/buildings/museu_cinzaverde.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  interiorMuseu: {
+    path: '/assets/interiors/interior_museu.jpg',
+    category: 'interiors',
+  },
+  foodSopaCogumelos: {
+    path: '/assets/items/food/sopa_cogumelos_pantano.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  foodTortaFrutas: {
+    path: '/assets/items/food/torta_frutas_silvestres.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  foodMacaMel: {
+    path: '/assets/items/food/maca_assada_mel.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  foodBoloPinha: {
+    path: '/assets/items/food/bolo_pinha_dourada.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  foodPeixeGrelhado: {
+    path: '/assets/items/food/peixe_grelhado.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  foodChaBruma: {
+    path: '/assets/items/food/cha_da_bruma.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishTrutaCachoeira: {
+    path: '/assets/items/fish/truta_cachoeira.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishCarpaDourada: {
+    path: '/assets/items/fish/carpa_dourada.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishSalmaoReal: {
+    path: '/assets/items/fish/salmao_real.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishEsturjaoAntigo: {
+    path: '/assets/items/fish/esturjao_antigo.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishBagrePantano: {
+    path: '/assets/items/fish/bagre_pantano.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishEnguiaLuminosa: {
+    path: '/assets/items/fish/enguia_luminosa.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishCavalaMar: {
+    path: '/assets/items/fish/cavala_mar.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  fishPeixeLuaBruma: {
+    path: '/assets/items/fish/peixe_lua_bruma.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+
   // ===== Title Screen Atmospheric Hero Art =====
   heroArt16x9: {
     path: '/assets/xbox_store/hero_art_16x9.jpg',

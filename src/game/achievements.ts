@@ -5,7 +5,9 @@ export type AchievementId =
   | 'card_guardian'
   | 'cinzaverde_wedding'
   | 'new_generation'
-  | 'claw_master';
+  | 'claw_master'
+  | 'master_angler'
+  | 'museum_guardian';
 
 export interface AchievementDef {
   id: AchievementId;
@@ -78,6 +80,30 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
     descriptions: {
       'pt-BR': 'Conquiste todas as 20 pelúcias colecionáveis da Máquina de Garra no Fliperama.',
       en: 'Collect all 20 unique plushies from the Arcade Claw Machine.',
+    },
+  },
+  {
+    id: 'master_angler',
+    gamerscore: 40,
+    titles: {
+      'pt-BR': 'Mestre Pescador de Cinzaverde',
+      en: 'Master Angler of Cinzaverde',
+    },
+    descriptions: {
+      'pt-BR': 'Capture todas as 8 espécies exclusivas do Álbum de Pesca do vale.',
+      en: 'Catch all 8 exclusive fish species in the valley Fishing Album.',
+    },
+  },
+  {
+    id: 'museum_guardian',
+    gamerscore: 50,
+    titles: {
+      'pt-BR': 'Guardião da História de Cinzaverde',
+      en: 'Guardian of Cinzaverde History',
+    },
+    descriptions: {
+      'pt-BR': 'Complete todas as 9 doações das vitrines do Museu de Cinzaverde.',
+      en: 'Complete all 9 display donations at the Cinzaverde Museum.',
     },
   },
 ];

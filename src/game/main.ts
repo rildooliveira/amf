@@ -37,7 +37,9 @@ import {
   canCookFireplaceRecipe,
   consumeFireplaceIngredients,
   FIREPLACE_RECIPES,
+  getCookingRecipeByOutputItem,
 } from '../data/fireplaceRecipes';
+import { MUSEUM_DONATIONS_CATALOG, MUSEUM_MILESTONES } from '../data/museum';
 import {
   CosmeticCategory,
   CosmeticsState,
@@ -170,12 +172,15 @@ import {
 } from './characterStats';
 import { CivicSystem } from './civic';
 import {
+  ActiveFoodBuffId,
+  ActiveFoodBuffState,
   ActiveMinigameId,
   ChestPaneFocus,
   CivicBoardTab,
   DaySummaryData,
   DEFAULT_TOOL_LEVELS,
   Direction,
+  FishAlbumEntry,
   GameSnapshot,
   GameState,
   InteriorMapId,
@@ -210,7 +215,7 @@ import {
   ITEM_CATALOG,
   ItemId,
 } from './farming';
-import { FISH_SPECIES, FishingMinigameSystem } from './fishing';
+import { FISH_SPECIES, FishingBiome, FishingMinigameSystem } from './fishing';
 import { I18nManager } from './i18n';
 import { InputManager } from './input';
 import {
@@ -243,6 +248,7 @@ const LEDGER_TABS_ORDER: LedgerTab[] = [
   'wardrobe',
   'map',
   'cards',
+  'fishing',
   'plushies',
   'relationships',
   'achievements',
@@ -486,6 +492,15 @@ export class GameEngine {
   private ownedPets: OwnedPetState[] = [];
   private pendingMorningPetToasts: string[] = [];
   private hostilePlayerInvulnTimer = 0;
+  // Phase 3C: Timed Cooking Buffs, 8-Species Fishing Album & Cinzaverde Museum
+  private activeFoodBuffs: ActiveFoodBuffState[] = [];
+  private foodEnergyRegenAccum = 0;
+  private fishingAlbum: Record<string, FishAlbumEntry> = {};
+  private museumModalOpen = false;
+  private museumDonatedIds = new Set<string>();
+  private museumClaimedMilestones = new Set<number>();
+  private secretCookingRecipeUnlocked = false;
+  private nurseryCuddledToday = false;
   private marcosPortraitCache: string | null = null;
   private thunderTimer = 14;
   private morningRainWateredCount = 0;
@@ -590,7 +605,8 @@ export class GameEngine {
     return {
       onAffinityChange: (npcId, amount) => {
         const charismaBonus = amount > 0 ? this.characterStats.getCharismaAffinityMultiplier() : 1;
-        const scaled = amount > 0 ? Math.round(amount * charismaBonus) : amount;
+        const foodFriendshipMult = amount > 0 ? 1 + this.getFoodBuffPct('friendship') / 100 : 1;
+        const scaled = amount > 0 ? Math.round(amount * charismaBonus * foodFriendshipMult) : amount;
         const applied = this.relationships.addAffinity(npcId, scaled);
         if (applied !== 0) {
           const lang = this.i18n.getLanguage();
@@ -896,6 +912,18 @@ export class GameEngine {
       blueprintsModalOpen: this.blueprintsModalOpen,
       mineObjective: this.currentMap === 'mines' ? this.mines.getObjectiveSnapshot() : null,
       ownedPets: this.ownedPets.map((p) => ({ ...p })),
+      houseUpgraded: this.builtBlueprints.has('house_upgrade'),
+      activeFoodBuffs: this.activeFoodBuffs.map((b) => ({
+        ...b,
+        remainingSec: Math.ceil(b.remainingSec),
+      })),
+      fishingAlbum: Object.fromEntries(
+        Object.entries(this.fishingAlbum).map(([k, v]) => [k, { ...v }])
+      ),
+      museumModalOpen: this.museumModalOpen,
+      museumDonatedIds: Array.from(this.museumDonatedIds),
+      museumClaimedMilestones: Array.from(this.museumClaimedMilestones),
+      secretCookingRecipeUnlocked: this.secretCookingRecipeUnlocked,
     };
   }
 
@@ -1086,6 +1114,14 @@ export class GameEngine {
       snap.ownedPets
         .map((p) => `${p.id}:${p.stage}:${p.daysCared}:${p.friendship}:${p.caredToday ? 1 : 0}`)
         .join(','),
+      snap.houseUpgraded ? '1' : '0',
+      snap.activeFoodBuffs.map((b) => `${b.id}:${Math.ceil(b.remainingSec)}`).join(','),
+      Object.values(snap.fishingAlbum)
+        .map((f) => `${f.fishId}:${f.caughtCount}:${f.maxLengthCm}`)
+        .join(','),
+      snap.museumModalOpen ? '1' : '0',
+      snap.museumDonatedIds.join(','),
+      snap.secretCookingRecipeUnlocked ? '1' : '0',
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1143,6 +1179,7 @@ export class GameEngine {
       this.golemModalMode !== null ||
       this.activePlacedMachineId !== null ||
       this.blueprintsModalOpen ||
+      this.museumModalOpen ||
       this.sleepPromptOpen ||
       this.cardLoreModalId !== null ||
       this.sleepFadePhase !== 'none' ||
@@ -1628,16 +1665,25 @@ export class GameEngine {
     this.golemModalTargetId = null;
     this.activePlacedMachineId = null;
     this.blueprintsModalOpen = false;
+    this.museumModalOpen = false;
     if (!this.prologueCompleted) {
       this.automation.reset();
       this.builtBlueprints.clear();
       this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+      this.houseMap.setHouseUpgraded(false);
       this.adoptedAnimals = [];
       this.farmMap.syncOwnedFarmAnimals([]);
       this.ownedPets = [];
       this.farmMap.syncOwnedPets([]);
       this.cosmetics = createDefaultCosmeticsState();
       this.inspectedCatacombTombs.clear();
+      this.activeFoodBuffs = [];
+      this.foodEnergyRegenAccum = 0;
+      this.fishingAlbum = {};
+      this.museumDonatedIds.clear();
+      this.museumClaimedMilestones.clear();
+      this.secretCookingRecipeUnlocked = false;
+      this.nurseryCuddledToday = false;
     }
     this.civicBoardOpen = false;
     this.npcActionMenu = null;
@@ -3385,12 +3431,15 @@ export class GameEngine {
 
   public eatSelectedInventoryItem(index = this.inventorySelectedIndex): void {
     const eatenItemId = this.farming.inventory[index]?.id ?? null;
+    const cookedRecipe = eatenItemId ? getCookingRecipeByOutputItem(eatenItemId) : null;
     const hasHerbalist = this.characterStats.hasProfession('botany_herbalist');
     const needsHp = this.mines.hp < this.mines.maxHp;
-    const res = this.farming.eatFromSlot(index, hasHerbalist, needsHp);
+    const grantsBuffOrHp = Boolean(cookedRecipe?.buffId || (cookedRecipe?.hpRestore && needsHp));
+    const res = this.farming.eatFromSlot(index, hasHerbalist, needsHp || grantsBuffOrHp);
     if (res.ate) {
       this.energyWarningTimer = 0;
-      const hpHealed = needsHp ? this.mines.heal(res.restored) : 0;
+      const healAmount = cookedRecipe?.hpRestore ?? res.restored;
+      const hpHealed = needsHp ? this.mines.heal(healAmount) : 0;
       const label = this.i18n.t('energyRestoredToast');
       const hpSuffix = hpHealed > 0 ? ` · +${hpHealed} HP` : '';
       this.farming.spawnFloatingText(
@@ -3399,7 +3448,21 @@ export class GameEngine {
         `+${res.restored} ${label}${hpSuffix}`,
         '#3FE0A0'
       );
-      if (eatenItemId === 'food_fish_stew') {
+      if (cookedRecipe?.buffId && cookedRecipe.buffDurationSec) {
+        this.applyFoodBuff(
+          cookedRecipe.buffId,
+          cookedRecipe.buffValuePct ?? 0,
+          cookedRecipe.buffDurationSec,
+          Boolean(cookedRecipe.buffUntilSleep)
+        );
+        const lang = this.i18n.getLanguage();
+        if (cookedRecipe.buffLabel) {
+          this.pushToast(
+            `${cookedRecipe.names[lang]}: ${cookedRecipe.buffLabel[lang]}!`,
+            'reward'
+          );
+        }
+      } else if (eatenItemId === 'food_fish_stew') {
         this.stewSpeedBuffMinutes = 180;
         this.pushToast(this.i18n.t('fireplaceSpeedBuffTag'), 'reward');
       } else if (eatenItemId === 'food_barley_cider') {
@@ -3732,6 +3795,8 @@ export class GameEngine {
     this.stewSpeedBuffMinutes = 0;
     this.charismaBuffMinutes = 0;
     this.coffeeSpeedBuffMinutes = 0;
+    this.activeFoodBuffs = this.activeFoodBuffs.filter((b) => !b.untilSleep);
+    this.nurseryCuddledToday = false;
     this.salonCharismaBuffActive = false;
     this.waterfallDateDoneToday = false;
     this.stagecoachBonusDoneToday = false;
@@ -3960,6 +4025,13 @@ export class GameEngine {
         animalFriendship: { ...this.animalFriendship },
         claimedNpcStoryMilestones: Array.from(this.claimedNpcStoryMilestones),
         completedFestivalKeys: Array.from(this.completedFestivalKeys),
+        fishingAlbum: Object.fromEntries(
+          Object.entries(this.fishingAlbum).map(([k, v]) => [k, { ...v }])
+        ),
+        museumDonatedIds: Array.from(this.museumDonatedIds),
+        museumClaimedMilestones: Array.from(this.museumClaimedMilestones),
+        secretCookingRecipeUnlocked: this.secretCookingRecipeUnlocked,
+        activeFoodBuffs: this.activeFoodBuffs.map((b) => ({ ...b })),
       },
       equipment: { ...this.equipment },
       cosmetics: {
@@ -4081,6 +4153,7 @@ export class GameEngine {
         : []
     );
     this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+    this.houseMap.setHouseUpgraded(this.builtBlueprints.has('house_upgrade'));
     this.cosmetics = normalizeCosmeticsState(data.cosmetics);
     const savedOwnedAnimals = Array.isArray(data.ownedFarmAnimals)
       ? data.ownedFarmAnimals
@@ -4103,6 +4176,19 @@ export class GameEngine {
     this.animalFriendship = { ...(data.progression.animalFriendship ?? {}) };
     this.claimedNpcStoryMilestones = new Set(data.progression.claimedNpcStoryMilestones ?? []);
     this.completedFestivalKeys = new Set(data.progression.completedFestivalKeys ?? []);
+    this.fishingAlbum = Object.fromEntries(
+      Object.entries(data.progression.fishingAlbum ?? {}).map(([k, v]) => [k, { ...v }])
+    );
+    this.museumDonatedIds = new Set(data.progression.museumDonatedIds ?? []);
+    this.museumClaimedMilestones = new Set(data.progression.museumClaimedMilestones ?? []);
+    this.secretCookingRecipeUnlocked =
+      Boolean(data.progression.secretCookingRecipeUnlocked) || this.museumDonatedIds.size >= 3;
+    this.activeFoodBuffs = Array.isArray(data.progression.activeFoodBuffs)
+      ? data.progression.activeFoodBuffs.map((b) => ({ ...b }))
+      : [];
+    this.foodEnergyRegenAccum = 0;
+    this.museumModalOpen = false;
+    this.nurseryCuddledToday = false;
     this.pendingClinicFaint = false;
     this.faintOverlayMessage = null;
     this.pendingClinicWakeDialogue = null;
@@ -4325,7 +4411,8 @@ export class GameEngine {
     if (
       this.currentMap !== 'beach' &&
       this.currentMap !== 'quarry' &&
-      this.currentMap !== 'waterfall'
+      this.currentMap !== 'waterfall' &&
+      this.currentMap !== 'swamp'
     ) {
       return false;
     }
@@ -4355,8 +4442,21 @@ export class GameEngine {
       !this.cards.isUnlocked(10) &&
       (this.timeManager.isEveningFishWindow() || isShadowDay);
 
+    const biome: FishingBiome =
+      this.currentMap === 'swamp'
+        ? 'swamp'
+        : this.currentMap === 'beach'
+        ? 'ocean'
+        : 'river';
+    const currentHour = Math.floor(timeSnap.minutes / 60);
+
     this.fishingMouseHold = false;
     this.fishing.start({
+      biome,
+      hour: currentHour,
+      season: timeSnap.season,
+      weather: timeSnap.weather,
+      luckBonusPct: this.getFoodBuffPct('luck'),
       dexterityLevel: this.characterStats.attributes.dexterity,
       hasFiberglassRod: isFiberRod,
       hasFisherProfession: this.characterStats.hasProfession('fishing_fisher'),
@@ -4520,13 +4620,18 @@ export class GameEngine {
     if (blueprintId === 'house_upgrade') {
       this.farming.addMaxEnergy(20);
       this.farming.energy = this.farming.maxEnergy;
+      this.houseMap.setHouseUpgraded(true);
     }
 
     this.relationships.addAffinity('marcos', 25);
     this.characterStats.addAttribute('endurance', 4);
     this.playCardDiscoveryChime();
     this.pushToast(
-      lang === 'pt-BR'
+      blueprintId === 'house_upgrade'
+        ? lang === 'pt-BR'
+          ? 'Casa Reformada! Cozinha (8 receitas), Prateleira de 20 Pelúcias, Quarto de Casal e Berçário liberados!'
+          : 'Farmhouse Upgraded! Kitchen (8 recipes), 20-Plushie Shelf, Master Bedroom & Nursery unlocked!'
+        : lang === 'pt-BR'
         ? `Obra concluída: ${bp.names['pt-BR']} erguido na sua Fazenda!`
         : `Construction complete: ${bp.names.en} built on your Farm!`,
       'reward'
@@ -4636,9 +4741,197 @@ export class GameEngine {
   // ================= STAGE 11B-1: HOUSE CHEST, FIREPLACE COOKING, HORSE, ANIMALS, FLOWERS & CITIZENS =================
 
   private isNearFireplace(): boolean {
-    const fp = this.map.fireplaceZone;
+    const fp = this.map.kitchenStoveZone ?? this.map.fireplaceZone;
     if (!fp) return false;
     return Math.hypot(this.player.x - fp.x, this.player.y - fp.y) <= fp.radius;
+  }
+
+  private isNearPlushieShelf(): boolean {
+    const sh = this.map.plushieShelfZone;
+    if (!sh) return false;
+    return Math.hypot(this.player.x - sh.x, this.player.y - sh.y) <= sh.radius;
+  }
+
+  private isNearNurseryCrib(): boolean {
+    const crib = this.map.nurseryCribZone;
+    if (!crib) return false;
+    return Math.hypot(this.player.x - crib.x, this.player.y - crib.y) <= crib.radius;
+  }
+
+  private isNearMuseumCounter(): boolean {
+    const mc = this.map.museumCounterZone;
+    if (!mc) return false;
+    return Math.hypot(this.player.x - mc.x, this.player.y - mc.y) <= mc.radius;
+  }
+
+  private getFoodBuffPct(id: ActiveFoodBuffId): number {
+    const found = this.activeFoodBuffs.find((b) => b.id === id);
+    return found ? found.valuePct : 0;
+  }
+
+  private applyFoodBuff(
+    id: ActiveFoodBuffId,
+    valuePct: number,
+    durationSec: number,
+    untilSleep = false
+  ): void {
+    const existing = this.activeFoodBuffs.find((b) => b.id === id);
+    if (existing) {
+      existing.remainingSec = durationSec;
+      existing.totalSec = durationSec;
+      existing.valuePct = valuePct;
+      existing.untilSleep = untilSleep;
+    } else {
+      this.activeFoodBuffs.push({
+        id,
+        remainingSec: durationSec,
+        totalSec: durationSec,
+        valuePct,
+        untilSleep,
+      });
+    }
+  }
+
+  private interactPlushieShelf(): void {
+    const lang = this.i18n.getLanguage();
+    const count = this.unlockedPlushieIds.size;
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Prateleira de Pelúcias (${count}/20): Todas as pelúcias conquistadas no Fliperama brilham na sua casa!`
+        : `Plushie Display Shelf (${count}/20): All Claw Machine plushies you win shine proudly inside your home!`,
+      'reward'
+    );
+    this.toggleLedger(true, 'plushies');
+  }
+
+  private interactNurseryCrib(): void {
+    const lang = this.i18n.getLanguage();
+    if (this.relationships.hasChild) {
+      if (!this.nurseryCuddledToday) {
+        this.nurseryCuddledToday = true;
+        this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 18);
+        if (this.relationships.spouseId) {
+          this.relationships.addAffinity(this.relationships.spouseId, 20);
+        }
+        this.farming.spawnBurst(this.player.x, this.player.y - 24, '#E85D75', '#EFE4CE', 16);
+        this.farming.spawnFloatingText(this.player.x, this.player.y - 42, '♥ +18 ⚡', '#E85D75');
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Você ninou seu bebê com carinho! (+18 Energia e +20 Afinidade familiar)'
+            : 'You rocked your baby gently to sleep! (+18 Energy & +20 family affinity)',
+          'affinity'
+        );
+        this.playCardDiscoveryChime();
+      } else {
+        this.farming.spawnBurst(this.player.x, this.player.y - 24, '#E85D75', '#EFE4CE', 8);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'O bebê dorme tranquilo no berçário da casa reformada ♥'
+            : 'The baby sleeps peacefully in the upgraded farmhouse nursery ♥',
+          'affinity'
+        );
+        this.playTone(523.25, 0.08, 0.04);
+      }
+    } else {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Berçário pronto! Case-se em Cinzaverde e inicie a missão de família para acolher seu bebê.'
+          : 'Nursery ready! Marry in Cinzaverde and begin the family quest to welcome your baby.',
+        'reward'
+      );
+      this.playTone(440, 0.06, 0.04);
+    }
+    this.emitSnapshot(true);
+  }
+
+  public openMuseumModal(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.museumModalOpen = true;
+    this.radialOpen = false;
+    this.npcActionMenu = null;
+    this.audio.playUiClick(1.0);
+    this.emitSnapshot(true);
+  }
+
+  public closeMuseumModal(): void {
+    if (!this.museumModalOpen) return;
+    this.museumModalOpen = false;
+    this.audio.playUiClick(0.85);
+    this.emitSnapshot(true);
+  }
+
+  public donateMuseumItem(itemId: ItemId): void {
+    const lang = this.i18n.getLanguage();
+    const exhibit = MUSEUM_DONATIONS_CATALOG.find((d) => d.itemId === itemId);
+    if (!exhibit || this.museumDonatedIds.has(itemId)) return;
+    if (this.farming.getItemCount(itemId) < 1) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Você não possui este item na mochila para doar.'
+          : 'You do not have this item in your backpack to donate.',
+        'warning'
+      );
+      this.playTone(190, 0.1, 0.05);
+      return;
+    }
+
+    this.farming.consumeItemsById(itemId, 1);
+    this.museumDonatedIds.add(itemId);
+    const itemName = ITEM_CATALOG[itemId].names[lang];
+    const total = this.museumDonatedIds.size;
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Museu (${total}/9): ${itemName} exposto na vitrine!`
+        : `Museum (${total}/9): ${itemName} placed on display!`,
+      'reward'
+    );
+    this.farming.spawnBurst(exhibit.pedestalX, exhibit.pedestalY - 18, exhibit.glowColor, '#D9B45B', 16);
+    this.characterStats.addAttribute('wisdom', 2);
+    this.playCardDiscoveryChime();
+
+    // Check 3 / 6 / 9 Museum Milestones
+    for (const ms of MUSEUM_MILESTONES) {
+      if (total >= ms.count && !this.museumClaimedMilestones.has(ms.count)) {
+        this.museumClaimedMilestones.add(ms.count);
+        this.farming.gold += ms.goldReward;
+        this.farming.dailyGoldEarned += ms.goldReward;
+        if (ms.count === 3) {
+          this.secretCookingRecipeUnlocked = true;
+          this.pushToast(
+            lang === 'pt-BR'
+              ? '🏛️ Marco do Museu (3/9): +300g e Receita Secreta (Hidromel Real) desbloqueada!'
+              : '🏛️ Museum Milestone (3/9): +300g & Secret Recipe (Royal Mead) unlocked!',
+            'reward'
+          );
+        } else if (ms.count === 6) {
+          if (!this.cosmetics.unlockedIds.includes('traje_curador_museu')) {
+            this.cosmetics = {
+              unlockedIds: [...this.cosmetics.unlockedIds, 'traje_curador_museu'],
+              equipped: { ...this.cosmetics.equipped },
+            };
+          }
+          this.pushToast(
+            lang === 'pt-BR'
+              ? '🏛️ Marco do Museu (6/9): +600g e Traje Raro "Curador Real" no Guarda-Roupa!'
+              : '🏛️ Museum Milestone (6/9): +600g & Rare "Royal Curator" Outfit unlocked in Wardrobe!',
+            'reward'
+          );
+        } else if (ms.count === 9) {
+          this.farming.addItemToInventory('flower_mist_lotus', 1);
+          this.farming.addItemToInventory('ancient_relic', 1);
+          this.unlockAchievement('museum_guardian');
+          this.pushToast(
+            lang === 'pt-BR'
+              ? '🏆 Museu Completo (9/9): +1.500g, Troféu Guardião da História & Lótus Mítico!'
+              : '🏆 Museum Complete (9/9): +1,500g, History Guardian Trophy & Mythic Lotus!',
+            'reward'
+          );
+          this.audio.playAchievement();
+        }
+      }
+    }
+
+    this.emitSnapshot(true);
   }
 
   public openHouseChest(): void {
@@ -4795,8 +5088,20 @@ export class GameEngine {
     const recipe = FIREPLACE_RECIPES[index];
     if (!recipe) return;
     this.cookingSelectedIndex = index;
+    const lang = this.i18n.getLanguage();
 
-    if (!canCookFireplaceRecipe(this.farming, recipe)) {
+    if (recipe.requiresMuseumSecret && !this.secretCookingRecipeUnlocked) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Doe 3 peças ao Museu de Cinzaverde para desbloquear esta receita secreta!'
+          : 'Donate 3 specimens to the Cinzaverde Museum to unlock this secret recipe!',
+        'warning'
+      );
+      this.playTone(210, 0.08, 0.05);
+      return;
+    }
+
+    if (!canCookFireplaceRecipe(this.farming, recipe, this.secretCookingRecipeUnlocked)) {
       this.pushToast(this.i18n.t('fireplaceMissingToast'), 'warning');
       this.playTone(210, 0.08, 0.05);
       return;
@@ -4812,9 +5117,8 @@ export class GameEngine {
       return;
     }
 
-    consumeFireplaceIngredients(this.farming, recipe);
+    consumeFireplaceIngredients(this.farming, recipe, this.secretCookingRecipeUnlocked);
     this.farming.addItemToInventory(recipe.outputItemId, 1);
-    const lang = this.i18n.getLanguage();
     this.pushToast(`${this.i18n.t('fireplaceCookedToast')}: ${recipe.names[lang]}`, 'reward');
     this.grantSkillXp('farming', 24);
     this.playTone(587.33, 0.07, 0.05);
@@ -5485,14 +5789,18 @@ export class GameEngine {
     const toolKind: 'iron_pickaxe' | 'axe' = equippedId === 'axe' ? 'axe' : 'iron_pickaxe';
     const toolLevel = toolKind === 'axe' ? this.toolLevels.axe : pickLevel;
 
-    // Stage 3B: Allow Pickaxe & Axe to directly strike Crystal Slimes and Mine enemies!
+    // Stage 3B/3C: Allow Pickaxe & Axe to directly strike Mine enemies (+25% Grilled Fish damage buff!)
+    const dmgFoodMult = 1 + this.getFoodBuffPct('damage') / 100;
+    const boostedStrength = Math.round(
+      this.characterStats.attributes.strength * dmgFoodMult + (dmgFoodMult > 1 ? 3 : 0)
+    );
     const combatHit = this.mines.strikeEnemiesWithTool(
       this.player.x,
       this.player.y,
       this.player.facing,
       toolKind === 'axe' ? 'axe' : 'pickaxe',
       toolLevel,
-      this.characterStats.attributes.strength
+      boostedStrength
     );
     if (combatHit && combatHit.hitCount > 0) {
       this.player.triggerAction(toolKind, targetX, targetY);
@@ -5537,7 +5845,7 @@ export class GameEngine {
     const res = this.mines.strikeRock(
       targetX,
       targetY,
-      this.characterStats.attributes.strength,
+      boostedStrength,
       this.characterStats.hasProfession('mining_miner'),
       this.characterStats.hasProfession('mining_geologist'),
       pickLevel
@@ -5683,10 +5991,36 @@ export class GameEngine {
       return;
     }
 
-    // 3g. Clicking Farmhouse Fireplace -> Home Cooking Modal
-    const fireplace = this.map.fireplaceZone;
-    if (fireplace && this.isNearFireplace() && Math.hypot(worldX - fireplace.x, worldY - fireplace.y) <= 54) {
+    // 3g. Clicking Farmhouse Kitchen Stove / Fireplace -> 8-Recipe Cooking Book
+    const fireplace = this.map.kitchenStoveZone ?? this.map.fireplaceZone;
+    if (fireplace && this.isNearFireplace() && Math.hypot(worldX - fireplace.x, worldY - fireplace.y) <= 56) {
       this.openFireplaceCooking();
+      return;
+    }
+
+    // 3h. Clicking Upgraded Farmhouse Plushie Shelf / Nursery Crib / Museum Counter
+    if (
+      this.map.plushieShelfZone &&
+      this.isNearPlushieShelf() &&
+      Math.hypot(worldX - this.map.plushieShelfZone.x, worldY - this.map.plushieShelfZone.y) <= 58
+    ) {
+      this.interactPlushieShelf();
+      return;
+    }
+    if (
+      this.map.nurseryCribZone &&
+      this.isNearNurseryCrib() &&
+      Math.hypot(worldX - this.map.nurseryCribZone.x, worldY - this.map.nurseryCribZone.y) <= 58
+    ) {
+      this.interactNurseryCrib();
+      return;
+    }
+    if (
+      this.map.museumCounterZone &&
+      this.isNearMuseumCounter() &&
+      Math.hypot(worldX - this.map.museumCounterZone.x, worldY - this.map.museumCounterZone.y) <= 68
+    ) {
+      this.openMuseumModal();
       return;
     }
 
@@ -5767,11 +6101,12 @@ export class GameEngine {
       }
     }
 
-    // 6d. Clicking Fishing waters at Mist Pier, Quarry Alpine Lake, or Hidden Waterfall
+    // 6d. Clicking Fishing waters at Mist Pier, Quarry Alpine Lake, Hidden Waterfall, or Mist Swamp
     if (
       (this.currentMap === 'beach' ||
         this.currentMap === 'quarry' ||
-        this.currentMap === 'waterfall') &&
+        this.currentMap === 'waterfall' ||
+        this.currentMap === 'swamp') &&
       this.map.getFishingZoneAt(this.player.x, this.player.y)
     ) {
       if (this.tryStartFishing()) return;
@@ -6908,8 +7243,15 @@ export class GameEngine {
       this.farming.spawnBurst(spot.x, spot.y, '#6B4834', '#D9B45B', 14);
       this.grantSkillXp('mining', 15);
       if (spot.lootKind === 'relic') {
-        const added = this.farming.addItemToInventory('ancient_relic', 1);
-        const name = ITEM_CATALOG.ancient_relic.names[lang];
+        const relicRoll = Math.random();
+        const relicId: ItemId =
+          relicRoll < 0.38
+            ? 'relic_fossil_bruma'
+            : relicRoll < 0.72
+            ? 'relic_sol_antigo'
+            : 'ancient_relic';
+        const added = this.farming.addItemToInventory(relicId, 1);
+        const name = ITEM_CATALOG[relicId].names[lang];
         if (added) {
           this.farming.spawnFloatingText(spot.x, spot.y - 18, `+1 ${name}`, '#D9B45B');
           this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +1 ${name}`, 'reward');
@@ -7053,9 +7395,25 @@ export class GameEngine {
       return;
     }
 
-    // 3g. Farmhouse Fireplace Home Cooking
+    // 3g. Farmhouse Kitchen Stove / Fireplace Home Cooking
     if (this.isNearFireplace()) {
       this.openFireplaceCooking();
+      return;
+    }
+
+    // 3h. Upgraded Farmhouse 20-Plushie Display Shelf & Nursery Crib
+    if (this.isNearPlushieShelf()) {
+      this.interactPlushieShelf();
+      return;
+    }
+    if (this.isNearNurseryCrib()) {
+      this.interactNurseryCrib();
+      return;
+    }
+
+    // 3i. Cinzaverde Museum Donation Counter
+    if (this.isNearMuseumCounter()) {
+      this.openMuseumModal();
       return;
     }
 
@@ -7375,6 +7733,19 @@ export class GameEngine {
       this.grantSkillXp('farming', 18);
       if (result.cropId === 'mist_turnip' || result.cropId === 'ash_fennel') {
         this.grantSkillXp('botany', 12);
+      }
+      // Phase 3C: Honey-Baked Apple (+15% Harvest & Fishing Luck) bonus crop chance
+      const luckPct = this.getFoodBuffPct('luck');
+      if (luckPct > 0 && result.cropId && Math.random() < luckPct / 100) {
+        const cropItemId = `crop_${result.cropId}` as ItemId;
+        if (ITEM_CATALOG[cropItemId] && this.farming.addItemToInventory(cropItemId, 1)) {
+          this.farming.spawnFloatingText(
+            this.player.x,
+            this.player.y - 54,
+            `🍀 +1 ${ITEM_CATALOG[cropItemId].names[this.i18n.getLanguage()]}`,
+            '#F2C94C'
+          );
+        }
       }
       this.audio.playHarvest();
       this.emitSnapshot();
@@ -8168,6 +8539,10 @@ export class GameEngine {
       if (input.justPressed.cancel || input.justPressed.start) {
         this.closeBlueprintsModal();
       }
+    } else if (this.museumModalOpen) {
+      if (input.justPressed.cancel || input.justPressed.start) {
+        this.closeMuseumModal();
+      }
     } else if (this.ledgerOpen) {
       this.updateLedger(input);
     } else {
@@ -8175,6 +8550,30 @@ export class GameEngine {
     }
 
     const worldFrozen = this.gameState !== 'PLAYING' || this.isAnyModalBlocking();
+    // Phase 3C: Real-time countdown & gentle Energy Regeneration for active Cooked Food Buffs
+    if (!worldFrozen && this.activeFoodBuffs.length > 0) {
+      let regenActive = false;
+      for (let i = this.activeFoodBuffs.length - 1; i >= 0; i--) {
+        const b = this.activeFoodBuffs[i];
+        if (b.id === 'energy_regen') regenActive = true;
+        if (!b.untilSleep) {
+          b.remainingSec -= dt;
+          if (b.remainingSec <= 0) {
+            this.activeFoodBuffs.splice(i, 1);
+          }
+        }
+      }
+      if (regenActive && this.farming.energy < this.farming.maxEnergy) {
+        this.foodEnergyRegenAccum += dt;
+        if (this.foodEnergyRegenAccum >= 6) {
+          this.foodEnergyRegenAccum -= 6;
+          this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 2);
+          this.farming.spawnFloatingText(this.player.x, this.player.y - 40, '+2 ⚡', '#3FE0A0');
+        }
+      } else {
+        this.foodEnergyRegenAccum = 0;
+      }
+    }
     this.farming.updateEffects(dt);
     this.map.updatePropShakes(dt);
     this.map.updateNpcs(
@@ -8193,7 +8592,8 @@ export class GameEngine {
       const hTick = this.map.updateHostiles(dt, this.player.x, this.player.y, worldFrozen);
       if (hTick.playerHit && !worldFrozen && this.hostilePlayerInvulnTimer <= 0) {
         const defBonus = this.getEquipmentBonuses().defense;
-        const dmg = Math.max(4, hTick.damage - Math.round(defBonus * 0.45));
+        const foodDefMult = 1 - this.getFoodBuffPct('defense') / 100;
+        const dmg = Math.max(3, Math.round((hTick.damage - Math.round(defBonus * 0.45)) * foodDefMult));
         this.mines.hp = Math.max(0, this.mines.hp - dmg);
         this.hostilePlayerInvulnTimer = 0.9;
         const safeKb = this.map.findSafeWalkableSpawn(
@@ -8444,13 +8844,70 @@ export class GameEngine {
             ? this.i18n.t('houseChestPromptXbox')
             : this.i18n.t('houseChestPromptKeyboard'),
         };
-      } else if (this.map.fireplaceZone && this.isNearFireplace()) {
+      } else if ((this.map.kitchenStoveZone || this.map.fireplaceZone) && this.isNearFireplace()) {
+        const cookZone = (this.map.kitchenStoveZone ?? this.map.fireplaceZone)!;
+        const lang = this.i18n.getLanguage();
         worldPrompt = {
-          x: this.map.fireplaceZone.x,
-          y: this.map.fireplaceZone.y - 38,
-          text: isXbox
+          x: cookZone.x,
+          y: cookZone.y - 38,
+          text: this.map.kitchenStoveZone
+            ? isXbox
+              ? lang === 'pt-BR'
+                ? '[A] Cozinhar (Fogão)'
+                : '[A] Cook (Stove)'
+              : lang === 'pt-BR'
+              ? '[E] Cozinhar'
+              : '[E] Cook'
+            : isXbox
             ? this.i18n.t('fireplacePromptXbox')
             : this.i18n.t('fireplacePromptKeyboard'),
+        };
+      } else if (this.map.plushieShelfZone && this.isNearPlushieShelf()) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.plushieShelfZone.x,
+          y: this.map.plushieShelfZone.y - 36,
+          text: isXbox
+            ? lang === 'pt-BR'
+              ? `[A] Prateleira de Pelúcias (${this.unlockedPlushieIds.size}/20)`
+              : `[A] Plushie Shelf (${this.unlockedPlushieIds.size}/20)`
+            : lang === 'pt-BR'
+            ? `[E] Prateleira de Pelúcias (${this.unlockedPlushieIds.size}/20)`
+            : `[E] Plushie Shelf (${this.unlockedPlushieIds.size}/20)`,
+        };
+      } else if (this.map.nurseryCribZone && this.isNearNurseryCrib()) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.nurseryCribZone.x,
+          y: this.map.nurseryCribZone.y - 34,
+          text: this.relationships.hasChild
+            ? isXbox
+              ? lang === 'pt-BR'
+                ? '[A] Ninar Bebê ♥'
+                : '[A] Rock Baby ♥'
+              : lang === 'pt-BR'
+              ? '[E] Ninar Bebê ♥'
+              : '[E] Rock Baby ♥'
+            : isXbox
+            ? lang === 'pt-BR'
+              ? '[A] Berçário'
+              : '[A] Nursery'
+            : lang === 'pt-BR'
+            ? '[E] Berçário'
+            : '[E] Nursery',
+        };
+      } else if (this.map.museumCounterZone && this.isNearMuseumCounter()) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.museumCounterZone.x,
+          y: this.map.museumCounterZone.y - 36,
+          text: isXbox
+            ? lang === 'pt-BR'
+              ? `[A] Doar ao Museu (${this.museumDonatedIds.size}/9)`
+              : `[A] Donate to Museum (${this.museumDonatedIds.size}/9)`
+            : lang === 'pt-BR'
+            ? `[E] Doar ao Museu (${this.museumDonatedIds.size}/9)`
+            : `[E] Donate to Museum (${this.museumDonatedIds.size}/9)`,
         };
       } else if (this.map.noticeBoardZone && this.isNearNoticeBoard()) {
         worldPrompt = {
@@ -8602,7 +9059,8 @@ export class GameEngine {
       } else if (
         this.currentMap === 'beach' ||
         this.currentMap === 'quarry' ||
-        this.currentMap === 'waterfall'
+        this.currentMap === 'waterfall' ||
+        this.currentMap === 'swamp'
       ) {
         const nearFish = this.map.getFishingZoneAt(this.player.x, this.player.y);
         if (nearFish) {
@@ -9331,6 +9789,11 @@ export class GameEngine {
         adultParrotRadar: hasAdultParrot
           ? { active: true, alertX: parrotAlertX, alertY: parrotAlertY }
           : undefined,
+        houseUpgraded: this.builtBlueprints.has('house_upgrade'),
+        unlockedPlushieIds: Array.from(this.unlockedPlushieIds),
+        cribInstalled: this.relationships.cribInstalled,
+        hasChild: this.relationships.hasChild,
+        museumDonatedIds: Array.from(this.museumDonatedIds),
       }
     );
 
@@ -9586,13 +10049,36 @@ export class GameEngine {
       const added = this.farming.addItemToInventory(res.fishId, 1);
       const lang = this.i18n.getLanguage();
       const fishName = spec.names[lang];
+
+      // Phase 3C: Record catch in 8-Species Fishing Album (count + max length in cm)
+      const prev = this.fishingAlbum[res.fishId];
+      const isNewRecord = !prev || res.lengthCm > prev.maxLengthCm;
+      this.fishingAlbum[res.fishId] = {
+        fishId: res.fishId,
+        caughtCount: (prev?.caughtCount ?? 0) + 1,
+        maxLengthCm: Math.max(prev?.maxLengthCm ?? 0, res.lengthCm),
+      };
+      const caughtUniqueSpecies = FISH_SPECIES.filter(
+        (f) => (this.fishingAlbum[f.id]?.caughtCount ?? 0) > 0
+      ).length;
+      if (caughtUniqueSpecies >= FISH_SPECIES.length) {
+        this.unlockAchievement('master_angler');
+      }
+
       this.grantSkillXp('fishing', spec.xpReward);
       this.characterStats.addAttribute('dexterity', 1);
       this.farming.spawnBurst(this.player.x, this.player.y - 20, '#3FE0A0', '#D9B45B', 16);
-      this.farming.spawnFloatingText(this.player.x, this.player.y - 36, `+1 ${fishName}`, '#3FE0A0');
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 36,
+        `+1 ${fishName} (${res.lengthCm}cm)`,
+        '#3FE0A0'
+      );
       this.pushToast(
         added
-          ? `${this.i18n.t('fishingCaughtToast')}: ${fishName}`
+          ? `${this.i18n.t('fishingCaughtToast')}: ${fishName} — ${res.lengthCm} cm${
+              isNewRecord ? (lang === 'pt-BR' ? ' (Novo Recorde!)' : ' (New Record!)') : ''
+            }`
           : this.i18n.t('inventoryFullToast'),
         added ? 'reward' : 'warning'
       );
@@ -10020,6 +10506,7 @@ export class GameEngine {
         : 1;
     const stewMult = this.stewSpeedBuffMinutes > 0 ? 1.1 : 1;
     const coffeeMult = this.coffeeSpeedBuffMinutes > 0 ? 1.25 : 1;
+    const foodSpeedMult = 1 + this.getFoodBuffPct('speed') / 100;
     const activeColliders =
       this.currentMap === 'farm' && this.automation.machines.length > 0
         ? [...this.map.colliders, ...this.automation.getMachineColliders()]
@@ -10032,7 +10519,8 @@ export class GameEngine {
         (1 + eqBonuses.speedBonusPct / 100) *
         horseMult *
         stewMult *
-        coffeeMult,
+        coffeeMult *
+        foodSpeedMult,
       this.map.getSurfaceAt(this.player.x, this.player.y)
     );
 
@@ -10224,11 +10712,12 @@ export class GameEngine {
     // 5c. Real-time Mines Enemies, Bombs, Mist Staff Projectiles, Magnetic Drops & Contact Damage
     if (this.currentMap === 'mines') {
       const magnetRadius = this.equipment.amulet === 'gear_magnet_ring' ? 190 : 42;
+      const foodDefenseBoost = Math.round(this.getFoodBuffPct('defense') * 0.45);
       const mineTick = this.mines.update(
         dt,
         this.player.x,
         this.player.y,
-        eqBonuses.defense,
+        eqBonuses.defense + foodDefenseBoost,
         magnetRadius,
         this.characterStats.hasProfession('mining_miner'),
         this.characterStats.hasProfession('mining_geologist')
@@ -10375,7 +10864,8 @@ export class GameEngine {
       if (
         (this.currentMap === 'beach' ||
           this.currentMap === 'quarry' ||
-          this.currentMap === 'waterfall') &&
+          this.currentMap === 'waterfall' ||
+          this.currentMap === 'swamp') &&
         this.map.getFishingZoneAt(this.player.x, this.player.y)
       ) {
         if (this.tryStartFishing()) return;

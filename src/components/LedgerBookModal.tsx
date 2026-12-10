@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Compass,
   Dumbbell,
+  Fish,
   Footprints,
   Gift,
   Hammer,
@@ -62,6 +63,7 @@ import {
 } from '../game/characterStats';
 import { GameSnapshot, LedgerTab, UpgradableToolId } from '../game/config';
 import { HOTBAR_SIZE, ITEM_CATALOG, ItemId } from '../game/farming';
+import { FISH_SPECIES } from '../game/fishing';
 import { TranslationDictionary } from '../game/i18n';
 import { formatDialogue, resolveDisplayName } from '../pronouns';
 import { NPC_CATALOG, NpcId, RELATIONSHIP_CONFIG } from '../relationships';
@@ -404,6 +406,25 @@ export function LedgerBookModal({
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
                 {t.cardsHudLabel} ({snapshot.unlockedCardIds.length}/12)
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snapshot.ledgerTab === 'fishing'}
+              onClick={() => onSelectTab('fishing')}
+              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
+                snapshot.ledgerTab === 'fishing'
+                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
+                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+              }`}
+            >
+              <Fish className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {lang === 'pt-BR' ? 'Pesca' : 'Fishing'} (
+                {FISH_SPECIES.filter((f) => (snapshot.fishingAlbum[f.id]?.caughtCount ?? 0) > 0).length}
+                /{FISH_SPECIES.length})
               </span>
             </button>
 
@@ -1959,6 +1980,114 @@ export function LedgerBookModal({
                           fill={goal.done ? '#3FE0A0' : '#D9B45B'}
                         />
                       </svg>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= TAB: ÁLBUM DE PESCA (8 ESPÉCIES POR BIOMA) ================= */}
+        {snapshot.ledgerTab === 'fishing' && (() => {
+          const caughtSpeciesCount = FISH_SPECIES.filter(
+            (f) => (snapshot.fishingAlbum[f.id]?.caughtCount ?? 0) > 0
+          ).length;
+          const pct = Math.round((caughtSpeciesCount / FISH_SPECIES.length) * 100);
+          return (
+            <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
+              <div className="bg-[#1D1816] border border-[#4A3528] px-3 py-2 flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
+                      {lang === 'pt-BR'
+                        ? `Álbum de Pesca de Cinzaverde (${caughtSpeciesCount}/${FISH_SPECIES.length})`
+                        : `Cinzaverde Fishing Album (${caughtSpeciesCount}/${FISH_SPECIES.length})`}
+                    </h3>
+                    <p className="font-ui text-[11px] text-[#EFE4CE]/75">
+                      {lang === 'pt-BR'
+                        ? 'Pesque nos Rios/Cachoeira, no Pântano da Bruma e no Mar/Cais em diferentes horários e climas!'
+                        : 'Fish in Rivers/Waterfall, Mist Swamp, and Sea/Pier across times of day and weather!'}
+                    </p>
+                  </div>
+                  {caughtSpeciesCount >= FISH_SPECIES.length ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#182E25] border border-[#3FE0A0] font-pixel text-[10px] text-[#3FE0A0]">
+                      <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {lang === 'pt-BR' ? 'Mestre Pescador!' : 'Master Angler!'}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-pixel text-xs text-[#3FE0A0] tabular-nums">
+                      {pct}%
+                    </span>
+                  )}
+                </div>
+                <div className="w-full h-2 bg-[#120F0E] border border-[#4A3528] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#5B98C7] to-[#3FE0A0]"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {FISH_SPECIES.map((fish) => {
+                  const record = snapshot.fishingAlbum[fish.id];
+                  const caught = (record?.caughtCount ?? 0) > 0;
+                  return (
+                    <div
+                      key={fish.id}
+                      className={`p-2.5 border flex flex-col justify-between gap-2 ${
+                        caught
+                          ? 'bg-[#221E1C] border-[#D9B45B]/80'
+                          : 'bg-[#171413] border-[#4A3528]/75'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-11 h-11 shrink-0 border flex items-center justify-center ${
+                            caught
+                              ? 'bg-[#182631] border-[#3FE0A0]/65'
+                              : 'bg-[#11151A] border-[#363D4A]'
+                          }`}
+                        >
+                          <HotbarItemIcon
+                            itemId={fish.id}
+                            className={`w-8 h-8 pixel-canvas ${
+                              caught ? '' : 'brightness-0 opacity-40'
+                            }`}
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-pixel text-[9px] text-[#7FB2C4] truncate">
+                            {fish.biomeLabels[lang]}
+                          </div>
+                          <h4 className="font-gothic font-bold text-[#EFE4CE] text-xs leading-tight truncate">
+                            {caught ? fish.names[lang] : '???'}
+                          </h4>
+                          <div className="font-ui text-[10px] text-[#EFE4CE]/65 truncate">
+                            {fish.timeHint[lang]}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-1.5 border-t border-[#4A3528]/70 flex items-center justify-between font-pixel text-[10px] tabular-nums">
+                        {caught ? (
+                          <>
+                            <span className="text-[#D9B45B]">
+                              {lang === 'pt-BR' ? 'Máx:' : 'Max:'} {record?.maxLengthCm ?? 0} cm
+                            </span>
+                            <span className="text-[#3FE0A0]">
+                              ×{record?.caughtCount ?? 0}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-[#EFE4CE]/45">
+                            {lang === 'pt-BR' ? 'Ainda não capturado' : 'Not caught yet'}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

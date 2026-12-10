@@ -49,7 +49,8 @@ export type InteriorMapId =
   | 'interior_salon'
   | 'interior_arcade'
   | 'interior_clinic'
-  | 'interior_witch';
+  | 'interior_witch'
+  | 'interior_museum';
 export type ActiveMinigameId =
   | 'tavern_darts'
   | 'tavern_pool'
@@ -99,6 +100,7 @@ export type LedgerTab =
   | 'character'
   | 'map'
   | 'cards'
+  | 'fishing'
   | 'plushies'
   | 'relationships'
   | 'goals'
@@ -372,6 +374,36 @@ export interface GameSnapshot {
   mineObjective: MineObjectiveSnapshot | null;
   // Pre-3C: Adoptable Pets with 2-stage Growth (Filhote -> Adulto)
   ownedPets: OwnedPetState[];
+  // Phase 3C: House Upgrade, 8-Recipe Cooking Buffs, 8-Species Fishing Album & Cinzaverde Museum
+  houseUpgraded: boolean;
+  activeFoodBuffs: ActiveFoodBuffState[];
+  fishingAlbum: Record<string, FishAlbumEntry>;
+  museumModalOpen: boolean;
+  museumDonatedIds: string[];
+  museumClaimedMilestones: number[];
+  secretCookingRecipeUnlocked: boolean;
+}
+
+export type ActiveFoodBuffId =
+  | 'defense'
+  | 'speed'
+  | 'luck'
+  | 'friendship'
+  | 'damage'
+  | 'energy_regen';
+
+export interface ActiveFoodBuffState {
+  id: ActiveFoodBuffId;
+  remainingSec: number;
+  totalSec: number;
+  valuePct: number;
+  untilSleep?: boolean;
+}
+
+export interface FishAlbumEntry {
+  fishId: string;
+  caughtCount: number;
+  maxLengthCm: number;
 }
 
 export type PetSpecies = 'cachorro' | 'gato' | 'papagaio';

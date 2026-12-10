@@ -20,7 +20,8 @@ export type InteriorFloorTheme =
   | 'salon_emerald'
   | 'arcade_retro'
   | 'clinic_wood'
-  | 'witch_wood';
+  | 'witch_wood'
+  | 'museum_marble';
 
 export interface BuildingDoorZone {
   id: string;
@@ -83,6 +84,7 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_arcade',
   'interior_clinic',
   'interior_witch',
+  'interior_museum',
 ];
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
@@ -582,6 +584,32 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientG: 48,
     ambientB: 38,
     ambientAlpha: 0.04,
+  },
+  interior_museum: {
+    id: 'interior_museum',
+    names: {
+      'pt-BR': 'Museu de Cinzaverde',
+      en: 'Cinzaverde Museum',
+    },
+    floorTheme: 'museum_marble',
+    bgAssetKey: 'interiorMuseu',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 286,
+    exitMatRect: { x: 282, y: 312, w: 76, h: 40 },
+    returnMap: 'church',
+    returnX: 26.5 * T,
+    returnY: 9.8 * T,
+    wallMain: '#2E2B34',
+    wallTrim: '#D9B45B',
+    ambientR: 38,
+    ambientG: 36,
+    ambientB: 48,
+    ambientAlpha: 0.03,
   },
 };
 

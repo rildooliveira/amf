@@ -80,6 +80,7 @@ export type PropKind =
   | 'mist-distillery'
   // Stage 08B Props
   | 'chapel'
+  | 'museu-cinzaverde'
   | 'bell-tower'
   | 'stone-bench'
   | 'lily-planter'
@@ -580,6 +581,11 @@ export class GameMap {
   public bedZone: ZonePoint | null = null;
   public chestZones: ZonePoint[] = [];
   public fireplaceZone: ZonePoint | null = null;
+  public kitchenStoveZone: ZonePoint | null = null;
+  public plushieShelfZone: ZonePoint | null = null;
+  public nurseryCribZone: ZonePoint | null = null;
+  public museumCounterZone: ZonePoint | null = null;
+  public houseUpgraded = false;
   public shippingBoxZone: ZonePoint | null = null;
   public bakeryCounterZone: ZonePoint | null = null;
   public noticeBoardZone: ZonePoint | null = null;
@@ -689,6 +695,8 @@ export class GameMap {
       this.buildClinicInterior();
     } else if (mapId === 'interior_witch') {
       this.buildWitchInterior();
+    } else if (mapId === 'interior_museum') {
+      this.buildMuseumInterior();
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -2533,6 +2541,89 @@ export class GameMap {
   }
 
   /**
+   * Phase 3C: Applies or reverts the Farmhouse Renovation Blueprint (Kitchen Stove,
+   * 20-Plushie Collection Shelf & Master Bedroom / Nursery Crib).
+   */
+  public setHouseUpgraded(upgraded: boolean): void {
+    if (this.id !== 'house') return;
+    if (this.houseUpgraded === upgraded) return;
+    this.houseUpgraded = upgraded;
+
+    if (!upgraded) {
+      this.kitchenStoveZone = null;
+      this.plushieShelfZone = null;
+      this.nurseryCribZone = null;
+      return;
+    }
+
+    // Expanded walkable shell for interior_casa_upgrade.jpg (Kitchen left, Shelf center, Bedroom/Nursery right)
+    this.colliders = [];
+    this.lights = [];
+    this.setupInteriorShell('house', { left: 54, right: 586, top: 132, bottom: 306 });
+
+    this.colliders.push(
+      // Left Kitchen Counter & Stove
+      { x: 54, y: 108, w: 152, h: 52 },
+      // Center-North Wall Plushie Display Shelf & Hearth
+      { x: 236, y: 108, w: 168, h: 36 },
+      // Right Master Bed (upper-right alcove)
+      { x: 454, y: 112, w: 132, h: 74 },
+      // Lower-Right Nursery Crib Corner
+      { x: 486, y: 214, w: 96, h: 66 },
+      // Lower-Left Kitchen Dining Table
+      { x: 64, y: 230, w: 104, h: 54 }
+    );
+
+    // Interactive Zones for Upgraded Farmhouse
+    this.kitchenStoveZone = { x: 134, y: 174, radius: 66 };
+    this.fireplaceZone = { x: 134, y: 174, radius: 66 };
+    this.plushieShelfZone = { x: 320, y: 160, radius: 66 };
+    this.bedZone = { x: 446, y: 192, radius: 68 };
+    this.nurseryCribZone = { x: 472, y: 256, radius: 64 };
+    this.chestZones = [
+      { x: 218, y: 164, radius: 52 },
+      { x: 178, y: 266, radius: 52 },
+    ];
+
+    this.lights.push(
+      { x: 126, y: 138, radius: 132, color: 'lamp', intensity: 0.46, flickerSpeed: 4.2, phase: 0.1 },
+      { x: 320, y: 122, radius: 124, color: 'lamp', intensity: 0.36, flickerSpeed: 2.0, phase: 1.2 },
+      { x: 518, y: 154, radius: 116, color: 'lamp', intensity: 0.34, flickerSpeed: 1.6, phase: 2.1 }
+    );
+  }
+
+  /**
+   * Phase 3C: Museu de Cinzaverde Interior (public/assets/interiors/interior_museu.jpg)
+   * Features the Curator Counter ([E] Doar ao Museu) and 9 illuminated vitrines.
+   */
+  private buildMuseumInterior(): void {
+    this.setupInteriorShell('interior_museum', { left: 50, right: 590, top: 128, bottom: 312 });
+
+    this.colliders.push(
+      // Central Curator Reception Counter (north-center)
+      { x: 258, y: 112, w: 124, h: 42 },
+      // Left-wing showcase vitrine pedestals (4 glass displays)
+      { x: 96, y: 150, w: 136, h: 28 },
+      { x: 96, y: 216, w: 136, h: 28 },
+      // Right-wing showcase vitrine pedestals (5 glass displays)
+      { x: 406, y: 150, w: 138, h: 28 },
+      { x: 392, y: 220, w: 168, h: 28 }
+    );
+
+    // Interactive Museum Donation Counter
+    this.museumCounterZone = { x: 320, y: 172, radius: 74 };
+
+    // Warm gallery spotlights over the display vitrines & central hall
+    this.lights.push(
+      { x: 164, y: 168, radius: 110, color: 'lamp', intensity: 0.38, flickerSpeed: 1.5, phase: 0.2 },
+      { x: 164, y: 230, radius: 105, color: 'lamp', intensity: 0.34, flickerSpeed: 1.7, phase: 1.1 },
+      { x: 320, y: 126, radius: 130, color: 'lamp', intensity: 0.42, flickerSpeed: 1.3, phase: 0.7 },
+      { x: 474, y: 168, radius: 112, color: 'rune', intensity: 0.36, flickerSpeed: 1.8, phase: 1.6 },
+      { x: 474, y: 234, radius: 115, color: 'rune', intensity: 0.36, flickerSpeed: 2.1, phase: 2.4 }
+    );
+  }
+
+  /**
    * 2) Academia Ferro & Vigor (public/assets/interiors/interior_academia.jpg)
    * Invisible colliders & training zones over the painted dumbbells, north gold mirror,
    * and tatami ropes/punching bag, with Mestre Bruto & Camila exercising on the floor.
@@ -3525,6 +3616,53 @@ export class GameMap {
       }
     );
 
+    // Phase 3C: Museu de Cinzaverde (museu_cinzaverde.png) in the village Cultural Promenade beside the Chapel
+    this.fillRectTiles(22, 8, 10, 4, TileType.Cobblestone);
+    const musX = 22.5 * T;
+    const musY = 2.4 * T;
+    const musW = 8 * T; // 256px
+    const musH = 5.4 * T; // ~173px
+    this.props.push({
+      id: 'museu-cinzaverde',
+      kind: 'museu-cinzaverde',
+      x: musX,
+      y: musY,
+      w: musW,
+      h: musH,
+      sortY: musY + musH - 4,
+    });
+    this.colliders.push({ x: musX + 10, y: musY + 46, w: musW - 20, h: musH - 50 });
+    this.doors.push({
+      id: 'door-museum',
+      targetMap: 'interior_museum',
+      x: musX + musW * 0.5,
+      y: musY + musH + 10,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_museum.names,
+    });
+    this.lights.push(
+      {
+        x: musX + 64,
+        y: musY + musH - 26,
+        radius: 82,
+        color: 'lamp',
+        intensity: 0.72,
+        flickerSpeed: 1.6,
+        phase: 0.4,
+        nightOnly: true,
+      },
+      {
+        x: musX + musW - 64,
+        y: musY + musH - 26,
+        radius: 82,
+        color: 'lamp',
+        intensity: 0.72,
+        flickerSpeed: 1.8,
+        phase: 1.5,
+        nightOnly: true,
+      }
+    );
+
     // Manuscript Lectern beside chapel arch for daily Wisdom/Arcane study
     const lecX = 9 * T - 6;
     const lecY = 7 * T + 10;
@@ -3605,13 +3743,13 @@ export class GameMap {
       }
     );
 
-    // Organic Natural Hilltop Borders (leaving NE Quarry trail & East Graveyard road open!)
+    // Organic Natural Hilltop Borders (leaving Chapel, Museum, NE Quarry trail & East Graveyard road open!)
     for (let c = 0; c < this.cols; c += 3) {
-      if ((c >= 9 && c <= 19) || (c >= 34 && c <= 39)) continue;
+      if ((c >= 9 && c <= 19) || (c >= 21 && c <= 32) || (c >= 34 && c <= 39)) continue;
       this.addMountainRock(c * T - 6, 1 * T + 4, c % 3, false);
     }
     for (let c = 0; c < this.cols; c += 2) {
-      if ((c >= 9 && c <= 19) || (c >= 34 && c <= 39)) continue;
+      if ((c >= 9 && c <= 19) || (c >= 21 && c <= 32) || (c >= 34 && c <= 39)) continue;
       this.addTree(c * T, 1 * T, c % 3, false, c % 3 === 0 ? 'oak' : 'pine');
     }
     for (let r = 3; r <= 30; r += 2) {

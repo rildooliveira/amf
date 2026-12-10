@@ -8,6 +8,7 @@ import {
   Compass,
   Droplets,
   Flame,
+  Footprints,
   Gamepad2,
   Heart,
   Keyboard,
@@ -17,6 +18,7 @@ import {
   Shield,
   Sparkles,
   Sun,
+  Sword,
   Ticket,
   Trophy,
   Zap,
@@ -48,6 +50,7 @@ import { GolemModal, PlacedMachineModal } from './components/GolemAndMachineModa
 import { HotbarItemIcon } from './components/HotbarIcons';
 import { HouseChestModal } from './components/HouseChestModal';
 import { LedgerBookModal } from './components/LedgerBookModal';
+import { MuseumModal } from './components/MuseumModal';
 import { NpcActionMenu } from './components/NpcActionMenu';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { ProfessionModal } from './components/ProfessionModal';
@@ -365,6 +368,13 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   blueprintsModalOpen: false,
   mineObjective: null,
   ownedPets: [],
+  houseUpgraded: false,
+  activeFoodBuffs: [],
+  fishingAlbum: {},
+  museumModalOpen: false,
+  museumDonatedIds: [],
+  museumClaimedMilestones: [],
+  secretCookingRecipeUnlocked: false,
 };
 
 export default function App() {
@@ -506,7 +516,8 @@ export default function App() {
     snapshot.fishing !== null ||
     snapshot.golemModalMode !== null ||
     activePlacedMachine !== null ||
-    snapshot.blueprintsModalOpen;
+    snapshot.blueprintsModalOpen ||
+    snapshot.museumModalOpen;
 
   return (
     <main className="w-screen h-screen bg-[#1B2A38] flex items-center justify-center overflow-hidden">
@@ -837,6 +848,67 @@ export default function App() {
                         </span>
                       </div>
                     )}
+
+                  {/* Phase 3C: Active Timed Cooking Buffs HUD (Icon + Live Countdown) */}
+                  {snapshot.activeFoodBuffs.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {snapshot.activeFoodBuffs.map((buff) => {
+                        const mins = Math.floor(buff.remainingSec / 60);
+                        const secs = Math.floor(buff.remainingSec % 60);
+                        const timerLabel = buff.untilSleep
+                          ? snapshot.language === 'pt-BR'
+                            ? 'Dia'
+                            : 'Day'
+                          : `${mins}:${secs.toString().padStart(2, '0')}`;
+                        const meta =
+                          buff.id === 'defense'
+                            ? {
+                                label: snapshot.language === 'pt-BR' ? '+20% DEF' : '+20% DEF',
+                                color: 'text-[#89C5D6] border-[#5B98C7]/80',
+                                icon: <Shield className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                              }
+                            : buff.id === 'speed'
+                            ? {
+                                label: snapshot.language === 'pt-BR' ? '+20% VEL' : '+20% SPD',
+                                color: 'text-[#3FE0A0] border-[#3FE0A0]/80',
+                                icon: <Footprints className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                              }
+                            : buff.id === 'luck'
+                            ? {
+                                label: snapshot.language === 'pt-BR' ? '+15% SORTE' : '+15% LUCK',
+                                color: 'text-[#F2C94C] border-[#D9B45B]/85',
+                                icon: <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                              }
+                            : buff.id === 'friendship'
+                            ? {
+                                label: snapshot.language === 'pt-BR' ? '+25% AMIZ.' : '+25% FRND',
+                                color: 'text-[#F5B0BC] border-[#E87A8A]/80',
+                                icon: <Heart className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                              }
+                            : buff.id === 'damage'
+                            ? {
+                                label: snapshot.language === 'pt-BR' ? '+25% DANO' : '+25% DMG',
+                                color: 'text-[#E8A849] border-[#E8A849]/85',
+                                icon: <Sword className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                              }
+                            : {
+                                label: snapshot.language === 'pt-BR' ? 'REGEN E' : 'E REGEN',
+                                color: 'text-[#3FE0A0] border-[#3FE0A0]/80',
+                                icon: <Zap className="w-3 h-3 shrink-0" aria-hidden="true" />,
+                              };
+                        return (
+                          <div
+                            key={buff.id}
+                            className={`px-2 py-0.5 bg-[#1D1816]/92 border shadow-[0_2px_8px_rgba(27,42,56,0.75)] flex items-center gap-1 font-pixel text-[clamp(0.54rem,0.82vw,0.68rem)] leading-none tabular-nums ${meta.color}`}
+                          >
+                            {meta.icon}
+                            <span>{meta.label}</span>
+                            <span className="text-[#EFE4CE]/85">{timerLabel}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Discreet Affinity / Civic Reputation / Welcome Gift Toasts */}
                   {snapshot.toasts.length > 0 && (
@@ -1626,17 +1698,24 @@ export default function App() {
                 />
               )}
 
-              {/* ================= FARMHOUSE FIREPLACE HOME COOKING MODAL ================= */}
+              {/* ================= FARMHOUSE KITCHEN & FIREPLACE COOKING BOOK MODAL ================= */}
               {snapshot.cookingOpen && (
                 <FireplaceCookingModal
-                  inventorySlots={snapshot.inventorySlots}
-                  selectedIndex={snapshot.cookingSelectedIndex}
-                  language={snapshot.language}
-                  isXbox={isXbox}
+                  snapshot={snapshot}
                   t={t}
-                  onSelectIndex={(idx) => engineRef.current?.selectCookingRecipe(idx)}
-                  onCook={(idx) => engineRef.current?.cookFireplaceRecipe(idx)}
+                  onSelectRecipe={(idx) => engineRef.current?.selectCookingRecipe(idx)}
+                  onCookRecipe={(idx) => engineRef.current?.cookFireplaceRecipe(idx)}
                   onClose={() => engineRef.current?.closeFireplaceCooking()}
+                />
+              )}
+
+              {/* ================= CINZAVERDE MUSEUM DONATION & EXHIBITS MODAL ================= */}
+              {snapshot.museumModalOpen && (
+                <MuseumModal
+                  snapshot={snapshot}
+                  t={t}
+                  onDonateItem={(itemId) => engineRef.current?.donateMuseumItem(itemId)}
+                  onClose={() => engineRef.current?.closeMuseumModal()}
                 />
               )}
 

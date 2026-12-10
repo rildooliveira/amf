@@ -150,6 +150,21 @@ export type ItemId =
   | 'machine_auto_sprinkler'
   | 'machine_cheese_jam_press'
   | 'machine_mead_barrel'
+  // Phase 3C: 6 New Kitchen Dishes (paired with proc_artisan_cheese & food_royal_mead) & 8 Biome Fish
+  | 'food_sopa_cogumelos'
+  | 'food_torta_frutas'
+  | 'food_maca_mel'
+  | 'food_bolo_pinha'
+  | 'food_peixe_grelhado'
+  | 'food_cha_bruma'
+  | 'fish_truta_cachoeira'
+  | 'fish_carpa_dourada'
+  | 'fish_salmao_real'
+  | 'fish_esturjao_antigo'
+  | 'fish_bagre_pantano'
+  | 'fish_enguia_luminosa'
+  | 'fish_cavala_mar'
+  | 'fish_peixe_lua_bruma'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -1424,11 +1439,165 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'food',
     names: { 'pt-BR': 'Hidromel Real', en: 'Royal Mead' },
     descriptions: {
-      'pt-BR': 'Fermentado nobre do Barril de Hidromel feito com Mel, Frutas ou Pinhas. Restaura +75 Energia e é um presente adorado pelos adultos da vila!',
-      en: 'Noble brew fermented in the Mead Barrel from Honey, Fruits, or Pinecones. Restores +75 Energy and is adored as a gift by adult villagers!',
+      'pt-BR': 'Fermentado nobre preparado na cozinha ou no Barril de Hidromel. Restaura +80 Energia e é Presente Amado pela maioria dos NPCs adultos!',
+      en: 'Noble brew crafted in the kitchen or Mead Barrel. Restores +80 Energy and is a Loved Gift by most adult NPCs!',
     },
     sellPrice: 380,
-    energyRestore: 75,
+    energyRestore: 80,
+  },
+  food_sopa_cogumelos: {
+    id: 'food_sopa_cogumelos',
+    kind: 'food',
+    names: { 'pt-BR': 'Sopa de Cogumelos do Pântano', en: 'Swamp Mushroom Soup' },
+    descriptions: {
+      'pt-BR': 'Caldo cremoso de cogumelos bioluminescentes (+45 Energia, +30 HP). Buff: +20% Defesa por 3 min.',
+      en: 'Creamy bioluminescent mushroom broth (+45 Energy, +30 HP). Buff: +20% Defense for 3 min.',
+    },
+    sellPrice: 135,
+    energyRestore: 45,
+  },
+  food_torta_frutas: {
+    id: 'food_torta_frutas',
+    kind: 'food',
+    names: { 'pt-BR': 'Torta de Frutas Silvestres', en: 'Wild Berry Pie' },
+    descriptions: {
+      'pt-BR': 'Torta dourada recheada com frutas frescas do vale (+50 Energia). Buff: +20% Velocidade por 3 min.',
+      en: 'Golden pie packed with fresh valley berries (+50 Energy). Buff: +20% Movement Speed for 3 min.',
+    },
+    sellPrice: 140,
+    energyRestore: 50,
+  },
+  food_maca_mel: {
+    id: 'food_maca_mel',
+    kind: 'food',
+    names: { 'pt-BR': 'Maçã Assada com Mel', en: 'Honey-Baked Apple' },
+    descriptions: {
+      'pt-BR': 'Maçã caramelizada no mel dourado (+40 Energia). Buff: +15% Sorte em Colheita e Pesca por 3 min.',
+      en: 'Caramelized orchard apple glazed with wild honey (+40 Energy). Buff: +15% Harvest & Fishing Luck for 3 min.',
+    },
+    sellPrice: 125,
+    energyRestore: 40,
+  },
+  food_bolo_pinha: {
+    id: 'food_bolo_pinha',
+    kind: 'food',
+    names: { 'pt-BR': 'Bolo de Pinha Dourada', en: 'Golden Pinecone Cake' },
+    descriptions: {
+      'pt-BR': 'Bolo aromático de festa de Cinzaverde (+70 Energia). Buff: +25% ganho de Amizade com NPCs pelo resto do dia.',
+      en: 'Fragrant Cinzaverde celebration cake (+70 Energy). Buff: +25% NPC Friendship gain for the rest of the day.',
+    },
+    sellPrice: 210,
+    energyRestore: 70,
+  },
+  food_peixe_grelhado: {
+    id: 'food_peixe_grelhado',
+    kind: 'food',
+    names: { 'pt-BR': 'Peixe Grelhado', en: 'Grilled Fish' },
+    descriptions: {
+      'pt-BR': 'Filé fresco grelhado com ervas da bruma (+55 Energia, +25 HP). Buff: +25% Dano em Mineração e Combate por 3 min.',
+      en: 'Fresh fillet flame-grilled with mist herbs (+55 Energy, +25 HP). Buff: +25% Mining & Combat Damage for 3 min.',
+    },
+    sellPrice: 155,
+    energyRestore: 55,
+  },
+  food_cha_bruma: {
+    id: 'food_cha_bruma',
+    kind: 'food',
+    names: { 'pt-BR': 'Chá da Bruma', en: 'Mist Tea' },
+    descriptions: {
+      'pt-BR': 'Infusão serena de ervas e pétalas do vale (+35 Energia). Buff: Regeneração suave de Energia por 4 min.',
+      en: 'Serene infusion of valley herbs and petals (+35 Energy). Buff: Gentle Energy Regeneration for 4 min.',
+    },
+    sellPrice: 115,
+    energyRestore: 35,
+  },
+  fish_truta_cachoeira: {
+    id: 'fish_truta_cachoeira',
+    kind: 'fish',
+    names: { 'pt-BR': 'Truta da Cachoeira', en: 'Waterfall Trout' },
+    descriptions: {
+      'pt-BR': 'Truta prateada pescada nos rios e na Cachoeira durante a manhã e o dia.',
+      en: 'Silvery trout caught in valley rivers and the Waterfall during morning and day.',
+    },
+    sellPrice: 75,
+    energyRestore: 22,
+  },
+  fish_carpa_dourada: {
+    id: 'fish_carpa_dourada',
+    kind: 'fish',
+    names: { 'pt-BR': 'Carpa Dourada', en: 'Golden Carp' },
+    descriptions: {
+      'pt-BR': 'Carpa brilhante de escamas douradas pescada nos rios em dias ensolarados.',
+      en: 'Gleaming gold-scaled carp caught in valley rivers on sunny days.',
+    },
+    sellPrice: 110,
+    energyRestore: 25,
+  },
+  fish_salmao_real: {
+    id: 'fish_salmao_real',
+    kind: 'fish',
+    names: { 'pt-BR': 'Salmão Real', en: 'Royal Salmon' },
+    descriptions: {
+      'pt-BR': 'Salmão vigoroso apreciado em Cinzaverde, mais comum à tarde e no Outono.',
+      en: 'Prized vigorous salmon of Cinzaverde, most common in afternoons and Autumn.',
+    },
+    sellPrice: 165,
+    energyRestore: 34,
+  },
+  fish_esturjao_antigo: {
+    id: 'fish_esturjao_antigo',
+    kind: 'fish',
+    names: { 'pt-BR': 'Esturjão Antigo', en: 'Ancient Sturgeon' },
+    descriptions: {
+      'pt-BR': 'Espécime fluvial raro e poderoso! Pode ser doado ao Museu de Cinzaverde.',
+      en: 'Rare, mighty river specimen! Can be donated to the Cinzaverde Museum.',
+    },
+    sellPrice: 320,
+    energyRestore: 45,
+  },
+  fish_bagre_pantano: {
+    id: 'fish_bagre_pantano',
+    kind: 'fish',
+    names: { 'pt-BR': 'Bagre do Pântano', en: 'Swamp Catfish' },
+    descriptions: {
+      'pt-BR': 'Bagre robusto das águas turvas do Pântano da Bruma, ativo na chuva e à tarde.',
+      en: 'Stout catfish from the murky waters of Mist Swamp, active in rain and afternoons.',
+    },
+    sellPrice: 130,
+    energyRestore: 28,
+  },
+  fish_enguia_luminosa: {
+    id: 'fish_enguia_luminosa',
+    kind: 'fish',
+    names: { 'pt-BR': 'Enguia Luminosa', en: 'Luminous Eel' },
+    descriptions: {
+      'pt-BR': 'Enguia bioluminescente rara do Pântano da Bruma à noite ou sob chuva. Aceita no Museu!',
+      en: 'Rare bioluminescent eel from Mist Swamp at night or in rain. Accepted at the Museum!',
+    },
+    sellPrice: 285,
+    energyRestore: 38,
+  },
+  fish_cavala_mar: {
+    id: 'fish_cavala_mar',
+    kind: 'fish',
+    names: { 'pt-BR': 'Cavala do Mar', en: 'Sea Mackerel' },
+    descriptions: {
+      'pt-BR': 'Peixe ágil de águas abertas pescado no Cais e na Praia durante o dia.',
+      en: 'Swift open-water fish caught at the Pier and Beach during daytime.',
+    },
+    sellPrice: 95,
+    energyRestore: 24,
+  },
+  fish_peixe_lua_bruma: {
+    id: 'fish_peixe_lua_bruma',
+    kind: 'fish',
+    names: { 'pt-BR': 'Peixe-Lua da Bruma', en: 'Mist Sunfish' },
+    descriptions: {
+      'pt-BR': 'Peixe místico raríssimo visto no Mar/Cais à noite ou na bruma. Espécime valioso para o Museu!',
+      en: 'Extremely rare mystic fish found at the Sea/Pier at night or in mist. Prized Museum specimen!',
+    },
+    sellPrice: 360,
+    energyRestore: 48,
   },
   machine_ore_furnace: {
     id: 'machine_ore_furnace',

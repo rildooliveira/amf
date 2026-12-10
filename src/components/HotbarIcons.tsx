@@ -97,6 +97,21 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   machine_auto_sprinkler: 'machineAspersorAutomatico',
   machine_cheese_jam_press: 'machinePrensaQueijoGeleia',
   machine_mead_barrel: 'machineBarrilHidromel',
+  // Phase 3C: 6 New Kitchen Dishes & 8 Fishing Album Species
+  food_sopa_cogumelos: 'foodSopaCogumelos',
+  food_torta_frutas: 'foodTortaFrutas',
+  food_maca_mel: 'foodMacaMel',
+  food_bolo_pinha: 'foodBoloPinha',
+  food_peixe_grelhado: 'foodPeixeGrelhado',
+  food_cha_bruma: 'foodChaBruma',
+  fish_truta_cachoeira: 'fishTrutaCachoeira',
+  fish_carpa_dourada: 'fishCarpaDourada',
+  fish_salmao_real: 'fishSalmaoReal',
+  fish_esturjao_antigo: 'fishEsturjaoAntigo',
+  fish_bagre_pantano: 'fishBagrePantano',
+  fish_enguia_luminosa: 'fishEnguiaLuminosa',
+  fish_cavala_mar: 'fishCavalaMar',
+  fish_peixe_lua_bruma: 'fishPeixeLuaBruma',
 };
 
 const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
@@ -1173,6 +1188,114 @@ export function HotbarItemIcon({
           <rect x="12" y="8" width="2" height="2" fill="#D9B45B" />
         </svg>
       );
+
+    case 'food_sopa_cogumelos':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="8" width="10" height="5" fill="#5C4232" />
+          <rect x="4" y="13" width="8" height="1" fill="#3A281E" />
+          <rect x="4" y="7" width="8" height="3" fill="#468C6B" />
+          <rect x="5" y="6" width="2" height="2" fill="#3FE0A0" />
+          <rect x="9" y="6" width="2" height="2" fill="#EFE4CE" />
+          <rect x="6" y="3" width="1" height="2" fill="#A6FFE0" opacity="0.7" />
+          <rect x="10" y="2" width="1" height="2" fill="#A6FFE0" opacity="0.7" />
+        </svg>
+      );
+
+    case 'food_torta_frutas':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="8" width="12" height="5" fill="#C98D42" />
+          <rect x="3" y="6" width="10" height="3" fill="#E8B85B" />
+          <rect x="4" y="7" width="8" height="2" fill="#8C2B4B" />
+          <rect x="5" y="7" width="2" height="1" fill="#D94B6A" />
+          <rect x="9" y="7" width="2" height="1" fill="#5B3B8C" />
+          <rect x="3" y="12" width="10" height="2" fill="#9E6A2E" />
+        </svg>
+      );
+
+    case 'food_maca_mel':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="7" y="2" width="2" height="3" fill="#5C4232" />
+          <rect x="9" y="2" width="2" height="2" fill="#3E6B48" />
+          <rect x="4" y="5" width="8" height="8" fill="#B53838" />
+          <rect x="5" y="5" width="6" height="3" fill="#E8A849" />
+          <rect x="6" y="8" width="2" height="3" fill="#F2C94C" />
+          <rect x="10" y="7" width="1" height="3" fill="#F2C94C" />
+          <rect x="3" y="13" width="10" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'food_bolo_pinha':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="7" width="10" height="6" fill="#9C6838" />
+          <rect x="3" y="6" width="10" height="2" fill="#EFE4CE" />
+          <rect x="4" y="9" width="8" height="1" fill="#E8A849" />
+          <rect x="6" y="3" width="4" height="3" fill="#D9B45B" />
+          <rect x="7" y="2" width="2" height="1" fill="#FFF0B8" />
+          <rect x="2" y="13" width="12" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'food_peixe_grelhado':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="11" width="12" height="2" fill="#EFE4CE" />
+          <rect x="3" y="6" width="8" height="5" fill="#C9793B" />
+          <rect x="11" y="5" width="3" height="7" fill="#A65E2B" />
+          <rect x="5" y="7" width="1" height="3" fill="#5C3118" />
+          <rect x="7" y="7" width="1" height="3" fill="#5C3118" />
+          <rect x="9" y="7" width="1" height="3" fill="#5C3118" />
+          <rect x="4" y="5" width="2" height="1" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'food_cha_bruma':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="6" width="7" height="7" fill="#EFE4CE" />
+          <rect x="11" y="7" width="2" height="4" fill="#D9B45B" />
+          <rect x="5" y="7" width="5" height="2" fill="#3FE0A0" />
+          <rect x="3" y="13" width="9" height="1" fill="#D9B45B" />
+          <rect x="6" y="3" width="1" height="2" fill="#A6FFE0" />
+          <rect x="8" y="2" width="1" height="3" fill="#A6FFE0" />
+        </svg>
+      );
+
+    case 'fish_truta_cachoeira':
+    case 'fish_carpa_dourada':
+    case 'fish_salmao_real':
+    case 'fish_esturjao_antigo':
+    case 'fish_bagre_pantano':
+    case 'fish_enguia_luminosa':
+    case 'fish_cavala_mar':
+    case 'fish_peixe_lua_bruma': {
+      const fishColors: Record<string, { body: string; accent: string; belly: string }> = {
+        fish_truta_cachoeira: { body: '#6EAEC4', accent: '#3B6F85', belly: '#E2F2F7' },
+        fish_carpa_dourada: { body: '#E8B849', accent: '#C47B2B', belly: '#FFF2C2' },
+        fish_salmao_real: { body: '#D46E61', accent: '#8E3D36', belly: '#F7D0C6' },
+        fish_esturjao_antigo: { body: '#5D8A9E', accent: '#365463', belly: '#C7DCE3' },
+        fish_bagre_pantano: { body: '#5F786B', accent: '#394D43', belly: '#B8C9BE' },
+        fish_enguia_luminosa: { body: '#27B882', accent: '#186B50', belly: '#A6FFE0' },
+        fish_cavala_mar: { body: '#4985B8', accent: '#27507A', belly: '#D6EBFA' },
+        fish_peixe_lua_bruma: { body: '#9FB0E8', accent: '#5D6EA8', belly: '#EFE4CE' },
+      };
+      const pal = fishColors[itemId] ?? { body: '#7FB2C4', accent: '#365463', belly: '#EFE4CE' };
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="6" width="3" height="4" fill={pal.accent} />
+          <rect x="1" y="5" width="2" height="2" fill={pal.body} />
+          <rect x="1" y="9" width="2" height="2" fill={pal.body} />
+          <rect x="4" y="5" width="8" height="6" fill={pal.body} />
+          <rect x="6" y="3" width="4" height="2" fill={pal.accent} />
+          <rect x="5" y="9" width="6" height="2" fill={pal.belly} />
+          <rect x="12" y="6" width="2" height="4" fill={pal.body} />
+          <rect x="11" y="6" width="1" height="1" fill="#1B2A38" />
+        </svg>
+      );
+    }
 
     default:
       return null;

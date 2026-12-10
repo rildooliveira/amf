@@ -1,64 +1,94 @@
-import { Flame, Sparkles, Utensils, X, Zap } from 'lucide-react';
-import { FIREPLACE_RECIPES } from '../data/fireplaceRecipes';
-import { InventorySlotSnapshot, Language } from '../game/config';
+import { ChefHat, Flame, Heart, Lock, Sparkles, UtensilsCrossed, X, Zap } from 'lucide-react';
+import {
+  COOKING_RECIPES,
+  FireplaceRecipeDef,
+} from '../data/fireplaceRecipes';
+import { GameSnapshot } from '../game/config';
 import { ItemId } from '../game/farming';
 import { TranslationDictionary } from '../game/i18n';
 import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
 
 interface FireplaceCookingModalProps {
-  inventorySlots: InventorySlotSnapshot[];
-  selectedIndex: number;
-  language: Language;
-  isXbox: boolean;
+  snapshot: GameSnapshot;
   t: TranslationDictionary;
-  onSelectIndex: (idx: number) => void;
-  onCook: (idx: number) => void;
+  onSelectRecipe: (index: number) => void;
+  onCookRecipe: (index: number) => void;
   onClose: () => void;
 }
 
-function countInSlots(slots: InventorySlotSnapshot[], acceptedIds: readonly ItemId[]): number {
+function countMatchingInSlots(
+  snapshot: GameSnapshot,
+  acceptedIds: readonly ItemId[]
+): number {
   let total = 0;
-  for (const s of slots) {
-    if (s.id && acceptedIds.includes(s.id)) {
-      total += s.quantity ?? 1;
+  for (const slot of snapshot.inventorySlots) {
+    if (slot.id && acceptedIds.includes(slot.id) && slot.quantity !== null) {
+      total += slot.quantity;
     }
   }
   return total;
 }
 
 /**
- * Gamepad-First Home Cooking Modal for the Farmhouse Fireplace (interior_casa.jpg).
- * Offers Turnip Soup, Flower Tea, and Fish Stew (+95 Energy & +10% temporary movement speed).
+ * Phase 3C — Gamepad-First 8-Recipe Cooking Book Modal (strictly inside 90% Title-Safe Area).
+ * Supports Upgraded Farmhouse Kitchen Stove & Hearth, Energy/HP preview, and Timed HUD Buffs!
  */
 export function FireplaceCookingModal({
-  inventorySlots,
-  selectedIndex,
-  language,
-  isXbox,
+  snapshot,
   t,
-  onSelectIndex,
-  onCook,
+  onSelectRecipe,
+  onCookRecipe,
   onClose,
 }: FireplaceCookingModalProps) {
+  const lang = snapshot.language;
+  const isXbox = snapshot.activeInput === 'gamepad';
+  const secretUnlocked = snapshot.secretCookingRecipeUnlocked;
+  const selectedRecipe: FireplaceRecipeDef =
+    COOKING_RECIPES[snapshot.cookingSelectedIndex] ?? COOKING_RECIPES[0];
+
+  const isRecipeLocked = (recipe: FireplaceRecipeDef) =>
+    Boolean(recipe.requiresMuseumSecret && !secretUnlocked);
+
+  const canCook = (recipe: FireplaceRecipeDef) =>
+    !isRecipeLocked(recipe) &&
+    recipe.ingredients.every(
+      (req) => countMatchingInSlots(snapshot, req.acceptedIds) >= req.quantity
+    );
+
+  const selectedLocked = isRecipeLocked(selectedRecipe);
+  const selectedCanCook = canCook(selectedRecipe);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={t.fireplaceTitle}
-      className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#1B2A38]/76 p-2 sm:p-4"
+      aria-label={lang === 'pt-BR' ? 'Livro de Culinária' : 'Cooking Book'}
+      className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-[#1B2A38]/76 p-2 sm:p-3"
     >
-      <div className="parchment-frame w-full max-w-[min(96%,560px)] max-h-full p-3.5 sm:p-4 flex flex-col gap-3 overflow-hidden">
+      <div className="parchment-frame w-full max-w-[min(98%,760px)] max-h-full p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[#4A3528] pb-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Flame className="w-5 h-5 text-[#E8A849] shrink-0" aria-hidden="true" />
+            {snapshot.houseUpgraded ? (
+              <ChefHat className="w-5 h-5 text-[#E8A849] shrink-0" aria-hidden="true" />
+            ) : (
+              <Flame className="w-5 h-5 text-[#E8A849] shrink-0" aria-hidden="true" />
+            )}
             <div className="min-w-0">
-              <h2 className="font-gothic font-bold text-[#EFE4CE] text-[clamp(0.95rem,1.6vw,1.25rem)] leading-tight truncate">
-                {t.fireplaceTitle}
+              <h2 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-lg leading-tight truncate">
+                {lang === 'pt-BR'
+                  ? snapshot.houseUpgraded
+                    ? 'Livro de Culinária — Cozinha da Fazenda'
+                    : 'Livro de Culinária da Lareira'
+                  : snapshot.houseUpgraded
+                  ? 'Cooking Book — Farmhouse Kitchen'
+                  : 'Hearth Cooking Book'}
               </h2>
-              <p className="font-ui text-[#EFE4CE]/75 text-[clamp(0.58rem,0.9vw,0.74rem)] truncate">
-                {t.fireplaceSubtitle}
+              <p className="font-ui text-[#EFE4CE]/72 text-[10px] sm:text-xs truncate">
+                {lang === 'pt-BR'
+                  ? 'Prepare 8 pratos HD com buffs temporários, venda na Caixa de Envio ou presenteie moradores!'
+                  : 'Cook 8 HD dishes with timed buffs, sell in the Shipping Box, or gift to villagers!'}
               </p>
             </div>
           </div>
@@ -66,113 +96,211 @@ export function FireplaceCookingModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label={t.promptBack}
-            className="cursor-pointer p-1.5 bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#D9B45B] hover:text-[#D9B45B]"
+            aria-label={t.cardsAlbumClose}
+            className="parchment-button cursor-pointer p-1.5 text-[#EFE4CE] hover:text-[#D9B45B]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Recipe List */}
-        <div className="flex flex-col gap-2 overflow-y-auto min-h-0">
-          {FIREPLACE_RECIPES.map((recipe, idx) => {
-            const isSelected = selectedIndex === idx;
-            const ingredientStatus = recipe.ingredients.map((req) => {
-              const have = countInSlots(inventorySlots, req.acceptedIds);
-              return {
-                req,
-                have,
-                ok: have >= req.quantity,
-              };
-            });
-            const canCook = ingredientStatus.every((st) => st.ok);
+        {/* 2-Column Body: 8 Recipes Grid (Left) + Selected Recipe Details & Cook CTA (Right) */}
+        <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-3 min-h-0 flex-1 overflow-y-auto pr-0.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 content-start overflow-y-auto max-h-[300px] sm:max-h-[340px] pr-0.5">
+            {COOKING_RECIPES.map((recipe, idx) => {
+              const isSelected = snapshot.cookingSelectedIndex === idx;
+              const locked = isRecipeLocked(recipe);
+              const cookable = canCook(recipe);
 
-            return (
-              <div
-                key={recipe.id}
-                onMouseEnter={() => onSelectIndex(idx)}
-                onClick={() => onSelectIndex(idx)}
-                className={`p-2.5 flex items-center justify-between gap-3 transition-colors ${
-                  isSelected
-                    ? 'bg-[#352B25] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.24)]'
-                    : 'bg-[#1D1816] border border-[#4A3528] hover:border-[#D9B45B]/55'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-11 h-11 shrink-0 bg-[#241E1C] border border-[#4A3528] flex items-center justify-center">
+              return (
+                <button
+                  key={recipe.id}
+                  type="button"
+                  onClick={() => onSelectRecipe(idx)}
+                  onDoubleClick={() => {
+                    onSelectRecipe(idx);
+                    if (cookable) onCookRecipe(idx);
+                  }}
+                  className={`cursor-pointer p-2 flex items-center gap-2 text-left transition-colors ${
+                    isSelected
+                      ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.3)]'
+                      : locked
+                      ? 'bg-[#181412] border border-[#4A3528]/60 opacity-75 hover:border-[#D9B45B]/45'
+                      : 'bg-[#241E1C] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                  }`}
+                >
+                  <div className="relative w-10 h-10 shrink-0 bg-[#1B1614] border border-[#D9B45B]/60 flex items-center justify-center">
                     <HotbarItemIcon
                       itemId={recipe.outputItemId}
-                      className="w-8 h-8 pixel-canvas"
+                      className={`w-7 h-7 pixel-canvas ${locked ? 'brightness-0 opacity-45' : ''}`}
                     />
+                    {locked && (
+                      <Lock
+                        className="w-3.5 h-3.5 text-[#D9B45B] absolute bottom-0.5 right-0.5"
+                        aria-hidden="true"
+                      />
+                    )}
                   </div>
-                  <div className="min-w-0 flex flex-col gap-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-gothic font-bold text-sm text-[#EFE4CE]">
-                        {recipe.names[language]}
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 font-pixel text-[10px] text-[#3FE0A0]">
-                        <Zap className="w-3 h-3" aria-hidden="true" />+{recipe.energyRestore}
-                      </span>
-                      {recipe.speedBuffPercent && (
-                        <span className="inline-flex items-center gap-0.5 font-pixel text-[10px] text-[#E8A849]">
-                          <Sparkles className="w-3 h-3" aria-hidden="true" />
-                          {t.fireplaceSpeedBuffTag}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="font-gothic font-bold text-[#EFE4CE] text-xs leading-tight truncate">
+                      {recipe.names[lang]}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1 mt-0.5 font-pixel text-[9px] tabular-nums">
+                      <span className="text-[#3FE0A0]">+{recipe.energyRestore}E</span>
+                      {recipe.hpRestore && (
+                        <span className="text-[#E87A7A]">+{recipe.hpRestore}HP</span>
+                      )}
+                      {locked ? (
+                        <span className="text-[#D9B45B]">
+                          {lang === 'pt-BR' ? 'Museu (3)' : 'Museum (3)'}
+                        </span>
+                      ) : cookable ? (
+                        <span className="text-[#3FE0A0]">
+                          {lang === 'pt-BR' ? 'Pronto' : 'Ready'}
+                        </span>
+                      ) : (
+                        <span className="text-[#EFE4CE]/45">
+                          {lang === 'pt-BR' ? 'Faltam itens' : 'Missing'}
                         </span>
                       )}
                     </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-                    <p className="font-ui text-[11px] text-[#EFE4CE]/75 leading-snug">
-                      {recipe.descriptions[language]}
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      {ingredientStatus.map((st, sIdx) => (
-                        <span
-                          key={sIdx}
-                          className={`font-pixel text-[10px] px-1.5 py-0.5 border tabular-nums ${
-                            st.ok
-                              ? 'bg-[#1E3328] border-[#3FE0A0]/70 text-[#3FE0A0]'
-                              : 'bg-[#2B1B1B] border-[#9E2A2B]/80 text-[#E87A7A]'
-                          }`}
-                        >
-                          {st.req.label[language]}: {st.have}/{st.req.quantity}
-                        </span>
-                      ))}
-                    </div>
+          {/* Right Panel: Selected Recipe Card */}
+          <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col justify-between gap-2.5">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B] flex items-center justify-center">
+                  <HotbarItemIcon
+                    itemId={selectedRecipe.outputItemId}
+                    className={`w-9 h-9 pixel-canvas ${
+                      selectedLocked ? 'brightness-0 opacity-45' : ''
+                    }`}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-tight">
+                    {selectedRecipe.names[lang]}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2 mt-1 font-pixel text-[10px] tabular-nums">
+                    <span className="inline-flex items-center gap-0.5 text-[#3FE0A0]">
+                      <Zap className="w-3 h-3" aria-hidden="true" />+{selectedRecipe.energyRestore}{' '}
+                      {t.energyLabel}
+                    </span>
+                    {selectedRecipe.hpRestore && (
+                      <span className="inline-flex items-center gap-0.5 text-[#E87A7A]">
+                        <Heart className="w-3 h-3" aria-hidden="true" />+{selectedRecipe.hpRestore}{' '}
+                        HP
+                      </span>
+                    )}
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  disabled={!canCook}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectIndex(idx);
-                    onCook(idx);
-                  }}
-                  className={`cursor-pointer px-3 py-2 font-pixel text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors ${
-                    canCook
-                      ? 'parchment-cta'
-                      : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/40 cursor-not-allowed'
-                  }`}
-                >
-                  <Utensils className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t.fireplaceCookButton}</span>
-                </button>
               </div>
-            );
-          })}
+
+              <p className="font-ui text-xs text-[#EFE4CE]/82 leading-relaxed">
+                {selectedRecipe.descriptions[lang]}
+              </p>
+
+              {/* Buff / Loved Gift Banner */}
+              {selectedRecipe.buffLabel && (
+                <div className="bg-[#182924] border border-[#3FE0A0]/65 px-2.5 py-1.5 flex items-center gap-1.5 font-pixel text-[10px] sm:text-[11px] text-[#3FE0A0]">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{selectedRecipe.buffLabel[lang]}</span>
+                </div>
+              )}
+
+              {selectedRecipe.lovedGiftNote && (
+                <div className="bg-[#2D1D24] border border-[#E87A8A]/65 px-2.5 py-1.5 flex items-center gap-1.5 font-pixel text-[10px] sm:text-[11px] text-[#F5B0BC]">
+                  <Heart className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{selectedRecipe.lovedGiftNote[lang]}</span>
+                </div>
+              )}
+
+              {selectedLocked && (
+                <div className="bg-[#2C2218] border border-[#D9B45B]/70 px-2.5 py-2 flex items-center gap-2 font-ui text-[11px] text-[#D9B45B]">
+                  <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {lang === 'pt-BR'
+                      ? 'Receita secreta desbloqueada ao completar 3 doações no Museu de Cinzaverde.'
+                      : 'Secret recipe unlocked by reaching 3 donations at the Cinzaverde Museum.'}
+                  </span>
+                </div>
+              )}
+
+              {/* Ingredients List */}
+              <div className="pt-1.5 border-t border-[#4A3528]/80 flex flex-col gap-1">
+                <span className="font-pixel text-[10px] text-[#D9B45B] uppercase tracking-wider">
+                  {lang === 'pt-BR' ? 'Ingredientes Necessários' : 'Required Ingredients'}
+                </span>
+                {selectedRecipe.ingredients.map((req, idx) => {
+                  const have = countMatchingInSlots(snapshot, req.acceptedIds);
+                  const ok = have >= req.quantity;
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-2 bg-[#161210] border border-[#4A3528]/70 px-2 py-1 font-pixel text-[10px] sm:text-xs"
+                    >
+                      <span className="text-[#EFE4CE]/90 truncate">{req.label[lang]}</span>
+                      <span
+                        className={`font-bold tabular-nums shrink-0 ${
+                          ok ? 'text-[#3FE0A0]' : 'text-[#E87A7A]'
+                        }`}
+                      >
+                        {have}/{req.quantity}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={!selectedCanCook}
+              onClick={() => onCookRecipe(snapshot.cookingSelectedIndex)}
+              className={`w-full py-2.5 px-3 flex items-center justify-center gap-2 font-pixel text-xs ${
+                selectedCanCook
+                  ? 'parchment-cta cursor-pointer'
+                  : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+              }`}
+            >
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+              <UtensilsCrossed className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {selectedLocked
+                  ? lang === 'pt-BR'
+                    ? 'Receita Bloqueada (Museu)'
+                    : 'Locked Recipe (Museum)'
+                  : selectedCanCook
+                  ? lang === 'pt-BR'
+                    ? 'Cozinhar Prato'
+                    : 'Cook Dish'
+                  : t.craftingMissingIngredients}
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* Footer Prompts */}
-        <div className="pt-1.5 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">
-          <span className="inline-flex items-center gap-1">
-            <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-            <span>{t.fireplaceCookButton}</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
-            <span>{t.promptBack}</span>
+        {/* Footer Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#4A3528] pt-2 font-pixel text-[10px] sm:text-[11px] text-[#EFE4CE]/75">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1">
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+              <span>{lang === 'pt-BR' ? 'Cozinhar' : 'Cook'}</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
+              <span>{t.cardsAlbumClose}</span>
+            </span>
+          </div>
+          <span className="text-[#D9B45B]">
+            {lang === 'pt-BR'
+              ? 'Coma pela Mochila ou Hotbar para ativar os buffs!'
+              : 'Eat from Backpack or Hotbar to activate buffs!'}
           </span>
         </div>
       </div>
