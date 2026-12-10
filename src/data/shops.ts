@@ -466,22 +466,25 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
   },
   sewer: {
     id: 'sewer',
-    keeperNpcId: 'silas',
+    keeperNpcId: 'shadow_merchant',
     supportsSellTab: true,
     titles: {
-      'pt-BR': 'Mercador das Sombras · Esgotos',
+      'pt-BR': 'Mercador das Sombras · Esgotos Urbanos',
       en: 'Shadow Merchant · Urban Sewers',
     },
     subtitles: {
-      'pt-BR': 'Comércio noturno secreto · Aspersor da Bruma, Bombas, Lótus da Névoa e Totem de Retorno.',
-      en: 'Secret night market · Mist Sprinkler, Bombs, Mist Lotus, and Farm Warp Totem.',
+      'pt-BR': 'Produtos proibidos e obscuros · Poção da Sombra, Semente Proibida, Relíquia, Pergaminho, Lâmina Sombria & Amuleto Oculto.',
+      en: 'Forbidden & occult wares · Shadow Potion, Forbidden Seed, Clandestine Relic, Unlock Scroll, Shadow Blade & Occult Amulet.',
     },
     offers: [
-      { offerId: 'sewer_sprinkler_mist', kind: 'item', itemId: 'sprinkler_mist', price: 780 },
+      { offerId: 'sewer_shadow_potion', kind: 'item', itemId: 'shadow_potion', price: 240 },
+      { offerId: 'sewer_forbidden_seed', kind: 'item', itemId: 'seed_forbidden_mist', price: 190 },
+      { offerId: 'sewer_clandestine_relic', kind: 'item', itemId: 'clandestine_relic', price: 460 },
+      { offerId: 'sewer_unlock_scroll', kind: 'item', itemId: 'unlock_scroll', price: 380 },
+      { offerId: 'sewer_shadow_blade', kind: 'item', itemId: 'gear_shadow_blade', price: 1150 },
+      { offerId: 'sewer_occult_amulet', kind: 'item', itemId: 'gear_occult_amulet', price: 980 },
       { offerId: 'sewer_mine_bomb', kind: 'item', itemId: 'mine_bomb', price: 95 },
-      { offerId: 'sewer_mist_lotus', kind: 'item', itemId: 'flower_mist_lotus', price: 220 },
       { offerId: 'sewer_warp_totem', kind: 'item', itemId: 'farm_warp_totem', price: 160 },
-      { offerId: 'sewer_corrosive_fert', kind: 'item', itemId: 'fert_corrosive_silas', price: 150 },
     ],
   },
   livestock: {
@@ -592,8 +595,8 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: 'Cinzaverde Medical Clinic',
     },
     subtitles: {
-      'pt-BR': 'Dr. Henrique Calmo · Tônicos Energéticos, Elixires de Vigor e chás restauradores.',
-      en: 'Dr. Henrique Calmo · Energy Tonics, Full Vigor Elixirs, and restorative teas.',
+      'pt-BR': 'Dr. Matheus · Tônicos Energéticos, Elixires de Vigor e chás restauradores.',
+      en: 'Dr. Matheus · Energy Tonics, Full Vigor Elixirs, and restorative teas.',
     },
     offers: [
       { offerId: 'clinic_tonic_energy', kind: 'item', itemId: 'tonic_energy_clinic', price: 90 },

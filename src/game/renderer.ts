@@ -3,6 +3,7 @@ import { getBlueprintById } from '../data/blueprints';
 import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
 import { MUSEUM_DONATIONS_CATALOG } from '../data/museum';
 import { getPlushieDef, PlushieItemId } from '../data/plushies';
+import type { EquipmentLoadout } from '../equipment';
 import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
 import {
   getBodyScaleX,
@@ -15,6 +16,7 @@ import { TimeSnapshot } from '../time';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
+  BuildingLevels,
   CraftingStationSnapshot,
   Direction,
   GameState,
@@ -98,6 +100,9 @@ export class Renderer {
   private currentBeehiveMagical = false;
   private currentLanguage: 'pt-BR' | 'en' = 'pt-BR';
   private currentEquippedArmorId: string | null = null;
+  private currentEquipment: EquipmentLoadout | null = null;
+  private currentBuildingLevels: BuildingLevels | null = null;
+  private currentAttackCooldownRatio = 0;
   private currentCosmetics: CosmeticsState | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
@@ -998,6 +1003,10 @@ export class Renderer {
       cribInstalled?: boolean;
       hasChild?: boolean;
       museumDonatedIds?: string[];
+      // Gameplay Overhaul: Full 6-slot visible gear, Evolutionary Buildings & Attack Cooldown Arc
+      equipment?: EquipmentLoadout;
+      buildingLevels?: BuildingLevels;
+      attackCooldownRatio?: number;
     }
   ): void {
     const ctx = this.ctx;
@@ -1015,6 +1024,9 @@ export class Renderer {
     this.currentBeehiveReady = stage11b2?.beehiveReady ?? false;
     this.currentBeehiveMagical = stage11b2?.beehiveMagical ?? false;
     this.currentEquippedArmorId = stage11b2?.equippedArmorId ?? null;
+    this.currentEquipment = stage11b2?.equipment ?? null;
+    this.currentBuildingLevels = stage11b2?.buildingLevels ?? null;
+    this.currentAttackCooldownRatio = stage11b2?.attackCooldownRatio ?? 0;
     this.currentCosmetics = stage11b2?.cosmetics ?? null;
     this.currentLanguage = stage11b2?.language ?? 'pt-BR';
 
@@ -1039,7 +1051,7 @@ export class Renderer {
     ctx.fillStyle = PALETTE.night;
     ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
 
-    // 2. Draw dedicated 16:9 pixel-art interior background full-screen (640x360) OR blit outdoor baked ground
+    // 2. Draw dedicated 16:9 pixel-art interior background full-screen (640x360) OR HD scenarios OR baked ground
     const activeInteriorDef = isIndoor ? getInteriorDefinition(map.id) : null;
     const isUpgradedHouse = map.id === 'house' && Boolean(stage11b2?.houseUpgraded);
     const interiorBgImg = isUpgradedHouse
@@ -1059,15 +1071,71 @@ export class Renderer {
       );
     } else if (map.id === 'interior_museum') {
       this.drawMuseumInteriorFallback(ctx, time, (stage11b2?.museumDonatedIds?.length ?? 0) >= 9);
+    } else if (map.id === 'sewers') {
+      const sewerBg = this.assets.getImage('interiorEsgotoHd');
+      if (sewerBg && sewerBg.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(sewerBg, -this.camX, -this.camY, map.width, map.height);
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = 'rgba(10, 22, 24, 0.22)';
+        ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+      } else {
+        ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
+      }
+    } else if (isCatacombs) {
+      const cataBg = this.assets.getImage('interiorCatacumbasHd');
+      if (cataBg && cataBg.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(cataBg, -this.camX, -this.camY, map.width, map.height);
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = 'rgba(12, 16, 26, 0.28)';
+        ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+      } else {
+        ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
+      }
+    } else if (map.id === 'quarry') {
+      const quarryBg = this.assets.getImage('cenarioPedreiraHd');
+      if (quarryBg && quarryBg.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(quarryBg, -this.camX, -this.camY, map.width, map.height);
+        ctx.imageSmoothingEnabled = false;
+      } else {
+        ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
+      }
     } else if (isMines) {
       const mineBg = this.assets.getImage('interiorMinaAndar');
       if (mineBg && mineBg.naturalWidth > 0) {
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(mineBg, -this.camX, -this.camY, map.width, map.height);
         ctx.imageSmoothingEnabled = false;
-        // Subtle dark cavern veil so ore glow & warm player halo shine crisply
-        ctx.fillStyle = 'rgba(14, 18, 28, 0.36)';
+        // Distinct per-floor atmospheric tint for Floors 1..5
+        const floorNum = mineFloorState?.floor ?? 1;
+        const floorTints: Record<number, string> = {
+          1: 'rgba(42, 26, 16, 0.28)',
+          2: 'rgba(20, 34, 46, 0.34)',
+          3: 'rgba(22, 24, 48, 0.36)',
+          4: 'rgba(46, 34, 14, 0.32)',
+          5: 'rgba(12, 42, 34, 0.38)',
+        };
+        ctx.fillStyle = floorTints[floorNum] ?? 'rgba(14, 18, 28, 0.36)';
         ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+        // Drifting crystal dust motes
+        ctx.save();
+        for (let i = 0; i < 20; i++) {
+          const mx = ((i * 89 + time * (8 + (i % 4) * 3)) % (SCREEN.WIDTH + 40)) - 20;
+          const my =
+            ((i * 53 + Math.sin(time * 1.1 + i) * 18) % (SCREEN.HEIGHT + 20) + SCREEN.HEIGHT) %
+            SCREEN.HEIGHT;
+          const alpha = 0.22 + 0.24 * Math.sin(time * 2.5 + i * 1.7);
+          ctx.fillStyle =
+            floorNum >= 5
+              ? `rgba(63, 224, 160, ${alpha.toFixed(2)})`
+              : floorNum >= 4
+              ? `rgba(242, 201, 76, ${alpha.toFixed(2)})`
+              : `rgba(210, 228, 245, ${alpha.toFixed(2)})`;
+          ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+        }
+        ctx.restore();
       } else {
         ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
       }
@@ -1485,13 +1553,41 @@ export class Renderer {
       }
     }
 
-    // Catacombs exit staircase (zero elevators!)
+    // Catacombs exit staircase & ancient lootable chests (zero elevators!)
     if (isCatacombs && map.catacombExitZone) {
       const ez = map.catacombExitZone;
       renderItems.push({
         sortY: ez.y - 8,
         draw: () => this.drawCatacombExitStairs(ctx, ez.x, ez.y, time),
       });
+    }
+    if (isCatacombs && map.catacombChestZones.length > 0) {
+      for (const ch of map.catacombChestZones) {
+        renderItems.push({
+          sortY: ch.y + 8,
+          draw: () => {
+            const cx = Math.round(ch.x - 14);
+            const cy = Math.round(ch.y - 12);
+            ctx.fillStyle = 'rgba(12, 16, 24, 0.5)';
+            ctx.beginPath();
+            ctx.ellipse(ch.x, ch.y + 8, 15, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Chest body
+            ctx.fillStyle = '#3B2516';
+            ctx.fillRect(cx, cy + 4, 28, 16);
+            ctx.fillStyle = ch.opened ? '#26180F' : '#5E3B22';
+            ctx.fillRect(cx + 2, cy + 2, 24, 8);
+            ctx.fillStyle = '#D9B45B';
+            ctx.fillRect(cx, cy + 9, 28, 2);
+            ctx.fillRect(cx + 12, cy + 8, 4, 5);
+            if (!ch.opened) {
+              const glow = 0.4 + 0.35 * Math.sin(time * 3.8 + ch.x);
+              ctx.fillStyle = `rgba(63, 224, 160, ${glow.toFixed(2)})`;
+              ctx.fillRect(cx + 12, cy - 2, 4, 4);
+            }
+          },
+        });
+      }
     }
 
     // Collectible Legend Cards visible on current map / time / proximity
@@ -3139,12 +3235,40 @@ export class Renderer {
       case 'estufa':
         this.drawHdBuildingProp(ctx, 'buildingEstufa', prop.x, prop.y, prop.w, prop.h);
         break;
-      case 'galinheiro':
-        this.drawHdBuildingProp(ctx, 'buildingGalinheiro', prop.x, prop.y, prop.w, prop.h);
+      case 'galinheiro': {
+        const coopLvl = this.currentBuildingLevels?.coop ?? 1;
+        this.drawHdBuildingProp(
+          ctx,
+          coopLvl >= 2 ? 'buildingGalinheiroNv2' : 'buildingGalinheiro',
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h
+        );
+        if (coopLvl >= 3) {
+          ctx.fillStyle = '#F2C94C';
+          ctx.fillRect(Math.round(prop.x + prop.w * 0.5 - 10), Math.round(prop.y + 4), 20, 4);
+          ctx.fillStyle = '#3FE0A0';
+          ctx.fillRect(Math.round(prop.x + prop.w * 0.5 - 3), Math.round(prop.y + 2), 6, 4);
+        }
         break;
-      case 'estabulo':
-        this.drawHdBuildingProp(ctx, 'buildingEstabulo', prop.x, prop.y, prop.w, prop.h);
+      }
+      case 'estabulo': {
+        const barnLvl = this.currentBuildingLevels?.barn ?? 1;
+        this.drawHdBuildingProp(
+          ctx,
+          barnLvl >= 2 ? 'buildingBarnNv2' : 'buildingEstabulo',
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h
+        );
+        if (barnLvl >= 3) {
+          ctx.fillStyle = '#F2C94C';
+          ctx.fillRect(Math.round(prop.x + prop.w * 0.5 - 14), Math.round(prop.y + 4), 28, 4);
+        }
         break;
+      }
       case 'cripta-alistair':
         this.drawHdBuildingProp(ctx, 'buildingCriptaAlistair', prop.x, prop.y, prop.w, prop.h);
         break;
@@ -3204,7 +3328,7 @@ export class Renderer {
       case 'henrique':
         this.drawNpcSheetSprite(
           ctx,
-          'henriqueSheet',
+          'drMatheusSheet',
           'henriqueNeutral',
           prop.x,
           prop.y,
@@ -3669,24 +3793,42 @@ export class Renderer {
   ): void {
     const bob = Math.round(Math.sin(time * 2.4) * 1);
     const pulse = 0.65 + 0.35 * Math.sin(time * 4.5);
-    // Wooden smuggler crates & lantern cloth
+    const sheetImg = this.assets.getImage('mercadorSombrasSheet');
+
+    // Grounded soft shadow
+    ctx.fillStyle = 'rgba(10, 14, 22, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(x + 28, y + 48, 26, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Real HD 4x4 Shadow Merchant spritesheet standing behind the clandestine counter!
+    if (sheetImg && sheetImg.naturalWidth > 0) {
+      const fw = Math.floor(sheetImg.naturalWidth / 4);
+      const fh = Math.floor(sheetImg.naturalHeight / 4);
+      const idleCol = Math.floor(time * 1.6) % 2 === 0 ? 0 : 1;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sheetImg, idleCol * fw, 0, fw, fh, Math.round(x + 2), Math.round(y - 12 + bob), 52, 52);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#151B26';
+      ctx.fillRect(x + 16, y + 10 + bob, 24, 24);
+      ctx.fillStyle = `rgba(63, 224, 160, ${pulse.toFixed(2)})`;
+      ctx.fillRect(x + 23, y + 14 + bob, 3, 2);
+      ctx.fillRect(x + 30, y + 14 + bob, 3, 2);
+    }
+
+    // Wooden smuggler counter & glowing emerald vial lantern in front
     ctx.fillStyle = '#2A1D18';
-    ctx.fillRect(x + 2, y + 32, 52, 20);
+    ctx.fillRect(x + 2, y + 34, 52, 18);
     ctx.fillStyle = '#4A3528';
-    ctx.fillRect(x + 4, y + 34, 48, 14);
-    ctx.fillStyle = '#3FE0A0';
-    ctx.fillRect(x + 10, y + 30, 8, 6);
+    ctx.fillRect(x + 4, y + 36, 48, 12);
+    ctx.fillStyle = `rgba(63, 224, 160, ${(0.75 + 0.25 * pulse).toFixed(2)})`;
+    ctx.fillRect(x + 9, y + 30, 7, 7);
+    ctx.fillStyle = '#B469F5';
+    ctx.fillRect(x + 20, y + 31, 6, 6);
     ctx.fillStyle = '#D9B45B';
-    ctx.fillRect(x + 36, y + 31, 7, 5);
-    // Cloaked Shadow Merchant silhouette behind crates
-    ctx.fillStyle = '#151B26';
-    ctx.fillRect(x + 16, y + 10 + bob, 24, 24);
-    ctx.fillStyle = '#222C3D';
-    ctx.fillRect(x + 18, y + 6 + bob, 20, 14);
-    // Glowing emerald eyes inside the hood
-    ctx.fillStyle = `rgba(63, 224, 160, ${pulse.toFixed(2)})`;
-    ctx.fillRect(x + 23, y + 14 + bob, 3, 2);
-    ctx.fillRect(x + 30, y + 14 + bob, 3, 2);
+    ctx.fillRect(x + 37, y + 31, 8, 6);
   }
 
   private drawAtelierWallPainting(
@@ -3788,10 +3930,13 @@ export class Renderer {
     time: number
   ): void {
     const bodyH = 4 * WORLD.TILE_SIZE; // 128
-    const houseImg = this.assets.getImage('buildingFarmhouse');
+    const houseLvl = this.currentBuildingLevels?.house ?? 1;
+    const houseImg =
+      (houseLvl >= 2 ? this.assets.getImage('buildingFarmhouseNv2') : null) ??
+      this.assets.getImage('buildingFarmhouse');
     if (houseImg) {
-      const drawW = 196;
-      const drawH = 196;
+      const drawW = houseLvl >= 2 ? 206 : 196;
+      const drawH = houseLvl >= 2 ? 206 : 196;
       const drawX = Math.round(x + (w - drawW) * 0.5);
       const drawY = Math.round(y + bodyH + 14 - drawH);
       AssetManager.drawCrisp(
@@ -3806,6 +3951,13 @@ export class Renderer {
         drawW,
         drawH
       );
+      if (houseLvl >= 3) {
+        // Nv.3 Mansão do Vale: gilded ridge crest & warm veranda lanterns
+        ctx.fillStyle = '#F2C94C';
+        ctx.fillRect(Math.round(x + w * 0.5 - 16), Math.round(drawY + 26), 32, 4);
+        ctx.fillStyle = '#3FE0A0';
+        ctx.fillRect(Math.round(x + w * 0.5 - 4), Math.round(drawY + 22), 8, 6);
+      }
       return;
     }
 
@@ -4007,10 +4159,13 @@ export class Renderer {
     const cx = x + w * 0.5;
     const pulse = 0.65 + 0.35 * Math.sin(time * 2.2);
 
-    const barnImg = this.assets.getImage('buildingBarn');
+    const barnLvl = this.currentBuildingLevels?.barn ?? 1;
+    const barnImg =
+      (barnLvl >= 2 ? this.assets.getImage('buildingBarnNv2') : null) ??
+      this.assets.getImage('buildingBarn');
     if (barnImg) {
-      const drawW = 186;
-      const drawH = 186;
+      const drawW = barnLvl >= 2 ? 196 : 186;
+      const drawH = barnLvl >= 2 ? 196 : 186;
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 8 - drawH);
       AssetManager.drawCrisp(
@@ -4025,6 +4180,10 @@ export class Renderer {
         drawW,
         drawH
       );
+      if (barnLvl >= 3) {
+        ctx.fillStyle = '#F2C94C';
+        ctx.fillRect(Math.round(cx - 14), Math.round(drawY + 24), 28, 4);
+      }
       // Subtle emerald runic glint under the ancient barn door
       ctx.fillStyle = `rgba(63, 224, 160, ${(0.24 + 0.22 * pulse).toFixed(2)})`;
       ctx.fillRect(Math.round(cx - 16), Math.round(y + h - 4), 32, 4);
@@ -4649,7 +4808,7 @@ export class Renderer {
       ctx.fillRect(x + 5, y + 3, 8, 3);
     }
 
-    // Metallic ore vein glints for Quarry copper/iron/gold nodes
+    // Metallic & mineral ore vein glints for Quarry stone/coal/copper/iron/gold/marble nodes
     if (prop.oreKind === 'copper') {
       ctx.fillStyle = '#D97B3A';
       ctx.fillRect(x + 6, y + 5, 4, 3);
@@ -4664,6 +4823,20 @@ export class Renderer {
       ctx.fillRect(x + 13, y + 8, 5, 3);
       ctx.fillStyle = '#FFF6C4';
       ctx.fillRect(x + 14, y + 8, 2, 2);
+    } else if (prop.oreKind === 'coal') {
+      ctx.fillStyle = '#181A20';
+      ctx.fillRect(x + 5, y + 4, 6, 4);
+      ctx.fillRect(x + 13, y + 7, 5, 4);
+      ctx.fillStyle = '#4B5563';
+      ctx.fillRect(x + 6, y + 5, 2, 1);
+    } else if (prop.oreKind === 'marble') {
+      ctx.fillStyle = '#EDEBE4';
+      ctx.fillRect(x + 4, y + 3, 14, 10);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(x + 6, y + 4, 6, 3);
+      ctx.fillStyle = '#B8C4D4';
+      ctx.fillRect(x + 8, y + 8, 8, 1);
+      ctx.fillRect(x + 6, y + 10, 6, 1);
     }
   }
 
@@ -7386,6 +7559,90 @@ export class Renderer {
       ctx.fillStyle = `rgba(63, 224, 160, ${(0.8 * restPulse).toFixed(2)})`;
       ctx.fillRect(footX + 15, starY - 8, 1, 5);
       ctx.fillRect(footX + 13, starY - 6, 5, 1);
+      ctx.restore();
+    }
+
+    // Visible 6-slot RPG Equipment overlays directly on the overworld protagonist!
+    if (this.currentEquipment) {
+      const eq = this.currentEquipment;
+      const headY = footY - 46;
+      const torsoY = footY - 26;
+      ctx.save();
+      if (eq.amulet) {
+        const amColor =
+          eq.amulet === 'gear_occult_amulet'
+            ? '#B469F5'
+            : eq.amulet === 'gear_amulet_mist'
+            ? '#3FE0A0'
+            : '#F2C94C';
+        const pulse = 0.55 + 0.35 * Math.sin(time * 4.2);
+        ctx.fillStyle = amColor;
+        ctx.globalAlpha = pulse;
+        ctx.beginPath();
+        ctx.arc(footX, torsoY + 3, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      if (eq.armor) {
+        const plateColor = eq.armor === 'gear_armor_plate' ? '#9EB4C8' : '#8C6239';
+        const trim = eq.armor === 'gear_armor_plate' ? '#E4EEF7' : '#D9B45B';
+        ctx.fillStyle = plateColor;
+        ctx.fillRect(footX - 7, torsoY, 14, 8);
+        ctx.fillStyle = trim;
+        ctx.fillRect(footX - 7, torsoY, 14, 1.5);
+      }
+      if (eq.boots) {
+        ctx.fillStyle = eq.boots === 'gear_boots_iron' ? '#70859B' : '#3FE0A0';
+        ctx.fillRect(footX - 6, footY - 5, 4, 4);
+        ctx.fillRect(footX + 2, footY - 5, 4, 4);
+      }
+      if (eq.weapon && !(player.actionTool && player.actionTimer > 0)) {
+        const wColor =
+          eq.weapon === 'gear_shadow_blade'
+            ? '#9B5DE5'
+            : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff'
+            ? '#3FE0A0'
+            : eq.weapon === 'gear_sword_iron'
+            ? '#CBD8E6'
+            : '#D9A760';
+        const sideOffset = player.facing === 'west' ? -9 : 9;
+        ctx.fillStyle = wColor;
+        ctx.fillRect(footX + sideOffset - 1, torsoY - 5, 2.5, 13);
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(footX + sideOffset - 3, torsoY + 6, 6.5, 2);
+      }
+      if (eq.helmet) {
+        ctx.fillStyle = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
+        ctx.beginPath();
+        ctx.arc(footX, headY + 4, 7.5, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(footX - 7, headY + 3, 14, 1.8);
+      }
+      ctx.restore();
+    }
+
+    // Compact circular Attack Cooldown Arc above shoulder while recovering from a swing
+    if (this.currentAttackCooldownRatio > 0.02) {
+      const cx = footX + 16;
+      const cy = footY - 46;
+      const r = 6;
+      const readyFraction = 1 - Math.max(0, Math.min(1, this.currentAttackCooldownRatio));
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 18, 16, 0.8)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(239, 228, 206, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = readyFraction > 0.7 ? '#3FE0A0' : '#E8A849';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * readyFraction);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -11142,11 +11399,30 @@ export class Renderer {
     const isSpecter = hostile.kind === 'espectro';
     const floatBob = isSpecter ? Math.sin(time * 3.8 + hostile.homeX) * 3.2 : 0;
 
-    // Grounded elliptical shadow
+    // Grounded elliptical shadow + crimson telegraph windup ring before enemy strike
     ctx.fillStyle = isSpecter ? 'rgba(20, 48, 46, 0.48)' : 'rgba(16, 28, 36, 0.48)';
     ctx.beginPath();
     ctx.ellipse(footX, footY, Math.round(hostile.size * 0.34), Math.round(hostile.size * 0.11), 0, 0, Math.PI * 2);
     ctx.fill();
+
+    if (hostile.telegraphTimer > 0) {
+      const tPulse = 0.55 + 0.45 * Math.sin(time * 28);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 86, 86, ${tPulse.toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(
+        footX,
+        footY,
+        Math.round(hostile.size * 0.46),
+        Math.round(hostile.size * 0.18),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Subtle spectral emerald aura for Catacomb Specters
     if (isSpecter) {

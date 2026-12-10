@@ -6,6 +6,7 @@ import {
   InventorySlotSnapshot,
   Language,
   PlacedSprinkler,
+  ShippedItemEntry,
   SprinklerTier,
   ToolLevel,
   WORLD,
@@ -16,7 +17,8 @@ export type CropId =
   | 'golden_wheat'
   | 'ash_fennel'
   | 'wall_strawberry'
-  | 'eternal_pact_flower';
+  | 'eternal_pact_flower'
+  | 'forbidden_mist';
 
 export type ItemKind =
   | 'tool'
@@ -165,6 +167,16 @@ export type ItemId =
   | 'fish_enguia_luminosa'
   | 'fish_cavala_mar'
   | 'fish_peixe_lua_bruma'
+  // Gameplay/Narrative/Tools/HD Scenes Overhaul: Quarry & Shadow Merchant Contraband
+  | 'coal'
+  | 'marble_block'
+  | 'shadow_potion'
+  | 'seed_forbidden_mist'
+  | 'crop_forbidden_mist'
+  | 'clandestine_relic'
+  | 'unlock_scroll'
+  | 'gear_shadow_blade'
+  | 'gear_occult_amulet'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -363,6 +375,26 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     seedNames: {
       'pt-BR': 'Semente: Flor do Pacto Eterno',
       en: 'Eternal Pact Flower Seed',
+    },
+    hasMatureGlow: true,
+  },
+  forbidden_mist: {
+    id: 'forbidden_mist',
+    seedItemId: 'seed_forbidden_mist',
+    cropItemId: 'crop_forbidden_mist',
+    seedCost: 190,
+    sellPrice: 440,
+    energyRestore: 55,
+    harvestYield: 1,
+    daysToMature: 3,
+    regrowDays: null,
+    names: {
+      'pt-BR': 'Flor Proibida da Bruma',
+      en: 'Forbidden Mist Bloom',
+    },
+    seedNames: {
+      'pt-BR': 'Semente Proibida da Bruma',
+      en: 'Forbidden Mist Seed',
     },
     hasMatureGlow: true,
   },
@@ -1340,8 +1372,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'food',
     names: { 'pt-BR': 'Tônico Energético da Clínica', en: 'Clinic Energy Tonic' },
     descriptions: {
-      'pt-BR': 'Fórmula revigorante preparada pelo Dr. Henrique Calmo. Restaura +65 de Energia na hora!',
-      en: 'Restorative formula prepared by Dr. Henrique Calmo. Instantly restores +65 Energy!',
+      'pt-BR': 'Fórmula revigorante preparada pelo Dr. Matheus. Restaura +65 de Energia na hora!',
+      en: 'Restorative formula prepared by Dr. Matheus. Instantly restores +65 Energy!',
     },
     sellPrice: 45,
     energyRestore: 65,
@@ -1659,6 +1691,107 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       },
     ])
   ) as Record<PlushieItemId, ItemDefinition>),
+  coal: {
+    id: 'coal',
+    kind: 'ore',
+    names: { 'pt-BR': 'Carvão Mineral', en: 'Mineral Coal' },
+    descriptions: {
+      'pt-BR': 'Combustível denso extraído da Pedreira de Cinzaverde. Essencial em fornalhas e obras da Oficina.',
+      en: 'Dense fuel mined from Cinzaverde Quarry. Essential for furnaces and Workshop upgrades.',
+    },
+    sellPrice: 28,
+    energyRestore: null,
+  },
+  marble_block: {
+    id: 'marble_block',
+    kind: 'ore',
+    names: { 'pt-BR': 'Bloco de Mármore', en: 'Marble Block' },
+    descriptions: {
+      'pt-BR': 'Bloco nobre esculpido da Pedreira de Cinzaverde. Usado nas reformas Nv. 3 do Engenheiro Marcos ou vendido por alto valor.',
+      en: 'Fine marble slab quarried north of Cinzaverde. Used in Engineer Marcos Lv. 3 upgrades or sold for high gold.',
+    },
+    sellPrice: 135,
+    energyRestore: null,
+  },
+  shadow_potion: {
+    id: 'shadow_potion',
+    kind: 'food',
+    names: { 'pt-BR': 'Poção da Sombra', en: 'Shadow Potion' },
+    descriptions: {
+      'pt-BR': 'Elixir clandestino dos Esgotos. Restaura +80 Energia, +95 HP e desperta Fúria & Velocidade sombria!',
+      en: 'Contraband sewer elixir. Restores +80 Energy, +95 HP, and triggers Shadow Speed & Damage buffs!',
+    },
+    sellPrice: 165,
+    energyRestore: 80,
+  },
+  seed_forbidden_mist: {
+    id: 'seed_forbidden_mist',
+    kind: 'seed',
+    cropId: 'forbidden_mist',
+    names: { 'pt-BR': 'Semente Proibida da Bruma', en: 'Forbidden Mist Seed' },
+    descriptions: {
+      'pt-BR': 'Semente rara vendida pelo Mercador das Sombras. Germina em 3 dias numa flor violeta de altíssimo valor.',
+      en: 'Rare contraband seed sold by the Shadow Merchant. Grows in 3 days into a prized violet mist bloom.',
+    },
+    sellPrice: 95,
+    energyRestore: null,
+  },
+  crop_forbidden_mist: {
+    id: 'crop_forbidden_mist',
+    kind: 'crop',
+    cropId: 'forbidden_mist',
+    names: { 'pt-BR': 'Flor Proibida da Bruma', en: 'Forbidden Mist Bloom' },
+    descriptions: {
+      'pt-BR': 'Pétalas luminescentes cultivadas a partir das sementes dos Esgotos. Vale 440 Ouro e fascina ocultistas.',
+      en: 'Luminescent petals grown from Sewer contraband seeds. Worth 440 Gold and treasured by occult scholars.',
+    },
+    sellPrice: 440,
+    energyRestore: 55,
+  },
+  clandestine_relic: {
+    id: 'clandestine_relic',
+    kind: 'ore',
+    names: { 'pt-BR': 'Relíquia Clandestina', en: 'Clandestine Relic' },
+    descriptions: {
+      'pt-BR': 'Artefato selado das galerias subterrâneas sob Cinzaverde. Muito procurado em investigações secretas.',
+      en: 'Sealed artifact recovered from deep vaults beneath Cinzaverde. Prized in secret investigations.',
+    },
+    sellPrice: 380,
+    energyRestore: null,
+  },
+  unlock_scroll: {
+    id: 'unlock_scroll',
+    kind: 'forage',
+    names: { 'pt-BR': 'Pergaminho de Desbloqueio', en: 'Unlock Scroll' },
+    descriptions: {
+      'pt-BR': 'Pergaminho arcano do Mercador das Sombras. Use com [E]/[Espaço] para destravar o próximo andar do Elevador das Minas!',
+      en: 'Arcane scroll from the Shadow Merchant. Use with [E]/[Space] to unlock the next Mine Elevator floor!',
+    },
+    sellPrice: 210,
+    energyRestore: null,
+  },
+  gear_shadow_blade: {
+    id: 'gear_shadow_blade',
+    kind: 'gear',
+    names: { 'pt-BR': 'Lâmina Sombria', en: 'Shadow Blade' },
+    descriptions: {
+      'pt-BR': 'Arma proibida forjada na penumbra dos Esgotos (+34 ATQ, +10% Velocidade). Equipável na aba Personagem.',
+      en: 'Forbidden blade forged in sewer shadows (+34 ATK, +10% Speed). Equippable in the Character tab.',
+    },
+    sellPrice: 520,
+    energyRestore: null,
+  },
+  gear_occult_amulet: {
+    id: 'gear_occult_amulet',
+    kind: 'gear',
+    names: { 'pt-BR': 'Amuleto Oculto', en: 'Occult Amulet' },
+    descriptions: {
+      'pt-BR': 'Talismã secreto gravado com runas da Bruma (+6 DEF, +25 HP, +5 Sorte/Sabedoria). Brilho violeta no personagem!',
+      en: 'Secret talisman etched with Mist runes (+6 DEF, +25 HP, +5 Luck/Wisdom). Shimmers with violet aura!',
+    },
+    sellPrice: 460,
+    energyRestore: null,
+  },
 };
 
 export interface InventorySlot {
@@ -1780,6 +1913,7 @@ export class FarmingSystem {
     ash_fennel: 0,
     wall_strawberry: 0,
     eternal_pact_flower: 0,
+    forbidden_mist: 0,
   };
 
   public tiles: Map<string, ArableTileState> = new Map();
@@ -1787,7 +1921,8 @@ export class FarmingSystem {
   public greenhouseTiles: Map<string, ArableTileState> = new Map();
   public greenhouseSprinklers: PlacedSprinkler[] = [];
   public sprinklerSprayTimer = 0;
-  public wateringCanWater = 40;
+  public wateringCanWater = 20;
+  public shippedItemsLog: ShippedItemEntry[] = [];
   public floatingTexts: FloatingText[] = [];
   public particles: FarmParticle[] = [];
 
@@ -1800,7 +1935,15 @@ export class FarmingSystem {
   }
 
   public getWateringCanMaxWater(level: ToolLevel): number {
-    return level >= 4 ? 80 : 40;
+    const capacities: Record<ToolLevel, number> = {
+      1: 20,
+      2: 30,
+      3: 45,
+      4: 60,
+      5: 80,
+      6: 110,
+    };
+    return capacities[level] ?? 20;
   }
 
   public refillWateringCan(level: ToolLevel): number {
@@ -1848,12 +1991,14 @@ export class FarmingSystem {
     this.pendingShippedGold = 0;
     this.dailyHarvests = 0;
     this.shippedItemsToday = 0;
+    this.shippedItemsLog = [];
     this.harvestedCounts = {
       mist_turnip: 0,
       golden_wheat: 0,
       ash_fennel: 0,
       wall_strawberry: 0,
       eternal_pact_flower: 0,
+      forbidden_mist: 0,
     };
 
     // Earned Farm Start: 100 Gold, basic starter tools (Hoe, Watering Can, Axe, Pickaxe, Scythe) + ONLY 5 Turnip Seeds!
@@ -1899,7 +2044,7 @@ export class FarmingSystem {
     this.sprinklers = [];
     this.greenhouseSprinklers = [];
     this.sprinklerSprayTimer = 0;
-    this.wateringCanWater = 40;
+    this.wateringCanWater = 20;
     this.floatingTexts = [];
     this.particles = [];
   }
@@ -2301,6 +2446,129 @@ export class FarmingSystem {
     targetSlot.cropId = temp.cropId;
     targetSlot.quantity = temp.quantity;
 
+    return true;
+  }
+
+  /**
+   * Swaps ANY two inventory slots (between Hotbar 0..5 and Backpack 6..N, or within either).
+   */
+  public swapInventorySlots(idxA: number, idxB: number): boolean {
+    if (
+      idxA < 0 ||
+      idxB < 0 ||
+      idxA >= this.inventory.length ||
+      idxB >= this.inventory.length ||
+      idxA === idxB
+    ) {
+      return false;
+    }
+    const a = this.inventory[idxA];
+    const b = this.inventory[idxB];
+    const tmp = { id: a.id, kind: a.kind, cropId: a.cropId, quantity: a.quantity };
+    a.id = b.id;
+    a.kind = b.kind;
+    a.cropId = b.cropId;
+    a.quantity = b.quantity;
+    b.id = tmp.id;
+    b.kind = tmp.kind;
+    b.cropId = tmp.cropId;
+    b.quantity = tmp.quantity;
+    return true;
+  }
+
+  /**
+   * Discards an item from a specific inventory slot. Returns the discarded item info.
+   */
+  public discardInventorySlot(index: number): { id: ItemId; quantity: number } | null {
+    if (index < 0 || index >= this.inventory.length) return null;
+    const slot = this.inventory[index];
+    if (!slot.id) return null;
+    const removed = { id: slot.id, quantity: slot.quantity ?? 1 };
+    slot.id = null;
+    slot.kind = null;
+    slot.cropId = undefined;
+    slot.quantity = null;
+    return removed;
+  }
+
+  /**
+   * Clears ONLY Backpack slots (indices >= HOTBAR_SIZE), strictly protecting the 6 Quick Hotbar slots (0..5)!
+   */
+  public clearBackpackKeepingHotbar(): number {
+    let cleared = 0;
+    for (let i = HOTBAR_SIZE; i < this.inventory.length; i++) {
+      const slot = this.inventory[i];
+      if (slot.id && slot.kind !== 'tool') {
+        slot.id = null;
+        slot.kind = null;
+        slot.cropId = undefined;
+        slot.quantity = null;
+        cleared += 1;
+      }
+    }
+    return cleared;
+  }
+
+  /**
+   * Interactive Shipping Box: ships a chosen quantity from a specific inventory slot.
+   */
+  public shipFromInventorySlot(
+    slotIndex: number,
+    requestedQty: number,
+    priceMultiplier = 1
+  ): { itemId: ItemId; quantity: number; goldEarned: number } | null {
+    if (slotIndex < 0 || slotIndex >= this.inventory.length) return null;
+    const slot = this.inventory[slotIndex];
+    if (!slot.id || slot.kind === 'tool') return null;
+    const def = ITEM_CATALOG[slot.id];
+    if (!def || def.sellPrice === null || def.sellPrice <= 0) return null;
+    const avail = slot.quantity ?? 1;
+    const qty = Math.max(1, Math.min(avail, requestedQty));
+    const unitPrice = Math.max(1, Math.round(def.sellPrice * priceMultiplier));
+    const goldEarned = unitPrice * qty;
+
+    if (slot.quantity !== null) {
+      slot.quantity -= qty;
+      if (slot.quantity <= 0) {
+        slot.id = null;
+        slot.kind = null;
+        slot.cropId = undefined;
+        slot.quantity = null;
+      }
+    } else {
+      slot.id = null;
+      slot.kind = null;
+      slot.cropId = undefined;
+      slot.quantity = null;
+    }
+
+    this.pendingShippedGold += goldEarned;
+    this.shippedItemsToday += qty;
+    const existing = this.shippedItemsLog.find((e) => e.itemId === def.id);
+    if (existing) {
+      existing.quantity += qty;
+      existing.unitPrice = unitPrice;
+    } else {
+      this.shippedItemsLog.push({ itemId: def.id, quantity: qty, unitPrice });
+    }
+    return { itemId: def.id, quantity: qty, goldEarned };
+  }
+
+  /**
+   * Interactive Shipping Box: retrieves 1 or all of an item queued for shipping back to inventory.
+   */
+  public unshipQueuedItem(itemId: ItemId, qty = 1): boolean {
+    const idx = this.shippedItemsLog.findIndex((e) => e.itemId === itemId);
+    if (idx < 0) return false;
+    const entry = this.shippedItemsLog[idx];
+    const take = Math.max(1, Math.min(entry.quantity, qty));
+    if (!this.addItemToInventory(itemId, take)) return false;
+    entry.quantity -= take;
+    this.pendingShippedGold = Math.max(0, this.pendingShippedGold - entry.unitPrice * take);
+    this.shippedItemsToday = Math.max(0, this.shippedItemsToday - take);
+    if (entry.quantity <= 0) {
+      this.shippedItemsLog.splice(idx, 1);
+    }
     return true;
   }
 
@@ -2902,6 +3170,7 @@ export class FarmingSystem {
     this.dailyGoldEarned = 0;
     this.dailyHarvests = 0;
     this.shippedItemsToday = 0;
+    this.shippedItemsLog = [];
     this.restoreFullEnergy(spouseEnergyBonus);
 
     let grownCount = 0;

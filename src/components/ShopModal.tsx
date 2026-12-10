@@ -8,6 +8,7 @@ import {
   ShoppingBag,
   Sparkles,
   Sprout,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -17,7 +18,12 @@ import {
   ShopOfferEntry,
   SHOPS_CATALOG,
 } from '../data/shops';
-import { GameSnapshot, ShopTab, UpgradableToolId } from '../game/config';
+import {
+  ALL_UPGRADABLE_TOOL_IDS,
+  GameSnapshot,
+  ShopTab,
+  UpgradableToolId,
+} from '../game/config';
 import {
   CROP_CATALOG,
   isSellableGoodsKind,
@@ -28,6 +34,8 @@ import {
   formatGearBonusSummary,
   GEAR_STATS_CATALOG,
   getToolDisplayName,
+  getToolMaxDurability,
+  getToolRepairCost,
   getToolTierDef,
   getToolTooltipDescription,
   getToolUpgradeRecipe,
@@ -38,12 +46,7 @@ import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
 import { PortraitView } from './PortraitView';
 
-const UPGRADABLE_TOOLS: readonly UpgradableToolId[] = [
-  'hoe',
-  'watering_can',
-  'axe',
-  'iron_pickaxe',
-];
+const UPGRADABLE_TOOLS: readonly UpgradableToolId[] = ALL_UPGRADABLE_TOOL_IDS;
 
 interface ShopModalProps {
   snapshot: GameSnapshot;
@@ -54,6 +57,8 @@ interface ShopModalProps {
   onBuy: (index: number) => void;
   onSell: (listIndex: number, sellAll: boolean) => void;
   onUpgradeTool?: (toolId: UpgradableToolId) => void;
+  onRepairTool?: (toolId: UpgradableToolId) => void;
+  onRepairAllTools?: () => void;
 }
 
 function OutfitSwatchIcon({
@@ -97,6 +102,8 @@ export function ShopModal({
   onBuy,
   onSell,
   onUpgradeTool,
+  onRepairTool,
+  onRepairAllTools,
 }: ShopModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
@@ -643,216 +650,328 @@ export function ShopModal({
             </div>
           </div>
         ) : snapshot.shopTab === 'upgrades' && isForge ? (
-          /* ================= STAGE 3B: 4-LEVEL MASTER TOOL UPGRADES TAB ================= */
-          <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
-            <div className="flex flex-col gap-1.5">
-              {UPGRADABLE_TOOLS.map((toolId, idx) => {
-                const def = ITEM_CATALOG[toolId];
-                const curLevel = Math.min(4, snapshot.toolLevels[toolId] ?? 1);
-                const curTier = getToolTierDef(curLevel);
-                const nextTier = getToolUpgradeRecipe(toolId, curLevel + 1);
-                const isFocused = snapshot.shopSelectedIndex === idx;
-                const matCount = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
-                const secCount = nextTier?.secondaryMaterialId
-                  ? countOwnedItem(nextTier.secondaryMaterialId)
-                  : 0;
-                const canAfford =
-                  nextTier !== null &&
-                  snapshot.gold >= nextTier.costGold &&
-                  (!nextTier.materialId || matCount >= nextTier.materialQty) &&
-                  (!nextTier.secondaryMaterialId ||
-                    secCount >= (nextTier.secondaryMaterialQty ?? 0));
-                const displayName = getToolDisplayName(toolId, curLevel, lang, def.names[lang]);
-
-                return (
-                  <button
-                    key={toolId}
-                    type="button"
-                    onMouseEnter={() => onSelectIndex(idx)}
-                    onClick={() => {
-                      onSelectIndex(idx);
-                      onUpgradeTool?.(toolId);
-                    }}
-                    className={`cursor-pointer w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
-                      isFocused
-                        ? 'bg-[#382E28] border-2 border-[#3FE0A0] shadow-[inset_0_0_10px_rgba(63,224,160,0.22)]'
-                        : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center">
-                        <HotbarItemIcon
-                          itemId={toolId}
-                          toolLevel={curLevel}
-                          className="w-7 h-7 pixel-canvas"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
-                          {displayName}
-                        </div>
-                        <div className="font-pixel text-[10px] mt-0.5 flex items-center gap-1.5 truncate">
-                          <span style={{ color: curTier.accentColor }}>
-                            Nv.{curLevel}/4
-                          </span>
-                          {nextTier && (
-                            <span className="text-[#EFE4CE]/70 truncate">
-                              → {nextTier.names[lang]}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {nextTier ? (
-                      <span
-                        className={`font-pixel font-bold text-xs tabular-nums whitespace-nowrap ${
-                          canAfford ? 'text-[#3FE0A0]' : 'text-[#E87A7A]'
-                        }`}
-                      >
-                        {nextTier.costGold} {t.goldLabel}
-                      </span>
-                    ) : (
-                      <span className="font-pixel font-bold text-[10px] text-[#3FE0A0] whitespace-nowrap">
-                        ★ MAX
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
+          /* ================= 6-TIER MINECRAFT TOOL UPGRADES & REPAIR TAB ================= */
+          <div className="flex flex-col gap-2 min-h-0 flex-1 overflow-hidden">
             {(() => {
-              const focusToolId = UPGRADABLE_TOOLS[snapshot.shopSelectedIndex] ?? UPGRADABLE_TOOLS[0];
-              const def = ITEM_CATALOG[focusToolId];
-              const curLevel = Math.min(4, snapshot.toolLevels[focusToolId] ?? 1);
-              const curTier = getToolTierDef(curLevel);
-              const nextTier = getToolUpgradeRecipe(focusToolId, curLevel + 1);
-              const isAreaTool = focusToolId === 'hoe' || focusToolId === 'watering_can';
-              const matDef = nextTier?.materialId ? ITEM_CATALOG[nextTier.materialId] : null;
-              const matOwned = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
-              const secDef = nextTier?.secondaryMaterialId
-                ? ITEM_CATALOG[nextTier.secondaryMaterialId]
-                : null;
-              const secOwned = nextTier?.secondaryMaterialId
-                ? countOwnedItem(nextTier.secondaryMaterialId)
-                : 0;
-              const canUpgrade =
-                nextTier !== null &&
-                snapshot.gold >= nextTier.costGold &&
-                (!nextTier.materialId || matOwned >= nextTier.materialQty) &&
-                (!nextTier.secondaryMaterialId ||
-                  secOwned >= (nextTier.secondaryMaterialQty ?? 0));
-              const displayName = getToolDisplayName(focusToolId, curLevel, lang, def.names[lang]);
-              const currentDesc = getToolTooltipDescription(
-                focusToolId,
-                curLevel,
-                lang,
-                isAreaTool ? curTier.areaSummary[lang] : curTier.strikeSummary[lang]
-              );
-
+              const totalRepairCost = UPGRADABLE_TOOLS.reduce((sum, tid) => {
+                const lvl = Math.min(6, snapshot.toolLevels[tid] ?? 1);
+                const maxDur = snapshot.toolMaxDurability[tid] ?? getToolMaxDurability(lvl);
+                const curDur = snapshot.toolDurability[tid] ?? maxDur;
+                return sum + getToolRepairCost(lvl, curDur, maxDur);
+              }, 0);
               return (
-                <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-start gap-2.5">
-                      <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#3FE0A0]/70 flex items-center justify-center">
-                        <HotbarItemIcon
-                          itemId={focusToolId}
-                          toolLevel={nextTier ? nextTier.level : curLevel}
-                          className="w-8 h-8 pixel-canvas"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div
-                          className="font-pixel text-[10px] font-bold mb-0.5"
-                          style={{ color: curTier.accentColor }}
-                        >
-                          {t.toolUpgradeCurrentLabel}: Nv.{curLevel}/4 {curTier.names[lang]}
-                        </div>
-                        <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
-                          {displayName}
-                        </h3>
-                      </div>
-                    </div>
-
-                    <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
-                      {currentDesc}
-                    </p>
-
-                    {nextTier ? (
-                      <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-[11px]">
-                        <div className="font-bold" style={{ color: nextTier.accentColor }}>
-                          {t.toolUpgradeNextLabel}: Nv.{nextTier.level} {nextTier.names[lang]}
-                        </div>
-                        <div className="text-[#EFE4CE]/85 font-ui text-xs">
-                          {isAreaTool ? nextTier.areaSummary[lang] : nextTier.strikeSummary[lang]}
-                        </div>
-                        <div className="pt-1 flex items-center justify-between">
-                          <span className="text-[#EFE4CE]/70">{t.toolUpgradeCostLabel}</span>
-                          <span
-                            className={`font-bold tabular-nums ${
-                              snapshot.gold >= nextTier.costGold
-                                ? 'text-[#D9B45B]'
-                                : 'text-[#E87A7A]'
-                            }`}
-                          >
-                            {nextTier.costGold} {t.goldLabel}
-                          </span>
-                        </div>
-                        {matDef && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-[#EFE4CE]/75 truncate">{matDef.names[lang]}</span>
-                            <span
-                              className={`font-bold tabular-nums ${
-                                matOwned >= nextTier.materialQty
-                                  ? 'text-[#3FE0A0]'
-                                  : 'text-[#E87A7A]'
-                              }`}
-                            >
-                              {matOwned} / {nextTier.materialQty}
-                            </span>
-                          </div>
-                        )}
-                        {secDef && nextTier.secondaryMaterialQty && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-[#EFE4CE]/75 truncate">{secDef.names[lang]}</span>
-                            <span
-                              className={`font-bold tabular-nums ${
-                                secOwned >= nextTier.secondaryMaterialQty
-                                  ? 'text-[#3FE0A0]'
-                                  : 'text-[#E87A7A]'
-                              }`}
-                            >
-                              {secOwned} / {nextTier.secondaryMaterialQty}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="pt-2 border-t border-[#4A3528]/80 font-pixel text-xs text-[#3FE0A0]">
-                        ★ {t.toolUpgradeMaxBadge}
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={!canUpgrade}
-                    onClick={() => onUpgradeTool?.(focusToolId)}
-                    className={`w-full py-2 px-3 min-h-[40px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap ${
-                      canUpgrade
-                        ? 'parchment-cta cursor-pointer'
-                        : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
-                    }`}
-                  >
-                    {canUpgrade && (
-                      <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-                    )}
-                    <span>{nextTier ? t.toolUpgradeButton : t.toolUpgradeMaxBadge}</span>
-                  </button>
+                <div className="bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-ui text-[11px] text-[#EFE4CE]/80">
+                    {lang === 'pt-BR'
+                      ? 'Progressão em 6 níveis: Madeira → Pedra → Cobre → Ferro → Ouro → Obsidiana/Cristal'
+                      : '6-Tier Progression: Wood → Stone → Copper → Iron → Gold → Obsidian/Crystal'}
+                  </span>
+                  {totalRepairCost > 0 && (
+                    <button
+                      type="button"
+                      disabled={snapshot.gold < totalRepairCost}
+                      onClick={() => onRepairAllTools?.()}
+                      className={`px-2.5 py-1 font-pixel text-[10px] flex items-center gap-1.5 whitespace-nowrap ${
+                        snapshot.gold >= totalRepairCost
+                          ? 'bg-[#1D3228] border border-[#3FE0A0] text-[#3FE0A0] hover:bg-[#244033] cursor-pointer'
+                          : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                      }`}
+                    >
+                      <Wrench className="w-3 h-3" aria-hidden="true" />
+                      <span>
+                        {lang === 'pt-BR'
+                          ? `Reparar Todas (${totalRepairCost} ${t.goldLabel})`
+                          : `Repair All (${totalRepairCost} ${t.goldLabel})`}
+                      </span>
+                    </button>
+                  )}
                 </div>
               );
             })()}
+
+            <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+              <div className="flex flex-col gap-1.5">
+                {UPGRADABLE_TOOLS.map((toolId, idx) => {
+                  const def = ITEM_CATALOG[toolId];
+                  const curLevel = Math.min(6, snapshot.toolLevels[toolId] ?? 1);
+                  const curTier = getToolTierDef(curLevel);
+                  const nextTier = getToolUpgradeRecipe(toolId, curLevel + 1);
+                  const maxDur = snapshot.toolMaxDurability[toolId] ?? getToolMaxDurability(curLevel);
+                  const curDur = Math.min(maxDur, snapshot.toolDurability[toolId] ?? maxDur);
+                  const durPct = Math.round((curDur / Math.max(1, maxDur)) * 100);
+                  const durColor =
+                    durPct > 55 ? '#3FE0A0' : durPct > 25 ? '#F2C94C' : '#E85D5D';
+                  const isFocused = snapshot.shopSelectedIndex === idx;
+                  const matCount = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
+                  const secCount = nextTier?.secondaryMaterialId
+                    ? countOwnedItem(nextTier.secondaryMaterialId)
+                    : 0;
+                  const canAfford =
+                    nextTier !== null &&
+                    snapshot.gold >= nextTier.costGold &&
+                    (!nextTier.materialId || matCount >= nextTier.materialQty) &&
+                    (!nextTier.secondaryMaterialId ||
+                      secCount >= (nextTier.secondaryMaterialQty ?? 0));
+                  const displayName = getToolDisplayName(toolId, curLevel, lang, def.names[lang]);
+
+                  return (
+                    <button
+                      key={toolId}
+                      type="button"
+                      onMouseEnter={() => onSelectIndex(idx)}
+                      onClick={() => onSelectIndex(idx)}
+                      className={`cursor-pointer w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                        isFocused
+                          ? 'bg-[#382E28] border-2 border-[#3FE0A0] shadow-[inset_0_0_10px_rgba(63,224,160,0.22)]'
+                          : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center">
+                          <HotbarItemIcon
+                            itemId={toolId}
+                            toolLevel={curLevel}
+                            className="w-7 h-7 pixel-canvas"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                            {displayName}
+                          </div>
+                          <div className="font-pixel text-[10px] mt-0.5 flex items-center gap-1.5 truncate">
+                            <span style={{ color: curTier.accentColor }}>
+                              Nv.{curLevel}/6
+                            </span>
+                            {nextTier && (
+                              <span className="text-[#EFE4CE]/70 truncate">
+                                → {nextTier.names[lang]}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <div className="w-20 h-1.5 bg-[#14100E] border border-[#4A3528]/80 overflow-hidden">
+                              <div
+                                className="h-full"
+                                style={{ width: `${durPct}%`, backgroundColor: durColor }}
+                              />
+                            </div>
+                            <span className="font-pixel text-[9px] tabular-nums" style={{ color: durColor }}>
+                              {curDur}/{maxDur}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {nextTier ? (
+                        <span
+                          className={`font-pixel font-bold text-xs tabular-nums whitespace-nowrap ${
+                            canAfford ? 'text-[#3FE0A0]' : 'text-[#E87A7A]'
+                          }`}
+                        >
+                          {nextTier.costGold} {t.goldLabel}
+                        </span>
+                      ) : (
+                        <span className="font-pixel font-bold text-[10px] text-[#3FE0A0] whitespace-nowrap">
+                          ★ MAX
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const focusToolId = UPGRADABLE_TOOLS[snapshot.shopSelectedIndex] ?? UPGRADABLE_TOOLS[0];
+                const def = ITEM_CATALOG[focusToolId];
+                const curLevel = Math.min(6, snapshot.toolLevels[focusToolId] ?? 1);
+                const curTier = getToolTierDef(curLevel);
+                const nextTier = getToolUpgradeRecipe(focusToolId, curLevel + 1);
+                const maxDur = snapshot.toolMaxDurability[focusToolId] ?? getToolMaxDurability(curLevel);
+                const curDur = Math.min(maxDur, snapshot.toolDurability[focusToolId] ?? maxDur);
+                const repairCost = getToolRepairCost(curLevel, curDur, maxDur);
+                const durPct = Math.round((curDur / Math.max(1, maxDur)) * 100);
+                const durColor =
+                  durPct > 55 ? '#3FE0A0' : durPct > 25 ? '#F2C94C' : '#E85D5D';
+                const isAreaTool = focusToolId === 'hoe' || focusToolId === 'watering_can';
+                const matDef = nextTier?.materialId ? ITEM_CATALOG[nextTier.materialId] : null;
+                const matOwned = nextTier?.materialId ? countOwnedItem(nextTier.materialId) : 0;
+                const secDef = nextTier?.secondaryMaterialId
+                  ? ITEM_CATALOG[nextTier.secondaryMaterialId]
+                  : null;
+                const secOwned = nextTier?.secondaryMaterialId
+                  ? countOwnedItem(nextTier.secondaryMaterialId)
+                  : 0;
+                const canUpgrade =
+                  nextTier !== null &&
+                  snapshot.gold >= nextTier.costGold &&
+                  (!nextTier.materialId || matOwned >= nextTier.materialQty) &&
+                  (!nextTier.secondaryMaterialId ||
+                    secOwned >= (nextTier.secondaryMaterialQty ?? 0));
+                const displayName = getToolDisplayName(focusToolId, curLevel, lang, def.names[lang]);
+                const currentDesc = getToolTooltipDescription(
+                  focusToolId,
+                  curLevel,
+                  lang,
+                  isAreaTool ? curTier.areaSummary[lang] : curTier.strikeSummary[lang]
+                );
+
+                return (
+                  <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#3FE0A0]/70 flex items-center justify-center">
+                          <HotbarItemIcon
+                            itemId={focusToolId}
+                            toolLevel={nextTier ? nextTier.level : curLevel}
+                            className="w-8 h-8 pixel-canvas"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div
+                            className="font-pixel text-[10px] font-bold mb-0.5"
+                            style={{ color: curTier.accentColor }}
+                          >
+                            {t.toolUpgradeCurrentLabel}: Nv.{curLevel}/6 {curTier.names[lang]}
+                          </div>
+                          <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                            {displayName}
+                          </h3>
+                        </div>
+                      </div>
+
+                      <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
+                        {currentDesc}
+                      </p>
+
+                      {/* Live Durability & Watering Tank Info */}
+                      <div className="bg-[#151110] border border-[#4A3528] p-2 flex flex-col gap-1 font-pixel text-[10px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/75">
+                            {lang === 'pt-BR' ? 'Durabilidade' : 'Durability'}
+                          </span>
+                          <span className="font-bold tabular-nums" style={{ color: durColor }}>
+                            {curDur} / {maxDur} ({durPct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 bg-[#0F0C0B] border border-[#4A3528]/80 overflow-hidden">
+                          <div
+                            className="h-full transition-all"
+                            style={{ width: `${durPct}%`, backgroundColor: durColor }}
+                          />
+                        </div>
+                        {focusToolId === 'watering_can' && (
+                          <div className="flex items-center justify-between text-[#78C7F0] pt-0.5">
+                            <span>{lang === 'pt-BR' ? 'Tanque de Água' : 'Water Tank'}</span>
+                            <span className="tabular-nums font-bold">
+                              {snapshot.wateringCanWater}/{curTier.waterTankCapacity}
+                              {nextTier ? ` → ${nextTier.waterTankCapacity}` : ''}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {nextTier ? (
+                        <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-[11px]">
+                          <div className="font-bold" style={{ color: nextTier.accentColor }}>
+                            {t.toolUpgradeNextLabel}: Nv.{nextTier.level} {nextTier.names[lang]}
+                          </div>
+                          <div className="text-[#EFE4CE]/85 font-ui text-xs">
+                            {isAreaTool ? nextTier.areaSummary[lang] : nextTier.strikeSummary[lang]}
+                          </div>
+                          <div className="text-[#3FE0A0] font-pixel text-[10px]">
+                            {lang === 'pt-BR'
+                              ? `Durabilidade sobe para ${nextTier.maxDurability} (restaurada ao forjar)`
+                              : `Durability increases to ${nextTier.maxDurability} (restored on forge)`}
+                          </div>
+                          <div className="pt-1 flex items-center justify-between">
+                            <span className="text-[#EFE4CE]/70">{t.toolUpgradeCostLabel}</span>
+                            <span
+                              className={`font-bold tabular-nums ${
+                                snapshot.gold >= nextTier.costGold
+                                  ? 'text-[#D9B45B]'
+                                  : 'text-[#E87A7A]'
+                              }`}
+                            >
+                              {nextTier.costGold} {t.goldLabel}
+                            </span>
+                          </div>
+                          {matDef && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-[#EFE4CE]/75 truncate">{matDef.names[lang]}</span>
+                              <span
+                                className={`font-bold tabular-nums ${
+                                  matOwned >= nextTier.materialQty
+                                    ? 'text-[#3FE0A0]'
+                                    : 'text-[#E87A7A]'
+                                }`}
+                              >
+                                {matOwned} / {nextTier.materialQty}
+                              </span>
+                            </div>
+                          )}
+                          {secDef && nextTier.secondaryMaterialQty && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-[#EFE4CE]/75 truncate">{secDef.names[lang]}</span>
+                              <span
+                                className={`font-bold tabular-nums ${
+                                  secOwned >= nextTier.secondaryMaterialQty
+                                    ? 'text-[#3FE0A0]'
+                                    : 'text-[#E87A7A]'
+                                }`}
+                              >
+                                {secOwned} / {nextTier.secondaryMaterialQty}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="pt-2 border-t border-[#4A3528]/80 font-pixel text-xs text-[#3FE0A0]">
+                          ★ {t.toolUpgradeMaxBadge}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      {repairCost > 0 && (
+                        <button
+                          type="button"
+                          disabled={snapshot.gold < repairCost}
+                          onClick={() => onRepairTool?.(focusToolId)}
+                          className={`w-full py-1.5 px-3 min-h-[36px] flex items-center justify-center gap-2 font-pixel text-xs whitespace-nowrap ${
+                            snapshot.gold >= repairCost
+                              ? 'bg-[#1D3228] border border-[#3FE0A0] text-[#3FE0A0] hover:bg-[#264234] cursor-pointer'
+                              : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                          }`}
+                        >
+                          <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>
+                            {lang === 'pt-BR'
+                              ? `Reparar na Bigorna (${repairCost} ${t.goldLabel})`
+                              : `Repair at Anvil (${repairCost} ${t.goldLabel})`}
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={!canUpgrade}
+                        onClick={() => onUpgradeTool?.(focusToolId)}
+                        className={`w-full py-2 px-3 min-h-[40px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap ${
+                          canUpgrade
+                            ? 'parchment-cta cursor-pointer'
+                            : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                        }`}
+                      >
+                        {canUpgrade && (
+                          <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                        )}
+                        <span>{nextTier ? t.toolUpgradeButton : t.toolUpgradeMaxBadge}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
         ) : (
           /* ================= SELL HARVESTED CROPS TAB ================= */

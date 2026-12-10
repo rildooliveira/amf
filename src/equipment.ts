@@ -127,15 +127,34 @@ export const GEAR_STATS_CATALOG: Partial<Record<ItemId, GearStatsDef>> = {
     speedBonusPct: 6,
     luckWisdomBonus: 4,
   },
+  gear_shadow_blade: {
+    slot: 'weapon',
+    atkBonus: 34,
+    defBonus: 0,
+    hpBonus: 0,
+    speedBonusPct: 10,
+    luckWisdomBonus: 2,
+  },
+  gear_occult_amulet: {
+    slot: 'amulet',
+    atkBonus: 4,
+    defBonus: 6,
+    hpBonus: 25,
+    speedBonusPct: 4,
+    luckWisdomBonus: 5,
+  },
 };
 
 export interface ToolUpgradeTierDef {
-  level: 1 | 2 | 3 | 4;
+  level: 1 | 2 | 3 | 4 | 5 | 6;
   costGold: number;
   materialId: ItemId | null;
   materialQty: number;
   secondaryMaterialId?: ItemId;
   secondaryMaterialQty?: number;
+  maxDurability: number;
+  waterTankCapacity: number;
+  repairCostGold: number;
   names: Record<Language, string>;
   areaSummary: Record<Language, string>;
   strikeSummary: Record<Language, string>;
@@ -148,59 +167,102 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
     costGold: 0,
     materialId: null,
     materialQty: 0,
-    names: { 'pt-BR': 'Básica', en: 'Basic' },
-    areaSummary: { 'pt-BR': '1 tile por uso', en: '1 tile per use' },
-    strikeSummary: { 'pt-BR': 'Poder padrão', en: 'Standard power' },
-    accentColor: '#808A99',
+    maxDurability: 40,
+    waterTankCapacity: 20,
+    repairCostGold: 20,
+    names: { 'pt-BR': 'Madeira', en: 'Wood' },
+    areaSummary: { 'pt-BR': '1 tile · Tanque 20 · Durab. 40', en: '1 tile · Tank 20 · Durab. 40' },
+    strikeSummary: { 'pt-BR': 'Nível inicial · Durabilidade 40', en: 'Starter tier · Durability 40' },
+    accentColor: '#A67B5B',
   },
   {
     level: 2,
-    costGold: 220,
-    materialId: 'bar_copper',
-    materialQty: 2,
-    names: { 'pt-BR': 'Cobre', en: 'Copper' },
-    areaSummary: {
-      'pt-BR': 'Modo Carregado (segure [X] ou [Q]/LB): 3×1 tiles em linha',
-      en: 'Charged Mode (hold [X] or [Q]/LB): 3×1 tiles in a line',
-    },
-    strikeSummary: { 'pt-BR': '+1 poder de corte/mineração', en: '+1 chop/mining power' },
-    accentColor: '#D9824B',
+    costGold: 140,
+    materialId: 'stone',
+    materialQty: 25,
+    secondaryMaterialId: 'wood',
+    secondaryMaterialQty: 10,
+    maxDurability: 75,
+    waterTankCapacity: 30,
+    repairCostGold: 35,
+    names: { 'pt-BR': 'Pedra', en: 'Stone' },
+    areaSummary: { 'pt-BR': 'Mais rápido · Tanque 30 · Durab. 75', en: 'Faster use · Tank 30 · Durab. 75' },
+    strikeSummary: { 'pt-BR': '+1 poder · Durabilidade 75', en: '+1 power · Durability 75' },
+    accentColor: '#8F99A6',
   },
   {
     level: 3,
-    costGold: 520,
-    materialId: 'bar_iron',
-    materialQty: 3,
-    names: { 'pt-BR': 'Ferro', en: 'Iron' },
+    costGold: 280,
+    materialId: 'bar_copper',
+    materialQty: 2,
+    maxDurability: 120,
+    waterTankCapacity: 45,
+    repairCostGold: 55,
+    names: { 'pt-BR': 'Cobre', en: 'Copper' },
     areaSummary: {
-      'pt-BR': 'Modo Carregado ([Q]/LB): 3×2 / 5×1 tiles · -1 Energia',
-      en: 'Charged Mode ([Q]/LB): 3×2 / 5×1 tiles · -1 Energy',
+      'pt-BR': 'Carregado [Q]/LB: 3×1 tiles · Tanque 45 · Durab. 120',
+      en: 'Charged [Q]/LB: 3×1 tiles · Tank 45 · Durab. 120',
     },
-    strikeSummary: { 'pt-BR': '+2 poder · quebra rochas médias rápido', en: '+2 power · faster rock/tree breaking' },
-    accentColor: '#B8C4D4',
+    strikeSummary: { 'pt-BR': '+2 poder · Durabilidade 120', en: '+2 power · Durability 120' },
+    accentColor: '#D9824B',
   },
   {
     level: 4,
+    costGold: 560,
+    materialId: 'bar_iron',
+    materialQty: 3,
+    maxDurability: 185,
+    waterTankCapacity: 60,
+    repairCostGold: 85,
+    names: { 'pt-BR': 'Ferro', en: 'Iron' },
+    areaSummary: {
+      'pt-BR': 'Carregado [Q]/LB: 3×2 tiles · Tanque 60 · Durab. 185',
+      en: 'Charged [Q]/LB: 3×2 tiles · Tank 60 · Durab. 185',
+    },
+    strikeSummary: { 'pt-BR': '+3 poder · Quebra rochas médias rápido · Durab. 185', en: '+3 power · Breaks medium rocks fast · Durab. 185' },
+    accentColor: '#C2CFDE',
+  },
+  {
+    level: 5,
     costGold: 950,
     materialId: 'bar_gold',
     materialQty: 3,
-    secondaryMaterialId: 'emerald_crystal',
-    secondaryMaterialQty: 2,
-    names: { 'pt-BR': 'Mestra', en: 'Master' },
+    maxDurability: 260,
+    waterTankCapacity: 80,
+    repairCostGold: 125,
+    names: { 'pt-BR': 'Ouro', en: 'Gold' },
     areaSummary: {
-      'pt-BR': 'Área 3×3 (9 tiles!) · Modo Carregado [Q]/LB · Bônus Mestre',
-      en: '3×3 area (9 tiles!) · Charged Mode [Q]/LB · Master Bonus',
+      'pt-BR': 'Área 3×3 (9 tiles!) · Tanque 80 · Durab. 260',
+      en: '3×3 area (9 tiles!) · Tank 80 · Durab. 260',
+    },
+    strikeSummary: { 'pt-BR': '+5 poder · Dano dobrado em Slimes · Durab. 260', en: '+5 power · 2x Slime damage · Durab. 260' },
+    accentColor: '#F2C94C',
+  },
+  {
+    level: 6,
+    costGold: 1500,
+    materialId: 'bar_gold',
+    materialQty: 2,
+    secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 3,
+    maxDurability: 400,
+    waterTankCapacity: 110,
+    repairCostGold: 180,
+    names: { 'pt-BR': 'Obsidiana / Cristal da Bruma', en: 'Obsidian / Mist Crystal' },
+    areaSummary: {
+      'pt-BR': 'Mestre 3×3 · -1 Energia · Tanque 110 · Durab. 400',
+      en: 'Master 3×3 · -1 Energy · Tank 110 · Durab. 400',
     },
     strikeSummary: {
-      'pt-BR': 'Poder Mestre Lendário nas Minas e Fazenda',
-      en: 'Legendary Master Power across Mines & Farm',
+      'pt-BR': 'Lendária: quebra rochas e tocos em 1 golpe · Durab. 400',
+      en: 'Legendary: shatters rocks & stumps in 1 blow · Durab. 400',
     },
     accentColor: '#3FE0A0',
   },
 ];
 
 export const MASTER_TOOL_META: Record<
-  'hoe' | 'watering_can' | 'iron_pickaxe' | 'axe',
+  'hoe' | 'watering_can' | 'iron_pickaxe' | 'axe' | 'scythe' | 'rusty_sword',
   {
     names: Record<Language, string>;
     summary: Record<Language, string>;
@@ -213,37 +275,39 @@ export const MASTER_TOOL_META: Record<
   }
 > = {
   hoe: {
-    names: { 'pt-BR': 'Enxada Dourada', en: 'Golden Hoe' },
+    names: { 'pt-BR': 'Enxada de Cristal da Bruma', en: 'Mist Crystal Hoe' },
     summary: {
-      'pt-BR': 'Segure [X]/[Espaço] ou aperte [Q]/LB para arar 3×3 tiles de uma só vez!',
-      en: 'Hold [X]/[Space] or press [Q]/LB to till 3×3 tiles at once!',
-    },
-    accentColor: '#E8A849',
-    costGold: 900,
-    materialId: 'bar_gold',
-    materialQty: 3,
-  },
-  watering_can: {
-    names: { 'pt-BR': 'Regador Esmeralda', en: 'Emerald Watering Can' },
-    summary: {
-      'pt-BR': 'Rega 3×3 tiles de uma vez (segure [X] ou [Q]/LB) e possui o DOBRO de capacidade de água (80)!',
-      en: 'Waters 3×3 tiles at once (hold [X] or [Q]/LB) and holds DOUBLE water capacity (80)!',
+      'pt-BR': 'Ara 3×3 tiles de uma só vez (-1 Energia) com 400 de Durabilidade!',
+      en: 'Tills 3×3 tiles at once (-1 Energy) with 400 Durability!',
     },
     accentColor: '#3FE0A0',
-    costGold: 950,
+    costGold: 1500,
     materialId: 'bar_gold',
     materialQty: 2,
     secondaryMaterialId: 'emerald_crystal',
-    secondaryMaterialQty: 2,
+    secondaryMaterialQty: 3,
+  },
+  watering_can: {
+    names: { 'pt-BR': 'Regador de Cristal da Bruma', en: 'Mist Crystal Watering Can' },
+    summary: {
+      'pt-BR': 'Rega 3×3 tiles de uma vez com tanque gigante de 110 cargas e 400 de Durabilidade!',
+      en: 'Waters 3×3 tiles at once with a huge 110-use tank and 400 Durability!',
+    },
+    accentColor: '#3FE0A0',
+    costGold: 1500,
+    materialId: 'bar_gold',
+    materialQty: 2,
+    secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 3,
   },
   iron_pickaxe: {
-    names: { 'pt-BR': 'Picareta Arcana', en: 'Arcane Pickaxe' },
+    names: { 'pt-BR': 'Picareta de Obsidiana & Bruma', en: 'Obsidian Mist Pickaxe' },
     summary: {
-      'pt-BR': 'Quebra pedras grandes e rochas de Ouro/Cristal em 1 golpe e causa o DOBRO de dano em Slimes!',
-      en: 'Shatters large stones & Gold/Crystal rocks in 1 strike and deals DOUBLE damage to Slimes!',
+      'pt-BR': 'Quebra pedras, mármore e cristais em 1 golpe com 400 de Durabilidade!',
+      en: 'Shatters stone, marble, and crystals in 1 strike with 400 Durability!',
     },
     accentColor: '#66E8C6',
-    costGold: 1000,
+    costGold: 1500,
     materialId: 'bar_gold',
     materialQty: 2,
     secondaryMaterialId: 'emerald_crystal',
@@ -252,36 +316,82 @@ export const MASTER_TOOL_META: Record<
   axe: {
     names: { 'pt-BR': 'Machado de Obsidiana', en: 'Obsidian Axe' },
     summary: {
-      'pt-BR': 'Derruba qualquer árvore em 2 golpes e limpa tocos e galhos instantaneamente (1 golpe)!',
-      en: 'Fells any tree in 2 hits and clears stumps & farm twigs instantly (1 hit)!',
+      'pt-BR': 'Derruba qualquer árvore em 2 golpes e limpa tocos em 1 golpe · 400 Durab.!',
+      en: 'Fells any tree in 2 hits and clears stumps in 1 hit · 400 Durab.!',
     },
     accentColor: '#C48BFF',
-    costGold: 1000,
+    costGold: 1500,
     materialId: 'bar_iron',
     materialQty: 3,
     secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 3,
+  },
+  scythe: {
+    names: { 'pt-BR': 'Foice de Cristal da Bruma', en: 'Mist Crystal Scythe' },
+    summary: {
+      'pt-BR': 'Colhe e corta mato em raio amplo com chance extra de sementes · 400 Durab.!',
+      en: 'Reaps grass & crops in a wide arc with bonus seed drops · 400 Durab.!',
+    },
+    accentColor: '#3FE0A0',
+    costGold: 1400,
+    materialId: 'bar_gold',
+    materialQty: 2,
+    secondaryMaterialId: 'emerald_crystal',
     secondaryMaterialQty: 2,
+  },
+  rusty_sword: {
+    names: { 'pt-BR': 'Espada de Obsidiana & Bruma', en: 'Obsidian Mist Sword' },
+    summary: {
+      'pt-BR': 'Lâmina lendária de alto dano e crítico elevado nas Minas e Catacumbas · 400 Durab.!',
+      en: 'Legendary blade with high damage & crit across Mines and Catacombs · 400 Durab.!',
+    },
+    accentColor: '#B87AFF',
+    costGold: 1600,
+    materialId: 'bar_gold',
+    materialQty: 2,
+    secondaryMaterialId: 'emerald_crystal',
+    secondaryMaterialQty: 3,
   },
 };
 
 export function getToolTierDef(level: number): ToolUpgradeTierDef {
-  return TOOL_UPGRADE_TIERS[Math.max(0, Math.min(3, level - 1))] ?? TOOL_UPGRADE_TIERS[0];
+  return TOOL_UPGRADE_TIERS[Math.max(0, Math.min(5, level - 1))] ?? TOOL_UPGRADE_TIERS[0];
+}
+
+export function getToolMaxDurability(level: number): number {
+  return getToolTierDef(level).maxDurability;
+}
+
+export function getToolRepairCost(
+  level: number,
+  currentDurability?: number,
+  maxDurability?: number
+): number {
+  const tier = getToolTierDef(level);
+  if (currentDurability === undefined) return tier.repairCostGold;
+  const maxD = maxDurability ?? tier.maxDurability;
+  if (currentDurability >= maxD) return 0;
+  const missingRatio = Math.max(0.15, (maxD - currentDurability) / Math.max(1, maxD));
+  return Math.max(5, Math.round(tier.repairCostGold * missingRatio));
 }
 
 export function getToolUpgradeRecipe(
-  toolId: 'hoe' | 'watering_can' | 'iron_pickaxe' | 'axe',
+  toolId: 'hoe' | 'watering_can' | 'iron_pickaxe' | 'axe' | 'scythe' | 'rusty_sword',
   targetLevel: number
 ): ToolUpgradeTierDef | null {
-  if (targetLevel < 2 || targetLevel > 4) return null;
-  if (targetLevel === 4) {
+  if (targetLevel < 2 || targetLevel > 6) return null;
+  if (targetLevel === 6) {
     const m = MASTER_TOOL_META[toolId];
     return {
-      level: 4,
+      level: 6,
       costGold: m.costGold,
       materialId: m.materialId,
       materialQty: m.materialQty,
       secondaryMaterialId: m.secondaryMaterialId,
       secondaryMaterialQty: m.secondaryMaterialQty,
+      maxDurability: 400,
+      waterTankCapacity: 110,
+      repairCostGold: 180,
       names: m.names,
       areaSummary: m.summary,
       strikeSummary: m.summary,
@@ -297,19 +407,20 @@ export function getToolDisplayName(
   lang: Language,
   fallbackName: string
 ): string {
-  const lv = Math.max(1, Math.min(4, level ?? 1));
+  const lv = Math.max(1, Math.min(6, level ?? 1));
   if (
     toolId !== 'hoe' &&
     toolId !== 'watering_can' &&
     toolId !== 'iron_pickaxe' &&
-    toolId !== 'axe'
+    toolId !== 'axe' &&
+    toolId !== 'scythe' &&
+    toolId !== 'rusty_sword'
   ) {
     return fallbackName;
   }
-  if (lv >= 4) {
+  if (lv >= 6) {
     return MASTER_TOOL_META[toolId].names[lang];
   }
-  if (lv === 1) return fallbackName;
   const tierName = getToolTierDef(lv).names[lang];
   return lang === 'pt-BR' ? `${fallbackName} (${tierName})` : `${tierName} ${fallbackName}`;
 }
@@ -320,19 +431,20 @@ export function getToolTooltipDescription(
   lang: Language,
   fallbackDesc: string
 ): string {
-  const lv = Math.max(1, Math.min(4, level ?? 1));
+  const lv = Math.max(1, Math.min(6, level ?? 1));
   if (
     toolId !== 'hoe' &&
     toolId !== 'watering_can' &&
     toolId !== 'iron_pickaxe' &&
-    toolId !== 'axe'
+    toolId !== 'axe' &&
+    toolId !== 'scythe' &&
+    toolId !== 'rusty_sword'
   ) {
     return fallbackDesc;
   }
-  if (lv >= 4) {
+  if (lv >= 6) {
     return MASTER_TOOL_META[toolId].summary[lang];
   }
-  if (lv === 1) return fallbackDesc;
   const tier = getToolTierDef(lv);
   const extra = toolId === 'hoe' || toolId === 'watering_can' ? tier.areaSummary[lang] : tier.strikeSummary[lang];
   return `${fallbackDesc} · Nv.${lv} ${tier.names[lang]}: ${extra}`;

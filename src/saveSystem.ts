@@ -6,6 +6,8 @@ import type { AttributeId, ProfessionId, SkillId } from './game/characterStats';
 import type { AchievementId } from './game/achievements';
 import type {
   ActiveFoodBuffState,
+  BuildingLevels,
+  ConstructionOrder,
   FishAlbumEntry,
   InventorySlotSnapshot,
   Language,
@@ -13,6 +15,7 @@ import type {
   OwnedPetState,
   PlacedHousePlushie,
   PlacedSprinkler,
+  ToolDurabilityMap,
   ToolUpgradeLevels,
 } from './game/config';
 import type { PlushieItemId } from './data/plushies';
@@ -111,8 +114,11 @@ export interface SaveGameData {
   wateringCanWater?: number;
   beehiveDays?: number;
   toolLevels?: ToolUpgradeLevels;
+  toolDurability?: ToolDurabilityMap;
   cosmetics?: CosmeticsState;
   builtBlueprints?: FarmBlueprintId[];
+  buildingLevels?: BuildingLevels;
+  constructionQueue?: ConstructionOrder[];
   ownedFarmAnimals?: Array<'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'>;
   ownedPets?: OwnedPetState[];
   civic: {
@@ -167,6 +173,8 @@ export interface SaveGameData {
     museumClaimedMilestones?: number[];
     secretCookingRecipeUnlocked?: boolean;
     activeFoodBuffs?: ActiveFoodBuffState[];
+    discoveredNpcFavorites?: Record<string, ItemId[]>;
+    completedNpcSecretQuests?: string[];
   };
   equipment?: EquipmentLoadout;
   settings?: {

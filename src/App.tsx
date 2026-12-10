@@ -57,6 +57,7 @@ import { ProfessionModal } from './components/ProfessionModal';
 import { RadialWheel } from './components/RadialWheel';
 import { ArcadeMinigamesModal } from './components/ArcadeMinigamesModal';
 import { SalonModal } from './components/SalonModal';
+import { ShippingBoxModal } from './components/ShippingBoxModal';
 import { ShopModal } from './components/ShopModal';
 import { TavernMinigamesModal } from './components/TavernMinigamesModal';
 import { WorldMapModal } from './components/WorldMapModal';
@@ -64,6 +65,9 @@ import { getAchievementDef } from './game/achievements';
 import { LEGEND_CARDS_CATALOG } from './game/cards';
 import { SKILL_ORDER } from './game/characterStats';
 import {
+  ALL_UPGRADABLE_TOOL_IDS,
+  DEFAULT_BUILDING_LEVELS,
+  DEFAULT_TOOL_DURABILITY,
   DEFAULT_TOOL_LEVELS,
   GameSnapshot,
   InventorySlotSnapshot,
@@ -75,12 +79,7 @@ import { DICTIONARY } from './game/i18n';
 import { GameEngine } from './game/main';
 import { NPC_CATALOG, NpcId } from './relationships';
 
-const UPGRADABLE_TOOL_IDS: ReadonlySet<string> = new Set<UpgradableToolId>([
-  'hoe',
-  'watering_can',
-  'axe',
-  'iron_pickaxe',
-]);
+const UPGRADABLE_TOOL_IDS: ReadonlySet<string> = new Set<UpgradableToolId>(ALL_UPGRADABLE_TOOL_IDS);
 
 const INITIAL_INVENTORY: InventorySlotSnapshot[] = [
   { index: 0, id: 'hoe', kind: 'tool', quantity: null },
@@ -133,6 +132,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     bento: null,
     vespera: null,
     marcos: null,
+    shadow_merchant: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -361,8 +361,8 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   golemModalTargetId: null,
   activePlacedMachineId: null,
   chargedToolMode: false,
-  wateringCanWater: 40,
-  wateringCanMaxWater: 40,
+  wateringCanWater: 20,
+  wateringCanMaxWater: 20,
   cosmetics: createDefaultCosmeticsState(),
   builtBlueprints: [],
   blueprintsModalOpen: false,
@@ -375,6 +375,15 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   museumDonatedIds: [],
   museumClaimedMilestones: [],
   secretCookingRecipeUnlocked: false,
+  attackCooldownRatio: 0,
+  toolDurability: { ...DEFAULT_TOOL_DURABILITY },
+  toolMaxDurability: { ...DEFAULT_TOOL_DURABILITY },
+  buildingLevels: { ...DEFAULT_BUILDING_LEVELS },
+  constructionQueue: [],
+  shippingBoxOpen: false,
+  shippedItemsToday: [],
+  discoveredNpcFavorites: {},
+  completedNpcSecretQuests: [],
 };
 
 export default function App() {
@@ -517,7 +526,8 @@ export default function App() {
     snapshot.golemModalMode !== null ||
     activePlacedMachine !== null ||
     snapshot.blueprintsModalOpen ||
-    snapshot.museumModalOpen;
+    snapshot.museumModalOpen ||
+    snapshot.shippingBoxOpen;
 
   return (
     <main className="w-screen h-screen bg-[#1B2A38] flex items-center justify-center overflow-hidden">
@@ -1316,6 +1326,34 @@ export default function App() {
                       <span>{activeItemLabel}</span>
                     </div>
 
+                    {snapshot.attackCooldownRatio > 0.02 && (
+                      <div
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#1B2A38]/90 border border-[#D9B45B]/80"
+                        aria-hidden="true"
+                      >
+                        <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 -rotate-90">
+                          <circle
+                            cx="10"
+                            cy="10"
+                            r="7"
+                            fill="none"
+                            stroke="#4A3528"
+                            strokeWidth="2.6"
+                          />
+                          <circle
+                            cx="10"
+                            cy="10"
+                            r="7"
+                            fill="none"
+                            stroke="#E8A849"
+                            strokeWidth="2.6"
+                            strokeDasharray={44}
+                            strokeDashoffset={44 * (1 - snapshot.attackCooldownRatio)}
+                          />
+                        </svg>
+                      </div>
+                    )}
+
                     {canToggleChargedMode && (
                       <button
                         type="button"
@@ -1347,6 +1385,32 @@ export default function App() {
                       const qty = slot.quantity;
                       const isDepleted = qty !== null && qty <= 0;
                       const slotToolLevel = getToolLevelForItem(slot.id);
+                      const isUpgradableTool = Boolean(slot.id && UPGRADABLE_TOOL_IDS.has(slot.id));
+                      const durCur = isUpgradableTool
+                        ? snapshot.toolDurability[slot.id as UpgradableToolId]
+                        : undefined;
+                      const durMax = isUpgradableTool
+                        ? snapshot.toolMaxDurability[slot.id as UpgradableToolId]
+                        : undefined;
+                      const durRatio =
+                        durCur !== undefined && durMax && durMax > 0
+                          ? Math.max(0, Math.min(1, durCur / durMax))
+                          : null;
+                      const durColor =
+                        durRatio !== null
+                          ? durRatio > 0.5
+                            ? '#3FE0A0'
+                            : durRatio > 0.2
+                            ? '#F2C94C'
+                            : '#E85C5C'
+                          : '#3FE0A0';
+                      const waterRatio =
+                        slot.id === 'watering_can' && snapshot.wateringCanMaxWater > 0
+                          ? Math.max(
+                              0,
+                              Math.min(1, snapshot.wateringCanWater / snapshot.wateringCanMaxWater)
+                            )
+                          : null;
 
                       return (
                         <button
@@ -1367,10 +1431,14 @@ export default function App() {
                           {slotToolLevel && slotToolLevel > 1 && (
                             <span
                               className={`absolute top-0.5 right-1 font-pixel text-[8px] leading-none font-bold ${
-                                slotToolLevel >= 4 ? 'text-[#3FE0A0]' : 'text-[#D9B45B]'
+                                slotToolLevel >= 6
+                                  ? 'text-[#3FE0A0]'
+                                  : slotToolLevel >= 5
+                                  ? 'text-[#F5CC58]'
+                                  : 'text-[#D9B45B]'
                               }`}
                             >
-                              {slotToolLevel >= 4 ? '★' : `N${slotToolLevel}`}
+                              {slotToolLevel >= 6 ? '★' : `N${slotToolLevel}`}
                             </span>
                           )}
 
@@ -1384,6 +1452,29 @@ export default function App() {
                             <span className="absolute bottom-0.5 right-1 font-pixel text-[9px] sm:text-[11px] font-semibold leading-none text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
                               {qty}
                             </span>
+                          )}
+
+                          {/* Watering Can Tank Bar (Blue) */}
+                          {waterRatio !== null && (
+                            <div className="absolute left-1 right-1 bottom-2 h-[3px] bg-[#14110F] border border-[#2C241E] overflow-hidden">
+                              <div
+                                className="h-full bg-[#58C7E8]"
+                                style={{ width: `${Math.round(waterRatio * 100)}%` }}
+                              />
+                            </div>
+                          )}
+
+                          {/* Minecraft-style Tool Durability Bar (Green/Yellow/Red) */}
+                          {durRatio !== null && (
+                            <div className="absolute left-1 right-1 bottom-0.5 h-[3px] bg-[#14110F] border border-[#2C241E] overflow-hidden">
+                              <div
+                                className="h-full"
+                                style={{
+                                  width: `${Math.round(durRatio * 100)}%`,
+                                  backgroundColor: durColor,
+                                }}
+                              />
+                            </div>
                           )}
                         </button>
                       );
@@ -1621,25 +1712,46 @@ export default function App() {
                   onSelectInventorySlot={(idx) => engineRef.current?.selectInventorySlot(idx)}
                   onEatItem={(idx) => engineRef.current?.eatSelectedInventoryItem(idx)}
                   onEquipItem={(idx) => engineRef.current?.equipSelectedInventoryItem(idx)}
+                  onSwapInventorySlots={(a, b) => engineRef.current?.swapInventorySlots(a, b)}
+                  onDiscardInventorySlot={(idx) => engineRef.current?.discardInventorySlot(idx)}
+                  onClearBackpack={() => engineRef.current?.clearBackpackKeepingHotbar()}
                   onSelectEquipSlot={(idx) => engineRef.current?.selectEquipSlot(idx)}
                   onInteractEquipSlot={(idx) => engineRef.current?.interactEquipmentSlot(idx)}
                   onSelectAlbumCard={(idx) => engineRef.current?.selectAlbumCard(idx)}
                   onAskToDate={(npcId) => engineRef.current?.askNpcToDate(npcId)}
                   onPropose={(npcId) => engineRef.current?.proposeToNpc(npcId)}
                   onStartFamilyQuest={(npcId) => engineRef.current?.startFamilyQuest(npcId)}
+                  onCompleteNpcQuest={(questId) =>
+                    engineRef.current?.completeNpcSecretQuest(questId)
+                  }
                   onCraftMachine={(recipeId) => engineRef.current?.craftMachineRecipe(recipeId)}
                   onEquipCosmetic={(cat, id) => engineRef.current?.equipCosmetic(cat, id)}
                   onUnlockCosmetic={(id) => engineRef.current?.unlockCosmeticWithGold(id)}
                 />
               )}
 
-              {/* ================= ENGINEER MARCOS WORKSHOP BLUEPRINTS MODAL ================= */}
+              {/* ================= ENGINEER MARCOS WORKSHOP BLUEPRINTS & BUILD QUEUE MODAL ================= */}
               {snapshot.blueprintsModalOpen && (
                 <BlueprintsModal
                   snapshot={snapshot}
                   t={t}
-                  onBuild={(id) => engineRef.current?.buildFarmBlueprint(id)}
+                  onOrderUpgrade={(id) => engineRef.current?.orderBuildingUpgrade(id)}
                   onClose={() => engineRef.current?.closeBlueprintsModal()}
+                />
+              )}
+
+              {/* ================= INTERACTIVE FARM SHIPPING BOX MODAL ================= */}
+              {snapshot.shippingBoxOpen && (
+                <ShippingBoxModal
+                  snapshot={snapshot}
+                  t={t}
+                  onShipSlot={(slotIndex, qty) =>
+                    engineRef.current?.shipInventorySlot(slotIndex, qty)
+                  }
+                  onUnshipItem={(itemId, qty) =>
+                    engineRef.current?.unshipInventoryItem(itemId, qty)
+                  }
+                  onClose={() => engineRef.current?.closeShippingBox()}
                 />
               )}
 
@@ -1719,7 +1831,7 @@ export default function App() {
                 />
               )}
 
-              {/* ================= BAKERY & SEED SHOP MODAL (DONA CLARA) ================= */}
+              {/* ================= SHOPS & FORGE ANVIL MODAL ================= */}
               {snapshot.shopOpen && (
                 <ShopModal
                   snapshot={snapshot}
@@ -1732,6 +1844,8 @@ export default function App() {
                     engineRef.current?.sellShopEntry(listIdx, sellAll)
                   }
                   onUpgradeTool={(toolId) => engineRef.current?.upgradeTool(toolId)}
+                  onRepairTool={(toolId) => engineRef.current?.repairTool(toolId)}
+                  onRepairAllTools={() => engineRef.current?.repairAllTools()}
                 />
               )}
 

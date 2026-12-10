@@ -207,7 +207,7 @@ export interface WorldProp {
   regrowDaysLeft?: number;
   choppable?: boolean;
   breakable?: boolean;
-  oreKind?: 'stone' | 'copper' | 'iron' | 'gold';
+  oreKind?: 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble';
   restored?: boolean;
   hp?: number;
   maxHp?: number;
@@ -492,6 +492,8 @@ export interface HostileCreatureEntity {
   animTime: number;
   alertTimer: number;
   hitFlashTimer: number;
+  invulnTimer: number;
+  telegraphTimer: number;
   attackCooldown: number;
   size: number;
   defeated: boolean;
@@ -618,6 +620,16 @@ export class GameMap {
     inscription: Record<Language, string>;
     inspected: boolean;
   }> = [];
+  public catacombChestZones: Array<{
+    id: string;
+    x: number;
+    y: number;
+    radius: number;
+    opened: boolean;
+    rewardGold: number;
+    rewardItemId: ItemId;
+    rewardQty: number;
+  }> = [];
   public builtBlueprints: Set<FarmBlueprintId> = new Set();
   private blueprintDynamicColliders: Rect[] = [];
 
@@ -727,6 +739,7 @@ export class GameMap {
       this.respawnDailyFlowers();
       this.respawnDailyTallGrass();
       this.respawnDailyDigSpots();
+      this.rollDailyFruitScarcity();
     }
   }
 
@@ -4530,37 +4543,44 @@ export class GameMap {
     this.props = this.props.filter((p) => !p.id.startsWith('quarry-ore-'));
 
     const T = this.tileSize;
-    const spots: Array<[number, number, 'stone' | 'copper' | 'iron' | 'gold']> = [
+    // Graveyard-Keeper-style Quarry: Stone, Coal, Copper, Iron, Gold & White Marble Blocks!
+    const spots: Array<[number, number, 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble']> = [
       [5, 11, 'stone'],
-      [7, 13, 'copper'],
+      [7, 13, 'coal'],
       [9, 10, 'copper'],
-      [11, 8, 'stone'],
+      [11, 8, 'coal'],
       [13, 6, 'iron'],
-      [16, 8, 'iron'],
+      [16, 8, 'marble'],
       [11, 13, 'copper'],
       [18, 11, 'iron'],
-      [21, 10, 'gold'],
+      [21, 10, 'marble'],
       [24, 12, 'gold'],
-      [20, 14, 'copper'],
+      [20, 14, 'coal'],
       [15, 12, 'stone'],
+      [23, 8, 'marble'],
+      [10, 15, 'iron'],
+      [17, 14, 'copper'],
+      [6, 15, 'stone'],
     ];
     spots.forEach(([col, row, oreKind], idx) => {
       const x = col * T + 4;
       const y = row * T + 6;
       const colRect: Rect = { x: x + 3, y: y + 6, w: 18, h: 10 };
+      const maxHp =
+        oreKind === 'marble' ? 4 : oreKind === 'gold' || oreKind === 'iron' ? 3 : 2;
       this.props.push({
         id: `quarry-ore-${idx}`,
         kind: 'rock',
         x,
         y,
-        w: 24,
-        h: 18,
-        sortY: y + 14,
+        w: 26,
+        h: 20,
+        sortY: y + 16,
         variant: idx % 2,
         breakable: true,
         oreKind,
-        hp: oreKind === 'gold' ? 3 : 2,
-        maxHp: oreKind === 'gold' ? 3 : 2,
+        hp: maxHp,
+        maxHp,
         shakeTimer: 0,
         colliderRef: colRect,
       });
@@ -4668,10 +4688,11 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.DarkForestFloor);
 
-    // Stone walkways flanking glowing emerald drainage canals
-    this.fillRectTiles(5, 4, 20, 12, TileType.Cobblestone);
-    this.fillRectTiles(5, 6, 6, 3, TileType.Water);
-    this.fillRectTiles(19, 6, 6, 3, TileType.Water);
+    // Aligned to HD interior_esgoto_hd.jpg: vaulted stone walkways flanking central/side drainage channels & stone bridge!
+    this.fillRectTiles(3, 4, 24, 13, TileType.Cobblestone);
+    // Drainage channels along mid-left and mid-right leaving a wide central stone bridge (cols 12..17) and upper walkway (rows 4..7)
+    this.fillRectTiles(4, 10, 8, 3, TileType.Water);
+    this.fillRectTiles(18, 10, 8, 3, TileType.Water);
     this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
 
     this.colliders.push(
@@ -4681,36 +4702,37 @@ export class GameMap {
       { x: 0, y: this.height, w: this.width, h: 16 },
       { x: 0, y: 0, w: 13 * T - 2, h: 4 * T },
       { x: 17 * T + 2, y: 0, w: this.width - (17 * T + 2), h: 4 * T },
-      { x: 0, y: 0, w: 5 * T, h: this.height },
-      { x: 25 * T, y: 0, w: 5 * T, h: this.height },
-      { x: 0, y: 16 * T, w: this.width, h: 4 * T },
-      { x: 5 * T, y: 6 * T, w: 6 * T, h: 3 * T },
-      { x: 19 * T, y: 6 * T, w: 6 * T, h: 3 * T }
+      { x: 0, y: 0, w: 3 * T, h: this.height },
+      { x: 27 * T, y: 0, w: 3 * T, h: this.height },
+      { x: 0, y: 17 * T, w: this.width, h: 3 * T },
+      // Water channel colliders (respecting central bridge cols 12..17)
+      { x: 4 * T, y: 10 * T + 4, w: 8 * T, h: 3 * T - 8 },
+      { x: 18 * T, y: 10 * T + 4, w: 8 * T, h: 3 * T - 8 }
     );
     // North exit climbs ladder back up to Cinzaverde Square manhole
     this.northExitZone = { x: 13 * T, y: 2 * T, w: 4 * T, h: 30 };
 
-    // Mysterious Shadow Merchant stall in the deep south-center alcove
-    const merX = 14 * T + 8;
-    const merY = 12 * T + 4;
+    // Shadow Merchant (Mercador das Sombras) stationed behind his secret upper-left stone arch stall!
+    const merX = 6 * T + 12;
+    const merY = 4 * T + 16;
     this.props.push({
       id: 'sewer-shadow-merchant',
       kind: 'shadow-merchant',
       x: merX,
       y: merY,
       w: 56,
-      h: 58,
-      sortY: merY + 50,
+      h: 62,
+      sortY: merY + 54,
     });
     this.colliders.push({ x: merX + 6, y: merY + 26, w: 44, h: 24 });
-    this.shadowMerchantZone = { x: merX + 28, y: merY + 46, radius: 64 };
+    this.shadowMerchantZone = { x: merX + 28, y: merY + 56, radius: 74 };
 
-    // Eerie emerald mist lights & amber torches
+    // Eerie emerald mist lights & warm subterranean wall torches
     this.lights.push(
-      { x: 15 * T, y: 4 * T, radius: 96, color: 'lamp', intensity: 0.65, flickerSpeed: 3.8, phase: 0.1 },
-      { x: 8 * T, y: 7.5 * T, radius: 105, color: 'rune', intensity: 0.66, flickerSpeed: 2.1, phase: 0.7 },
-      { x: 22 * T, y: 7.5 * T, radius: 105, color: 'rune', intensity: 0.66, flickerSpeed: 2.4, phase: 1.8 },
-      { x: merX + 28, y: merY + 24, radius: 112, color: 'rune', intensity: 0.74, flickerSpeed: 2.7, phase: 1.2 }
+      { x: 15 * T, y: 4 * T, radius: 108, color: 'lamp', intensity: 0.68, flickerSpeed: 3.6, phase: 0.1 },
+      { x: 8 * T, y: 11.5 * T, radius: 115, color: 'rune', intensity: 0.72, flickerSpeed: 2.1, phase: 0.7 },
+      { x: 22 * T, y: 11.5 * T, radius: 115, color: 'rune', intensity: 0.72, flickerSpeed: 2.4, phase: 1.8 },
+      { x: merX + 28, y: merY + 26, radius: 126, color: 'rune', intensity: 0.82, flickerSpeed: 2.7, phase: 1.2 }
     );
   }
 
@@ -4958,6 +4980,40 @@ export class GameMap {
         phase: idx * 0.9,
       });
     }
+
+    // Ancient Catacomb Treasure Chests tucked beside the crypt alcoves (no elevator!)
+    this.catacombChestZones = [
+      {
+        id: 'catacomb-chest-west',
+        x: 5.2 * T,
+        y: 14.5 * T,
+        radius: 48,
+        opened: false,
+        rewardGold: 160,
+        rewardItemId: 'clandestine_relic',
+        rewardQty: 1,
+      },
+      {
+        id: 'catacomb-chest-east',
+        x: 24.5 * T,
+        y: 14.5 * T,
+        radius: 48,
+        opened: false,
+        rewardGold: 220,
+        rewardItemId: 'ancient_relic',
+        rewardQty: 1,
+      },
+      {
+        id: 'catacomb-chest-north',
+        x: 23.2 * T,
+        y: 5.4 * T,
+        radius: 48,
+        opened: false,
+        rewardGold: 180,
+        rewardItemId: 'shadow_potion',
+        rewardQty: 1,
+      },
+    ];
 
     // Pre-3C: 3 Patrolling Hostile Catacomb Specters (espectro_catacumba_sheet.png) guarding the tombs!
     this.hostiles = [
@@ -5851,17 +5907,47 @@ export class GameMap {
     return best;
   }
 
-  public advanceHarvestRegrowthDay(): void {
-    for (const p of this.props) {
-      if (!p.harvestKind || !p.harvested || p.stump) continue;
-      const left = (p.regrowDaysLeft ?? 1) - 1;
-      if (left <= 0) {
+  /**
+   * Dynamically rolls scarce daily fruits across fruit trees & berry bushes:
+   * Only 20%–35% of trees/bushes bear harvestable fruit each morning, keeping foraging rewarding and natural!
+   */
+  public rollDailyFruitScarcity(): void {
+    const fruitProps = this.props.filter(
+      (p) =>
+        p.harvestKind &&
+        p.harvestKind !== 'swamp_mushroom' &&
+        !p.stump
+    );
+    if (fruitProps.length === 0) return;
+    const targetRatio = 0.2 + Math.random() * 0.15; // 20% to 35%
+    const targetCount = Math.max(1, Math.round(fruitProps.length * targetRatio));
+    const shuffled = [...fruitProps].sort(() => Math.random() - 0.5);
+    shuffled.forEach((p, idx) => {
+      if (idx < targetCount) {
         p.harvested = false;
         p.regrowDaysLeft = 0;
       } else {
-        p.regrowDaysLeft = left;
+        p.harvested = true;
+        p.regrowDaysLeft = 1;
+      }
+    });
+  }
+
+  public advanceHarvestRegrowthDay(): void {
+    // Regrow swamp mushrooms normally, then dynamically roll 20%–35% scarce daily fruits on trees & bushes
+    for (const p of this.props) {
+      if (!p.harvestKind || p.stump) continue;
+      if (p.harvestKind === 'swamp_mushroom' && p.harvested) {
+        const left = (p.regrowDaysLeft ?? 1) - 1;
+        if (left <= 0) {
+          p.harvested = false;
+          p.regrowDaysLeft = 0;
+        } else {
+          p.regrowDaysLeft = left;
+        }
       }
     }
+    this.rollDailyFruitScarcity();
   }
 
   /**
@@ -5912,11 +5998,17 @@ export class GameMap {
   }
 
   /**
-   * Spawns 20 daily harvestable wild flowers across the 5 expanded 48x34 outdoor maps
-   * (4 on farm, 4 on square, 4 on church, 5 on woods, 3 on beach).
+   * Dynamically spawns daily wild flowers in varied randomized positions across each outdoor map
+   * from curated clearings so flowers never appear in the exact same coordinates every day.
    */
   public respawnDailyFlowers(): void {
     const T = this.tileSize;
+    const allSpecies: readonly WildFlowerItemId[] = [
+      'flower_dente_ouro',
+      'flower_lirio_bruma',
+      'flower_lavanda_cinza',
+      'flower_rosa_noturna',
+    ];
     const makeFlower = (
       idx: number,
       itemId: WildFlowerItemId,
@@ -5938,45 +6030,60 @@ export class GameMap {
         x: col * T + 16,
         y: row * T + 16,
         collected: false,
-        phase: idx * 1.13,
+        phase: idx * 1.13 + Math.random() * 2,
       };
     };
 
+    const pickRandomSpots = (
+      pool: Array<[number, number]>,
+      count: number
+    ): WildFlowerNode[] => {
+      const shuffled = [...pool].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, count).map(([c, r], idx) => {
+        const species = allSpecies[Math.floor(Math.random() * allSpecies.length)];
+        return makeFlower(idx, species, c, r);
+      });
+    };
+
     if (this.id === 'farm') {
-      this.flowerNodes = [
-        makeFlower(0, 'flower_dente_ouro', 9, 19),
-        makeFlower(1, 'flower_lirio_bruma', 17, 24),
-        makeFlower(2, 'flower_lavanda_cinza', 26, 23),
-        makeFlower(3, 'flower_rosa_noturna', 35, 7),
-      ];
+      this.flowerNodes = pickRandomSpots(
+        [
+          [9, 19], [12, 22], [17, 24], [21, 20], [26, 23],
+          [32, 18], [35, 7], [29, 9], [14, 15], [8, 25],
+        ],
+        4
+      );
     } else if (this.id === 'square') {
-      this.flowerNodes = [
-        makeFlower(0, 'flower_lavanda_cinza', 8, 25),
-        makeFlower(1, 'flower_dente_ouro', 29, 7),
-        makeFlower(2, 'flower_lirio_bruma', 37, 19),
-        makeFlower(3, 'flower_rosa_noturna', 30, 28),
-      ];
+      this.flowerNodes = pickRandomSpots(
+        [
+          [8, 25], [12, 28], [29, 7], [34, 9], [37, 19],
+          [30, 28], [22, 27], [15, 29], [39, 14], [10, 18],
+        ],
+        4
+      );
     } else if (this.id === 'church') {
-      this.flowerNodes = [
-        makeFlower(0, 'flower_lirio_bruma', 28, 10),
-        makeFlower(1, 'flower_lavanda_cinza', 36, 11),
-        makeFlower(2, 'flower_rosa_noturna', 8, 23),
-        makeFlower(3, 'flower_dente_ouro', 26, 27),
-      ];
+      this.flowerNodes = pickRandomSpots(
+        [
+          [28, 10], [36, 11], [8, 23], [26, 27], [19, 25],
+          [33, 21], [12, 18], [39, 16], [23, 12],
+        ],
+        4
+      );
     } else if (this.id === 'woods') {
-      this.flowerNodes = [
-        makeFlower(0, 'flower_lirio_bruma', 7, 10),
-        makeFlower(1, 'flower_rosa_noturna', 18, 15),
-        makeFlower(2, 'flower_lavanda_cinza', 29, 13),
-        makeFlower(3, 'flower_dente_ouro', 11, 22),
-        makeFlower(4, 'flower_rosa_noturna', 34, 21),
-      ];
+      this.flowerNodes = pickRandomSpots(
+        [
+          [7, 10], [18, 15], [29, 13], [11, 22], [34, 21],
+          [14, 9], [24, 19], [38, 15], [9, 26], [27, 25], [16, 12],
+        ],
+        5
+      );
     } else if (this.id === 'beach') {
-      this.flowerNodes = [
-        makeFlower(0, 'flower_dente_ouro', 22, 6),
-        makeFlower(1, 'flower_lirio_bruma', 32, 7),
-        makeFlower(2, 'flower_lavanda_cinza', 40, 8),
-      ];
+      this.flowerNodes = pickRandomSpots(
+        [
+          [22, 6], [32, 7], [40, 8], [16, 7], [27, 6], [36, 8],
+        ],
+        3
+      );
     } else {
       this.flowerNodes = [];
     }
@@ -6275,6 +6382,8 @@ export class GameMap {
       animTime: Math.random() * 6,
       alertTimer: 0,
       hitFlashTimer: 0,
+      invulnTimer: 0,
+      telegraphTimer: 0,
       attackCooldown: 0,
       size: opts.size,
       defeated: false,
@@ -6306,9 +6415,11 @@ export class GameMap {
       if (h.defeated) continue;
       h.animTime += safeDt;
       if (h.hitFlashTimer > 0) h.hitFlashTimer = Math.max(0, h.hitFlashTimer - safeDt);
+      if (h.invulnTimer > 0) h.invulnTimer = Math.max(0, h.invulnTimer - safeDt);
       if (h.attackCooldown > 0) h.attackCooldown = Math.max(0, h.attackCooldown - safeDt);
       if (frozen) {
         h.isMoving = false;
+        h.telegraphTimer = 0;
         continue;
       }
 
@@ -6328,17 +6439,30 @@ export class GameMap {
       const distHome = Math.hypot(h.x - h.homeX, h.y - h.homeY);
 
       if (distPlayer <= h.aggroRadius && distHome < 320) {
-        // Territorial alert & pursuit!
+        // Territorial alert & pursuit with fair 0.38s attack telegraph windup!
         h.alertTimer = Math.min(1.5, h.alertTimer + safeDt * 3.5);
+        if (h.telegraphTimer > 0) {
+          h.telegraphTimer -= safeDt;
+          h.isMoving = false;
+          if (h.telegraphTimer <= 0) {
+            h.telegraphTimer = 0;
+            h.attackCooldown = 1.2;
+            if (distPlayer <= h.attackRadius + 14) {
+              result.playerHit = true;
+              result.damage = Math.max(result.damage, h.damage);
+              const nx = distPlayer > 0.1 ? toPlayerX / distPlayer : 0;
+              const ny = distPlayer > 0.1 ? toPlayerY / distPlayer : 1;
+              result.knockX = nx * 24;
+              result.knockY = ny * 24;
+              result.attackerName = h.names;
+            }
+          }
+          continue;
+        }
         if (distPlayer <= h.attackRadius && h.attackCooldown <= 0) {
-          h.attackCooldown = 1.15;
-          result.playerHit = true;
-          result.damage = Math.max(result.damage, h.damage);
-          const nx = distPlayer > 0.1 ? toPlayerX / distPlayer : 0;
-          const ny = distPlayer > 0.1 ? toPlayerY / distPlayer : 1;
-          result.knockX = nx * 24;
-          result.knockY = ny * 24;
-          result.attackerName = h.names;
+          h.telegraphTimer = 0.38;
+          h.isMoving = false;
+          continue;
         }
         if (distPlayer > 14) {
           const step = h.chaseSpeed * safeDt;
@@ -6426,7 +6550,7 @@ export class GameMap {
     const hits: Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number }> = [];
 
     for (const h of this.hostiles) {
-      if (h.defeated) continue;
+      if (h.defeated || h.invulnTimer > 0) continue;
       const dx = h.x - px;
       const dy = h.y - py;
       const dist = Math.hypot(dx, dy);
@@ -6436,6 +6560,8 @@ export class GameMap {
 
       h.hp = Math.max(0, h.hp - damage);
       h.hitFlashTimer = 0.22;
+      h.invulnTimer = 0.35;
+      h.telegraphTimer = 0;
       h.alertTimer = 1.4;
       const push = dist > 1 ? 150 / dist : 1;
       h.vx = dx * push;
@@ -6459,6 +6585,8 @@ export class GameMap {
       h.vy = 0;
       h.alertTimer = 0;
       h.hitFlashTimer = 0;
+      h.invulnTimer = 0;
+      h.telegraphTimer = 0;
       h.attackCooldown = 0;
     }
   }

@@ -54,6 +54,7 @@ export interface MineEnemyEntity {
   isMoving: boolean;
   lastStompStep: number;
   stunTimer: number;
+  telegraphTimer?: number;
 }
 
 export interface ActiveMineBomb {
@@ -146,17 +147,19 @@ export interface RockStrikeOutcome {
 export const MINE_CONFIG = {
   MAX_FLOOR: 5,
   MAX_HP: 100,
-  SWING_COOLDOWN: 0.34,
+  SWING_COOLDOWN: 0.45,
+  TOOL_STRIKE_COOLDOWN: 0.6,
+  ENEMY_INVULN_DURATION: 0.35,
+  ENEMY_TELEGRAPH_DURATION: 0.36,
   PICKAXE_ENERGY_BASE: 3,
 } as const;
 
 export const ELEVATOR_CHECKPOINTS: readonly number[] = [1, 2, 3, 4, 5];
 
 /**
- * Procedural Municipal Catacombs / Mines System (Floors 1 to 10).
+ * Procedural Municipal Catacombs / Mines System (Floors 1 to 5).
  * Manages floor generation, mineable ore rocks, real-time sword combat,
- * 3 themed enemies, HP/damage/invulnerability, Floor 5 & 10 Elevator unlock,
- * Card #11 (Floor 5) and Card #12 Vault (Floor 10).
+ * fair cooldowns & enemy hit/telegraph windows, and Floor 1–5 Elevator unlock.
  */
 export class MinesSystem {
   public hp: number = MINE_CONFIG.MAX_HP;
@@ -167,6 +170,7 @@ export class MinesSystem {
   public activeSlash: SwordSlashEffect | null = null;
   public playerInvulnTimer = 0;
   public swingCooldown = 0;
+  public swingCooldownMax: number = MINE_CONFIG.SWING_COOLDOWN;
 
   private nextEntityId = 1;
 
@@ -179,6 +183,7 @@ export class MinesSystem {
     this.activeSlash = null;
     this.playerInvulnTimer = 0;
     this.swingCooldown = 0;
+    this.swingCooldownMax = MINE_CONFIG.SWING_COOLDOWN;
     this.nextEntityId = 1;
   }
 
@@ -215,6 +220,11 @@ export class MinesSystem {
       if (ELEVATOR_CHECKPOINTS.includes(clamped)) valid.add(clamped);
     }
     this.unlockedElevatorFloors = valid;
+  }
+
+  public getSwingCooldownRatio(): number {
+    if (this.swingCooldown <= 0 || this.swingCooldownMax <= 0) return 0;
+    return Math.max(0, Math.min(1, this.swingCooldown / this.swingCooldownMax));
   }
 
   public getObjectiveSnapshot(): MineObjectiveSnapshot | null {
@@ -644,6 +654,7 @@ export class MinesSystem {
   ): SwordSwingOutcome | null {
     if (!this.floorState || this.swingCooldown > 0) return null;
     this.swingCooldown = MINE_CONFIG.SWING_COOLDOWN;
+    this.swingCooldownMax = MINE_CONFIG.SWING_COOLDOWN;
 
     const range = 48;
     const offset = {
@@ -671,8 +682,9 @@ export class MinesSystem {
         const isCrit = Math.random() < critChance;
         const dmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
         e.hp -= dmg;
-        e.hitFlash = 0.22;
-        e.invulnTimer = 0.24;
+        e.hitFlash = 0.24;
+        e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
+        e.telegraphTimer = 0;
         hitCount += 1;
         if (isCrit) critCount += 1;
 
@@ -706,8 +718,8 @@ export class MinesSystem {
       x: cx,
       y: cy,
       facing,
-      timer: 0.18,
-      duration: 0.18,
+      timer: 0.24,
+      duration: 0.24,
       isCrit: critCount > 0,
     };
 
@@ -746,11 +758,12 @@ export class MinesSystem {
       if (e.invulnTimer > 0) continue;
       if (Math.hypot(e.x - cx, e.y - cy) <= range) {
         // Arcane Pickaxe (Lv.4+) deals double damage to Crystal Slimes!
-        const arcaneBonus = toolKind === 'pickaxe' && toolLevel >= 4 && e.kind === 'slime' ? 2 : 1;
+        const arcaneBonus = toolKind === 'pickaxe' && toolLevel >= 5 && e.kind === 'slime' ? 2 : 1;
         const dmg = baseDmg * arcaneBonus;
         e.hp -= dmg;
-        e.hitFlash = 0.24;
-        e.invulnTimer = 0.24;
+        e.hitFlash = 0.26;
+        e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
+        e.telegraphTimer = 0;
         hitCount += 1;
 
         const dx = e.x - px;
@@ -778,18 +791,19 @@ export class MinesSystem {
 
     if (hitCount === 0) return null;
     const objectiveCompletedNow = defeated.length > 0 ? this.checkAndUnlockFloorExit() : false;
-    this.swingCooldown = 0.3;
+    this.swingCooldown = MINE_CONFIG.TOOL_STRIKE_COOLDOWN;
+    this.swingCooldownMax = MINE_CONFIG.TOOL_STRIKE_COOLDOWN;
     this.activeSlash = {
       x: cx,
       y: cy,
       facing,
-      timer: 0.16,
-      duration: 0.16,
-      isCrit: toolKind === 'pickaxe' && toolLevel >= 4,
+      timer: 0.24,
+      duration: 0.24,
+      isCrit: toolKind === 'pickaxe' && toolLevel >= 5,
     };
     return {
       hitCount,
-      critCount: toolKind === 'pickaxe' && toolLevel >= 4 ? hitCount : 0,
+      critCount: toolKind === 'pickaxe' && toolLevel >= 5 ? hitCount : 0,
       objectiveCompletedNow,
       defeated,
     };
@@ -809,7 +823,8 @@ export class MinesSystem {
     equipmentAttackBonus = 0
   ): SwordSwingOutcome | null {
     if (!this.floorState || this.swingCooldown > 0) return null;
-    this.swingCooldown = 0.44;
+    this.swingCooldown = 0.56;
+    this.swingCooldownMax = 0.56;
 
     const range = 60;
     const offset = {
@@ -838,8 +853,9 @@ export class MinesSystem {
         const isCrit = Math.random() < critChance;
         const dmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
         e.hp -= dmg;
-        e.hitFlash = 0.25;
-        e.invulnTimer = 0.25;
+        e.hitFlash = 0.26;
+        e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
+        e.telegraphTimer = 0;
         e.stunTimer = Math.max(e.stunTimer, e.kind === 'golem' || e.kind === 'skeleton' ? 1.5 : 0.9);
         hitCount += 1;
         stunnedCount += 1;
@@ -895,7 +911,8 @@ export class MinesSystem {
     hasFighterProf = false
   ): boolean {
     if (!this.floorState || this.swingCooldown > 0) return false;
-    this.swingCooldown = 0.28;
+    this.swingCooldown = MINE_CONFIG.SWING_COOLDOWN;
+    this.swingCooldownMax = MINE_CONFIG.SWING_COOLDOWN;
     const speed = 260;
     const vx = facing === 'east' ? speed : facing === 'west' ? -speed : 0;
     const vy = facing === 'south' ? speed : facing === 'north' ? -speed : 0;
@@ -1073,8 +1090,8 @@ export class MinesSystem {
     if (bestIdx < 0) return null;
     const rock = this.floorState.rocks[bestIdx];
     const power =
-      pickaxeLevel >= 4
-        ? 99 // Picareta Arcana breaks any Gold/Crystal/large stone in 1 blow!
+      pickaxeLevel >= 6
+        ? 99 // Picareta Obsidiana/Cristal da Bruma breaks any rock in 1 blow!
         : 1 + Math.floor(strength / 3) + Math.max(0, pickaxeLevel - 1);
     rock.hp -= power;
     rock.hitFlash = 0.2;
@@ -1272,9 +1289,10 @@ export class MinesSystem {
       let hit = false;
       for (let ei = this.floorState.enemies.length - 1; ei >= 0; ei--) {
         const e = this.floorState.enemies[ei];
-        if (Math.hypot(e.x - p.x, e.y - p.y) <= 22) {
+        if (e.invulnTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) <= 22) {
           e.hp -= p.damage;
-          e.hitFlash = 0.22;
+          e.hitFlash = 0.24;
+          e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
           const mag = Math.max(1, Math.hypot(p.vx, p.vy));
           e.vx = (p.vx / mag) * 140;
           e.vy = (p.vy / mag) * 140;
@@ -1416,15 +1434,21 @@ export class MinesSystem {
       e.x = Math.max(minX, Math.min(maxX, nextX));
       e.y = Math.max(minY, Math.min(maxY, nextY));
 
-      // Contact damage to player (1.0s invulnerability + smooth knockback away from enemy)
-      if (e.stunTimer <= 0 && this.playerInvulnTimer <= 0 && dist < 22) {
-        const reducedDamage = Math.max(1, Math.round(e.damage - equipmentDefense * 0.45));
-        this.hp = Math.max(0, this.hp - reducedDamage);
-        playerDamaged = reducedDamage;
-        playerKnockbackX = (dx / dist) * 28;
-        playerKnockbackY = (dy / dist) * 28;
-        this.playerInvulnTimer = 1.0;
-        cameraShake = Math.max(cameraShake, e.kind === 'golem' ? 4.8 : 3.2);
+      // Fair Telegraph + Contact damage to player (enemy winds up 0.36s in strike range before hitting)
+      if (e.stunTimer <= 0 && this.playerInvulnTimer <= 0 && dist < 28) {
+        e.telegraphTimer = (e.telegraphTimer ?? 0) + dt;
+        if (e.telegraphTimer >= MINE_CONFIG.ENEMY_TELEGRAPH_DURATION && dist < 24) {
+          const reducedDamage = Math.max(1, Math.round(e.damage - equipmentDefense * 0.45));
+          this.hp = Math.max(0, this.hp - reducedDamage);
+          playerDamaged = reducedDamage;
+          playerKnockbackX = (dx / dist) * 28;
+          playerKnockbackY = (dy / dist) * 28;
+          this.playerInvulnTimer = 1.05;
+          e.telegraphTimer = 0;
+          cameraShake = Math.max(cameraShake, e.kind === 'golem' ? 4.8 : 3.2);
+        }
+      } else {
+        e.telegraphTimer = Math.max(0, (e.telegraphTimer ?? 0) - dt * 2);
       }
     }
 

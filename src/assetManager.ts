@@ -471,7 +471,19 @@ export const ASSET_MANIFEST = {
     frameHeight: 128,
   },
   henriqueSheet: {
-    path: '/assets/sprites/npcs/henrique_sheet.png',
+    path: '/assets/sprites/npcs/dr_matheus_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  drMatheusSheet: {
+    path: '/assets/sprites/npcs/dr_matheus_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  mercadorSombrasSheet: {
+    path: '/assets/sprites/npcs/mercador_sombras_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
@@ -1722,6 +1734,86 @@ export const ASSET_MANIFEST = {
   },
   fishPeixeLuaBruma: {
     path: '/assets/items/fish/peixe_lua_bruma.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+
+  // ===== Gameplay/Narrative/Tools/HD Scenes Overhaul =====
+  interiorEsgotoHd: {
+    path: '/assets/interiors/interior_esgoto_hd.jpg',
+    category: 'interiors',
+  },
+  interiorCatacumbasHd: {
+    path: '/assets/interiors/interior_catacumbas_hd.jpg',
+    category: 'interiors',
+  },
+  cenarioPedreiraHd: {
+    path: '/assets/maps/cenario_pedreira_hd.jpg',
+    category: 'interiors',
+  },
+  buildingFarmhouseNv2: {
+    path: '/assets/buildings/farmhouse_nv2.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  buildingGalinheiroNv2: {
+    path: '/assets/buildings/galinheiro_nv2.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  buildingBarnNv2: {
+    path: '/assets/buildings/barn_nv2.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  toolEnxadaMadeira: {
+    path: '/assets/items/tools/enxada_madeira.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolEnxadaFerro: {
+    path: '/assets/items/tools/enxada_ferro.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolMachadoMadeira: {
+    path: '/assets/items/tools/machado_madeira.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolMachadoFerro: {
+    path: '/assets/items/tools/machado_ferro.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolPicaretaMadeira: {
+    path: '/assets/items/tools/picareta_madeira.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolPicaretaFerro: {
+    path: '/assets/items/tools/picareta_ferro.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolRegadorMadeira: {
+    path: '/assets/items/tools/regador_madeira.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  toolRegadorCobre: {
+    path: '/assets/items/tools/regador_cobre.png',
     category: 'items',
     frameWidth: 64,
     frameHeight: 64,

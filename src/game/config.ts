@@ -110,16 +110,78 @@ export type ShopTab = 'buy' | 'sell' | 'upgrades';
 export type CivicBoardTab = 'decrees' | 'works';
 export type SleepPromptFocus = 'yes' | 'no' | 'crib';
 
-export type UpgradableToolId = 'hoe' | 'watering_can' | 'axe' | 'iron_pickaxe';
-export type ToolLevel = 1 | 2 | 3 | 4 | 5;
+export type UpgradableToolId =
+  | 'hoe'
+  | 'watering_can'
+  | 'axe'
+  | 'iron_pickaxe'
+  | 'scythe'
+  | 'rusty_sword';
+export type ToolLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type ToolUpgradeLevels = Record<UpgradableToolId, ToolLevel>;
+export type ToolDurabilityMap = Record<UpgradableToolId, number>;
+
+export const ALL_UPGRADABLE_TOOL_IDS: readonly UpgradableToolId[] = [
+  'hoe',
+  'watering_can',
+  'axe',
+  'iron_pickaxe',
+  'scythe',
+  'rusty_sword',
+];
 
 export const DEFAULT_TOOL_LEVELS: ToolUpgradeLevels = {
   hoe: 1,
   watering_can: 1,
   axe: 1,
   iron_pickaxe: 1,
+  scythe: 1,
+  rusty_sword: 1,
 };
+
+export const DEFAULT_TOOL_DURABILITY: ToolDurabilityMap = {
+  hoe: 40,
+  watering_can: 40,
+  axe: 40,
+  iron_pickaxe: 40,
+  scythe: 40,
+  rusty_sword: 40,
+};
+
+export type BuildingUpgradeId =
+  | 'house'
+  | 'coop'
+  | 'barn'
+  | 'well_silo'
+  | 'shipyard'
+  | 'village_shops'
+  | 'workshop';
+
+export type BuildingLevels = Record<BuildingUpgradeId, number>;
+
+export const DEFAULT_BUILDING_LEVELS: BuildingLevels = {
+  house: 1,
+  coop: 0,
+  barn: 0,
+  well_silo: 0,
+  shipyard: 0,
+  village_shops: 1,
+  workshop: 1,
+};
+
+export interface ConstructionOrder {
+  id: string;
+  structureId: BuildingUpgradeId;
+  targetLevel: number;
+  orderedOnDay: number;
+  names: Record<Language, string>;
+}
+
+export interface ShippedItemEntry {
+  itemId: ItemId;
+  quantity: number;
+  unitPrice: number;
+}
 
 export type SprinklerTier = 'basic' | 'quality' | 'mist';
 
@@ -382,6 +444,16 @@ export interface GameSnapshot {
   museumDonatedIds: string[];
   museumClaimedMilestones: number[];
   secretCookingRecipeUnlocked: boolean;
+  // Gameplay/Narrative/Tools/HD Scenes Overhaul
+  attackCooldownRatio: number; // 0 = ready, 1 = just swung
+  toolDurability: ToolDurabilityMap;
+  toolMaxDurability: ToolDurabilityMap;
+  buildingLevels: BuildingLevels;
+  constructionQueue: ConstructionOrder[];
+  shippingBoxOpen: boolean;
+  shippedItemsToday: ShippedItemEntry[];
+  discoveredNpcFavorites: Record<string, ItemId[]>;
+  completedNpcSecretQuests: string[];
 }
 
 export type ActiveFoodBuffId =

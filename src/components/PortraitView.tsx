@@ -240,7 +240,10 @@ export function PortraitView({
     speakerId === 'rafael' ||
     speakerId === 'beatriz' ||
     speakerId === 'sofia' ||
-    speakerId === 'arthur'
+    speakerId === 'arthur' ||
+    speakerId === 'marcos' ||
+    speakerId === 'henrique' ||
+    speakerId === 'shadow_merchant'
   ) {
     type TownsfolkPortraitCfg = {
       bg: string;
@@ -461,6 +464,52 @@ export function PortraitView({
         headband: null,
         glasses: true,
         veil: false,
+        beanie: false,
+      },
+      marcos: {
+        bg: '#1E2733',
+        bgLow: '#2E3947',
+        coat: '#3B5670',
+        trim: '#6E4C34',
+        accent: '#D9B45B',
+        skin: '#D6A47E',
+        skinShade: '#B2825E',
+        hair: '#3A281E',
+        hairHi: '#5C4232',
+        headband: null,
+        glasses: false,
+        veil: false,
+        beanie: false,
+        hat: '#C48A3B',
+      },
+      henrique: {
+        bg: '#162834',
+        bgLow: '#213B4B',
+        coat: '#E6ECEF',
+        trim: '#2D5870',
+        accent: '#3FE0A0',
+        skin: '#E6BEA0',
+        skinShade: '#C49A7A',
+        hair: '#24222C',
+        hairHi: '#484556',
+        headband: null,
+        glasses: true,
+        veil: false,
+        beanie: false,
+      },
+      shadow_merchant: {
+        bg: '#12131F',
+        bgLow: '#1E1A2E',
+        coat: '#221C30',
+        trim: '#3D2E54',
+        accent: '#A97BFF',
+        skin: '#2A2338',
+        skinShade: '#1B1626',
+        hair: '#181424',
+        hairHi: '#3D2E54',
+        headband: null,
+        glasses: false,
+        veil: true,
         beanie: false,
       },
     }[speakerId];

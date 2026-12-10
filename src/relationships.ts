@@ -26,7 +26,8 @@ export type NpcId =
   | 'joselia'
   | 'bento'
   | 'vespera'
-  | 'marcos';
+  | 'marcos'
+  | 'shadow_merchant';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -382,15 +383,15 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'henrique',
     gender: 'male',
     romanceEligible: false,
-    names: { 'pt-BR': 'Dr. Henrique Calmo', en: 'Dr. Henrique Calmo' },
+    names: { 'pt-BR': 'Dr. Matheus', en: 'Dr. Matheus' },
     roles: {
-      'pt-BR': 'Médico Chefe · Clínica Médica de Cinzaverde',
-      en: 'Chief Physician · Cinzaverde Medical Clinic',
+      'pt-BR': 'Médico Pesquisador · Clínica Médica de Cinzaverde',
+      en: 'Research Physician · Cinzaverde Medical Clinic',
     },
     bio: {
       'pt-BR':
-        'Médico sereno e dedicado que cuida de toda Cinzaverde na Clínica da Praça Central. Prepara tônicos energéticos e atende quem trabalha além da meia-noite.',
-      en: 'Calm, devoted physician caring for all of Cinzaverde at the Central Square Clinic. Prepares restorative tonics and treats anyone who collapses past midnight.',
+        'Jovem médico enigmático que veio estudar os efeitos da Bruma na saúde dos moradores e guarda anotações ligadas às Catacumbas. Mantém com a Enfermeira Josélia uma relação 100% profissional e de amizade.',
+      en: 'Young, enigmatic physician studying how the Mist affects villagers while keeping secret notes tied to the Catacombs. Shares a strictly professional partnership and warm friendship with Nurse Josélia.',
     },
   },
   joselia: {
@@ -449,8 +450,23 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Engenheiro prático e apaixonado por plantas arquitetônicas. Transforma madeira, pedra e minérios do vale em galinheiros, celeiros, poços, reformas residenciais e até no Estaleiro do Rio.',
-      en: 'Practical master engineer with a passion for architectural blueprints. Transforms valley wood, stone, and ores into coops, barns, wells, farmhouse expansions, and even the River Shipyard.',
+        'Engenheiro prático e apaixonado por plantas arquitetônicas evolutivas (Nv. 1 a Nv. 3). Executa uma grande obra por dia com precisão impecável e conhece os segredos estruturais das Minas e Catacumbas.',
+      en: 'Practical master engineer devoted to evolutionary architectural blueprints (Lv. 1–3). Completes one major build per day with precision and knows the structural secrets of the Mines and Catacombs.',
+    },
+  },
+  shadow_merchant: {
+    id: 'shadow_merchant',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Mercador das Sombras', en: 'Shadow Merchant' },
+    roles: {
+      'pt-BR': 'Comerciante Clandestino · Esgotos Urbanos',
+      en: 'Clandestine Dealer · Urban Sewers',
+    },
+    bio: {
+      'pt-BR':
+        'Figura misteriosa que opera sua barraca no arco dos Esgotos Urbanos. Vende poções proibidas, sementes raras da Bruma e relíquias ocultas, mantendo laços secretos com o passado de Cinzaverde.',
+      en: 'Mysterious hooded dealer operating beneath the Urban Sewer arch. Sells forbidden potions, rare Mist seeds, and occult relics while guarding deep ties to Cinzaverde’s past.',
     },
   },
 };
@@ -464,322 +480,46 @@ export function isRomanceCompatible(_playerGender: GenderId, npcId: NpcId): bool
 export function evaluateGiftPreference(
   npcId: NpcId,
   itemId: ItemId
-): { tier: GiftReactionTier; affinityDelta: number } {
-  // Collectible Arcade Plushies are universally adored by every resident of Cinzaverde!
-  if (isPlushieItemId(itemId)) {
-    return { tier: 'love', affinityDelta: 90 };
+): { tier: GiftReactionTier; affinityDelta: number; isSecretFavorite: boolean } {
+  // Check hidden per-NPC secret favorite items first (+60 affinity & unlocked in NPC Diary!)
+  const favoriteMap: Partial<Record<NpcId, readonly ItemId[]>> = {
+    henrique: ['forage_swamp_mushroom', 'food_cha_bruma', 'clandestine_relic'],
+    shadow_merchant: ['clandestine_relic', 'crop_forbidden_mist', 'emerald_crystal'],
+    marcos: ['marble_block', 'coal', 'bar_iron'],
+    joselia: ['flower_lavanda_cinza', 'food_torta_frutas', 'forage_wild_berries'],
+    vespera: ['forage_swamp_mushroom', 'food_sopa_cogumelos', 'flower_mist_lotus'],
+    samira: ['flower_lirio_bruma', 'honey_mist', 'food_maca_mel'],
+    bento: ['food_clara_bread', 'forage_apple', 'food_bolo_pinha'],
+    helena: ['bar_gold', 'food_strawberry_jam', 'coal'],
+    bartolomeu: ['crop_wall_strawberry', 'proc_artisan_cheese', 'marble_block'],
+    clara: ['crop_golden_wheat', 'food_torta_frutas', 'honey_wild'],
+    silas: ['crop_ash_fennel', 'forage_swamp_mushroom', 'clandestine_relic'],
+    gideon: ['crop_mist_turnip', 'food_clara_bread', 'forage_pinecone'],
+    livia: ['crop_mist_turnip', 'flower_lirio_bruma', 'food_cha_bruma'],
+    camila: ['crop_wall_strawberry', 'food_maca_mel', 'food_peixe_grelhado'],
+    mateus: ['fish_cavala_mar', 'food_peixe_grelhado', 'wood'],
+    tenorio: ['food_clara_bread', 'crop_ash_fennel', 'food_cha_bruma'],
+    maria_helena: ['flower_lirio_bruma', 'food_clara_bread', 'food_torta_frutas'],
+    bruto: ['food_peixe_grelhado', 'proc_artisan_cheese', 'food_clara_bread'],
+    lucas: ['crop_mist_turnip', 'proc_golden_flour', 'food_maca_mel'],
+    rafael: ['wood', 'marble_block', 'food_clara_bread'],
+    beatriz: ['food_strawberry_jam', 'flower_rosa_noturna', 'crop_ash_fennel'],
+    sofia: ['fish_salmao_real', 'fish_cavala_mar', 'crop_wall_strawberry'],
+    arthur: ['relic_fossil_bruma', 'crop_ash_fennel', 'food_cha_bruma'],
+    valentin: ['flower_rosa_noturna', 'flower_mist_lotus', 'food_royal_mead'],
+  };
+  const secretFavs = favoriteMap[npcId];
+  if (secretFavs && secretFavs.includes(itemId)) {
+    return { tier: 'love', affinityDelta: 60, isSecretFavorite: true };
   }
 
-  // FASE 3B: Hidromel Real é um presente amado por todos os moradores adultos do vale!
-  if (itemId === 'food_royal_mead') {
-    return { tier: 'love', affinityDelta: 85 };
+  // Collectible Arcade Plushies and Royal Mead are universally loved (+60)!
+  if (isPlushieItemId(itemId) || itemId === 'food_royal_mead') {
+    return { tier: 'love', affinityDelta: 60, isSecretFavorite: false };
   }
 
-  // FASE 3B: Relíquias antigas da Mina encantam historiadores, místicos e moradores curiosos
-  if (itemId === 'relic_fossil_bruma' || itemId === 'relic_sol_antigo') {
-    if (
-      npcId === 'gideon' ||
-      npcId === 'bartolomeu' ||
-      npcId === 'vespera' ||
-      npcId === 'henrique' ||
-      npcId === 'bento'
-    ) {
-      return { tier: 'love', affinityDelta: 90 };
-    }
-    return { tier: 'like', affinityDelta: 55 };
-  }
-
-  // FASE 3B/3C: Produtos artesanais e pratos cozinhados na casa reformada
-  if (itemId === 'food_bolo_pinha') {
-    return { tier: 'love', affinityDelta: 80 };
-  }
-  if (
-    itemId === 'food_artisan_jam' ||
-    itemId === 'proc_artisan_cheese' ||
-    itemId === 'food_sopa_cogumelos' ||
-    itemId === 'food_torta_frutas' ||
-    itemId === 'food_maca_mel' ||
-    itemId === 'food_peixe_grelhado' ||
-    itemId === 'food_cha_bruma'
-  ) {
-    return { tier: 'like', affinityDelta: 55 };
-  }
-
-  if (npcId === 'marcos') {
-    if (
-      itemId === 'iron_ore' ||
-      itemId === 'gold_ore' ||
-      itemId === 'food_mist_coffee' ||
-      itemId === 'copper_ore'
-    ) {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'wood' || itemId === 'stone' || itemId === 'food_clara_bread') {
-      return { tier: 'like', affinityDelta: 48 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'henrique') {
-    if (itemId === 'food_flower_tea' || itemId === 'rare_herb' || itemId === 'flower_lavanda_cinza') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'crop_ash_fennel' || itemId === 'honey_wild' || itemId === 'forage_apple') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'joselia') {
-    if (
-      itemId === 'flower_rosa_noturna' ||
-      itemId === 'flower_lirio_bruma' ||
-      itemId === 'forage_wild_berries' ||
-      itemId === 'food_strawberry_jam'
-    ) {
-      return { tier: 'love', affinityDelta: 90 };
-    }
-    if (
-      itemId === 'food_flower_tea' ||
-      itemId === 'food_clara_bread' ||
-      itemId === 'forage_apple' ||
-      itemId === 'flower_dente_ouro'
-    ) {
-      return { tier: 'like', affinityDelta: 50 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'vespera') {
-    if (
-      itemId === 'forage_swamp_mushroom' ||
-      itemId === 'forage_pinecone' ||
-      itemId === 'forage_wild_berries' ||
-      itemId === 'flower_mist_lotus' ||
-      itemId === 'rare_herb'
-    ) {
-      return { tier: 'love', affinityDelta: 95 };
-    }
-    if (
-      itemId === 'flower_rosa_noturna' ||
-      itemId === 'honey_mist' ||
-      itemId === 'crop_ash_fennel' ||
-      itemId === 'forage_apple'
-    ) {
-      return { tier: 'like', affinityDelta: 50 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'bento') {
-    if (
-      itemId === 'food_clara_bread' ||
-      itemId === 'food_flower_tea' ||
-      itemId === 'food_mist_coffee' ||
-      itemId === 'forage_apple'
-    ) {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (
-      itemId === 'food_strawberry_jam' ||
-      itemId === 'honey_wild' ||
-      itemId === 'crop_golden_wheat'
-    ) {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'clara') {
-    if (itemId === 'food_clara_bread' || itemId === 'food_strawberry_jam') {
-      return { tier: 'love', affinityDelta: 80 };
-    }
-    if (
-      itemId === 'crop_mist_turnip' ||
-      itemId === 'crop_ash_fennel' ||
-      itemId === 'proc_golden_flour'
-    ) {
-      return { tier: 'like', affinityDelta: 40 };
-    }
-    return { tier: 'neutral', affinityDelta: 15 };
-  }
-
-  if (npcId === 'bartolomeu') {
-    if (itemId === 'crop_wall_strawberry' || itemId === 'food_strawberry_jam') {
-      return { tier: 'love', affinityDelta: 80 };
-    }
-    if (itemId === 'food_clara_bread' || itemId === 'crop_golden_wheat') {
-      return { tier: 'like', affinityDelta: 40 };
-    }
-    return { tier: 'neutral', affinityDelta: 15 };
-  }
-
-  if (npcId === 'helena') {
-    if (itemId === 'food_strawberry_jam' || itemId === 'food_clara_bread') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'crop_wall_strawberry' || itemId === 'proc_golden_flour') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'silas') {
-    if (itemId === 'crop_ash_fennel' || itemId === 'crop_mist_turnip') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'food_strawberry_jam' || itemId === 'food_clara_bread') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'livia') {
-    if (itemId === 'crop_mist_turnip' || itemId === 'food_clara_bread') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'crop_ash_fennel' || itemId === 'food_strawberry_jam') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'camila') {
-    if (itemId === 'crop_wall_strawberry' || itemId === 'food_clara_bread') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'food_strawberry_jam' || itemId === 'crop_golden_wheat') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'mateus') {
-    if (itemId === 'proc_golden_flour' || itemId === 'food_clara_bread') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'crop_golden_wheat' || itemId === 'food_strawberry_jam') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'lucas') {
-    if (itemId === 'crop_mist_turnip' || itemId === 'proc_golden_flour') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'crop_golden_wheat' || itemId === 'food_clara_bread') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'rafael') {
-    if (itemId === 'food_clara_bread' || itemId === 'crop_golden_wheat') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'proc_golden_flour' || itemId === 'food_strawberry_jam') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'beatriz') {
-    if (itemId === 'food_strawberry_jam' || itemId === 'crop_ash_fennel') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'crop_wall_strawberry' || itemId === 'crop_mist_turnip') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'sofia') {
-    if (itemId === 'crop_wall_strawberry' || itemId === 'food_clara_bread') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'food_strawberry_jam' || itemId === 'crop_mist_turnip') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'arthur') {
-    if (itemId === 'crop_ash_fennel' || itemId === 'crop_mist_turnip') {
-      return { tier: 'love', affinityDelta: 85 };
-    }
-    if (itemId === 'food_clara_bread' || itemId === 'food_strawberry_jam') {
-      return { tier: 'like', affinityDelta: 45 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'valentin') {
-    if (
-      itemId === 'flower_rosa_noturna' ||
-      itemId === 'flower_lirio_bruma' ||
-      itemId === 'flower_mist_lotus' ||
-      itemId === 'food_strawberry_jam'
-    ) {
-      return { tier: 'love', affinityDelta: 90 };
-    }
-    if (
-      itemId === 'flower_lavanda_cinza' ||
-      itemId === 'flower_dente_ouro' ||
-      itemId === 'food_barley_cider' ||
-      itemId === 'food_mist_coffee'
-    ) {
-      return { tier: 'like', affinityDelta: 50 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'samira') {
-    if (
-      itemId === 'flower_lirio_bruma' ||
-      itemId === 'flower_lavanda_cinza' ||
-      itemId === 'flower_rosa_noturna' ||
-      itemId === 'flower_mist_lotus' ||
-      itemId === 'honey_mist'
-    ) {
-      return { tier: 'love', affinityDelta: 90 };
-    }
-    if (
-      itemId === 'flower_dente_ouro' ||
-      itemId === 'honey_wild' ||
-      itemId === 'food_mist_cocktail' ||
-      itemId === 'food_clara_bread'
-    ) {
-      return { tier: 'like', affinityDelta: 50 };
-    }
-    return { tier: 'neutral', affinityDelta: 20 };
-  }
-
-  if (npcId === 'tenorio' || npcId === 'maria_helena') {
-    if (itemId === 'food_clara_bread' || itemId === 'crop_ash_fennel') {
-      return { tier: 'love', affinityDelta: 75 };
-    }
-    if (itemId === 'crop_mist_turnip' || itemId === 'food_strawberry_jam') {
-      return { tier: 'like', affinityDelta: 40 };
-    }
-    return { tier: 'neutral', affinityDelta: 15 };
-  }
-
-  if (npcId === 'bruto') {
-    if (itemId === 'food_clara_bread' || itemId === 'food_strawberry_jam') {
-      return { tier: 'love', affinityDelta: 75 };
-    }
-    if (itemId === 'crop_wall_strawberry' || itemId === 'crop_golden_wheat') {
-      return { tier: 'like', affinityDelta: 40 };
-    }
-    return { tier: 'neutral', affinityDelta: 15 };
-  }
-
-  // Gideon
-  if (itemId === 'crop_mist_turnip' || itemId === 'food_clara_bread') {
-    return { tier: 'like', affinityDelta: 40 };
-  }
-  return { tier: 'neutral', affinityDelta: 15 };
+  // Non-favorite gifts NEVER penalize friendship: gentle polite dialogue & +5 light affinity!
+  return { tier: 'neutral', affinityDelta: 5, isSecretFavorite: false };
 }
 
 function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
@@ -807,6 +547,7 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     bento: value,
     vespera: value,
     marcos: value,
+    shadow_merchant: value,
   };
 }
 

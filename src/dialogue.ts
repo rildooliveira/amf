@@ -1306,8 +1306,8 @@ export function buildRomanceNpcBark(
         expression: 'happy',
         text: {
           'pt-BR':
-            'Oi, {name}! Sou a Enfermeira Josélia. Eu e o Dr. Henrique mantemos a Clínica de Cinzaverde sempre pronta — mas prefiro mil vezes ver você por aqui só para bater papo e tomar um chá!',
-          en: 'Hi, {name}! I am Nurse Josélia. Dr. Henrique and I keep Cinzaverde Clinic ready at all hours — though I much prefer seeing you drop by just to chat over warm tea!',
+            'Oi, {name}! Sou a Enfermeira Josélia. Eu e meu colega Dr. Matheus mantemos a Clínica de Cinzaverde sempre pronta — somos grandes amigos de plantão, mas prefiro mil vezes ver você por aqui só para tomar um chá!',
+          en: 'Hi, {name}! I am Nurse Josélia. My colleague Dr. Matheus and I keep Cinzaverde Clinic ready at all hours — we are great work friends, though I much prefer seeing you drop by just for tea!',
         },
       },
       {
@@ -2136,18 +2136,18 @@ export function buildHenriqueBark(barkCounter: number): Record<string, DialogueN
   const lines: Array<Record<Language, string>> = [
     {
       'pt-BR':
-        'Saudações, {name}. Sou o Dr. Henrique Calmo. Cuido da saúde dos moradores aqui na Clínica de Cinzaverde. Se precisar de Tônicos Energéticos ou Elixires de Vigor, basta pedir no balcão.',
-      en: 'Greetings, {name}. I am Dr. Henrique Calmo. I look after the health of everyone here at Cinzaverde Clinic. Whenever you need Energy Tonics or Vigor Elixirs, just ask at the counter.',
+        'Saudações, {name}. Sou o Dr. Matheus. Vim estudar os efeitos da Bruma na saúde dos moradores aqui na Clínica — trabalho em parceria estritamente profissional com a Enfermeira Josélia.',
+      en: 'Greetings, {name}. I am Dr. Matheus. I came to study how the Mist affects villagers here at the Clinic — Nurse Josélia and I share a strictly professional partnership.',
     },
     {
       'pt-BR':
-        'Lembre-se de respeitar os limites do corpo, {name}. Se permanecer fora de casa até 00:00, a exaustão pode derrubá-lo — e eu e a Enfermeira Josélia teremos de resgatá-lo para a Clínica.',
-      en: 'Remember to respect your body’s limits, {name}. Staying out past 00:00 can cause complete exhaustion — and Nurse Josélia and I will have to carry you back to the Clinic.',
+        'Encontrei traços estranhos de esporos nos meus exames... minhas anotações apontam direto para as Catacumbas sob o Cemitério. Se for até lá, leve um Elixir de Vigor.',
+      en: 'I traced strange spore residues in my lab notes... all signs point straight to the Catacombs beneath the Graveyard. If you venture down there, carry a Full Vigor Elixir.',
     },
     {
       'pt-BR':
-        'Uma boa noite de sono na sua cama restaura 100% do seu fôlego. Mas para longas expedições nas Catacumbas, leve sempre um Elixir de Vigor Pleno na mochila!',
-      en: 'A full night’s sleep in your own bed restores 100% of your stamina. For deep runs in the Catacombs, though, always pack a Full Vigor Elixir!',
+        'Respeite seus limites, {name}. Quem colapsa à meia-noite acaba na minha maca — e já tenho trabalho suficiente analisando os frascos estranhos que andam aparecendo na vila.',
+      en: 'Respect your limits, {name}. Collapsing at midnight lands you on my cot — and I already have my hands full analyzing the strange vials surfacing around town.',
     },
   ];
   const chosen = lines[barkCounter % lines.length];
@@ -2156,6 +2156,36 @@ export function buildHenriqueBark(barkCounter: number): Record<string, DialogueN
       id: 'bark',
       speakerId: 'henrique',
       expression: 'neutral',
+      text: chosen,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildShadowMerchantBark(barkCounter: number): Record<string, DialogueNode> {
+  const lines: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        'Shhh... fale baixo, {name}. Aqui no arco dos Esgotos vendo o que a Prefeitura proíbe: Poção da Sombra, Semente Proibida da Bruma, Lâmina Sombria e relíquias clandestinas.',
+      en: 'Shhh... keep your voice low, {name}. Beneath this Sewer arch I sell what Town Hall forbids: Shadow Potions, Forbidden Mist Seeds, Shadow Blades, and clandestine relics.',
+    },
+    {
+      'pt-BR':
+        'O jovem médico da Clínica faz perguntas demais sobre os meus frascos... mas a Bruxa do Pântano entende o valor real de cada gota da Bruma.',
+      en: 'That young physician at the Clinic asks too many questions about my vials... the Swamp Witch, though, understands the true worth of every drop of Mist.',
+    },
+    {
+      'pt-BR':
+        'Se quiser destravar os andares fundos das Minas sem suar nas escadas, leve um Pergaminho de Desbloqueio. Tudo tem seu preço no subsolo.',
+      en: 'If you want to unlock deeper Mine Elevator floors faster, take an Unlock Scroll. Everything has its price underground.',
+    },
+  ];
+  const chosen = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'shadow_merchant',
+      expression: 'dark',
       text: chosen,
       nextNodeId: null,
     },

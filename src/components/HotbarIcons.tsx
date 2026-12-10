@@ -112,6 +112,8 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   fish_enguia_luminosa: 'fishEnguiaLuminosa',
   fish_cavala_mar: 'fishCavalaMar',
   fish_peixe_lua_bruma: 'fishPeixeLuaBruma',
+  seed_forbidden_mist: 'uiSeeds',
+  gear_shadow_blade: 'gearSwordMist',
 };
 
 const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
@@ -130,10 +132,29 @@ const MASTER_TOOL_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   axe: 'toolMachadoObsidiana',
 };
 
+function getTieredToolAssetKey(itemId: ItemId, level: number): AssetKey | undefined {
+  if (level >= 6 && MASTER_TOOL_ASSET_MAP[itemId]) {
+    return MASTER_TOOL_ASSET_MAP[itemId];
+  }
+  if (itemId === 'hoe') {
+    return level >= 4 ? 'toolEnxadaFerro' : 'toolEnxadaMadeira';
+  }
+  if (itemId === 'axe') {
+    return level >= 4 ? 'toolMachadoFerro' : 'toolMachadoMadeira';
+  }
+  if (itemId === 'iron_pickaxe') {
+    return level >= 4 ? 'toolPicaretaFerro' : 'toolPicaretaMadeira';
+  }
+  if (itemId === 'watering_can') {
+    return level >= 3 ? 'toolRegadorCobre' : 'toolRegadorMadeira';
+  }
+  return undefined;
+}
+
 /**
  * Renders real Cozy-Gothic pixel-art PNGs from public/assets/ui/ and public/assets/items/
  * across Hotbar, Inventory, Radial Wheel, Shops, Crafting, and Gifts, upgrading visually
- * when Master Tools (Lv.4) are forged and falling back cleanly to palette-locked SVGs.
+ * across the 6 Minecraft-style tiers (Wood -> Stone -> Copper -> Iron -> Gold -> Obsidian/Mist).
  */
 export function HotbarItemIcon({
   itemId,
@@ -141,12 +162,13 @@ export function HotbarItemIcon({
   toolLevel,
 }: HotbarIconProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const isMasterTool = (toolLevel ?? 1) >= 4 && MASTER_TOOL_ASSET_MAP[itemId] !== undefined;
-  const masterKey = isMasterTool ? MASTER_TOOL_ASSET_MAP[itemId] : undefined;
-  const primaryKey = ITEM_PNG_ASSET_MAP[itemId];
-  const fallbackKey = ITEM_FALLBACK_PNG_MAP[itemId];
+  const lv = toolLevel ?? 1;
+  const isMasterTool = lv >= 6 && MASTER_TOOL_ASSET_MAP[itemId] !== undefined;
+  const tieredKey = getTieredToolAssetKey(itemId, lv);
+  const primaryKey = tieredKey ?? ITEM_PNG_ASSET_MAP[itemId];
+  const fallbackKey = ITEM_FALLBACK_PNG_MAP[itemId] ?? ITEM_PNG_ASSET_MAP[itemId];
 
-  const masterPngUrl = masterKey ? getLoadedAssetUrl(masterKey) : null;
+  const masterPngUrl = isMasterTool && MASTER_TOOL_ASSET_MAP[itemId] ? getLoadedAssetUrl(MASTER_TOOL_ASSET_MAP[itemId]!) : null;
   const primaryPngUrl = primaryKey ? getLoadedAssetUrl(primaryKey) : null;
   const fallbackPngUrl = fallbackKey ? getLoadedAssetUrl(fallbackKey) : null;
 
@@ -1296,6 +1318,81 @@ export function HotbarItemIcon({
         </svg>
       );
     }
+
+    case 'coal':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="8" height="8" fill="#1F2229" />
+          <rect x="3" y="6" width="10" height="5" fill="#2D313B" />
+          <rect x="5" y="5" width="3" height="2" fill="#4D5466" />
+          <rect x="9" y="8" width="2" height="2" fill="#14161B" />
+        </svg>
+      );
+
+    case 'marble_block':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="4" width="12" height="9" fill="#DCE2E8" />
+          <rect x="2" y="10" width="12" height="3" fill="#B2BCC7" />
+          <rect x="3" y="5" width="10" height="2" fill="#F4F7FA" />
+          <rect x="5" y="7" width="3" height="1" fill="#8C99A8" />
+          <rect x="9" y="8" width="3" height="1" fill="#8C99A8" />
+          <rect x="7" y="9" width="2" height="2" fill="#8C99A8" />
+        </svg>
+      );
+
+    case 'shadow_potion':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="6" y="2" width="4" height="2" fill="#D9B45B" />
+          <rect x="7" y="4" width="2" height="2" fill="#6F4CA8" />
+          <rect x="4" y="6" width="8" height="7" fill="#321F4D" />
+          <rect x="5" y="7" width="6" height="5" fill="#7D4CD9" />
+          <rect x="6" y="8" width="2" height="2" fill="#D5B8FF" />
+        </svg>
+      );
+
+    case 'crop_forbidden_mist':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="7" y="8" width="2" height="6" fill="#2D5A4A" />
+          <rect x="4" y="4" width="8" height="5" fill="#7A3FD9" />
+          <rect x="6" y="2" width="4" height="7" fill="#A67BFF" />
+          <rect x="7" y="5" width="2" height="2" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'clandestine_relic':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="3" width="8" height="10" fill="#4A3528" />
+          <rect x="5" y="4" width="6" height="8" fill="#D9B45B" />
+          <rect x="7" y="6" width="2" height="4" fill="#7A3FD9" />
+          <rect x="6" y="7" width="4" height="2" fill="#A67BFF" />
+        </svg>
+      );
+
+    case 'unlock_scroll':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="3" width="10" height="2" fill="#D9B45B" />
+          <rect x="4" y="5" width="8" height="6" fill="#EFE4CE" />
+          <rect x="3" y="11" width="10" height="2" fill="#D9B45B" />
+          <rect x="6" y="7" width="4" height="2" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'gear_occult_amulet':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="5" y="2" width="6" height="1" fill="#D9B45B" />
+          <rect x="4" y="3" width="1" height="4" fill="#D9B45B" />
+          <rect x="11" y="3" width="1" height="4" fill="#D9B45B" />
+          <rect x="5" y="7" width="6" height="6" fill="#2F1D4A" />
+          <rect x="6" y="8" width="4" height="4" fill="#A67BFF" />
+          <rect x="7" y="9" width="2" height="2" fill="#3FE0A0" />
+        </svg>
+      );
 
     default:
       return null;

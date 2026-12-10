@@ -1,7 +1,9 @@
 import {
+  ArrowLeftRight,
   Award,
   Baby,
   Backpack,
+  BookOpen,
   CheckCircle2,
   Compass,
   Dumbbell,
@@ -17,6 +19,7 @@ import {
   Shirt,
   Sparkles,
   Sword,
+  Trash2,
   Trophy,
   User,
   Users,
@@ -35,7 +38,9 @@ import {
   CosmeticCategory,
   getCosmeticById,
 } from '../cosmeticsRegistry';
+import { BUILDING_UPGRADE_CATALOG } from '../data/blueprints';
 import { ECONOMY_DATA } from '../data/economy';
+import { NPC_NARRATIVE_CATALOG } from '../data/npcStories';
 import { PLUSHIE_CATALOG } from '../data/plushies';
 import { OUTFIT_CATALOG, OutfitId } from '../data/shops';
 import {
@@ -50,6 +55,7 @@ import {
   formatGearBonusSummary,
   GEAR_STATS_CATALOG,
   getToolDisplayName,
+  getToolMaxDurability,
   getToolTooltipDescription,
 } from '../equipment';
 import { ACHIEVEMENTS_CATALOG } from '../game/achievements';
@@ -61,7 +67,12 @@ import {
   getProfessionDef,
   SKILL_CATALOG,
 } from '../game/characterStats';
-import { GameSnapshot, LedgerTab, UpgradableToolId } from '../game/config';
+import {
+  ALL_UPGRADABLE_TOOL_IDS,
+  GameSnapshot,
+  LedgerTab,
+  UpgradableToolId,
+} from '../game/config';
 import { HOTBAR_SIZE, ITEM_CATALOG, ItemId } from '../game/farming';
 import { FISH_SPECIES } from '../game/fishing';
 import { TranslationDictionary } from '../game/i18n';
@@ -73,12 +84,7 @@ import { HotbarItemIcon } from './HotbarIcons';
 import { PortraitView } from './PortraitView';
 import { WorldMapView } from './WorldMapModal';
 
-const UPGRADABLE_TOOL_IDS: ReadonlySet<string> = new Set<UpgradableToolId>([
-  'hoe',
-  'watering_can',
-  'axe',
-  'iron_pickaxe',
-]);
+const UPGRADABLE_TOOL_IDS: ReadonlySet<string> = new Set<UpgradableToolId>(ALL_UPGRADABLE_TOOL_IDS);
 
 interface LedgerBookModalProps {
   snapshot: GameSnapshot;
@@ -88,12 +94,16 @@ interface LedgerBookModalProps {
   onSelectInventorySlot: (index: number) => void;
   onEatItem: (index: number) => void;
   onEquipItem: (index: number) => void;
+  onSwapInventorySlots?: (indexA: number, indexB: number) => void;
+  onDiscardInventorySlot?: (index: number) => void;
+  onClearBackpack?: () => void;
   onSelectEquipSlot: (slotIndex: number) => void;
   onInteractEquipSlot: (slotIndex: number) => void;
   onSelectAlbumCard: (index: number) => void;
   onAskToDate: (npcId: NpcId) => void;
   onPropose: (npcId: NpcId) => void;
   onStartFamilyQuest: (npcId: NpcId) => void;
+  onCompleteNpcQuest?: (questId: string) => void;
   onCraftMachine: (recipeId: string) => void;
   onEquipCosmetic?: (category: CosmeticCategory, cosmeticId: string | null) => void;
   onUnlockCosmetic?: (cosmeticId: string) => void;
@@ -164,6 +174,77 @@ function WardrobePreviewCanvas({
         drawH
       );
 
+      // Visual overlays for all 6 equipped RPG gear slots (Helmet, Armor, Boots, Weapon, Amulet)
+      const eq = snapshot.equipment;
+      if (eq.amulet) {
+        const amuletColor =
+          eq.amulet === 'gear_occult_amulet'
+            ? '#B469F5'
+            : eq.amulet === 'gear_amulet_mist'
+            ? '#3FE0A0'
+            : '#F2C94C';
+        const aura = ctx.createRadialGradient(64, drawY + 46, 2, 64, drawY + 46, 18);
+        aura.addColorStop(0, `${amuletColor}66`);
+        aura.addColorStop(1, `${amuletColor}00`);
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(64, drawY + 46, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = amuletColor;
+        ctx.beginPath();
+        ctx.arc(64, drawY + 46, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (eq.armor) {
+        const plateColor = eq.armor === 'gear_armor_plate' ? '#9EB4C8' : '#8C6239';
+        const trimColor = eq.armor === 'gear_armor_plate' ? '#E4EEF7' : '#D9B45B';
+        ctx.fillStyle = plateColor;
+        ctx.fillRect(48, drawY + 40, 32, 16);
+        ctx.strokeStyle = trimColor;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(48.5, drawY + 40.5, 31, 15);
+      }
+      if (eq.boots) {
+        const bootColor =
+          eq.boots === 'gear_boots_iron' ? '#70859B' : '#3FE0A0';
+        ctx.fillStyle = bootColor;
+        ctx.fillRect(50, drawY + drawH - 15, 11, 9);
+        ctx.fillRect(67, drawY + drawH - 15, 11, 9);
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(50, drawY + drawH - 15, 11, 2);
+        ctx.fillRect(67, drawY + drawH - 15, 11, 2);
+      }
+      if (eq.weapon) {
+        const bladeColor =
+          eq.weapon === 'gear_shadow_blade'
+            ? '#9B5DE5'
+            : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff'
+            ? '#3FE0A0'
+            : eq.weapon === 'gear_sword_iron'
+            ? '#CBD8E6'
+            : '#D9A760';
+        ctx.save();
+        ctx.translate(82, drawY + 58);
+        ctx.rotate(-0.35);
+        ctx.fillStyle = bladeColor;
+        ctx.fillRect(-2, -24, 5, 24);
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(-6, -2, 13, 3);
+        ctx.fillStyle = '#5C3D26';
+        ctx.fillRect(-1.5, 1, 4, 8);
+        ctx.restore();
+      }
+      if (eq.helmet) {
+        const helmColor = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
+        ctx.fillStyle = helmColor;
+        ctx.beginPath();
+        ctx.arc(64, drawY + 19, 15, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(49, drawY + 17, 30, 3);
+      }
+
       // Accessory visual overlay in preview
       const acc = previewAccessoryId ? getCosmeticById(previewAccessoryId) : null;
       if (acc?.accessoryKind === 'emerald_aura') {
@@ -205,7 +286,14 @@ function WardrobePreviewCanvas({
       }
     };
     img.src = sheetUrl;
-  }, [sheetUrl, snapshot.playerAppearance, snapshot.equipment.armor, previewOutfitId, previewAccessoryId, directionRow]);
+  }, [
+    sheetUrl,
+    snapshot.playerAppearance,
+    snapshot.equipment,
+    previewOutfitId,
+    previewAccessoryId,
+    directionRow,
+  ]);
 
   return (
     <canvas
@@ -228,12 +316,16 @@ export function LedgerBookModal({
   onSelectInventorySlot,
   onEatItem,
   onEquipItem,
+  onSwapInventorySlots,
+  onDiscardInventorySlot,
+  onClearBackpack,
   onSelectEquipSlot,
   onInteractEquipSlot,
   onSelectAlbumCard,
   onAskToDate,
   onPropose,
   onStartFamilyQuest,
+  onCompleteNpcQuest,
   onCraftMachine,
   onEquipCosmetic,
   onUnlockCosmetic,
@@ -241,6 +333,9 @@ export function LedgerBookModal({
   const [wardrobeCategory, setWardrobeCategory] = useState<CosmeticCategory>('traje');
   const [wardrobeDir, setWardrobeDir] = useState<number>(0);
   const [hoveredCosmeticId, setHoveredCosmeticId] = useState<string | null>(null);
+  const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
+  const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
+  const [confirmClearBag, setConfirmClearBag] = useState<boolean>(false);
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
 
@@ -506,258 +601,446 @@ export function LedgerBookModal({
           </div>
         </div>
 
-        {/* ================= TAB 1: BACKPACK INVENTORY (12 / 24 / 36 SLOTS) ================= */}
-        {snapshot.ledgerTab === 'inventory' && (
-          <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
-            <div className="flex flex-col gap-1.5 min-h-0">
-              <div className="flex items-center justify-between gap-2 bg-[#1D1816] border border-[#4A3528] px-2.5 py-1">
-                <span className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B]">
-                  {snapshot.backpackTier === 3
-                    ? lang === 'pt-BR'
-                      ? 'Mochila Grande (36 espaços)'
-                      : 'Large Explorer Backpack (36 slots)'
-                    : snapshot.backpackTier === 2
-                    ? lang === 'pt-BR'
-                      ? 'Mochila Média (24 espaços)'
-                      : 'Medium Backpack (24 slots)'
-                    : lang === 'pt-BR'
-                    ? 'Mochila Pequena (12 espaços)'
-                    : 'Small Backpack (12 slots)'}
-                </span>
-                {snapshot.backpackTier < 3 && (
-                  <span className="font-ui text-[10px] text-[#EFE4CE]/65 truncate">
-                    {lang === 'pt-BR' ? 'Expanda na Loja do Lucas' : "Upgrade at Lucas's Store"}
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-6 gap-1.5 content-start overflow-y-auto pr-0.5 max-h-[252px] sm:max-h-[300px]">
-              {snapshot.inventorySlots.map((slot, idx) => {
-                const isFocused = snapshot.inventorySelectedIndex === idx;
-                const isInHotbar = idx < HOTBAR_SIZE;
-                const isActiveHotbar = idx === snapshot.selectedSlot;
+        {/* ================= TAB 1: MINECRAFT-STYLE 6-SLOT HOTBAR + BACKPACK ================= */}
+        {snapshot.ledgerTab === 'inventory' && (() => {
+          const hotbarSlots = snapshot.inventorySlots.slice(0, HOTBAR_SIZE);
+          const backpackSlots = snapshot.inventorySlots.slice(HOTBAR_SIZE);
+          const backpackUsedCount = backpackSlots.filter((s) => s.id !== null).length;
 
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => onSelectInventorySlot(idx)}
-                    onDoubleClick={() => onEquipItem(idx)}
-                    className={`relative cursor-pointer p-2 min-h-[56px] sm:min-h-[68px] flex flex-col items-center justify-center transition-colors ${
-                      isFocused
-                        ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
-                        : slot.id
-                        ? 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
-                        : 'bg-[#1B1614] border border-[#4A3528]/65 hover:border-[#D9B45B]/40'
+          const handleSlotClick = (idx: number) => {
+            setConfirmDiscardIndex(null);
+            if (swapSourceIndex !== null) {
+              if (swapSourceIndex !== idx) {
+                onSwapInventorySlots?.(swapSourceIndex, idx);
+              }
+              setSwapSourceIndex(null);
+              onSelectInventorySlot(idx);
+              return;
+            }
+            onSelectInventorySlot(idx);
+          };
+
+          const renderSlotTile = (slot: (typeof snapshot.inventorySlots)[number], idx: number) => {
+            const isFocused = snapshot.inventorySelectedIndex === idx;
+            const isSwapSource = swapSourceIndex === idx;
+            const isInHotbar = idx < HOTBAR_SIZE;
+            const isActiveHotbar = idx === snapshot.selectedSlot;
+            const toolLvl = getToolLevelForItem(slot.id);
+            const isUpgradableTool = slot.id !== null && UPGRADABLE_TOOL_IDS.has(slot.id);
+            const toolDur = isUpgradableTool
+              ? snapshot.toolDurability[slot.id as UpgradableToolId]
+              : undefined;
+            const toolMaxDur = isUpgradableTool
+              ? snapshot.toolMaxDurability[slot.id as UpgradableToolId] ??
+                getToolMaxDurability(toolLvl ?? 1)
+              : undefined;
+            const durPct =
+              toolDur !== undefined && toolMaxDur !== undefined
+                ? Math.round((toolDur / Math.max(1, toolMaxDur)) * 100)
+                : null;
+            const waterPct =
+              slot.id === 'watering_can'
+                ? Math.round(
+                    (snapshot.wateringCanWater / Math.max(1, snapshot.wateringCanMaxWater)) * 100
+                  )
+                : null;
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleSlotClick(idx)}
+                onDoubleClick={() => onEquipItem(idx)}
+                className={`relative cursor-pointer p-2 min-h-[54px] sm:min-h-[64px] flex flex-col items-center justify-center transition-colors ${
+                  isSwapSource
+                    ? 'bg-[#1D3228] border-2 border-[#3FE0A0] shadow-[inset_0_0_10px_rgba(63,224,160,0.4)]'
+                    : isFocused
+                    ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
+                    : isInHotbar
+                    ? 'bg-[#2E2520] border border-[#D9B45B]/45 hover:border-[#D9B45B]'
+                    : slot.id
+                    ? 'bg-[#241E1C] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                    : 'bg-[#191412] border border-[#4A3528]/60 hover:border-[#D9B45B]/40'
+                }`}
+              >
+                {isInHotbar && (
+                  <span
+                    className={`absolute top-1 left-1.5 font-pixel text-[9px] leading-none tabular-nums ${
+                      isActiveHotbar ? 'text-[#D9B45B] font-bold' : 'text-[#EFE4CE]/55'
                     }`}
                   >
-                    {isInHotbar && (
-                      <span
-                        className={`absolute top-1 left-1.5 font-pixel text-[9px] leading-none tabular-nums ${
-                          isActiveHotbar ? 'text-[#D9B45B] font-bold' : 'text-[#EFE4CE]/45'
-                        }`}
-                      >
-                        {idx + 1}
-                      </span>
-                    )}
-
-                    {slot.id &&
-                      ITEM_CATALOG[slot.id].energyRestore !== null &&
-                      (slot.quantity ?? 0) > 0 && (
-                        <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
-                          +E
-                        </span>
-                      )}
-                    {slot.kind === 'fertilizer' && (slot.quantity ?? 0) > 0 && (
-                      <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
-                        +{slot.id ? ITEM_CATALOG[slot.id].growthBonusDays ?? 1 : 1}
-                        {t.daysUnit}
-                      </span>
-                    )}
-                    {slot.kind === 'gear' && (
-                      <span className="absolute top-1 right-1.5 font-pixel text-[8px] leading-none text-[#D9B45B]">
-                        EQ
-                      </span>
-                    )}
-
-                    {slot.id ? (
-                      <HotbarItemIcon
-                        itemId={slot.id}
-                        toolLevel={getToolLevelForItem(slot.id)}
-                        className="w-7 h-7 sm:w-8 sm:h-8 pixel-canvas"
-                      />
-                    ) : (
-                      <span className="font-pixel text-[10px] text-[#EFE4CE]/20">—</span>
-                    )}
-
-                    {slot.quantity !== null && (
-                      <span className="absolute bottom-1 right-1.5 font-pixel text-[10px] sm:text-[11px] font-bold leading-none text-[#EFE4CE] tabular-nums">
-                        {slot.quantity}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-              </div>
-            </div>
-
-            <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-2.5">
-              {focusedItemDef ? (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-start gap-3">
-                    <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B]/70 flex items-center justify-center">
-                      <HotbarItemIcon
-                        itemId={focusedItemDef.id}
-                        toolLevel={focusedToolLevel}
-                        className="w-8 h-8 pixel-canvas"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B] leading-none mb-1">
-                        {focusedItemDef.kind === 'tool'
-                          ? t.inventoryCategoryTool
-                          : focusedItemDef.kind === 'seed'
-                          ? t.inventoryCategorySeed
-                          : focusedItemDef.kind === 'food'
-                          ? t.inventoryCategoryFood
-                          : focusedItemDef.kind === 'processed'
-                          ? t.inventoryCategoryProcessed
-                          : focusedItemDef.kind === 'fertilizer'
-                          ? t.inventoryCategoryFertilizer
-                          : focusedItemDef.kind === 'bait'
-                          ? t.inventoryCategoryBait
-                          : focusedItemDef.kind === 'fish'
-                          ? t.inventoryCategoryFish
-                          : focusedItemDef.kind === 'forage'
-                          ? t.inventoryCategoryForage
-                          : focusedItemDef.kind === 'ore'
-                          ? t.inventoryCategoryOre
-                          : focusedItemDef.kind === 'drop'
-                          ? t.inventoryCategoryDrop
-                          : focusedItemDef.kind === 'gear'
-                          ? t.inventoryCategoryGear
-                          : t.inventoryCategoryCrop}
-                        {focusedToolLevel && focusedToolLevel > 1 ? ` · Nv.${focusedToolLevel}` : ''}
-                        {isFocusedInHotbar ? ` · ${t.inventoryEquippedBadge}` : ''}
-                      </div>
-                      <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
-                        {focusedToolLevel
-                          ? getToolDisplayName(
-                              focusedItemDef.id as UpgradableToolId,
-                              focusedToolLevel,
-                              lang,
-                              focusedItemDef.names[lang]
-                            )
-                          : focusedItemDef.names[lang]}
-                      </h3>
-                    </div>
-                  </div>
-
-                  <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
-                    {focusedToolLevel
-                      ? getToolTooltipDescription(
-                          focusedItemDef.id as UpgradableToolId,
-                          focusedToolLevel,
-                          lang,
-                          focusedItemDef.descriptions[lang]
-                        )
-                      : focusedItemDef.descriptions[lang]}
-                  </p>
-
-                  <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-xs">
-                    {sellPriceDisplay !== null && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#EFE4CE]/70">{t.inventorySellPrice}</span>
-                        <span className="text-[#D9B45B] font-bold tabular-nums">
-                          {sellPriceDisplay} {t.goldLabel}
-                          {focusedItemDef.kind === 'crop' && snapshot.card01BonusActive && (
-                            <span className="ml-1.5 text-[10px] text-[#3FE0A0]">
-                              ({t.card01BonusTag})
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    )}
-
-                    {focusedItemDef.energyRestore !== null && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#EFE4CE]/70">{t.inventoryEnergyRestore}</span>
-                        <span className="inline-flex items-center gap-1 text-[#3FE0A0] font-bold tabular-nums">
-                          <Zap className="w-3 h-3" aria-hidden="true" />+{focusedItemDef.energyRestore}{' '}
-                          {t.energyLabel}
-                        </span>
-                      </div>
-                    )}
-
-                    {focusedItemDef.growthBonusDays !== undefined && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#EFE4CE]/70">{t.inventoryGrowthBonus}</span>
-                        <span className="text-[#3FE0A0] font-bold tabular-nums">
-                          +{focusedItemDef.growthBonusDays}
-                          {t.daysUnit}
-                        </span>
-                      </div>
-                    )}
-
-                    {GEAR_STATS_CATALOG[focusedItemDef.id] && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#EFE4CE]/70">{t.equipPanelTitle}</span>
-                        <span className="text-[#3FE0A0] font-bold">
-                          {formatGearBonusSummary(focusedItemDef.id, lang)}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  <h3 className="font-gothic font-bold text-[#EFE4CE]/65 text-sm sm:text-base">
-                    {t.inventoryEmptySlot}
-                  </h3>
-                  <p className="font-ui text-xs text-[#EFE4CE]/60 leading-relaxed">
-                    {t.inventoryEmptyDesc}
-                  </p>
-                </div>
-              )}
-
-              <div className="flex flex-col gap-1.5 pt-2 border-t border-[#4A3528]/80">
-                <div className="flex flex-wrap items-center gap-2">
-                  {isFocusedEdible && (
-                    <button
-                      type="button"
-                      onClick={() => onEatItem(snapshot.inventorySelectedIndex)}
-                      className="parchment-cta cursor-pointer flex-1 py-1.5 px-2.5 flex items-center justify-center gap-1.5 font-pixel text-xs whitespace-nowrap"
-                    >
-                      <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="C" />
-                      <Utensils className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>
-                        {t.inventoryEatAction} (+{focusedItemDef?.energyRestore})
-                      </span>
-                    </button>
-                  )}
-
-                  {focusedItemDef && (
-                    <button
-                      type="button"
-                      onClick={() => onEquipItem(snapshot.inventorySelectedIndex)}
-                      className="parchment-button cursor-pointer flex-1 py-1.5 px-2.5 flex items-center justify-center gap-1.5 font-pixel text-xs whitespace-nowrap"
-                    >
-                      <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-                      <span>
-                        {focusedItemDef.kind === 'gear' ? t.promptEquip : t.inventoryEquipAction}
-                      </span>
-                    </button>
-                  )}
-                </div>
-
-                {!isFocusedInHotbar && focusedItemDef && focusedItemDef.kind !== 'gear' && (
-                  <p className="font-pixel text-[10px] text-[#EFE4CE]/60 text-center">
-                    {t.inventorySwapHint} (#{snapshot.selectedSlot + 1})
-                  </p>
+                    {idx + 1}
+                  </span>
                 )}
+
+                {slot.id &&
+                  ITEM_CATALOG[slot.id].energyRestore !== null &&
+                  (slot.quantity ?? 0) > 0 && (
+                    <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
+                      +E
+                    </span>
+                  )}
+                {slot.kind === 'fertilizer' && (slot.quantity ?? 0) > 0 && (
+                  <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
+                    +{slot.id ? ITEM_CATALOG[slot.id].growthBonusDays ?? 1 : 1}
+                    {t.daysUnit}
+                  </span>
+                )}
+                {slot.kind === 'gear' && (
+                  <span className="absolute top-1 right-1.5 font-pixel text-[8px] leading-none text-[#D9B45B]">
+                    EQ
+                  </span>
+                )}
+
+                {slot.id ? (
+                  <HotbarItemIcon
+                    itemId={slot.id}
+                    toolLevel={toolLvl}
+                    className="w-7 h-7 sm:w-8 sm:h-8 pixel-canvas"
+                  />
+                ) : (
+                  <span className="font-pixel text-[10px] text-[#EFE4CE]/20">—</span>
+                )}
+
+                {slot.quantity !== null && (
+                  <span className="absolute bottom-1 right-1.5 font-pixel text-[10px] sm:text-[11px] font-bold leading-none text-[#EFE4CE] tabular-nums">
+                    {slot.quantity}
+                  </span>
+                )}
+
+                {waterPct !== null && (
+                  <div className="absolute bottom-2 left-1.5 right-1.5 h-1 bg-[#0E1620] overflow-hidden">
+                    <div
+                      className="h-full bg-[#4DB8FF]"
+                      style={{ width: `${Math.max(0, Math.min(100, waterPct))}%` }}
+                    />
+                  </div>
+                )}
+
+                {durPct !== null && (
+                  <div className="absolute bottom-0.5 left-1.5 right-1.5 h-1 bg-[#100D0B] overflow-hidden">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, durPct))}%`,
+                        backgroundColor:
+                          durPct > 55 ? '#3FE0A0' : durPct > 25 ? '#F2C94C' : '#E85D5D',
+                      }}
+                    />
+                  </div>
+                )}
+              </button>
+            );
+          };
+
+          const isRareOrTool =
+            focusedItemDef !== null &&
+            (focusedItemDef.kind === 'tool' ||
+              focusedItemDef.kind === 'gear' ||
+              focusedItemDef.id === 'clandestine_relic' ||
+              focusedItemDef.id === 'unlock_scroll');
+
+          return (
+            <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+              <div className="flex flex-col gap-2 min-h-0">
+                {/* QUICK HOTBAR (6 PROTECTED SLOTS) */}
+                <div className="bg-[#1B1614] border border-[#D9B45B]/65 p-2 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-pixel text-[10px] text-[#D9B45B] font-bold">
+                      {lang === 'pt-BR'
+                        ? 'Barra Rápida (Slots 1–6 · Protegidos)'
+                        : 'Quick Hotbar (Slots 1–6 · Protected)'}
+                    </span>
+                    {swapSourceIndex !== null && (
+                      <span className="font-pixel text-[9px] text-[#3FE0A0]">
+                        {lang === 'pt-BR'
+                          ? `Clique em outro slot para trocar com #${swapSourceIndex + 1}`
+                          : `Click destination slot to swap with #${swapSourceIndex + 1}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {hotbarSlots.map((slot, idx) => renderSlotTile(slot, idx))}
+                  </div>
+                </div>
+
+                {/* BACKPACK SECTION (SLOTS 7..N) */}
+                <div className="bg-[#181311] border border-[#4A3528] p-2 flex flex-col gap-1.5 min-h-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-pixel text-[10px] text-[#EFE4CE]/85">
+                      {lang === 'pt-BR'
+                        ? `Mochila (${backpackUsedCount}/${backpackSlots.length} espaços)`
+                        : `Backpack (${backpackUsedCount}/${backpackSlots.length} slots)`}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {backpackUsedCount > 0 &&
+                        (confirmClearBag ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClearBackpack?.();
+                                setConfirmClearBag(false);
+                              }}
+                              className="cursor-pointer px-2 py-0.5 bg-[#7A2324] border border-[#E87A7A] font-pixel text-[9px] text-[#EFE4CE]"
+                            >
+                              {lang === 'pt-BR' ? 'Confirmar Limpeza' : 'Confirm Clear'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClearBag(false)}
+                              className="cursor-pointer px-1.5 py-0.5 bg-[#241E1C] border border-[#4A3528] font-pixel text-[9px] text-[#EFE4CE]/80"
+                            >
+                              {lang === 'pt-BR' ? 'Cancelar' : 'Cancel'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearBag(true)}
+                            className="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 bg-[#2A1919] border border-[#9E2A2B]/80 hover:border-[#E87A7A] font-pixel text-[9px] text-[#E87A7A]"
+                          >
+                            <Trash2 className="w-2.5 h-2.5" aria-hidden="true" />
+                            <span>
+                              {lang === 'pt-BR'
+                                ? 'Esvaziar Mochila (Mantém 1–6)'
+                                : 'Clear Backpack (Keeps 1–6)'}
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5 content-start overflow-y-auto pr-0.5 max-h-[195px] sm:max-h-[225px]">
+                    {backpackSlots.map((slot, offset) =>
+                      renderSlotTile(slot, HOTBAR_SIZE + offset)
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* INSPECTOR & MINECRAFT ACTIONS PANEL */}
+              <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-2.5">
+                {focusedItemDef ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-start gap-3">
+                      <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#D9B45B]/70 flex items-center justify-center">
+                        <HotbarItemIcon
+                          itemId={focusedItemDef.id}
+                          toolLevel={focusedToolLevel}
+                          className="w-8 h-8 pixel-canvas"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B] leading-none mb-1">
+                          {focusedItemDef.kind === 'tool'
+                            ? t.inventoryCategoryTool
+                            : focusedItemDef.kind === 'seed'
+                            ? t.inventoryCategorySeed
+                            : focusedItemDef.kind === 'food'
+                            ? t.inventoryCategoryFood
+                            : focusedItemDef.kind === 'processed'
+                            ? t.inventoryCategoryProcessed
+                            : focusedItemDef.kind === 'fertilizer'
+                            ? t.inventoryCategoryFertilizer
+                            : focusedItemDef.kind === 'bait'
+                            ? t.inventoryCategoryBait
+                            : focusedItemDef.kind === 'fish'
+                            ? t.inventoryCategoryFish
+                            : focusedItemDef.kind === 'forage'
+                            ? t.inventoryCategoryForage
+                            : focusedItemDef.kind === 'ore'
+                            ? t.inventoryCategoryOre
+                            : focusedItemDef.kind === 'drop'
+                            ? t.inventoryCategoryDrop
+                            : focusedItemDef.kind === 'gear'
+                            ? t.inventoryCategoryGear
+                            : t.inventoryCategoryCrop}
+                          {focusedToolLevel ? ` · Nv.${focusedToolLevel}/6` : ''}
+                          {isFocusedInHotbar ? ` · ${t.inventoryEquippedBadge}` : ''}
+                        </div>
+                        <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                          {focusedToolLevel
+                            ? getToolDisplayName(
+                                focusedItemDef.id as UpgradableToolId,
+                                focusedToolLevel,
+                                lang,
+                                focusedItemDef.names[lang]
+                              )
+                            : focusedItemDef.names[lang]}
+                        </h3>
+                      </div>
+                    </div>
+
+                    <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
+                      {focusedToolLevel
+                        ? getToolTooltipDescription(
+                            focusedItemDef.id as UpgradableToolId,
+                            focusedToolLevel,
+                            lang,
+                            focusedItemDef.descriptions[lang]
+                          )
+                        : focusedItemDef.descriptions[lang]}
+                    </p>
+
+                    <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-xs">
+                      {focusedToolLevel && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/70">
+                            {lang === 'pt-BR' ? 'Durabilidade' : 'Durability'}
+                          </span>
+                          <span className="text-[#3FE0A0] font-bold tabular-nums">
+                            {snapshot.toolDurability[focusedItemDef.id as UpgradableToolId] ??
+                              getToolMaxDurability(focusedToolLevel)}
+                            /
+                            {snapshot.toolMaxDurability[focusedItemDef.id as UpgradableToolId] ??
+                              getToolMaxDurability(focusedToolLevel)}
+                          </span>
+                        </div>
+                      )}
+
+                      {focusedItemDef.id === 'watering_can' && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/70">
+                            {lang === 'pt-BR' ? 'Água no Tanque' : 'Water Tank'}
+                          </span>
+                          <span className="text-[#68C4F5] font-bold tabular-nums">
+                            {snapshot.wateringCanWater}/{snapshot.wateringCanMaxWater}
+                          </span>
+                        </div>
+                      )}
+
+                      {sellPriceDisplay !== null && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/70">{t.inventorySellPrice}</span>
+                          <span className="text-[#D9B45B] font-bold tabular-nums">
+                            {sellPriceDisplay} {t.goldLabel}
+                          </span>
+                        </div>
+                      )}
+
+                      {focusedItemDef.energyRestore !== null && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/70">{t.inventoryEnergyRestore}</span>
+                          <span className="inline-flex items-center gap-1 text-[#3FE0A0] font-bold tabular-nums">
+                            <Zap className="w-3 h-3" aria-hidden="true" />+{focusedItemDef.energyRestore}{' '}
+                            {t.energyLabel}
+                          </span>
+                        </div>
+                      )}
+
+                      {GEAR_STATS_CATALOG[focusedItemDef.id] && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#EFE4CE]/70">{t.equipPanelTitle}</span>
+                          <span className="text-[#3FE0A0] font-bold">
+                            {formatGearBonusSummary(focusedItemDef.id, lang)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="font-gothic font-bold text-[#EFE4CE]/65 text-sm sm:text-base">
+                      {t.inventoryEmptySlot}
+                    </h3>
+                    <p className="font-ui text-xs text-[#EFE4CE]/60 leading-relaxed">
+                      {t.inventoryEmptyDesc}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5 pt-2 border-t border-[#4A3528]/80">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isFocusedEdible && (
+                      <button
+                        type="button"
+                        onClick={() => onEatItem(snapshot.inventorySelectedIndex)}
+                        className="parchment-cta cursor-pointer flex-1 py-1.5 px-2 flex items-center justify-center gap-1.5 font-pixel text-[11px] whitespace-nowrap"
+                      >
+                        <Utensils className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {t.inventoryEatAction} (+{focusedItemDef?.energyRestore})
+                        </span>
+                      </button>
+                    )}
+
+                    {focusedItemDef && (
+                      <button
+                        type="button"
+                        onClick={() => onEquipItem(snapshot.inventorySelectedIndex)}
+                        className="parchment-button cursor-pointer flex-1 py-1.5 px-2 flex items-center justify-center gap-1.5 font-pixel text-[11px] whitespace-nowrap"
+                      >
+                        <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                        <span>
+                          {focusedItemDef.kind === 'gear' ? t.promptEquip : t.inventoryEquipAction}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Swap Slot & Discard Item */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSwapSourceIndex(
+                          swapSourceIndex === snapshot.inventorySelectedIndex
+                            ? null
+                            : snapshot.inventorySelectedIndex
+                        )
+                      }
+                      className={`cursor-pointer flex-1 py-1.5 px-2 flex items-center justify-center gap-1 font-pixel text-[10px] whitespace-nowrap ${
+                        swapSourceIndex === snapshot.inventorySelectedIndex
+                          ? 'bg-[#1D3228] border border-[#3FE0A0] text-[#3FE0A0]'
+                          : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/85 hover:border-[#D9B45B]'
+                      }`}
+                    >
+                      <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
+                      <span>
+                        {swapSourceIndex === snapshot.inventorySelectedIndex
+                          ? lang === 'pt-BR'
+                            ? 'Cancelar Troca'
+                            : 'Cancel Swap'
+                          : lang === 'pt-BR'
+                          ? 'Trocar Posição'
+                          : 'Swap Slot'}
+                      </span>
+                    </button>
+
+                    {focusedItemDef &&
+                      (confirmDiscardIndex === snapshot.inventorySelectedIndex ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDiscardInventorySlot?.(snapshot.inventorySelectedIndex);
+                            setConfirmDiscardIndex(null);
+                          }}
+                          className="cursor-pointer flex-1 py-1.5 px-2 bg-[#7A2324] border border-[#E87A7A] font-pixel text-[10px] text-[#EFE4CE] whitespace-nowrap"
+                        >
+                          {lang === 'pt-BR' ? 'Confirmar Descarte?' : 'Confirm Discard?'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isRareOrTool) {
+                              setConfirmDiscardIndex(snapshot.inventorySelectedIndex);
+                            } else {
+                              onDiscardInventorySlot?.(snapshot.inventorySelectedIndex);
+                            }
+                          }}
+                          className="cursor-pointer flex-1 py-1.5 px-2 bg-[#2A1919] border border-[#9E2A2B]/80 hover:border-[#E87A7A] flex items-center justify-center gap-1 font-pixel text-[10px] text-[#E87A7A] whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3 h-3" aria-hidden="true" />
+                          <span>{lang === 'pt-BR' ? 'Descartar' : 'Discard'}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ================= TAB 1B: FABRICAÇÃO / FARM AUTOMATION MACHINES ================= */}
         {snapshot.ledgerTab === 'crafting' && (
@@ -962,73 +1245,87 @@ export function LedgerBookModal({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                      {EQUIP_SLOT_ORDER.map((slotId, idx) => {
-                        const isFocused = snapshot.characterEquipSelectedIndex === idx;
-                        const itemId =
-                          slotId === 'outfit' ? null : snapshot.equipment[slotId];
-                        const itemDef = itemId ? ITEM_CATALOG[itemId] : null;
-                        const isOutfit = slotId === 'outfit';
+                    <div className="grid grid-cols-1 md:grid-cols-[124px_1fr] gap-2.5 items-center">
+                      <div className="bg-[#141A22] border border-[#4A3528] p-1 flex flex-col items-center justify-center">
+                        <WardrobePreviewCanvas
+                          snapshot={snapshot}
+                          previewOutfitId={snapshot.cosmetics.equipped.traje}
+                          previewAccessoryId={snapshot.cosmetics.equipped.acessorio}
+                          directionRow={0}
+                        />
+                        <span className="font-pixel text-[8px] text-[#D9B45B]/80 mt-0.5">
+                          {lang === 'pt-BR' ? 'Visual Equipado' : 'Equipped Look'}
+                        </span>
+                      </div>
 
-                        return (
-                          <button
-                            key={slotId}
-                            type="button"
-                            onMouseEnter={() => onSelectEquipSlot(idx)}
-                            onClick={() => {
-                              onSelectEquipSlot(idx);
-                              onInteractEquipSlot(idx);
-                            }}
-                            className={`cursor-pointer p-2 flex flex-col items-center justify-between gap-1 text-center transition-colors min-h-[76px] ${
-                              isFocused
-                                ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
-                                : itemDef || isOutfit
-                                ? 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/70'
-                                : 'bg-[#161210] border border-[#4A3528]/70 hover:border-[#D9B45B]/50'
-                            }`}
-                          >
-                            <span className="font-pixel text-[9px] text-[#D9B45B] leading-none truncate max-w-full">
-                              {slotLabelMap[slotId]}
-                            </span>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        {EQUIP_SLOT_ORDER.map((slotId, idx) => {
+                          const isFocused = snapshot.characterEquipSelectedIndex === idx;
+                          const itemId =
+                            slotId === 'outfit' ? null : snapshot.equipment[slotId];
+                          const itemDef = itemId ? ITEM_CATALOG[itemId] : null;
+                          const isOutfit = slotId === 'outfit';
 
-                            <div className="w-8 h-8 flex items-center justify-center">
-                              {isOutfit ? (
-                                <div
-                                  className="w-7 h-7 border border-[#D9B45B] flex items-center justify-center"
-                                  style={{ backgroundColor: outfitDef.swatchCoat }}
-                                >
-                                  <Shirt
-                                    className="w-4 h-4"
-                                    style={{ color: outfitDef.swatchTrim }}
-                                    aria-hidden="true"
+                          return (
+                            <button
+                              key={slotId}
+                              type="button"
+                              onMouseEnter={() => onSelectEquipSlot(idx)}
+                              onClick={() => {
+                                onSelectEquipSlot(idx);
+                                onInteractEquipSlot(idx);
+                              }}
+                              className={`cursor-pointer p-2 flex flex-col items-center justify-between gap-1 text-center transition-colors min-h-[76px] ${
+                                isFocused
+                                  ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
+                                  : itemDef || isOutfit
+                                  ? 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/70'
+                                  : 'bg-[#161210] border border-[#4A3528]/70 hover:border-[#D9B45B]/50'
+                              }`}
+                            >
+                              <span className="font-pixel text-[9px] text-[#D9B45B] leading-none truncate max-w-full">
+                                {slotLabelMap[slotId]}
+                              </span>
+
+                              <div className="w-8 h-8 flex items-center justify-center">
+                                {isOutfit ? (
+                                  <div
+                                    className="w-7 h-7 border border-[#D9B45B] flex items-center justify-center"
+                                    style={{ backgroundColor: outfitDef.swatchCoat }}
+                                  >
+                                    <Shirt
+                                      className="w-4 h-4"
+                                      style={{ color: outfitDef.swatchTrim }}
+                                      aria-hidden="true"
+                                    />
+                                  </div>
+                                ) : itemDef ? (
+                                  <HotbarItemIcon
+                                    itemId={itemDef.id}
+                                    className="w-8 h-8 pixel-canvas"
                                   />
-                                </div>
-                              ) : itemDef ? (
-                                <HotbarItemIcon
-                                  itemId={itemDef.id}
-                                  className="w-8 h-8 pixel-canvas"
-                                />
-                              ) : slotId === 'weapon' ? (
-                                <Sword className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
-                              ) : slotId === 'boots' ? (
-                                <Footprints className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
-                              ) : slotId === 'amulet' ? (
-                                <Sparkles className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
-                              ) : (
-                                <Shield className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
-                              )}
-                            </div>
+                                ) : slotId === 'weapon' ? (
+                                  <Sword className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                                ) : slotId === 'boots' ? (
+                                  <Footprints className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                                ) : slotId === 'amulet' ? (
+                                  <Sparkles className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                                ) : (
+                                  <Shield className="w-4 h-4 text-[#EFE4CE]/22" aria-hidden="true" />
+                                )}
+                              </div>
 
-                            <span className="font-pixel text-[8px] text-[#EFE4CE]/85 leading-tight truncate max-w-full">
-                              {isOutfit
-                                ? outfitDef.names[lang]
-                                : itemDef
-                                ? itemDef.names[lang]
-                                : t.equipEmptyLabel}
-                            </span>
-                          </button>
-                        );
-                      })}
+                              <span className="font-pixel text-[8px] text-[#EFE4CE]/85 leading-tight truncate max-w-full">
+                                {isOutfit
+                                  ? outfitDef.names[lang]
+                                  : itemDef
+                                  ? itemDef.names[lang]
+                                  : t.equipEmptyLabel}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 );
@@ -1560,6 +1857,151 @@ export function LedgerBookModal({
                               )}
                           </div>
                         )}
+                        {/* INTERTWINED STORY CHAPTERS, SECRET FAVORITE GIFTS & TRUST QUESTS (2♥ / 4♥ / 6♥) */}
+                        {(() => {
+                          const narrative = NPC_NARRATIVE_CATALOG[npc.id];
+                          if (!narrative) return null;
+                          const discoveredFavs = snapshot.discoveredNpcFavorites[npc.id] ?? [];
+                          const unlockedChapters = narrative.chapters.filter(
+                            (ch) =>
+                              ch.stage === 1 ||
+                              (npc.hearts >= ch.minHearts && snapshot.day >= ch.minDay) ||
+                              npc.storyStage >= ch.stage
+                          );
+                          const latestChapter =
+                            unlockedChapters[unlockedChapters.length - 1] ?? narrative.chapters[0];
+                          const nextLockedChapter = narrative.chapters.find(
+                            (ch) => !unlockedChapters.includes(ch)
+                          );
+
+                          return (
+                            <div className="mt-1 pt-1.5 border-t border-[#4A3528]/70 flex flex-col gap-1.5">
+                              {/* Latest Intertwined Story Chapter */}
+                              {latestChapter && (
+                                <div className="bg-[#151110] border border-[#4A3528]/80 px-2 py-1.5 flex flex-col gap-0.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="inline-flex items-center gap-1 font-pixel text-[9px] text-[#D9B45B] font-bold">
+                                      <BookOpen className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                      <span>{latestChapter.title[lang]}</span>
+                                    </span>
+                                    {latestChapter.connectionTag && (
+                                      <span className="font-pixel text-[8px] px-1 py-0.5 bg-[#241E1C] border border-[#D9B45B]/45 text-[#3FE0A0]">
+                                        {latestChapter.connectionTag[lang]}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="font-ui text-[10px] text-[#EFE4CE]/82 leading-snug">
+                                    {latestChapter.body[lang]}
+                                  </p>
+                                  {nextLockedChapter && (
+                                    <div className="font-pixel text-[8px] text-[#EFE4CE]/45 mt-0.5">
+                                      🔒 {nextLockedChapter.title[lang]} ({nextLockedChapter.minHearts}♥ ·{' '}
+                                      {lang === 'pt-BR' ? `Dia ${nextLockedChapter.minDay}+` : `Day ${nextLockedChapter.minDay}+`})
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Secret Favorite Gifts (hidden as ??? until discovered) */}
+                              <div className="flex flex-wrap items-center gap-1 font-pixel text-[9px]">
+                                <span className="text-[#EFE4CE]/65">
+                                  {lang === 'pt-BR' ? 'Favoritos:' : 'Favorites:'}
+                                </span>
+                                {narrative.secretFavorites.map((favId, fIdx) => {
+                                  const revealed = discoveredFavs.includes(favId);
+                                  const favDef = ITEM_CATALOG[favId];
+                                  return (
+                                    <span
+                                      key={`${favId}_${fIdx}`}
+                                      className={`px-1.5 py-0.5 border ${
+                                        revealed
+                                          ? 'bg-[#1D3228] border-[#3FE0A0]/70 text-[#3FE0A0]'
+                                          : 'bg-[#171312] border-[#4A3528] text-[#EFE4CE]/45'
+                                      }`}
+                                    >
+                                      {revealed && favDef ? favDef.names[lang] : '???'}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+
+                              {/* Secret Trust Quests (2♥ / 4♥ / 6♥) */}
+                              <div className="flex flex-col gap-1">
+                                {narrative.secretQuests.map((quest) => {
+                                  const isDone = snapshot.completedNpcSecretQuests.includes(quest.id);
+                                  const isUnlocked = npc.hearts >= quest.minHearts;
+                                  const reqQty = quest.requiredQty ?? 1;
+                                  const ownedQty = quest.requiredItemId
+                                    ? countOwnedItem(quest.requiredItemId)
+                                    : reqQty;
+                                  const canTurnIn = !isDone && isUnlocked && ownedQty >= reqQty;
+                                  const reqDef = quest.requiredItemId
+                                    ? ITEM_CATALOG[quest.requiredItemId]
+                                    : null;
+
+                                  return (
+                                    <div
+                                      key={quest.id}
+                                      className={`px-2 py-1 border flex flex-wrap items-center justify-between gap-1.5 ${
+                                        isDone
+                                          ? 'bg-[#182820] border-[#3FE0A0]/60'
+                                          : isUnlocked
+                                          ? 'bg-[#221B18] border-[#D9B45B]/55'
+                                          : 'bg-[#151110] border-[#4A3528]/60 opacity-70'
+                                      }`}
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <div className="font-pixel text-[9px] text-[#EFE4CE] flex items-center gap-1">
+                                          <span className="text-[#D9B45B]">{quest.minHearts}♥</span>
+                                          <span className="truncate font-bold">{quest.title[lang]}</span>
+                                        </div>
+                                        {isUnlocked && !isDone && (
+                                          <div className="font-ui text-[10px] text-[#EFE4CE]/75 leading-tight">
+                                            {quest.description[lang]}
+                                            {reqDef && (
+                                              <span className="ml-1 font-pixel text-[9px] text-[#D9B45B]">
+                                                ({ownedQty}/{reqQty} {reqDef.names[lang]})
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      {isDone ? (
+                                        <span className="font-pixel text-[8px] text-[#3FE0A0] whitespace-nowrap">
+                                          ✓ {lang === 'pt-BR' ? 'Concluída' : 'Done'}
+                                        </span>
+                                      ) : !isUnlocked ? (
+                                        <span className="font-pixel text-[8px] text-[#EFE4CE]/45 whitespace-nowrap">
+                                          🔒 {quest.minHearts}♥
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={!canTurnIn}
+                                          onClick={() => onCompleteNpcQuest?.(quest.id)}
+                                          className={`px-2 py-0.5 font-pixel text-[9px] whitespace-nowrap ${
+                                            canTurnIn
+                                              ? 'parchment-cta cursor-pointer'
+                                              : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                                          }`}
+                                        >
+                                          {canTurnIn
+                                            ? lang === 'pt-BR'
+                                              ? `Entregar (+${quest.rewardGold}g)`
+                                              : `Complete (+${quest.rewardGold}g)`
+                                            : lang === 'pt-BR'
+                                            ? 'Em Andamento'
+                                            : 'In Progress'}
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   );
@@ -1926,6 +2368,55 @@ export function LedgerBookModal({
                 <span className="font-pixel text-xs font-bold text-[#3FE0A0] tabular-nums shrink-0">
                   {completedGoalsCount}/{valleyGoals.length}
                 </span>
+              </div>
+
+              {/* Engineer Marcos's Active Construction Queue (Strictly 1 Build/Day) */}
+              <div className="bg-[#18221D] border border-[#3FE0A0]/55 px-3 py-2 flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2 font-pixel text-[10px]">
+                  <span className="inline-flex items-center gap-1.5 text-[#3FE0A0] font-bold">
+                    <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>
+                      {lang === 'pt-BR'
+                        ? 'Fila de Obras do Engenheiro Marcos (1 entrega/manhã)'
+                        : "Engineer Marcos's Build Queue (1 completion/morning)"}
+                    </span>
+                  </span>
+                  <span className="text-[#D9B45B] tabular-nums">
+                    {snapshot.constructionQueue.length}{' '}
+                    {lang === 'pt-BR' ? 'na fila' : 'queued'}
+                  </span>
+                </div>
+                {snapshot.constructionQueue.length === 0 ? (
+                  <p className="font-ui text-[10px] text-[#EFE4CE]/70">
+                    {lang === 'pt-BR'
+                      ? 'Nenhuma reforma em andamento. Visite a Oficina do Engenheiro Marcos na Praça para encomendar upgrades (Nv.1 → Nv.3).'
+                      : "No active builds. Visit Engineer Marcos's Workshop in the Square to order evolutionary upgrades (Lv.1 → Lv.3)."}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {snapshot.constructionQueue.map((order, idx) => {
+                      const line = BUILDING_UPGRADE_CATALOG.find((b) => b.id === order.structureId);
+                      return (
+                        <span
+                          key={`${order.structureId}_${order.targetLevel}_${idx}`}
+                          className={`px-2 py-0.5 font-pixel text-[9px] border ${
+                            idx === 0
+                              ? 'bg-[#24382D] border-[#3FE0A0] text-[#3FE0A0]'
+                              : 'bg-[#1D1816] border-[#4A3528] text-[#EFE4CE]/80'
+                          }`}
+                        >
+                          #{idx + 1}{' '}
+                          {line ? line.names[lang] : order.structureId} → Nv.{order.targetLevel}
+                          {idx === 0
+                            ? lang === 'pt-BR'
+                              ? ' (Pronto amanhã!)'
+                              : ' (Ready tomorrow!)'
+                            : ''}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col gap-2 overflow-y-auto pr-1 min-h-0">
