@@ -359,7 +359,7 @@ export const ASSET_MANIFEST = {
   tileRioAgua: { path: '/assets/tiles/rio_agua_correnteza.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },
   tileRioMargemEsq: { path: '/assets/tiles/rio_margem_esquerda.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },
   tileRioMargemDir: { path: '/assets/tiles/rio_margem_direita.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },
-  tileRioPonte: { path: '/assets/tiles/rio_ponte_madeira_pedra.png', category: 'tiles', frameWidth: 256, frameHeight: 128 },
+  tileRioPonte: { path: '/assets/tiles/rio_ponte_madeira.png', category: 'tiles', frameWidth: 512, frameHeight: 197 },
 
   // ===== 16 NPC 4x4 Spritesheets (512x512 HD, 128x128 per frame) =====
   gideonSheet: {
@@ -863,9 +863,9 @@ export const ASSET_MANIFEST = {
   },
   buildingEsgotoSaidaRio: {
     path: '/assets/props/esgoto_saida_rio.png',
-    category: 'buildings',
-    frameWidth: 192,
-    frameHeight: 192,
+    category: 'nature',
+    frameWidth: 512,
+    frameHeight: 260,
   },
   buildingLojaPets: {
     path: '/assets/buildings/loja_pets.png',
@@ -1117,6 +1117,12 @@ export const ASSET_MANIFEST = {
   },
   propBarricadaObraPrefeitura: {
     path: '/assets/props/barricada_obra_prefeitura.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propTampaBueiroEsgoto: {
+    path: '/assets/props/tampa_bueiro_esgoto.png',
     category: 'nature',
     frameWidth: 128,
     frameHeight: 128,
