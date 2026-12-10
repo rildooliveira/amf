@@ -187,8 +187,21 @@ export type PropKind =
   | 'tumba-catacumba'
   | 'build-plot'
   | 'shipyard-dock'
-  // Pre-3C: Cinzaverde Pet Shop
-  | 'loja-pets';
+  // Pre-3C: Cinzaverde Pet Shop & Interactive Pet Displays
+  | 'loja-pets'
+  | 'pet-display-dog'
+  | 'pet-display-cat'
+  | 'pet-display-parrot';
+
+export interface WorldArrowEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  life: number;
+}
 
 export interface WorldProp {
   id: string;
@@ -606,6 +619,17 @@ export class GameMap {
   public tombstoneZones: Array<{ id: string; x: number; y: number; radius: number; propRef: WorldProp }> = [];
   public stagecoachZone: ZonePoint | null = null;
   public waterfallOverlookZone: ZonePoint | null = null;
+  public waterfallChestZone: ZonePoint | null = null;
+  public boatPiers: Array<{
+    id: string;
+    x: number;
+    y: number;
+    waterX: number;
+    waterY: number;
+    landX: number;
+    landY: number;
+    label: Record<Language, string>;
+  }> = [];
   public sewerEntranceZone: ZonePoint | null = null;
   public shadowMerchantZone: ZonePoint | null = null;
   public mineEntranceZone: ZonePoint | null = null;
@@ -656,6 +680,9 @@ export class GameMap {
   public swampExitZone: Rect | null = null;
   /** Walkable transparent river bridges spanning over continuous TileType.Water */
   public bridgeZones: Rect[] = [];
+  /** Ranged Forest Bow emerald arrows flying across Catacombs / Swamp / Overworld */
+  public worldArrows: WorldArrowEntity[] = [];
+  private nextWorldArrowId = 1;
 
   // Civic Works dynamic state on Cinzaverde Square
   private appliedBakeryLights = false;
@@ -709,6 +736,10 @@ export class GameMap {
       this.buildWitchInterior();
     } else if (mapId === 'interior_museum') {
       this.buildMuseumInterior();
+    } else if (mapId === 'interior_engineer') {
+      this.buildEngineerInterior();
+    } else if (mapId === 'interior_petshop') {
+      this.buildPetShopInterior();
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -1134,6 +1165,17 @@ export class GameMap {
     // - North trail to Whispering Woods open at cols 19..21
     // - East road to Cinzaverde Square open at rows 10..11
     this.fillRectTiles(0, 31, this.cols, 3, TileType.Water);
+    // Wooden River Shipyard embark/disembark pier on the southern riverbank
+    this.boatPiers.push({
+      id: 'farm-shipyard-pier',
+      x: 21 * T,
+      y: 30 * T + 12,
+      waterX: 21 * T,
+      waterY: 32 * T + 6,
+      landX: 21 * T,
+      landY: 29 * T,
+      label: { 'pt-BR': 'Píer do Estaleiro', en: 'Shipyard Pier' },
+    });
     this.colliders.push(
       { x: 0, y: 31 * T - 2, w: this.width, h: 3 * T + 4 },
       // West organic forest/rock barrier (cols 0..1)
@@ -1379,6 +1421,17 @@ export class GameMap {
       { x: 42 * T - 4, y: 10 * T + 6, w: 6 * T + 4, h: 36 },
       { x: 42 * T - 4, y: 15 * T + 6, w: 6 * T + 4, h: 36 }
     );
+    // Wooden river pier along Central Square's eastern riverbank
+    this.boatPiers.push({
+      id: 'square-river-pier',
+      x: 41 * T + 12,
+      y: 20 * T,
+      waterX: 44 * T,
+      waterY: 20 * T,
+      landX: 39 * T + 16,
+      landY: 20 * T,
+      label: { 'pt-BR': 'Píer da Praça Central', en: 'Central Square Pier' },
+    });
     // Mossy planter strip around the Gazebo corners for cozy greenery contrast
     this.setTile(12, 10, TileType.GrassWild);
     this.setTile(17, 10, TileType.GrassWild);
@@ -1895,11 +1948,13 @@ export class GameMap {
       sortY: petShopY + petShopH - 4,
     });
     this.colliders.push({ x: petShopX + 10, y: petShopY + 40, w: petShopW - 20, h: petShopH - 44 });
-    this.shopZones.push({
-      shopId: 'pets',
+    this.doors.push({
+      id: 'door-pet-shop',
+      targetMap: 'interior_petshop',
       x: 5.5 * T,
       y: 23.3 * T,
       radius: 62,
+      names: INTERIOR_DEFINITIONS.interior_petshop.names,
     });
     this.lights.push({
       x: petShopX + petShopW * 0.5,
@@ -1980,11 +2035,14 @@ export class GameMap {
       sortY: engY + engH - 4,
     });
     this.colliders.push({ x: engX + 10, y: engY + 40, w: engW - 20, h: engH - 44 });
-    this.engineerBlueprintsZone = {
+    this.doors.push({
+      id: 'door-engineer-workshop',
+      targetMap: 'interior_engineer',
       x: 24.5 * T,
       y: 23.2 * T,
-      radius: 58,
-    };
+      radius: 60,
+      names: INTERIOR_DEFINITIONS.interior_engineer.names,
+    });
     this.lights.push({
       x: engX + engW * 0.5,
       y: engY + engH - 12,
@@ -3918,6 +3976,29 @@ export class GameMap {
     this.fillRectTiles(22, 14, 5, 2, TileType.WoodFloor);
     // Far-east Sunset Lookout Pier (cols 35..40, rows 14..17) leading to Mist Island Boat!
     this.fillRectTiles(35, 14, 6, 4, TileType.WoodFloor);
+    // Wooden boat piers at the river mouth & main coastal sea pier
+    this.boatPiers.push(
+      {
+        id: 'beach-river-pier',
+        x: 41 * T + 8,
+        y: 12 * T + 8,
+        waterX: 44 * T,
+        waterY: 12 * T + 8,
+        landX: 39 * T + 16,
+        landY: 12 * T + 8,
+        label: { 'pt-BR': 'Cais da Foz do Rio', en: 'River Mouth Pier' },
+      },
+      {
+        id: 'beach-sea-pier',
+        x: 15 * T,
+        y: 16 * T + 12,
+        waterX: 15 * T,
+        waterY: 18 * T + 8,
+        landX: 15 * T,
+        landY: 15 * T,
+        label: { 'pt-BR': 'Píer do Cais do Sul', en: 'Southern Sea Pier' },
+      }
+    );
 
     // Colliders leaving North exit (cols 13..16) & East Swamp bridge wooden planks strictly open!
     this.colliders.push(
@@ -4114,6 +4195,16 @@ export class GameMap {
 
     // Stage 2C: Continuous flowing East River channel descending from the Waterfall through the eastern woods!
     this.fillRectTiles(40, 2, 5, 31, TileType.Water);
+    this.boatPiers.push({
+      id: 'woods-river-pier',
+      x: 39 * T + 12,
+      y: 12 * T,
+      waterX: 42 * T + 8,
+      waterY: 12 * T,
+      landX: 38 * T,
+      landY: 12 * T,
+      label: { 'pt-BR': 'Píer do Bosque', en: 'Whispering Woods Pier' },
+    });
 
     // Mossy stone avenue heading North to the Sealed Ancient Gate (cols 13..16, rows 2..6)
     this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
@@ -4642,6 +4733,18 @@ export class GameMap {
     });
     this.colliders.push({ x: ovX + 4, y: ovY + 8, w: 44, h: 12 });
     this.waterfallOverlookZone = { x: ovX + 26, y: ovY + 26, radius: 60 };
+    // Secret Waterfall Boat Pier & Hidden Treasure Chest beside the emerald falls
+    this.boatPiers.push({
+      id: 'waterfall-pier',
+      x: 15 * T,
+      y: 10 * T + 4,
+      waterX: 15 * T,
+      waterY: 8 * T + 8,
+      landX: 15 * T,
+      landY: 11 * T + 4,
+      label: { 'pt-BR': 'Píer da Cachoeira', en: 'Waterfall Pier' },
+    });
+    this.waterfallChestZone = { x: 6 * T + 16, y: 9 * T + 16, radius: 48 };
 
     // Shimmering waterfall lights
     this.lights.push(
@@ -5608,6 +5711,119 @@ export class GameMap {
     );
   }
 
+  private buildEngineerInterior(): void {
+    this.setupInteriorShell('interior_engineer', { left: 48, right: 592, top: 148, bottom: 320 });
+
+    // Colliders matching interior_oficina_engenheiro.jpg (drafting counter, timber shelves, blueprint desk)
+    this.colliders.push(
+      // Main center-back architectural counter & blueprint wall
+      { x: 140, y: 126, w: 360, h: 68 },
+      // Left lumber rack & carpenter workbench
+      { x: 48, y: 130, w: 86, h: 148 },
+      // Right drafting table & tool cabinets
+      { x: 504, y: 130, w: 88, h: 148 }
+    );
+
+    // Interactive blueprints drafting counter right in front of Marcos
+    this.engineerBlueprintsZone = {
+      x: 320,
+      y: 212,
+      radius: 76,
+    };
+
+    // Engineer Marcos stationed behind the drafting counter!
+    this.addNpcEntity(
+      'npc-marcos-interior',
+      'marcos',
+      'marcos',
+      'npcMarcosName',
+      'npcMarcosTitle',
+      320,
+      176,
+      {
+        interactRadius: 88,
+      }
+    );
+
+    this.lights.push(
+      { x: 196, y: 158, radius: 135, color: 'lamp', intensity: 0.52, flickerSpeed: 1.9, phase: 0.5 },
+      { x: 320, y: 172, radius: 145, color: 'lamp', intensity: 0.56, flickerSpeed: 2.2, phase: 1.3 },
+      { x: 452, y: 164, radius: 128, color: 'lamp', intensity: 0.48, flickerSpeed: 2.0, phase: 2.1 }
+    );
+  }
+
+  private buildPetShopInterior(): void {
+    this.setupInteriorShell('interior_petshop', { left: 48, right: 592, top: 152, bottom: 320 });
+
+    // Colliders matching interior_loja_pets.jpg (adoption counter + puppy/kitten/parrot pens)
+    this.colliders.push(
+      // Back adoption reception counter
+      { x: 196, y: 126, w: 248, h: 62 },
+      // Left cozy pet cushions & shelves
+      { x: 48, y: 136, w: 120, h: 128 },
+      // Right bird perch & pet food racks
+      { x: 472, y: 136, w: 120, h: 128 }
+    );
+
+    // Reception counter & adoption display zones open the Pet Adoption Shop ('pets')
+    this.shopZones.push(
+      { shopId: 'pets', x: 320, y: 212, radius: 84 },
+      { shopId: 'pets', x: 196, y: 242, radius: 66 },
+      { shopId: 'pets', x: 444, y: 242, radius: 66 }
+    );
+
+    // Live adorable Puppy, Kitten & Emerald Parrot displays ready for adoption inside the shop!
+    this.props.push(
+      {
+        id: 'petshop-puppy-display',
+        kind: 'pet-display-dog',
+        x: 178,
+        y: 204,
+        w: 44,
+        h: 44,
+        sortY: 238,
+      },
+      {
+        id: 'petshop-kitten-display',
+        kind: 'pet-display-cat',
+        x: 256,
+        y: 210,
+        w: 44,
+        h: 44,
+        sortY: 242,
+      },
+      {
+        id: 'petshop-parrot-display',
+        kind: 'pet-display-parrot',
+        x: 424,
+        y: 198,
+        w: 44,
+        h: 44,
+        sortY: 236,
+      }
+    );
+
+    // Bento welcoming players behind the Pet Shop reception counter
+    this.addNpcEntity(
+      'npc-bento-petshop',
+      'bento',
+      'bento',
+      'npcBentoName',
+      'npcBentoTitle',
+      320,
+      174,
+      {
+        interactRadius: 88,
+      }
+    );
+
+    this.lights.push(
+      { x: 188, y: 186, radius: 130, color: 'lamp', intensity: 0.46, flickerSpeed: 1.7, phase: 0.2 },
+      { x: 320, y: 168, radius: 145, color: 'lamp', intensity: 0.52, flickerSpeed: 2.0, phase: 1.1 },
+      { x: 452, y: 184, radius: 130, color: 'lamp', intensity: 0.46, flickerSpeed: 1.8, phase: 2.4 }
+    );
+  }
+
   /**
    * Stage 2C: Pântano da Bruma ("Mist Swamp") — 48x34 tiles
    * Accessible south-east from Cinzaverde Square & east across the river bridge from Beach.
@@ -5669,6 +5885,16 @@ export class GameMap {
       { x: 10 * T, y: 12 * T, w: 4 * T, h: 5 * T, waterX: 8 * T, waterY: 11 * T },
       { x: 16 * T, y: 24 * T, w: 5 * T, h: 5 * T, waterX: 22 * T, waterY: 26 * T }
     );
+    this.boatPiers.push({
+      id: 'swamp-river-pier',
+      x: 11 * T + 6,
+      y: 18 * T,
+      waterX: 8 * T,
+      waterY: 18 * T,
+      landX: 12 * T + 12,
+      landY: 18 * T,
+      label: { 'pt-BR': 'Píer do Pântano da Bruma', en: 'Mist Swamp Pier' },
+    });
 
     // Cabana da Bruxa Vespera (cabana_bruxa.png) on the central mossy knoll
     const hutX = 27 * T;
@@ -6571,6 +6797,68 @@ export class GameMap {
         h.defeated = true;
       }
       hits.push({ hostile: h, defeated, damage });
+    }
+    return hits;
+  }
+
+  public spawnWorldArrow(
+    px: number,
+    py: number,
+    facing: 'north' | 'south' | 'east' | 'west',
+    damage: number
+  ): void {
+    const speed = 340;
+    const vx = facing === 'east' ? speed : facing === 'west' ? -speed : 0;
+    const vy = facing === 'south' ? speed : facing === 'north' ? -speed : 0;
+    this.worldArrows.push({
+      id: this.nextWorldArrowId++,
+      x: px + (vx !== 0 ? Math.sign(vx) * 14 : 0),
+      y: py - 10 + (vy !== 0 ? Math.sign(vy) * 14 : 0),
+      vx,
+      vy,
+      damage,
+      life: 1.25,
+    });
+  }
+
+  public updateWorldArrows(
+    dt: number
+  ): Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number; x: number; y: number }> {
+    const hits: Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number; x: number; y: number }> = [];
+    for (let i = this.worldArrows.length - 1; i >= 0; i--) {
+      const a = this.worldArrows[i];
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
+      a.life -= dt;
+      if (a.life <= 0 || a.x < 8 || a.x > this.width - 8 || a.y < 8 || a.y > this.height - 8) {
+        this.worldArrows.splice(i, 1);
+        continue;
+      }
+      let hitHostile = false;
+      for (const h of this.hostiles) {
+        if (h.defeated || h.invulnTimer > 0) continue;
+        if (Math.hypot(h.x - a.x, h.y - 10 - a.y) <= 26) {
+          // Forest Bow deals +30% bonus damage vs Specters & Swamp Alligators!
+          const bonusMult = h.kind === 'espectro' || h.kind === 'jacare' ? 1.3 : 1;
+          const finalDmg = Math.round(a.damage * bonusMult);
+          h.hp = Math.max(0, h.hp - finalDmg);
+          h.hitFlashTimer = 0.24;
+          h.invulnTimer = 0.35;
+          h.telegraphTimer = 0;
+          h.alertTimer = 1.6;
+          const mag = Math.max(1, Math.hypot(a.vx, a.vy));
+          h.vx = (a.vx / mag) * 155;
+          h.vy = (a.vy / mag) * 155;
+          const defeated = h.hp <= 0;
+          if (defeated) h.defeated = true;
+          hits.push({ hostile: h, defeated, damage: finalDmg, x: h.x, y: h.y });
+          hitHostile = true;
+          break;
+        }
+      }
+      if (hitHostile) {
+        this.worldArrows.splice(i, 1);
+      }
     }
     return hits;
   }
@@ -7866,5 +8154,13 @@ export class GameMap {
       }
     }
     return best;
+  }
+
+  public isWaterAt(wx: number, wy: number): boolean {
+    if (wx < 12 || wy < 12 || wx > this.width - 12 || wy > this.height - 12) return false;
+    const col = Math.floor(wx / this.tileSize);
+    const row = Math.floor(wy / this.tileSize);
+    if (col < 0 || row < 0 || col >= this.cols || row >= this.rows) return false;
+    return this.tiles[row]?.[col] === TileType.Water;
   }
 }

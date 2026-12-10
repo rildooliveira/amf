@@ -143,6 +143,86 @@ export const GEAR_STATS_CATALOG: Partial<Record<ItemId, GearStatsDef>> = {
     speedBonusPct: 4,
     luckWisdomBonus: 5,
   },
+  gear_forest_bow: {
+    slot: 'weapon',
+    atkBonus: 24,
+    defBonus: 0,
+    hpBonus: 0,
+    speedBonusPct: 6,
+    luckWisdomBonus: 2,
+  },
+  gear_solar_sword: {
+    slot: 'weapon',
+    atkBonus: 46,
+    defBonus: 2,
+    hpBonus: 15,
+    speedBonusPct: 12,
+    luckWisdomBonus: 4,
+  },
+  gear_leather_tunic: {
+    slot: 'armor',
+    atkBonus: 0,
+    defBonus: 8,
+    hpBonus: 15,
+    speedBonusPct: 5,
+    luckWisdomBonus: 0,
+  },
+  gear_gothic_coat: {
+    slot: 'armor',
+    atkBonus: 0,
+    defBonus: 12,
+    hpBonus: 20,
+    speedBonusPct: 0,
+    luckWisdomBonus: 3,
+  },
+  gear_crystal_armor: {
+    slot: 'armor',
+    atkBonus: 0,
+    defBonus: 22,
+    hpBonus: 45,
+    speedBonusPct: 0,
+    luckWisdomBonus: 4,
+  },
+  gear_royal_gala: {
+    slot: 'armor',
+    atkBonus: 0,
+    defBonus: 10,
+    hpBonus: 25,
+    speedBonusPct: 0,
+    luckWisdomBonus: 6,
+  },
+  gear_straw_hat: {
+    slot: 'helmet',
+    atkBonus: 0,
+    defBonus: 4,
+    hpBonus: 10,
+    speedBonusPct: 0,
+    luckWisdomBonus: 2,
+  },
+  gear_witch_hat: {
+    slot: 'helmet',
+    atkBonus: 0,
+    defBonus: 8,
+    hpBonus: 15,
+    speedBonusPct: 0,
+    luckWisdomBonus: 5,
+  },
+  gear_winged_boots: {
+    slot: 'boots',
+    atkBonus: 0,
+    defBonus: 6,
+    hpBonus: 0,
+    speedBonusPct: 15,
+    luckWisdomBonus: 1,
+  },
+  gear_shadow_emerald_amulet: {
+    slot: 'amulet',
+    atkBonus: 3,
+    defBonus: 5,
+    hpBonus: 25,
+    speedBonusPct: 4,
+    luckWisdomBonus: 7,
+  },
 };
 
 export interface ToolUpgradeTierDef {
@@ -752,6 +832,8 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'interior_salon':
     case 'interior_arcade':
     case 'interior_clinic':
+    case 'interior_engineer':
+    case 'interior_petshop':
       return 'square';
     case 'church':
     case 'interior_church':

@@ -1188,8 +1188,32 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  buildingEstaleiroRio: {
+    path: '/assets/buildings/estaleiro_rio.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 192,
+  },
+  vehicleBarcoNorte: {
+    path: '/assets/vehicles/barco_norte.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 128,
+  },
+  vehicleBarcoSul: {
+    path: '/assets/vehicles/barco_sul.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 128,
+  },
   vehicleBarcoLeste: {
     path: '/assets/vehicles/barco_leste.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 96,
+  },
+  vehicleBarcoOeste: {
+    path: '/assets/vehicles/barco_oeste.png',
     category: 'nature',
     frameWidth: 128,
     frameHeight: 96,
@@ -1819,9 +1843,109 @@ export const ASSET_MANIFEST = {
     frameHeight: 64,
   },
 
-  // ===== Title Screen Atmospheric Hero Art =====
+  // ===== Catalog Integration: 4 Weapons, 4 Outfits, 4 Accessories, Well & Silo, 2 HD Interiors =====
+  weaponEspadaMadeira: {
+    path: '/assets/gear/weapons/espada_madeira.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  weaponAdagaSombras: {
+    path: '/assets/gear/weapons/adaga_sombras.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  weaponArcoBosque: {
+    path: '/assets/gear/weapons/arco_bosque.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  weaponEspadaSolarMitica: {
+    path: '/assets/gear/weapons/espada_solar_mitica.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  outfitTunicaCouro: {
+    path: '/assets/gear/outfits/tunica_couro_explorador.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  outfitCasacoNobre: {
+    path: '/assets/gear/outfits/casaco_nobre_gotico.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  outfitArmaduraCristal: {
+    path: '/assets/gear/outfits/armadura_cristal_bruma.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  outfitTrajeRealGala: {
+    path: '/assets/gear/outfits/traje_real_gala.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  accChapeuPalha: {
+    path: '/assets/gear/accessories/chapeu_palha_fazendeiro.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  accChapeuBruxo: {
+    path: '/assets/gear/accessories/chapeu_bruxo_bruma.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  accBotasAladas: {
+    path: '/assets/gear/accessories/botas_aladas_couro.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  accAmuletoEsmeralda: {
+    path: '/assets/gear/accessories/amuleto_esmeralda_sombras.png',
+    category: 'gear',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  buildingPocoESilo: {
+    path: '/assets/buildings/poco_e_silo.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  interiorOficinaEngenheiro: {
+    path: '/assets/interiors/interior_oficina_engenheiro.jpg',
+    category: 'interiors',
+  },
+  interiorLojaPets: {
+    path: '/assets/interiors/interior_loja_pets.jpg',
+    category: 'interiors',
+  },
+
+  // ===== Title Screen Atmospheric Hero Art & Opening Cutscene Illustrations =====
   heroArt16x9: {
     path: '/assets/xbox_store/hero_art_16x9.jpg',
+    category: 'xbox_store',
+  },
+  introFalencia: {
+    path: '/assets/intro/intro_01_falencia.jpg',
+    category: 'xbox_store',
+  },
+  introCartaHeranca: {
+    path: '/assets/intro/intro_02_carta_heranca.jpg',
+    category: 'xbox_store',
+  },
+  introLembrancasSitio: {
+    path: '/assets/intro/intro_03_lembrancas_sitio.jpg',
     category: 'xbox_store',
   },
 } as const satisfies Record<string, AssetManifestEntry>;

@@ -20,6 +20,7 @@ import type { SavedGameSummary } from '../saveSystem';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 import type { CosmeticsState } from '../cosmeticsRegistry';
 import type { FarmBlueprintId } from '../data/blueprints';
+import type { ValleyProjectId } from '../data/restorationProjects';
 
 export interface MineObjectiveSnapshot {
   floor: number;
@@ -30,7 +31,14 @@ export interface MineObjectiveSnapshot {
   isFinalFloor: boolean;
 }
 
-export type GameState = 'TITLE_MENU' | 'CHARACTER_CREATOR' | 'PLAYING';
+export type GameState =
+  | 'STUDIO_SPLASH'
+  | 'TITLE_MENU'
+  | 'CHARACTER_CREATOR'
+  | 'INTRO_CUTSCENE'
+  | 'PLAYING';
+export type StoryAct = 1 | 2 | 3;
+export type CinematicCutsceneMode = 'opening_intro' | 'act3_porch' | null;
 export type InteriorMapId =
   | 'house'
   | 'interior_gym'
@@ -50,7 +58,9 @@ export type InteriorMapId =
   | 'interior_arcade'
   | 'interior_clinic'
   | 'interior_witch'
-  | 'interior_museum';
+  | 'interior_museum'
+  | 'interior_engineer'
+  | 'interior_petshop';
 export type ActiveMinigameId =
   | 'tavern_darts'
   | 'tavern_pool'
@@ -85,6 +95,7 @@ export type InputMode = 'gamepad' | 'keyboard';
 export type TitleFocus = 'lang-pt' | 'lang-en' | 'continue' | 'play';
 export type PauseOptionId =
   | 'resume'
+  | 'achievements'
   | 'calendar'
   | 'volume_master'
   | 'volume_music'
@@ -107,8 +118,26 @@ export type LedgerTab =
   | 'achievements';
 export type ChestPaneFocus = 'bag' | 'chest';
 export type ShopTab = 'buy' | 'sell' | 'upgrades';
-export type CivicBoardTab = 'decrees' | 'works';
+export type CivicBoardTab = 'decrees' | 'works' | 'restoration';
 export type SleepPromptFocus = 'yes' | 'no' | 'crib';
+
+export interface BoatSnapshot {
+  unlocked: boolean;
+  mounted: boolean;
+  mapId: OutdoorMapId;
+  x: number;
+  y: number;
+  facing: Direction;
+  visitedWaterfall: boolean;
+  visitedSea: boolean;
+}
+
+export interface CelebrationBannerState {
+  title: Record<Language, string>;
+  speaker: Record<Language, string>;
+  quote: Record<Language, string>;
+  timer: number;
+}
 
 export type UpgradableToolId =
   | 'hoe'
@@ -454,6 +483,21 @@ export interface GameSnapshot {
   shippedItemsToday: ShippedItemEntry[];
   discoveredNpcFavorites: Record<string, ItemId[]>;
   completedNpcSecretQuests: string[];
+  // Cinematic Intro & 3-Act Emotional Arc (Falência -> Relutância -> Lar Verdadeiro)
+  storyAct: StoryAct;
+  act3PorchSceneSeen: boolean;
+  activeCutsceneMode: CinematicCutsceneMode;
+  // Phase 3D: 4 Valley Restoration Projects, Navigable River Boat, Heart Scenes & 1000G Achievements
+  completedValleyProjects: ValleyProjectId[];
+  valleyProjectProgress: Record<string, Record<string, number>>;
+  boat: BoatSnapshot;
+  cookedRecipeIds: string[];
+  mineFloor5Discovered: boolean;
+  waterfallChestOpened: boolean;
+  renaissanceFestivalActive: boolean;
+  celebrationBanner: CelebrationBannerState | null;
+  seenHeartEvents: string[];
+  totalGamerscore: number;
 }
 
 export type ActiveFoodBuffId =

@@ -21,7 +21,9 @@ export type InteriorFloorTheme =
   | 'arcade_retro'
   | 'clinic_wood'
   | 'witch_wood'
-  | 'museum_marble';
+  | 'museum_marble'
+  | 'engineer_workshop'
+  | 'petshop_wood';
 
 export interface BuildingDoorZone {
   id: string;
@@ -85,6 +87,8 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_clinic',
   'interior_witch',
   'interior_museum',
+  'interior_engineer',
+  'interior_petshop',
 ];
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
@@ -610,6 +614,58 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientG: 36,
     ambientB: 48,
     ambientAlpha: 0.03,
+  },
+  interior_engineer: {
+    id: 'interior_engineer',
+    names: {
+      'pt-BR': 'Oficina do Engenheiro Marcos',
+      en: "Engineer Marcos's Workshop",
+    },
+    floorTheme: 'engineer_workshop',
+    bgAssetKey: 'interiorOficinaEngenheiro',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 284,
+    exitMatRect: { x: 282, y: 304, w: 76, h: 40 },
+    returnMap: 'square',
+    returnX: 24.5 * T,
+    returnY: 23.8 * T,
+    wallMain: '#3D2E24',
+    wallTrim: '#D9B45B',
+    ambientR: 48,
+    ambientG: 38,
+    ambientB: 28,
+    ambientAlpha: 0.03,
+  },
+  interior_petshop: {
+    id: 'interior_petshop',
+    names: {
+      'pt-BR': 'Loja de Pets de Cinzaverde',
+      en: 'Cinzaverde Pet Shop',
+    },
+    floorTheme: 'petshop_wood',
+    bgAssetKey: 'interiorLojaPets',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 284,
+    exitMatRect: { x: 282, y: 304, w: 76, h: 40 },
+    returnMap: 'square',
+    returnX: 5.5 * T,
+    returnY: 23.9 * T,
+    wallMain: '#4A3628',
+    wallTrim: '#3FE0A0',
+    ambientR: 46,
+    ambientG: 42,
+    ambientB: 32,
+    ambientAlpha: 0.02,
   },
 };
 

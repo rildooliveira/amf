@@ -113,7 +113,19 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   fish_cavala_mar: 'fishCavalaMar',
   fish_peixe_lua_bruma: 'fishPeixeLuaBruma',
   seed_forbidden_mist: 'uiSeeds',
-  gear_shadow_blade: 'gearSwordMist',
+  gear_shadow_blade: 'weaponAdagaSombras',
+  gear_forest_bow: 'weaponArcoBosque',
+  gear_solar_sword: 'weaponEspadaSolarMitica',
+  gear_leather_tunic: 'outfitTunicaCouro',
+  gear_gothic_coat: 'outfitCasacoNobre',
+  gear_crystal_armor: 'outfitArmaduraCristal',
+  gear_royal_gala: 'outfitTrajeRealGala',
+  gear_straw_hat: 'accChapeuPalha',
+  gear_witch_hat: 'accChapeuBruxo',
+  gear_winged_boots: 'accBotasAladas',
+  gear_shadow_emerald_amulet: 'accAmuletoEsmeralda',
+  gear_occult_amulet: 'accAmuletoEsmeralda',
+  engagement_amulet: 'accAmuletoEsmeralda',
 };
 
 const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
@@ -123,6 +135,8 @@ const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
   emerald_crystal: 'uiEmeraldCrystal',
   machine_ore_furnace: 'machineFornalha',
   machine_auto_sprinkler: 'machineAspersor',
+  gear_shadow_blade: 'gearSwordMist',
+  gear_solar_sword: 'gearSwordMist',
 };
 
 const MASTER_TOOL_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
@@ -130,29 +144,76 @@ const MASTER_TOOL_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   watering_can: 'toolRegadorEsmeralda',
   iron_pickaxe: 'toolPicaretaArcana',
   axe: 'toolMachadoObsidiana',
+  rusty_sword: 'weaponEspadaSolarMitica',
 };
 
 function getTieredToolAssetKey(itemId: ItemId, level: number): AssetKey | undefined {
-  if (level >= 6 && MASTER_TOOL_ASSET_MAP[itemId]) {
-    return MASTER_TOOL_ASSET_MAP[itemId];
+  if (level >= 5 && MASTER_TOOL_ASSET_MAP[itemId]) {
+    const masterKey = MASTER_TOOL_ASSET_MAP[itemId]!;
+    if (getLoadedAssetUrl(masterKey)) return masterKey;
   }
   if (itemId === 'hoe') {
-    return level >= 4 ? 'toolEnxadaFerro' : 'toolEnxadaMadeira';
+    return level >= 2 ? 'toolEnxadaFerro' : 'toolEnxadaMadeira';
   }
   if (itemId === 'axe') {
-    return level >= 4 ? 'toolMachadoFerro' : 'toolMachadoMadeira';
+    return level >= 2 ? 'toolMachadoFerro' : 'toolMachadoMadeira';
   }
   if (itemId === 'iron_pickaxe') {
-    return level >= 4 ? 'toolPicaretaFerro' : 'toolPicaretaMadeira';
+    return level >= 2 ? 'toolPicaretaFerro' : 'toolPicaretaMadeira';
   }
   if (itemId === 'watering_can') {
-    return level >= 3 ? 'toolRegadorCobre' : 'toolRegadorMadeira';
+    return level >= 2 ? 'toolRegadorCobre' : 'toolRegadorMadeira';
+  }
+  if (itemId === 'rusty_sword') {
+    if (level >= 5) return 'weaponEspadaSolarMitica';
+    if (level >= 2) return 'uiSword';
+    return 'weaponEspadaMadeira';
   }
   return undefined;
 }
 
+function getTierMaterialFilter(itemId: ItemId, level: number, hasDedicatedMasterPng: boolean): string | undefined {
+  const isTieredTool =
+    itemId === 'hoe' ||
+    itemId === 'axe' ||
+    itemId === 'iron_pickaxe' ||
+    itemId === 'watering_can' ||
+    itemId === 'rusty_sword';
+  if (!isTieredTool || level <= 1) return undefined;
+  if (level >= 5 && hasDedicatedMasterPng) {
+    return level >= 6
+      ? 'drop-shadow(0 0 3px rgba(63,224,160,0.85))'
+      : 'drop-shadow(0 0 2.5px rgba(242,201,76,0.75))';
+  }
+  if (level === 2) {
+    // Stone tier: subtle cool slate steel tint
+    return 'saturate(0.35) brightness(0.92) contrast(1.08)';
+  }
+  if (level === 3) {
+    // Copper tier: warm bronze-copper sheen (watering_can already uses copper PNG natively)
+    return itemId === 'watering_can'
+      ? 'saturate(1.08) brightness(1.02)'
+      : 'sepia(0.58) saturate(1.65) hue-rotate(-14deg) brightness(0.98)';
+  }
+  if (level === 4) {
+    // Iron tier: crisp forged silver-steel
+    return itemId === 'watering_can'
+      ? 'saturate(0.28) brightness(1.12) contrast(1.06)'
+      : 'contrast(1.06) brightness(1.06)';
+  }
+  if (level === 5) {
+    // Gold tier: radiant gilded metal
+    return 'sepia(0.88) saturate(2.5) hue-rotate(8deg) brightness(1.12) drop-shadow(0 0 2.5px rgba(242,201,76,0.78))';
+  }
+  // Level 6: Obsidian / Arcane Mist Crystal
+  if (itemId === 'axe') {
+    return 'hue-rotate(225deg) saturate(1.85) brightness(0.84) contrast(1.2) drop-shadow(0 0 3px rgba(196,139,255,0.88))';
+  }
+  return 'hue-rotate(115deg) saturate(2.05) brightness(1.1) drop-shadow(0 0 3px rgba(63,224,160,0.88))';
+}
+
 /**
- * Renders real Cozy-Gothic pixel-art PNGs from public/assets/ui/ and public/assets/items/
+ * Renders real Cozy-Gothic pixel-art PNGs from public/assets/ui/, public/assets/items/, and public/assets/gear/
  * across Hotbar, Inventory, Radial Wheel, Shops, Crafting, and Gifts, upgrading visually
  * across the 6 Minecraft-style tiers (Wood -> Stone -> Copper -> Iron -> Gold -> Obsidian/Mist).
  */
@@ -163,93 +224,16 @@ export function HotbarItemIcon({
 }: HotbarIconProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const lv = toolLevel ?? 1;
-  const isMasterTool = lv >= 6 && MASTER_TOOL_ASSET_MAP[itemId] !== undefined;
+  const masterKey = MASTER_TOOL_ASSET_MAP[itemId];
+  const hasDedicatedMasterPng = Boolean(lv >= 5 && masterKey && getLoadedAssetUrl(masterKey));
   const tieredKey = getTieredToolAssetKey(itemId, lv);
   const primaryKey = tieredKey ?? ITEM_PNG_ASSET_MAP[itemId];
   const fallbackKey = ITEM_FALLBACK_PNG_MAP[itemId] ?? ITEM_PNG_ASSET_MAP[itemId];
 
-  const masterPngUrl = isMasterTool && MASTER_TOOL_ASSET_MAP[itemId] ? getLoadedAssetUrl(MASTER_TOOL_ASSET_MAP[itemId]!) : null;
   const primaryPngUrl = primaryKey ? getLoadedAssetUrl(primaryKey) : null;
   const fallbackPngUrl = fallbackKey ? getLoadedAssetUrl(fallbackKey) : null;
-
-  // If Master Tool PNG exists on disk, show it directly; if not, render our custom Master SVG instead of base PNG!
-  if (isMasterTool && masterPngUrl && !imgFailed) {
-    return (
-      <img
-        src={masterPngUrl}
-        alt=""
-        aria-hidden="true"
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-        className={`${className} object-contain select-none pointer-events-none`}
-      />
-    );
-  }
-
-  if (isMasterTool) {
-    if (itemId === 'hoe') {
-      return (
-        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
-          <rect x="2" y="12" width="2" height="2" fill="#5C4232" />
-          <rect x="4" y="10" width="2" height="2" fill="#755640" />
-          <rect x="6" y="8" width="2" height="2" fill="#9A7952" />
-          <rect x="8" y="6" width="2" height="2" fill="#D9B45B" />
-          <rect x="6" y="2" width="7" height="3" fill="#E8A849" />
-          <rect x="7" y="2" width="5" height="2" fill="#FFF0B8" />
-          <rect x="11" y="4" width="3" height="5" fill="#D9B45B" />
-          <rect x="12" y="5" width="2" height="3" fill="#FFF0B8" />
-          <rect x="4" y="3" width="2" height="1" fill="#3FE0A0" />
-        </svg>
-      );
-    }
-    if (itemId === 'watering_can') {
-      return (
-        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
-          <rect x="11" y="5" width="3" height="1" fill="#D9B45B" />
-          <rect x="13" y="6" width="1" height="5" fill="#D9B45B" />
-          <rect x="11" y="10" width="3" height="1" fill="#9E7832" />
-          <rect x="5" y="6" width="7" height="7" fill="#1F8F64" />
-          <rect x="6" y="7" width="5" height="5" fill="#3FE0A0" />
-          <rect x="6" y="7" width="2" height="4" fill="#A6FFE0" />
-          <rect x="6" y="5" width="5" height="1" fill="#D9B45B" />
-          <rect x="3" y="7" width="2" height="2" fill="#2E6F5E" />
-          <rect x="2" y="5" width="2" height="2" fill="#3FE0A0" />
-          <rect x="1" y="8" width="2" height="2" fill="#A6FFE0" />
-        </svg>
-      );
-    }
-    if (itemId === 'iron_pickaxe') {
-      return (
-        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
-          <rect x="2" y="12" width="2" height="2" fill="#3B2A4A" />
-          <rect x="4" y="10" width="2" height="2" fill="#5B587A" />
-          <rect x="6" y="8" width="2" height="2" fill="#7D6FA8" />
-          <rect x="8" y="6" width="2" height="2" fill="#D9B45B" />
-          <rect x="3" y="2" width="9" height="2" fill="#3FE0A0" />
-          <rect x="5" y="2" width="5" height="1" fill="#A6FFE0" />
-          <rect x="11" y="3" width="2" height="8" fill="#3FE0A0" />
-          <rect x="12" y="4" width="1" height="5" fill="#A6FFE0" />
-          <rect x="9" y="4" width="2" height="2" fill="#D9B45B" />
-        </svg>
-      );
-    }
-    if (itemId === 'axe') {
-      return (
-        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
-          <rect x="2" y="12" width="2" height="2" fill="#2E1E28" />
-          <rect x="4" y="10" width="2" height="2" fill="#4A2E42" />
-          <rect x="6" y="8" width="2" height="2" fill="#704462" />
-          <rect x="8" y="6" width="2" height="2" fill="#D9B45B" />
-          <rect x="6" y="2" width="6" height="6" fill="#1F1926" />
-          <rect x="7" y="3" width="5" height="5" fill="#3D2D4F" />
-          <rect x="11" y="2" width="2" height="6" fill="#C48BFF" />
-          <rect x="12" y="3" width="1" height="4" fill="#EFE4CE" />
-        </svg>
-      );
-    }
-  }
-
   const pngUrl = primaryPngUrl ?? fallbackPngUrl;
+  const tierFilter = getTierMaterialFilter(itemId, lv, hasDedicatedMasterPng);
 
   if (pngUrl && !imgFailed) {
     return (
@@ -259,6 +243,7 @@ export function HotbarItemIcon({
         aria-hidden="true"
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
+        style={tierFilter ? { filter: tierFilter } : undefined}
         className={`${className} object-contain select-none pointer-events-none`}
       />
     );

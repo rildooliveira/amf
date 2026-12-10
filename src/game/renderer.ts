@@ -16,6 +16,7 @@ import { TimeSnapshot } from '../time';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
+  BoatSnapshot,
   BuildingLevels,
   CraftingStationSnapshot,
   Direction,
@@ -24,9 +25,11 @@ import {
   PlacedHousePlushie,
   PlacedSprinkler,
   SCREEN,
+  ToolUpgradeLevels,
   WORLD,
 } from './config';
-import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem } from './farming';
+import type { ValleyProjectId } from '../data/restorationProjects';
+import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem, ItemId } from './farming';
 import {
   DigSpotNode,
   ForageNode,
@@ -104,6 +107,8 @@ export class Renderer {
   private currentBuildingLevels: BuildingLevels | null = null;
   private currentAttackCooldownRatio = 0;
   private currentCosmetics: CosmeticsState | null = null;
+  private currentToolLevels: ToolUpgradeLevels | null = null;
+  private currentEquippedItemId: ItemId | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -1007,6 +1012,14 @@ export class Renderer {
       equipment?: EquipmentLoadout;
       buildingLevels?: BuildingLevels;
       attackCooldownRatio?: number;
+      toolLevels?: ToolUpgradeLevels;
+      equippedItemId?: ItemId | null;
+      // Phase 3D: 4 Valley Restoration Projects, Navigable River Boat, Wake Particles & Celebration Fireworks
+      boat?: BoatSnapshot;
+      boatWakeParticles?: Array<{ x: number; y: number; life: number; maxLife: number; radius: number }>;
+      completedValleyProjects?: ValleyProjectId[];
+      waterfallChestOpened?: boolean;
+      celebrationFireworks?: Array<{ x: number; y: number; color: string; life: number; maxLife: number; size: number }>;
     }
   ): void {
     const ctx = this.ctx;
@@ -1028,6 +1041,8 @@ export class Renderer {
     this.currentBuildingLevels = stage11b2?.buildingLevels ?? null;
     this.currentAttackCooldownRatio = stage11b2?.attackCooldownRatio ?? 0;
     this.currentCosmetics = stage11b2?.cosmetics ?? null;
+    this.currentToolLevels = stage11b2?.toolLevels ?? null;
+    this.currentEquippedItemId = stage11b2?.equippedItemId ?? null;
     this.currentLanguage = stage11b2?.language ?? 'pt-BR';
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
@@ -1060,8 +1075,13 @@ export class Renderer {
       ? this.assets.getImage(activeInteriorDef.bgAssetKey)
       : null;
     if (interiorBgImg) {
-      ctx.imageSmoothingEnabled = false;
+      const isHdPhotoInterior =
+        isUpgradedHouse ||
+        map.id === 'interior_engineer' ||
+        map.id === 'interior_petshop';
+      ctx.imageSmoothingEnabled = isHdPhotoInterior;
       ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+      ctx.imageSmoothingEnabled = false;
     } else if (isUpgradedHouse) {
       this.drawUpgradedHouseInteriorFallback(
         ctx,
@@ -1646,7 +1666,65 @@ export class Renderer {
       }
     }
 
-    if (gameState === 'PLAYING') {
+    // Phase 3D: Wooden River Boat Piers on river-connected maps
+    if (!isIndoor && map.boatPiers.length > 0) {
+      for (const pier of map.boatPiers) {
+        renderItems.push({
+          sortY: pier.y - 12,
+          draw: () => this.drawRiverBoatPier(ctx, pier.x, pier.y, time),
+        });
+      }
+    }
+
+    // Phase 3D: Hidden Waterfall Chest on the misty emerald rock ledge
+    if (map.id === 'waterfall' && map.waterfallChestZone) {
+      const chest = map.waterfallChestZone;
+      const opened = Boolean(stage11b2?.waterfallChestOpened);
+      renderItems.push({
+        sortY: chest.y + 8,
+        draw: () => this.drawWaterfallSecretChest(ctx, chest.x, chest.y, opened, time),
+      });
+    }
+
+    // Phase 3D: Pier Lighthouse at the southern coast (illuminated once Project 4 is completed)
+    if (map.id === 'beach') {
+      const lit = Boolean(stage11b2?.completedValleyProjects?.includes('mist_seal_lighthouse'));
+      renderItems.push({
+        sortY: 11 * 32 + 24,
+        draw: () => this.drawCoastalLighthouse(ctx, 40 * 32 - 8, 8 * 32 + 12, lit, time),
+      });
+    }
+
+    // Phase 3D: Navigable River Boat (moored or actively piloted by the player) + wake foam
+    const boatSnap = stage11b2?.boat;
+    const isPlayerInBoat = Boolean(
+      gameState === 'PLAYING' && boatSnap && boatSnap.unlocked && boatSnap.mounted
+    );
+    if (
+      boatSnap &&
+      boatSnap.unlocked &&
+      boatSnap.mapId === map.id &&
+      !isIndoor
+    ) {
+      const wakeList = stage11b2?.boatWakeParticles ?? [];
+      renderItems.push({
+        sortY: boatSnap.y + 2,
+        draw: () => {
+          this.drawBoatWakeParticles(ctx, wakeList);
+          this.drawNavigableRiverBoat(
+            ctx,
+            boatSnap.x,
+            boatSnap.y,
+            boatSnap.facing,
+            time,
+            isPlayerInBoat ? player : null,
+            timeSnap.lanternActive
+          );
+        },
+      });
+    }
+
+    if (gameState === 'PLAYING' && !isPlayerInBoat) {
       renderItems.push({
         sortY: player.y,
         draw: () =>
@@ -1659,13 +1737,18 @@ export class Renderer {
       item.draw();
     }
 
-    // 7b. Active real-time sword slash / war-hammer shockwave & Mist Staff projectiles in the Mines
-    if (isMines && activeSlash && activeSlash.timer > 0) {
+    // 7b. Active real-time sword slash / war-hammer shockwave, Mist Staff bolts & Forest Bow emerald arrows
+    if (activeSlash && activeSlash.timer > 0) {
       this.drawSwordSlashArc(ctx, activeSlash);
     }
     if (isMines && mineFloorState && mineFloorState.projectiles.length > 0) {
       for (const proj of mineFloorState.projectiles) {
         this.drawMistProjectile(ctx, proj, time);
+      }
+    }
+    if (map.worldArrows.length > 0) {
+      for (const arrow of map.worldArrows) {
+        this.drawForestArrow(ctx, arrow.x, arrow.y, arrow.vx, arrow.vy, time);
       }
     }
 
@@ -1685,9 +1768,57 @@ export class Renderer {
     }
     if (!isIndoor) {
       this.drawFireflies(ctx, map, time, timeSnap.season);
-      // 9b. Stage 3A: Day 14 Grand Seasonal Festival decorations (bunting, river lanterns, gala garlands)
-      if (timeSnap.day === 14 && !isMines && !isCatacombs && map.id !== 'sewers') {
+      // 9b. Stage 3A: Day 14 Grand Seasonal Festival OR Phase 3D Permanent Square Revitalization bunting/lanterns!
+      const squareRevitalized = Boolean(
+        map.id === 'square' && stage11b2?.completedValleyProjects?.includes('greenhouse_square')
+      );
+      const renaissanceLit = Boolean(
+        stage11b2?.completedValleyProjects?.includes('mist_seal_lighthouse')
+      );
+      if (
+        (timeSnap.day === 14 || squareRevitalized || (renaissanceLit && map.id === 'square')) &&
+        !isMines &&
+        !isCatacombs &&
+        map.id !== 'sewers'
+      ) {
         this.drawFestivalDecorations(ctx, map, timeSnap.season, time);
+      }
+      // 9c. Phase 3D: Valley Bridge & Roads Renewal illuminated evening road glow
+      if (
+        isTwilightOrNight &&
+        stage11b2?.completedValleyProjects?.includes('valley_bridges_roads') &&
+        (map.id === 'farm' || map.id === 'square' || map.id === 'woods' || map.id === 'swamp')
+      ) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const roadGlow = ctx.createRadialGradient(
+          player.x,
+          player.y,
+          12,
+          player.x,
+          player.y,
+          140
+        );
+        roadGlow.addColorStop(0, 'rgba(244, 206, 118, 0.14)');
+        roadGlow.addColorStop(1, 'rgba(244, 206, 118, 0)');
+        ctx.fillStyle = roadGlow;
+        ctx.fillRect(player.x - 140, player.y - 140, 280, 280);
+        ctx.restore();
+      }
+      // 9d. Phase 3D: Celebratory Golden Fireworks particles on Project Completion
+      const fireworks = stage11b2?.celebrationFireworks;
+      if (fireworks && fireworks.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const fw of fireworks) {
+          const alpha = Math.max(0, fw.life / fw.maxLife);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = fw.color;
+          ctx.beginPath();
+          ctx.arc(fw.x, fw.y, fw.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
       // 10. Drifting low fog (#5B587A) intensified smoothly during twilight, night & Fog weather
       this.drawEdgeFog(ctx, map, time, fogMultiplier);
@@ -3496,6 +3627,70 @@ export class Renderer {
       case 'oficina-engenheiro':
         this.drawHdBuildingProp(ctx, 'buildingOficinaEngenheiro', prop.x, prop.y, prop.w, prop.h);
         break;
+      case 'pet-display-dog': {
+        const cx = Math.round(prop.x + prop.w * 0.5);
+        const by = Math.round(prop.y + prop.h - 4);
+        const bob = Math.sin(time * 4.2) * 1.4;
+        ctx.fillStyle = 'rgba(20, 24, 32, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(cx, by, 12, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const dogSheet = this.assets.getImage('animalCachorroSheet');
+        const dogImg = this.assets.getImage('animalCachorro');
+        if (dogSheet && dogSheet.naturalWidth > 0) {
+          const fw = Math.floor(dogSheet.naturalWidth / 4);
+          const fh = Math.floor(dogSheet.naturalHeight / 4);
+          const frame = Math.floor(time * 2.2) % 2;
+          AssetManager.drawCrisp(ctx, dogSheet, frame * fw, 0, fw, fh, cx - 18, Math.round(by - 32 + bob), 36, 36);
+        } else if (dogImg && dogImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(ctx, dogImg, 0, 0, dogImg.naturalWidth, dogImg.naturalHeight, cx - 17, Math.round(by - 32 + bob), 34, 34);
+        }
+        break;
+      }
+      case 'pet-display-cat': {
+        const cx = Math.round(prop.x + prop.w * 0.5);
+        const by = Math.round(prop.y + prop.h - 4);
+        const bob = Math.sin(time * 3.6 + 1.1) * 1.2;
+        ctx.fillStyle = 'rgba(20, 24, 32, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(cx, by, 11, 3.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const catSheet = this.assets.getImage('animalGatoSheet');
+        const catImg = this.assets.getImage('animalGatoFazenda');
+        if (catSheet && catSheet.naturalWidth > 0) {
+          const fw = Math.floor(catSheet.naturalWidth / 4);
+          const fh = Math.floor(catSheet.naturalHeight / 4);
+          const frame = Math.floor(time * 2) % 2;
+          AssetManager.drawCrisp(ctx, catSheet, frame * fw, 0, fw, fh, cx - 17, Math.round(by - 30 + bob), 34, 34);
+        } else if (catImg && catImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(ctx, catImg, 0, 0, catImg.naturalWidth, catImg.naturalHeight, cx - 16, Math.round(by - 30 + bob), 32, 32);
+        }
+        break;
+      }
+      case 'pet-display-parrot': {
+        const cx = Math.round(prop.x + prop.w * 0.5);
+        const by = Math.round(prop.y + prop.h - 2);
+        const wingBob = Math.sin(time * 5.2) * 1.6;
+        // Wooden perch stand
+        ctx.fillStyle = '#5C3A21';
+        ctx.fillRect(cx - 2, by - 22, 4, 22);
+        ctx.fillRect(cx - 10, by - 22, 20, 3);
+        ctx.fillRect(cx - 8, by - 2, 16, 3);
+        // Vibrant emerald parrot with golden crest
+        ctx.fillStyle = '#2ECC71';
+        ctx.beginPath();
+        ctx.ellipse(cx, by - 28 + wingBob, 6, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1E9E56';
+        ctx.fillRect(cx - 5, by - 28 + Math.round(wingBob), 4, 7);
+        ctx.fillStyle = '#F2C94C';
+        ctx.fillRect(cx + 3, by - 33 + Math.round(wingBob), 4, 3);
+        ctx.fillStyle = '#141B24';
+        ctx.fillRect(cx + 1, by - 33 + Math.round(wingBob), 2, 2);
+        ctx.fillStyle = '#3FE0A0';
+        ctx.fillRect(cx - 3, by - 20 + Math.round(wingBob), 3, 7);
+        break;
+      }
       case 'marcos':
         this.drawNpcSheetSprite(
           ctx,
@@ -3634,38 +3829,59 @@ export class Renderer {
         const dy = Math.round(prop.y);
         const dw = Math.round(prop.w);
         const dh = Math.round(prop.h);
+        const shipyardImg = this.assets.getImage('buildingEstaleiroRio');
         ctx.save();
-        // Cedar river pier planks extending over the southern riverbank
-        ctx.fillStyle = '#4B3220';
-        ctx.fillRect(dx + 8, dy + 8, dw - 16, dh - 14);
-        for (let px = dx + 10; px < dx + dw - 12; px += 9) {
-          ctx.fillStyle = '#7D5436';
-          ctx.fillRect(px, dy + 10, 7, dh - 18);
+        if (shipyardImg && shipyardImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            shipyardImg,
+            0,
+            0,
+            shipyardImg.naturalWidth,
+            shipyardImg.naturalHeight,
+            dx - 18,
+            dy - 46,
+            dw + 36,
+            dh + 48
+          );
+        } else {
+          // Cedar River Shipyard boathouse + timber jetty + warm harbor lantern
+          ctx.fillStyle = '#4B3220';
+          ctx.fillRect(dx + 6, dy + 6, dw - 12, dh - 12);
+          for (let px = dx + 8; px < dx + dw - 10; px += 9) {
+            ctx.fillStyle = '#7D5436';
+            ctx.fillRect(px, dy + 8, 7, dh - 16);
+          }
+          // Timber boathouse roof on the north half of the dock
+          ctx.fillStyle = '#2B3A42';
+          ctx.beginPath();
+          ctx.moveTo(dx + 6, dy + 14);
+          ctx.lineTo(dx + dw * 0.5, dy - 16);
+          ctx.lineTo(dx + dw - 6, dy + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#D9B45B';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          // Corner pilings with warm brass lantern post
+          for (const [px, py] of [
+            [dx + 6, dy + 6],
+            [dx + dw - 14, dy + 6],
+            [dx + 6, dy + dh - 14],
+            [dx + dw - 14, dy + dh - 14],
+          ]) {
+            ctx.fillStyle = '#3B2516';
+            ctx.fillRect(px, py, 8, 12);
+            ctx.fillStyle = '#D9B45B';
+            ctx.fillRect(px + 1, py, 6, 3);
+          }
+          // Glowing shipyard lantern
+          const pulse = 0.65 + 0.25 * Math.sin(time * 3.1);
+          ctx.fillStyle = `rgba(244, 206, 118, ${pulse.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(dx + dw - 10, dy + 4, 5, 0, Math.PI * 2);
+          ctx.fill();
         }
-        // Corner pilings with brass lantern post
-        for (const [px, py] of [
-          [dx + 8, dy + 6],
-          [dx + dw - 16, dy + 6],
-          [dx + 8, dy + dh - 16],
-          [dx + dw - 16, dy + dh - 16],
-        ]) {
-          ctx.fillStyle = '#3B2516';
-          ctx.fillRect(px, py, 8, 12);
-          ctx.fillStyle = '#C9A45A';
-          ctx.fillRect(px + 1, py, 6, 3);
-        }
-        // Moored wooden river skiff bobbing gently at the dock
-        const bob = Math.sin(time * 2.4) * 1.8;
-        ctx.fillStyle = '#8F5B36';
-        ctx.beginPath();
-        ctx.ellipse(dx + dw * 0.5, dy + dh - 2 + bob, 26, 9, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#5C3A21';
-        ctx.beginPath();
-        ctx.ellipse(dx + dw * 0.5, dy + dh - 3 + bob, 19, 5.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#E8D8B8';
-        ctx.fillRect(dx + dw * 0.5 - 12, dy + dh - 6 + bob, 24, 3);
         ctx.restore();
         break;
       }
@@ -4303,6 +4519,31 @@ export class Renderer {
   }
 
   private drawWell(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const pocoSiloImg = this.assets.getImage('buildingPocoESilo');
+    if (pocoSiloImg && pocoSiloImg.naturalWidth > 0) {
+      const drawW = 104;
+      const drawH = Math.round((drawW * pocoSiloImg.naturalHeight) / pocoSiloImg.naturalWidth);
+      const drawX = Math.round(x + 32 - drawW * 0.5);
+      const drawY = Math.round(y + 72 - drawH);
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(x + 32, y + 66, 42, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      AssetManager.drawCrisp(
+        ctx,
+        pocoSiloImg,
+        0,
+        0,
+        pocoSiloImg.naturalWidth,
+        pocoSiloImg.naturalHeight,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      return;
+    }
+
     // Shadow
     ctx.fillStyle = 'rgba(27, 42, 56, 0.45)';
     ctx.fillRect(x + 8, y + 60, 48, 12);
@@ -7491,38 +7732,87 @@ export class Renderer {
       }
     }
 
-    // Render equipped wearable cosmetic accessory (Straw Hat, Mist Cloak, Emerald Aura, Solar Crown)
+    // Render equipped wearable cosmetic accessory (Straw Hat, Witch Hat, Winged Boots, Emerald Amulet, Mist Cloak, Emerald Aura, Solar Crown)
     const accId = this.currentCosmetics?.equipped.acessorio ?? null;
-    if (accId) {
-      const accDef = getCosmeticById(accId);
-      const headOffsetY = isMounted ? footY - 62 + gallopBob : footY - (this.currentRenderIsIndoor ? 68 : 54);
-      if (accDef?.accessoryKind === 'emerald_aura') {
+    const accDef = accId ? getCosmeticById(accId) : null;
+    const headOffsetY = isMounted ? footY - 62 + gallopBob : footY - (this.currentRenderIsIndoor ? 68 : 54);
+    const drawHatPng = (assetKey: AssetKey, size = 26, yShift = -6) => {
+      const hatImg = this.assets.getImage(assetKey);
+      if (hatImg && hatImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          hatImg,
+          0,
+          0,
+          hatImg.naturalWidth,
+          hatImg.naturalHeight,
+          Math.round(footX - size * 0.5),
+          Math.round(headOffsetY + yShift),
+          size,
+          size
+        );
+        return true;
+      }
+      return false;
+    };
+
+    if (accDef) {
+      if (accDef.accessoryKind === 'emerald_aura' || accDef.accessoryKind === 'emerald_shadow_amulet') {
         const pulse = 0.45 + 0.35 * Math.sin(time * 3.8);
         ctx.save();
         const grad = ctx.createRadialGradient(footX, footY - 22, 4, footX, footY - 22, 28);
-        grad.addColorStop(0, `rgba(63, 224, 160, ${(0.28 * pulse).toFixed(2)})`);
+        grad.addColorStop(0, `rgba(63, 224, 160, ${(0.3 * pulse).toFixed(2)})`);
         grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(footX, footY - 22, 28, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = `rgba(180, 255, 225, ${(0.85 * pulse).toFixed(2)})`;
+        ctx.fillStyle = `rgba(180, 255, 225, ${(0.88 * pulse).toFixed(2)})`;
         const orbitX = Math.round(footX + Math.cos(time * 2.8) * 16);
         const orbitY = Math.round(footY - 24 + Math.sin(time * 2.8) * 6);
         ctx.fillRect(orbitX, orbitY, 3, 3);
         ctx.restore();
-      } else if (accDef?.accessoryKind === 'straw_hat') {
+      } else if (accDef.accessoryKind === 'straw_hat') {
+        if (!drawHatPng('accChapeuPalha', this.currentRenderIsIndoor ? 34 : 26, this.currentRenderIsIndoor ? -10 : -8)) {
+          ctx.save();
+          ctx.fillStyle = '#D9B15E';
+          ctx.beginPath();
+          ctx.ellipse(footX, headOffsetY + 6, 13, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#C69742';
+          ctx.fillRect(footX - 7, headOffsetY - 1, 14, 7);
+          ctx.fillStyle = '#A63A32';
+          ctx.fillRect(footX - 7, headOffsetY + 3, 14, 2);
+          ctx.restore();
+        }
+      } else if (accDef.accessoryKind === 'witch_hat') {
+        if (!drawHatPng('accChapeuBruxo', this.currentRenderIsIndoor ? 36 : 28, this.currentRenderIsIndoor ? -16 : -13)) {
+          ctx.save();
+          ctx.fillStyle = '#2A2344';
+          ctx.beginPath();
+          ctx.ellipse(footX, headOffsetY + 5, 13, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(footX - 7, headOffsetY + 4);
+          ctx.lineTo(footX + 7, headOffsetY + 4);
+          ctx.lineTo(footX + 1, headOffsetY - 12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#3FE0A0';
+          ctx.fillRect(footX - 6, headOffsetY + 2, 12, 2);
+          ctx.restore();
+        }
+      } else if (accDef.accessoryKind === 'winged_boots' && !isMounted) {
+        const flap = Math.sin(time * 8) * 1.4;
         ctx.save();
-        ctx.fillStyle = '#D9B15E';
-        ctx.beginPath();
-        ctx.ellipse(footX, headOffsetY + 6, 13, 4.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#C69742';
-        ctx.fillRect(footX - 7, headOffsetY - 1, 14, 7);
-        ctx.fillStyle = '#A63A32';
-        ctx.fillRect(footX - 7, headOffsetY + 3, 14, 2);
+        ctx.fillStyle = '#7A4E2D';
+        ctx.fillRect(footX - 7, footY - 6, 5, 5);
+        ctx.fillRect(footX + 2, footY - 6, 5, 5);
+        ctx.fillStyle = '#FFF0B8';
+        ctx.fillRect(footX - 10, Math.round(footY - 7 + flap), 4, 3);
+        ctx.fillRect(footX + 6, Math.round(footY - 7 - flap), 4, 3);
         ctx.restore();
-      } else if (accDef?.accessoryKind === 'solar_crown') {
+      } else if (accDef.accessoryKind === 'solar_crown') {
         ctx.save();
         ctx.fillStyle = '#F2C94C';
         ctx.fillRect(footX - 7, headOffsetY + 2, 14, 3);
@@ -7532,7 +7822,7 @@ export class Renderer {
         ctx.fillStyle = '#3FE0A0';
         ctx.fillRect(footX - 1, headOffsetY + 2, 2, 2);
         ctx.restore();
-      } else if (accDef?.accessoryKind === 'mist_cloak') {
+      } else if (accDef.accessoryKind === 'mist_cloak') {
         ctx.save();
         ctx.fillStyle = 'rgba(42, 74, 96, 0.72)';
         ctx.beginPath();
@@ -7565,60 +7855,132 @@ export class Renderer {
     // Visible 6-slot RPG Equipment overlays directly on the overworld protagonist!
     if (this.currentEquipment) {
       const eq = this.currentEquipment;
-      const headY = footY - 46;
-      const torsoY = footY - 26;
+      const headY = headOffsetY + 4;
+      const torsoY = footY - (this.currentRenderIsIndoor ? 34 : 26);
       ctx.save();
       if (eq.amulet) {
-        const amColor =
-          eq.amulet === 'gear_occult_amulet'
-            ? '#B469F5'
-            : eq.amulet === 'gear_amulet_mist'
-            ? '#3FE0A0'
-            : '#F2C94C';
-        const pulse = 0.55 + 0.35 * Math.sin(time * 4.2);
+        const isEmeraldShadow = eq.amulet === 'gear_shadow_emerald_amulet';
+        const amColor = isEmeraldShadow
+          ? '#3FE0A0'
+          : eq.amulet === 'gear_occult_amulet'
+          ? '#B469F5'
+          : eq.amulet === 'gear_amulet_mist'
+          ? '#3FE0A0'
+          : '#F2C94C';
+        const pulse = 0.55 + 0.4 * Math.sin(time * 4.4);
+        if (isEmeraldShadow) {
+          const glow = ctx.createRadialGradient(footX, torsoY + 3, 1, footX, torsoY + 3, 16);
+          glow.addColorStop(0, `rgba(63, 224, 160, ${(0.42 * pulse).toFixed(2)})`);
+          glow.addColorStop(1, 'rgba(63, 224, 160, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(footX, torsoY + 3, 16, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = amColor;
         ctx.globalAlpha = pulse;
         ctx.beginPath();
-        ctx.arc(footX, torsoY + 3, 2.6, 0, Math.PI * 2);
+        ctx.arc(footX, torsoY + 3, isEmeraldShadow ? 3.2 : 2.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
       }
+      // Subtle shoulder/collar accent for armored/gala outfits (spritesheet tunic is already recolored 100%)
       if (eq.armor) {
-        const plateColor = eq.armor === 'gear_armor_plate' ? '#9EB4C8' : '#8C6239';
-        const trim = eq.armor === 'gear_armor_plate' ? '#E4EEF7' : '#D9B45B';
-        ctx.fillStyle = plateColor;
-        ctx.fillRect(footX - 7, torsoY, 14, 8);
+        const trim =
+          eq.armor === 'gear_crystal_armor'
+            ? '#7FFFD4'
+            : eq.armor === 'gear_royal_gala'
+            ? '#F2C94C'
+            : eq.armor === 'gear_gothic_coat'
+            ? '#C0A464'
+            : eq.armor === 'gear_armor_plate'
+            ? '#E4EEF7'
+            : '#D9B45B';
         ctx.fillStyle = trim;
-        ctx.fillRect(footX - 7, torsoY, 14, 1.5);
+        ctx.fillRect(footX - 8, torsoY - 1, 4, 2);
+        ctx.fillRect(footX + 4, torsoY - 1, 4, 2);
+        if (eq.armor === 'gear_crystal_armor') {
+          const shimmer = 0.45 + 0.4 * Math.sin(time * 4.5);
+          ctx.fillStyle = `rgba(127, 255, 212, ${shimmer.toFixed(2)})`;
+          ctx.fillRect(footX - 6, torsoY + 1, 2, 4);
+          ctx.fillRect(footX + 4, torsoY + 1, 2, 4);
+        }
       }
-      if (eq.boots) {
-        ctx.fillStyle = eq.boots === 'gear_boots_iron' ? '#70859B' : '#3FE0A0';
-        ctx.fillRect(footX - 6, footY - 5, 4, 4);
-        ctx.fillRect(footX + 2, footY - 5, 4, 4);
+      if (eq.boots && !isMounted) {
+        if (eq.boots === 'gear_winged_boots') {
+          const flap = Math.sin(time * 8.5) * 1.5;
+          ctx.fillStyle = '#7A4E2D';
+          ctx.fillRect(footX - 7, footY - 6, 5, 5);
+          ctx.fillRect(footX + 2, footY - 6, 5, 5);
+          ctx.fillStyle = '#FFF0B8';
+          ctx.fillRect(footX - 10, Math.round(footY - 7 + flap), 4, 3);
+          ctx.fillRect(footX + 6, Math.round(footY - 7 - flap), 4, 3);
+        } else {
+          ctx.fillStyle = eq.boots === 'gear_boots_iron' ? '#70859B' : '#3FE0A0';
+          ctx.fillRect(footX - 6, footY - 5, 4, 4);
+          ctx.fillRect(footX + 2, footY - 5, 4, 4);
+        }
       }
       if (eq.weapon && !(player.actionTool && player.actionTimer > 0)) {
-        const wColor =
-          eq.weapon === 'gear_shadow_blade'
-            ? '#9B5DE5'
-            : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff'
-            ? '#3FE0A0'
-            : eq.weapon === 'gear_sword_iron'
-            ? '#CBD8E6'
-            : '#D9A760';
-        const sideOffset = player.facing === 'west' ? -9 : 9;
-        ctx.fillStyle = wColor;
-        ctx.fillRect(footX + sideOffset - 1, torsoY - 5, 2.5, 13);
-        ctx.fillStyle = '#D9B45B';
-        ctx.fillRect(footX + sideOffset - 3, torsoY + 6, 6.5, 2);
+        const weaponPngMap: Partial<Record<string, AssetKey>> = {
+          gear_forest_bow: 'weaponArcoBosque',
+          gear_shadow_blade: 'weaponAdagaSombras',
+          gear_solar_sword: 'weaponEspadaSolarMitica',
+          gear_sword_mist: 'gearSwordMist',
+          gear_mist_staff: 'gearCajadoBruma',
+          gear_war_hammer: 'gearMarteloGuerra',
+          gear_sword_iron: 'uiSword',
+        };
+        const wKey = weaponPngMap[eq.weapon];
+        const wImg = wKey ? this.assets.getImage(wKey) : null;
+        const sideOffset = player.facing === 'west' ? -13 : 9;
+        if (wImg && wImg.naturalWidth > 0) {
+          const wSize = this.currentRenderIsIndoor ? 22 : 18;
+          AssetManager.drawCrisp(
+            ctx,
+            wImg,
+            0,
+            0,
+            wImg.naturalWidth,
+            wImg.naturalHeight,
+            Math.round(footX + sideOffset - wSize * 0.35),
+            Math.round(torsoY - 5),
+            wSize,
+            wSize
+          );
+        } else {
+          const wColor =
+            eq.weapon === 'gear_shadow_blade'
+              ? '#9B5DE5'
+              : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff'
+              ? '#3FE0A0'
+              : eq.weapon === 'gear_sword_iron'
+              ? '#CBD8E6'
+              : '#D9A760';
+          ctx.fillStyle = wColor;
+          ctx.fillRect(footX + sideOffset - 1, torsoY - 5, 2.5, 13);
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(footX + sideOffset - 3, torsoY + 6, 6.5, 2);
+        }
       }
-      if (eq.helmet) {
-        ctx.fillStyle = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
-        ctx.beginPath();
-        ctx.arc(footX, headY + 4, 7.5, Math.PI, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#D9B45B';
-        ctx.fillRect(footX - 7, headY + 3, 14, 1.8);
+      if (eq.helmet && accDef?.accessoryKind !== 'straw_hat' && accDef?.accessoryKind !== 'witch_hat') {
+        const drawnPngHat =
+          eq.helmet === 'gear_straw_hat'
+            ? drawHatPng('accChapeuPalha', this.currentRenderIsIndoor ? 34 : 26, this.currentRenderIsIndoor ? -10 : -8)
+            : eq.helmet === 'gear_witch_hat'
+            ? drawHatPng('accChapeuBruxo', this.currentRenderIsIndoor ? 36 : 28, this.currentRenderIsIndoor ? -16 : -13)
+            : eq.helmet === 'gear_helmet_iron'
+            ? drawHatPng('gearHelmetIron', this.currentRenderIsIndoor ? 28 : 22, this.currentRenderIsIndoor ? -8 : -6)
+            : false;
+        if (!drawnPngHat) {
+          ctx.fillStyle = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
+          ctx.beginPath();
+          ctx.arc(footX, headY + 4, 7.5, Math.PI, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(footX - 7, headY + 3, 14, 1.8);
+        }
       }
       ctx.restore();
     }
@@ -7670,15 +8032,97 @@ export class Renderer {
     const tool = player.actionTool;
     if (!tool || player.actionTimer <= 0) return;
 
-    const toolAssetMap: Record<NonNullable<Player['actionTool']>, AssetKey> = {
-      hoe: 'uiHoe',
-      watering_can: 'uiWateringCan',
-      axe: 'uiAxe',
-      iron_pickaxe: 'uiPickaxe',
-      rusty_sword: 'uiSword',
-      fishing_rod: 'uiFishingRod',
-    };
-    const img = this.assets.getImage(toolAssetMap[tool]);
+    const lvMap = this.currentToolLevels;
+    let resolvedKey: AssetKey = 'uiSword';
+    let materialFilter = 'none';
+    let isBowAction = false;
+    let activeWeaponId: string | null = null;
+
+    if (tool === 'hoe') {
+      const lv = lvMap?.hoe ?? 1;
+      resolvedKey = lv <= 1 ? 'toolEnxadaMadeira' : 'toolEnxadaFerro';
+      materialFilter =
+        lv === 2 ? 'saturate(0.35) brightness(0.92)'
+        : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+        : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(115deg) saturate(2.0) brightness(1.12)'
+        : 'none';
+    } else if (tool === 'axe') {
+      const lv = lvMap?.axe ?? 1;
+      resolvedKey = lv <= 1 ? 'toolMachadoMadeira' : 'toolMachadoFerro';
+      materialFilter =
+        lv === 2 ? 'saturate(0.35) brightness(0.92)'
+        : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+        : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(235deg) saturate(1.5) brightness(0.84) contrast(1.25)'
+        : 'none';
+    } else if (tool === 'iron_pickaxe') {
+      const lv = lvMap?.iron_pickaxe ?? 1;
+      resolvedKey = lv <= 1 ? 'toolPicaretaMadeira' : 'toolPicaretaFerro';
+      materialFilter =
+        lv === 2 ? 'saturate(0.35) brightness(0.92)'
+        : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+        : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(115deg) saturate(2.1) brightness(1.14)'
+        : 'none';
+    } else if (tool === 'watering_can') {
+      const lv = lvMap?.watering_can ?? 1;
+      resolvedKey = lv <= 1 ? 'toolRegadorMadeira' : 'toolRegadorCobre';
+      materialFilter =
+        lv === 2 ? 'saturate(0.3) brightness(0.94)'
+        : lv === 4 ? 'saturate(0.25) brightness(1.12)'
+        : lv === 5 ? 'sepia(0.85) hue-rotate(12deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(100deg) saturate(2.0) brightness(1.08)'
+        : 'none';
+    } else if (tool === 'fishing_rod') {
+      resolvedKey = 'uiFishingRod';
+    } else if (tool === 'rusty_sword') {
+      const eqItem = this.currentEquippedItemId;
+      const wSlot = this.currentEquipment?.weapon ?? null;
+      activeWeaponId =
+        eqItem === 'gear_forest_bow' ||
+        eqItem === 'gear_shadow_blade' ||
+        eqItem === 'gear_solar_sword' ||
+        eqItem === 'gear_sword_mist' ||
+        eqItem === 'gear_mist_staff' ||
+        eqItem === 'gear_war_hammer' ||
+        eqItem === 'gear_sword_iron'
+          ? eqItem
+          : wSlot;
+      isBowAction = activeWeaponId === 'gear_forest_bow';
+      if (activeWeaponId === 'gear_forest_bow') {
+        resolvedKey = 'weaponArcoBosque';
+      } else if (activeWeaponId === 'gear_shadow_blade') {
+        resolvedKey = 'weaponAdagaSombras';
+      } else if (activeWeaponId === 'gear_solar_sword') {
+        resolvedKey = 'weaponEspadaSolarMitica';
+      } else if (activeWeaponId === 'gear_sword_mist') {
+        resolvedKey = 'gearSwordMist';
+      } else if (activeWeaponId === 'gear_mist_staff') {
+        resolvedKey = 'gearCajadoBruma';
+      } else if (activeWeaponId === 'gear_war_hammer') {
+        resolvedKey = 'gearMarteloGuerra';
+      } else {
+        const swordLv = lvMap?.rusty_sword ?? 1;
+        resolvedKey = swordLv <= 1 ? 'weaponEspadaMadeira' : 'uiSword';
+      }
+    }
+
+    const img =
+      this.assets.getImage(resolvedKey) ??
+      this.assets.getImage(
+        tool === 'hoe'
+          ? 'uiHoe'
+          : tool === 'watering_can'
+          ? 'uiWateringCan'
+          : tool === 'axe'
+          ? 'uiAxe'
+          : tool === 'iron_pickaxe'
+          ? 'uiPickaxe'
+          : tool === 'fishing_rod'
+          ? 'uiFishingRod'
+          : 'uiSword'
+      );
     if (!img) return;
 
     const p = player.getActionProgress();
@@ -7700,7 +8144,10 @@ export class Renderer {
     let angle = 0;
     const toolSize = tool === 'rusty_sword' || tool === 'fishing_rod' ? 24 : 21;
 
-    if (tool === 'rusty_sword') {
+    if (isBowAction) {
+      // Steady ranged draw & release recoil
+      angle = (-12 + 16 * Math.sin(p * Math.PI)) * (Math.PI / 180);
+    } else if (tool === 'rusty_sword') {
       // Sweeping slash arc from -60° to +75°
       const eased = 1 - Math.pow(1 - p, 2.4);
       angle = (-60 + 135 * eased) * (Math.PI / 180);
@@ -7730,25 +8177,33 @@ export class Renderer {
     if (isLeft) {
       ctx.scale(-1, 1);
     }
-    if (dir === 'south' && tool === 'rusty_sword') {
+    if (dir === 'south' && tool === 'rusty_sword' && !isBowAction) {
       ctx.rotate(Math.PI * 0.35 + angle);
-    } else if (dir === 'north' && tool === 'rusty_sword') {
+    } else if (dir === 'north' && tool === 'rusty_sword' && !isBowAction) {
       ctx.rotate(-Math.PI * 0.55 + angle);
     } else {
       ctx.rotate(angle);
     }
 
     // Subtle sword motion smear arc while slashing
-    if (tool === 'rusty_sword' && p > 0.12 && p < 0.82) {
-      const trailAlpha = Math.sin(p * Math.PI) * 0.55;
-      ctx.strokeStyle = `rgba(255, 240, 184, ${trailAlpha.toFixed(2)})`;
-      ctx.lineWidth = 3;
+    if (tool === 'rusty_sword' && !isBowAction && p > 0.12 && p < 0.82) {
+      const trailAlpha = Math.sin(p * Math.PI) * 0.62;
+      ctx.strokeStyle =
+        activeWeaponId === 'gear_shadow_blade'
+          ? `rgba(192, 132, 252, ${trailAlpha.toFixed(2)})`
+          : activeWeaponId === 'gear_solar_sword'
+          ? `rgba(255, 226, 122, ${trailAlpha.toFixed(2)})`
+          : `rgba(255, 240, 184, ${trailAlpha.toFixed(2)})`;
+      ctx.lineWidth = activeWeaponId === 'gear_solar_sword' ? 4 : 3;
       ctx.beginPath();
-      ctx.arc(0, 0, toolSize * 0.82, -1.05, -0.15);
+      ctx.arc(0, 0, toolSize * 0.84, -1.05, -0.15);
       ctx.stroke();
     }
 
     // Draw real tool PNG anchored at handle grip (bottom-left of icon)
+    if (materialFilter !== 'none') {
+      ctx.filter = materialFilter;
+    }
     ctx.drawImage(
       img,
       0,
@@ -7760,6 +8215,7 @@ export class Renderer {
       toolSize,
       toolSize
     );
+    ctx.filter = 'none';
 
     // Animated water stream droplets pouring directly from watering can spout
     if (tool === 'watering_can' && p > 0.15 && p < 0.88) {
@@ -9361,24 +9817,36 @@ export class Renderer {
     const weaponSkinId = this.currentCosmetics?.equipped.armamento_visual ?? null;
     const weaponGlowHex = weaponSkinId ? getCosmeticById(weaponSkinId)?.weaponGlowHex : undefined;
 
-    ctx.strokeStyle = weaponGlowHex
+    const isDagger = slash.style === 'dagger';
+    const isSolar = slash.style === 'solar';
+    const arcRadius = isSolar ? 31 : isDagger ? 22 : 26;
+
+    ctx.strokeStyle = isDagger
+      ? `rgba(192, 132, 252, ${alpha.toFixed(2)})`
+      : isSolar
+      ? `rgba(255, 226, 122, ${alpha.toFixed(2)})`
+      : weaponGlowHex
       ? weaponGlowHex
       : slash.isCrit
       ? `rgba(232, 168, 73, ${alpha.toFixed(2)})`
       : `rgba(255, 240, 184, ${alpha.toFixed(2)})`;
-    ctx.globalAlpha = weaponGlowHex ? alpha : 1;
-    ctx.lineWidth = slash.isCrit ? 5 : 4;
+    ctx.globalAlpha = !isDagger && !isSolar && weaponGlowHex ? alpha : 1;
+    ctx.lineWidth = isSolar ? 6 : slash.isCrit ? 5 : isDagger ? 3 : 4;
     ctx.beginPath();
-    ctx.arc(0, 0, 26, angle - 0.95 + progress * 0.35, angle + 0.95 + progress * 0.35);
+    ctx.arc(0, 0, arcRadius, angle - 0.95 + progress * 0.35, angle + 0.95 + progress * 0.35);
     ctx.stroke();
 
-    ctx.strokeStyle = weaponGlowHex
+    ctx.strokeStyle = isDagger
+      ? `rgba(235, 210, 255, ${(alpha * 0.85).toFixed(2)})`
+      : isSolar
+      ? `rgba(255, 250, 220, ${(alpha * 0.9).toFixed(2)})`
+      : weaponGlowHex
       ? '#FFFFFF'
       : `rgba(63, 224, 160, ${(alpha * 0.75).toFixed(2)})`;
-    ctx.globalAlpha = alpha * 0.78;
-    ctx.lineWidth = 2;
+    ctx.globalAlpha = alpha * 0.82;
+    ctx.lineWidth = isSolar ? 3 : 2;
     ctx.beginPath();
-    ctx.arc(0, 0, 31, angle - 0.8 + progress * 0.35, angle + 0.8 + progress * 0.35);
+    ctx.arc(0, 0, arcRadius + 5, angle - 0.8 + progress * 0.35, angle + 0.8 + progress * 0.35);
     ctx.stroke();
     ctx.restore();
   }
@@ -9451,6 +9919,10 @@ export class Renderer {
     proj: MistProjectileEntity,
     time: number
   ): void {
+    if (proj.kind === 'forest_arrow') {
+      this.drawForestArrow(ctx, proj.x, proj.y, proj.vx, proj.vy, time);
+      return;
+    }
     const cx = Math.round(proj.x);
     const cy = Math.round(proj.y - 8);
     const pulse = 0.8 + 0.2 * Math.sin(time * 24);
@@ -9467,6 +9939,56 @@ export class Renderer {
     ctx.fillRect(cx - 3, cy - 3, 6, 6);
     ctx.fillStyle = '#3FE0A0';
     ctx.fillRect(Math.round(cx - proj.vx * 0.025) - 2, Math.round(cy - proj.vy * 0.025) - 2, 4, 4);
+    ctx.restore();
+  }
+
+  private drawForestArrow(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    time: number
+  ): void {
+    const cx = Math.round(x);
+    const cy = Math.round(y - 10);
+    const ang = Math.atan2(vy, vx);
+    const pulse = 0.85 + 0.15 * Math.sin(time * 28);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+
+    // Emerald wind streak glow
+    const grad = ctx.createLinearGradient(-16, 0, 10, 0);
+    grad.addColorStop(0, 'rgba(63, 224, 160, 0)');
+    grad.addColorStop(0.65, `rgba(63, 224, 160, ${(0.55 * pulse).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(210, 255, 234, 0.95)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-16, 0);
+    ctx.lineTo(8, 0);
+    ctx.stroke();
+
+    // Wooden-emerald shaft
+    ctx.fillStyle = '#8F6338';
+    ctx.fillRect(-10, -1, 15, 2);
+
+    // Emerald fletching feathers
+    ctx.fillStyle = '#3FE0A0';
+    ctx.fillRect(-11, -3, 4, 2);
+    ctx.fillRect(-11, 1, 4, 2);
+
+    // Luminous emerald arrowhead
+    ctx.fillStyle = '#B8FFE5';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(4, -3.5);
+    ctx.lineTo(5.5, 0);
+    ctx.lineTo(4, 3.5);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -12465,6 +12987,294 @@ export class Renderer {
     if (donatedIds.length >= 9) {
       this.drawGamerTrophy(ctx, 307, 82, time);
     }
+  }
+
+  /** Phase 3D: Small weathered wooden mooring pier marking embark/disembark spots along the river */
+  private drawRiverBoatPier(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const px = Math.round(x - 18);
+    const py = Math.round(y - 10);
+    ctx.save();
+    // Timber deck base
+    ctx.fillStyle = '#3B2516';
+    ctx.fillRect(px, py, 36, 20);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#7D5436' : '#6F482D';
+      ctx.fillRect(px + 2 + i * 8, py + 2, 7, 16);
+    }
+    // Mooring posts with brass cap & warm pier lantern
+    ctx.fillStyle = '#2B1B10';
+    ctx.fillRect(px - 2, py - 4, 5, 10);
+    ctx.fillRect(px + 33, py - 4, 5, 10);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(px - 1, py - 5, 3, 2);
+    ctx.fillRect(px + 34, py - 5, 3, 2);
+    const glow = 0.55 + 0.3 * Math.sin(time * 2.8 + x * 0.05);
+    ctx.fillStyle = `rgba(244, 206, 118, ${glow.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(px + 35, py - 6, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** Phase 3D: Hidden Waterfall Treasure Chest on the emerald rock ledge */
+  private drawWaterfallSecretChest(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    opened: boolean,
+    time: number
+  ): void {
+    const cx = Math.round(x - 12);
+    const cy = Math.round(y - 10);
+    ctx.save();
+    // Soft ground shadow
+    ctx.fillStyle = 'rgba(15, 22, 28, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 8, 14, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!opened) {
+      const shimmer = 0.28 + 0.18 * Math.sin(time * 3.6);
+      ctx.fillStyle = `rgba(63, 224, 160, ${shimmer.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(x, y - 2, 17, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Oak & gilded chest body
+    ctx.fillStyle = '#5C3820';
+    ctx.fillRect(cx, cy, 24, 16);
+    ctx.fillStyle = opened ? '#2B1B10' : '#7D4D2D';
+    ctx.fillRect(cx + 2, cy + 2, 20, 6);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cx + 0.5, cy + 0.5, 23, 15);
+    // Emerald clasp
+    ctx.fillStyle = opened ? '#7A6848' : '#3FE0A0';
+    ctx.fillRect(x - 2, cy + 6, 4, 4);
+    ctx.restore();
+  }
+
+  /** Phase 3D: Pier Lighthouse at the southern coast (illuminated with sweeping golden beam once Project 4 is built) */
+  private drawCoastalLighthouse(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    lit: boolean,
+    time: number
+  ): void {
+    const lx = Math.round(x);
+    const ly = Math.round(y);
+    ctx.save();
+    // Stone foundation
+    ctx.fillStyle = '#3B424A';
+    ctx.fillRect(lx - 18, ly + 42, 36, 14);
+    // Striped lighthouse tower
+    ctx.fillStyle = '#E8DFCC';
+    ctx.beginPath();
+    ctx.moveTo(lx - 13, ly + 44);
+    ctx.lineTo(lx - 8, ly - 16);
+    ctx.lineTo(lx + 8, ly - 16);
+    ctx.lineTo(lx + 13, ly + 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#9E2A2B';
+    ctx.fillRect(lx - 11, ly + 18, 22, 10);
+    ctx.fillRect(lx - 9, ly - 4, 18, 9);
+    // Lantern room gallery & dome
+    ctx.fillStyle = '#241E1C';
+    ctx.fillRect(lx - 11, ly - 20, 22, 4);
+    ctx.fillStyle = lit ? '#F7D674' : '#4C5663';
+    ctx.fillRect(lx - 7, ly - 32, 14, 12);
+    ctx.fillStyle = '#2B3A42';
+    ctx.beginPath();
+    ctx.moveTo(lx - 10, ly - 32);
+    ctx.lineTo(lx, ly - 44);
+    ctx.lineTo(lx + 10, ly - 32);
+    ctx.closePath();
+    ctx.fill();
+
+    if (lit) {
+      // Sweeping golden lighthouse beacon beam across the sea & pier!
+      const angle = Math.sin(time * 0.85) * 0.65 + Math.PI * 0.62;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(lx, ly - 26);
+      ctx.rotate(angle);
+      const beam = ctx.createLinearGradient(0, 0, 220, 0);
+      beam.addColorStop(0, 'rgba(255, 232, 148, 0.55)');
+      beam.addColorStop(0.55, 'rgba(232, 184, 78, 0.22)');
+      beam.addColorStop(1, 'rgba(232, 184, 78, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.lineTo(220, -44);
+      ctx.lineTo(220, 44);
+      ctx.lineTo(0, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      const halo = ctx.createRadialGradient(lx, ly - 26, 3, lx, ly - 26, 34);
+      halo.addColorStop(0, 'rgba(255, 238, 168, 0.85)');
+      halo.addColorStop(1, 'rgba(255, 238, 168, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(lx, ly - 26, 34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Phase 3D: Animated white water foam wake particles behind the sailing river boat */
+  private drawBoatWakeParticles(
+    ctx: CanvasRenderingContext2D,
+    particles: Array<{ x: number; y: number; life: number; maxLife: number; radius: number }>
+  ): void {
+    if (particles.length === 0) return;
+    ctx.save();
+    for (const p of particles) {
+      const alpha = Math.max(0, (p.life / p.maxLife) * 0.62);
+      ctx.strokeStyle = `rgba(225, 248, 250, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(p.x),
+        Math.round(p.y),
+        p.radius * (1.25 - (p.life / p.maxLife) * 0.4),
+        p.radius * 0.55,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Phase 3D: Navigable River Boat using the 4 directional HD sprites (barco_norte/sul/leste/oeste.png)
+   * with smooth cedar-and-brass handcrafted fallback when PNGs are not present on disk.
+   */
+  private drawNavigableRiverBoat(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    facing: Direction,
+    time: number,
+    seatedPlayer: Player | null,
+    lanternActive: boolean
+  ): void {
+    const bob = Math.sin(time * 3.1) * 1.9;
+    const bx = Math.round(x);
+    const by = Math.round(y + bob);
+
+    const spriteKey: AssetKey =
+      facing === 'north'
+        ? 'vehicleBarcoNorte'
+        : facing === 'south'
+        ? 'vehicleBarcoSul'
+        : facing === 'west'
+        ? 'vehicleBarcoOeste'
+        : 'vehicleBarcoLeste';
+    const boatImg = this.assets.getImage(spriteKey);
+
+    ctx.save();
+    // Rippling reflection oval under the boat hull
+    const isVert = facing === 'north' || facing === 'south';
+    ctx.strokeStyle = 'rgba(218, 246, 250, 0.52)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(bx, by + 11, isVert ? 15 : 26, isVert ? 20 : 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (boatImg && boatImg.naturalWidth > 0) {
+      const drawW = isVert ? 42 : 56;
+      const drawH = isVert ? 54 : 42;
+      AssetManager.drawCrisp(
+        ctx,
+        boatImg,
+        0,
+        0,
+        boatImg.naturalWidth,
+        boatImg.naturalHeight,
+        Math.round(bx - drawW / 2),
+        Math.round(by - drawH / 2),
+        drawW,
+        drawH
+      );
+    } else {
+      // Handcrafted curved cedar wooden river boat oriented in all 4 directions
+      ctx.fillStyle = '#3B2314';
+      ctx.beginPath();
+      if (isVert) {
+        ctx.ellipse(bx, by, 14, 24, 0, 0, Math.PI * 2);
+      } else {
+        ctx.ellipse(bx, by, 25, 12, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      ctx.fillStyle = '#8F5A34';
+      ctx.beginPath();
+      if (isVert) {
+        ctx.ellipse(bx, by - 1, 11.5, 21, 0, 0, Math.PI * 2);
+      } else {
+        ctx.ellipse(bx, by - 1, 22, 9.5, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      // Inner hull deck & crossbench
+      ctx.fillStyle = '#58351E';
+      ctx.beginPath();
+      if (isVert) {
+        ctx.ellipse(bx, by - 1, 8, 16, 0, 0, Math.PI * 2);
+      } else {
+        ctx.ellipse(bx, by - 1, 16, 6.5, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      ctx.fillStyle = '#B87E4E';
+      if (isVert) {
+        ctx.fillRect(bx - 8, by - 3, 16, 4);
+      } else {
+        ctx.fillRect(bx - 2, by - 7, 4, 13);
+      }
+
+      // Bow brass lantern pointing in facing direction
+      const bowX = facing === 'east' ? bx + 20 : facing === 'west' ? bx - 20 : bx;
+      const bowY = facing === 'north' ? by - 20 : facing === 'south' ? by + 18 : by - 2;
+      ctx.fillStyle = '#D9B45B';
+      ctx.beginPath();
+      ctx.arc(bowX, bowY, 3, 0, Math.PI * 2);
+      ctx.fill();
+      if (lanternActive) {
+        const g = ctx.createRadialGradient(bowX, bowY, 1, bowX, bowY, 20);
+        g.addColorStop(0, 'rgba(255, 226, 136, 0.72)');
+        g.addColorStop(1, 'rgba(255, 226, 136, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bowX, bowY, 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Draw player seated comfortably inside the boat when piloted!
+    if (seatedPlayer) {
+      const savedX = seatedPlayer.x;
+      const savedY = seatedPlayer.y;
+      seatedPlayer.x = bx;
+      seatedPlayer.y = by + 4;
+      this.drawPlayer(ctx, seatedPlayer, time, lanternActive);
+      seatedPlayer.x = savedX;
+      seatedPlayer.y = savedY;
+    }
+
+    ctx.restore();
   }
 }
 

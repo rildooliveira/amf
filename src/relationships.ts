@@ -85,24 +85,27 @@ export const RELATIONSHIP_CONFIG = {
   POINTS_PER_HEART: 100,
   MAX_HEARTS: 10,
   MAX_POINTS: 1000,
-  DATING_MIN_HEARTS: 8,
-  PROPOSAL_MIN_HEARTS: 10,
+  DATING_MIN_HEARTS: 6,
+  PROPOSAL_MIN_HEARTS: 8,
   CRIB_COST_GOLD: 300,
   SPOUSE_MORNING_ENERGY_BONUS: 15,
-  FAMILY_GESTATION_DAYS: 14,
+  FAMILY_GESTATION_DAYS: 10,
   FAMILY_QUEST_GOLD_REWARD: 500,
   FAMILY_QUEST_SEALS_REWARD: 2,
   FAMILY_QUEST_MAX_ENERGY_BONUS: 10,
 } as const;
 
 /**
- * Stage 2C Secret Romanceable Roster — EXACTLY 6 NPCs in the entire valley.
- * Their Hidden Love Bar remains strictly invisible until the player reaches 3 Friendship hearts!
+ * Romanceable Adult Villager Roster (Phase 3D Heart Scenes at 4, 6 & 8 Hearts).
+ * INVIOLABLE RULE: Dr. Matheus ('henrique') & Nurse Josélia ('joselia') NEVER have romance between each other.
  */
 export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = [
   'joselia',
-  'valentin',
+  'samira',
   'vespera',
+  'marcos',
+  'henrique',
+  'valentin',
   'helena',
   'sofia',
   'lucas',
@@ -367,7 +370,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   samira: {
     id: 'samira',
     gender: 'none',
-    romanceEligible: false,
+    romanceEligible: true,
     names: { 'pt-BR': 'Samira Brilho-da-Bruma', en: 'Samira Mist-Glow' },
     roles: {
       'pt-BR': 'Cabeleireira & Dona do Salão Brilho da Bruma',
@@ -382,7 +385,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   henrique: {
     id: 'henrique',
     gender: 'male',
-    romanceEligible: false,
+    romanceEligible: true,
     names: { 'pt-BR': 'Dr. Matheus', en: 'Dr. Matheus' },
     roles: {
       'pt-BR': 'Médico Pesquisador · Clínica Médica de Cinzaverde',
@@ -442,7 +445,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   marcos: {
     id: 'marcos',
     gender: 'male',
-    romanceEligible: false,
+    romanceEligible: true,
     names: { 'pt-BR': 'Engenheiro Marcos', en: 'Engineer Marcos' },
     roles: {
       'pt-BR': 'Engenheiro & Construtor · Oficina de Cinzaverde',

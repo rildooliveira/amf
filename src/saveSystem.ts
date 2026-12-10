@@ -6,6 +6,7 @@ import type { AttributeId, ProfessionId, SkillId } from './game/characterStats';
 import type { AchievementId } from './game/achievements';
 import type {
   ActiveFoodBuffState,
+  BoatSnapshot,
   BuildingLevels,
   ConstructionOrder,
   FishAlbumEntry,
@@ -15,6 +16,7 @@ import type {
   OwnedPetState,
   PlacedHousePlushie,
   PlacedSprinkler,
+  StoryAct,
   ToolDurabilityMap,
   ToolUpgradeLevels,
 } from './game/config';
@@ -26,6 +28,7 @@ import type { SavedMossGolem, SavedPlacedMachine } from './game/automation';
 import type { SeasonId, WeatherId } from './time';
 import type { CosmeticsState } from './cosmeticsRegistry';
 import type { FarmBlueprintId } from './data/blueprints';
+import type { ValleyProjectId } from './data/restorationProjects';
 
 export const SAVE_STORAGE_KEY = 'amf_save_v1';
 export const SAVE_SCHEMA_VERSION = 1;
@@ -175,6 +178,18 @@ export interface SaveGameData {
     activeFoodBuffs?: ActiveFoodBuffState[];
     discoveredNpcFavorites?: Record<string, ItemId[]>;
     completedNpcSecretQuests?: string[];
+    storyAct?: StoryAct;
+    introCutsceneSeen?: boolean;
+    act3PorchSceneSeen?: boolean;
+    totalHarvestsSold?: number;
+    completedValleyProjects?: ValleyProjectId[];
+    valleyProjectProgress?: Record<string, Record<string, number>>;
+    boat?: BoatSnapshot;
+    cookedRecipeIds?: string[];
+    mineFloor5Discovered?: boolean;
+    waterfallChestOpened?: boolean;
+    seenHeartEvents?: string[];
+    daysMarried?: number;
   };
   equipment?: EquipmentLoadout;
   settings?: {

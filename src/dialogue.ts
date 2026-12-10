@@ -1,6 +1,6 @@
 import { AssetKey } from './assetManager';
 import type { GenderId } from './characterCreator';
-import { Language } from './game/config';
+import { Language, StoryAct } from './game/config';
 import { ITEM_CATALOG, ItemId } from './game/farming';
 import { formatDialogue, PlayerIdentityContext } from './pronouns';
 import { GiftReactionTier, NPC_CATALOG, NpcId, ReputationKind } from './relationships';
@@ -148,8 +148,9 @@ export function buildPrologueScene01(): Record<string, DialogueNode> {
         {
           archetype: 'empathetic',
           text: {
-            'pt-BR': 'Prazer, Gideão. {Thanks} por cuidar de tudo sozinho até agora.',
-            en: 'Pleasure, Gideon. Thank you for looking after everything on your own.',
+            'pt-BR':
+              'Não me entenda mal, Gideão... só estou aqui porque perdi tudo na cidade. {Thanks} por segurar as pontas.',
+            en: "Don't get me wrong, Gideon... I'm only here because I lost everything in the city. Thank you for holding the fort.",
           },
           affinityDelta: { npcId: 'gideon', amount: 15 },
           reputationDelta: { kind: 'benefactor', amount: 5 },
@@ -158,8 +159,9 @@ export function buildPrologueScene01(): Record<string, DialogueNode> {
         {
           archetype: 'pragmatic',
           text: {
-            'pt-BR': 'Sem conversa fiada. Qual o estado das contas e das ferramentas?',
-            en: "Skip the small talk. What's the state of the accounts and the tools?",
+            'pt-BR':
+              'Assim que eu quitar minhas dívidas, talvez eu vá embora. Qual o estado das contas e das ferramentas?',
+            en: "Once I pay off my debts, I might leave. What's the state of the accounts and the tools?",
           },
           affinityDelta: { npcId: 'gideon', amount: 15 },
           reputationDelta: { kind: 'tycoon', amount: 5 },
@@ -168,8 +170,9 @@ export function buildPrologueScene01(): Record<string, DialogueNode> {
         {
           archetype: 'sarcastic',
           text: {
-            'pt-BR': 'Bela recepção. Só faltou uma banda fúnebre para combinar com a lama.',
-            en: "Lovely welcome. All that's missing is a funeral band to match the mud.",
+            'pt-BR':
+              'Esse mato todo parece trabalho demais... Só vim porque a falência não me deixou outra saída.',
+            en: 'All these weeds look like way too much work... I only came because bankruptcy left me no other way out.',
           },
           affinityDelta: { npcId: 'gideon', amount: 20 },
           nextNodeId: 'sarc_1',
@@ -2911,4 +2914,1563 @@ export function buildFestivalCelebrationDialogue(
     },
   };
 }
+
+export const STORY_ACT_META: Record<
+  StoryAct,
+  {
+    title: Record<Language, string>;
+    subtitle: Record<Language, string>;
+    goalHint: Record<Language, string>;
+  }
+> = {
+  1: {
+    title: {
+      'pt-BR': 'Ato I — Relutância e Sobrevivência',
+      en: 'Act I — Reluctance & Survival',
+    },
+    subtitle: {
+      'pt-BR': 'Chegada sem escolha após a falência na cidade.',
+      en: 'A reluctant arrival after losing everything in the city.',
+    },
+    goalHint: {
+      'pt-BR': 'Conclua 1 construção com o Engenheiro Marcos e conquiste 3♥ com 2 moradores.',
+      en: 'Complete 1 build with Engineer Marcos and reach 3♥ with 2 villagers.',
+    },
+  },
+  2: {
+    title: {
+      'pt-BR': 'Ato II — Pertencimento Crescente',
+      en: 'Act II — Growing Roots',
+    },
+    subtitle: {
+      'pt-BR': 'A desconfiança dá lugar ao orgulho pela terra e pelos amigos.',
+      en: 'Reluctance gives way to quiet pride in the land and new friendships.',
+    },
+    goalHint: {
+      'pt-BR': 'Reforme a Casa da Fazenda ou prospere com 5♥ junto aos moradores.',
+      en: 'Renovate the Farmhouse or reach 5♥ alongside the villagers.',
+    },
+  },
+  3: {
+    title: {
+      'pt-BR': 'Ato III — Lar Verdadeiro',
+      en: 'Act III — A True Home',
+    },
+    subtitle: {
+      'pt-BR': 'O sítio deixou de ser obrigação e virou sua verdadeira casa.',
+      en: 'Deep-Root Farm ceased to be an obligation and became your true home.',
+    },
+    goalHint: {
+      'pt-BR': 'Visite a varanda da Fazenda ao entardecer para uma lembrança especial.',
+      en: 'Visit the Farmhouse porch at dusk for a special reflection.',
+    },
+  },
+};
+
+export type StoryArcNpcId =
+  | 'bartolomeu'
+  | 'marcos'
+  | 'henrique'
+  | 'joselia'
+  | 'samira'
+  | 'vespera'
+  | 'shadow_merchant';
+
+export const STORY_ARC_NPC_IDS: ReadonlySet<NpcId> = new Set<NpcId>([
+  'bartolomeu',
+  'marcos',
+  'henrique',
+  'joselia',
+  'samira',
+  'vespera',
+  'shadow_merchant',
+]);
+
+/**
+ * Interactive 3-Act emotional arc dialogues (Act 1: Reluctant / Bankrupt -> Act 2: Adapting -> Act 3: True Home)
+ * for the 7 core Cinzaverde villagers. Each includes expressive player response choices & unique NPC reactions.
+ */
+export function buildStoryActNpcDialogue(
+  npcId: StoryArcNpcId,
+  storyAct: StoryAct
+): Record<string, DialogueNode> {
+  if (npcId === 'bartolomeu') {
+    if (storyAct === 1) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'bartolomeu',
+          expression: 'neutral',
+          text: {
+            'pt-BR':
+              'Ah, {name}! Vi pelas malas que a chegada da capital não foi exatamente planejada com antecedência. Como estão os primeiros dias naquele terreno tomado de mato?',
+            en: 'Ah, {name}! I could tell from your bags that leaving the capital was not exactly planned in advance. How are your first days handling that overgrown plot?',
+          },
+          choices: [
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Não me entenda mal, Prefeito — só estou aqui porque perdi tudo na cidade.',
+                en: "Don't get me wrong, Mayor—I'm only here because I lost everything in the city.",
+              },
+              affinityDelta: { npcId: 'bartolomeu', amount: 12 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'sarcastic',
+              text: {
+                'pt-BR': 'Assim que eu quitar minhas dívidas, talvez eu vá embora de Cinzaverde.',
+                en: 'As soon as I pay off my debts, I might leave Cinzaverde behind.',
+              },
+              affinityDelta: { npcId: 'bartolomeu', amount: 10 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'bartolomeu',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Ora, sinceridade rara, {name}! Pois saiba que metade dos fundadores de Cinzaverde desembarcou aqui sem um tostão no bolso. Dê uma chance à terra — ela não cobra juros abusivos como os bancos da capital.',
+            en: 'Rare honesty, {name}! Half of Cinzaverde’s founders arrived without a coin to their name. Give this soil a chance—it never charges ruinous interest like capital banks.',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'bartolomeu',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Haha! A porta da estrada fica sempre aberta, {commissioner} {name}. Mas aposto meu melhor carimbo oficial que o ritmo desta praça ainda vai fazer você rasgar a passagem de volta!',
+            en: 'Haha! The valley road is always open, {commissioner} {name}. Yet I wager my finest official stamp that the rhythm of this square will make you tear up your return ticket!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (storyAct === 2) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'bartolomeu',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Os registros da Prefeitura não mentem, {name}! A Fazenda Raiz-Funda está renascendo e até seu passo pela praça parece mais leve ultimamente.',
+            en: 'Town Hall records never lie, {name}! Deep-Root Farm is coming back to life, and even your stride across the square looks lighter lately.',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Nunca pensei que eu fosse gostar de acordar cedo para cuidar da terra.',
+                en: 'I never thought I would actually enjoy waking up early to tend the land.',
+              },
+              affinityDelta: { npcId: 'bartolomeu', amount: 15 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'A cidade grande parece tão distante agora... até esqueci do barulho de lá.',
+                en: 'The big city feels so far away now... I almost forgot all that noise.',
+              },
+              affinityDelta: { npcId: 'bartolomeu', amount: 15 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'bartolomeu',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Pois o vale retribui cada manhã de suor com paz de espírito, {name}. Alistair ficaria imensamente orgulhoso do que você está erguendo.',
+            en: 'The valley repays every early morning of honest toil with peace of mind, {name}. Alistair would be immensely proud of what you are building.',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'bartolomeu',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Viu só? Eu quase perdi meu carimbo naquela aposta... mas fico feliz demais em ver Cinzaverde ganhando espaço no seu coração!',
+            en: 'See? I almost risked my official stamp on that bet... yet I could not be happier watching Cinzaverde win a place in your heart!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'bartolomeu',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Olhe ao redor, {name}. A vila inteira prospera ao lado da Fazenda Raiz-Funda. Ainda pensa em voltar para a cidade grande algum dia?',
+          en: 'Look around, {name}. The entire town flourishes alongside Deep-Root Farm. Do you ever still think about going back to the big city?',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR':
+                'Eu vim para cá sem escolha, fugindo da falência... mas hoje não trocaria Cinzaverde por nada no mundo.',
+              en: 'I came here with no choice, running from bankruptcy... yet today I would not trade Cinzaverde for anything in the world.',
+            },
+            affinityDelta: { npcId: 'bartolomeu', amount: 20 },
+            nextNodeId: 'arc_r1',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'bartolomeu',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Essas são as palavras mais bonitas que já ouvi diante desta Prefeitura, {name}. Cinzaverde é oficialmente — e para sempre — o seu lar!',
+          en: 'Those are the finest words ever spoken before this Town Hall, {name}. Cinzaverde is officially—and forever—your home!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (npcId === 'marcos') {
+    if (storyAct === 1) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'marcos',
+          expression: 'neutral',
+          text: {
+            'pt-BR':
+              'E aí, {name}! Deu uma olhada nas placas de terreno lá no Sítio Raiz-Funda? Sei que a primeira impressão com tanta pedra e galho assusta quem acabou de chegar da cidade...',
+            en: 'Hey there, {name}! Took a look at the reserved plots back at Deep-Root Farm? I know the first impression with all those rocks and weeds can scare city newcomers...',
+          },
+          choices: [
+            {
+              archetype: 'sarcastic',
+              text: {
+                'pt-BR': 'Esse mato todo parece trabalho demais... Só estou aqui porque fali.',
+                en: 'All those weeds look like way too much work... I am only here because I went broke.',
+              },
+              affinityDelta: { npcId: 'marcos', amount: 12 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Não pretendo enraizar aqui. Quero só levantar dinheiro e pagar o que devo.',
+                en: 'I do not plan to put down roots here. I just need to earn gold and clear my debts.',
+              },
+              affinityDelta: { npcId: 'marcos', amount: 12 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'marcos',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Haha, relaxa! Já vi outros chegarem exatamente assim, jurando que não duravam uma semana. Quando a primeira tábua do galinheiro fica de pé, a cabeça muda rapidinho — conta comigo!',
+            en: 'Haha, relax! I have seen others arrive the exact same way, swearing they would not last a week. Once the first coop timber goes up, your mind shifts fast—count on me!',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'marcos',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Justo demais! Então vamos trabalhar como profissionais: me traga madeira e pedra que eu transformo seu sítio numa máquina de produzir ouro. O resto a gente vê depois!',
+            en: 'Fair enough! Then let us work like pros: bring me wood and stone and I will turn your farm into a gold-making engine. We will see about the rest later!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (storyAct === 2) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'marcos',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Olha só quem não reclama mais de calo na mão! Suas obras no sítio ficaram firmes feito rocha, {name}. Já está pegando gosto pela coisa?',
+            en: 'Look who stopped complaining about blisters! Your farm builds turned out solid as stone, {name}. Starting to enjoy it?',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Nunca pensei que eu fosse gostar tanto de ver cada parede subindo na minha terra.',
+                en: 'I never imagined enjoying watching every new wall rise on my own land this much.',
+              },
+              affinityDelta: { npcId: 'marcos', amount: 16 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'A cidade grande parece tão distante agora... aqui meu esforço realmente aparece.',
+                en: 'The big city feels so distant now... here my effort actually shows.',
+              },
+              affinityDelta: { npcId: 'marcos', amount: 15 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'marcos',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Eu avisei! Não existe prédio de vidro na capital que dê o orgulho de olhar um celeiro construído com seu próprio suor!',
+            en: 'I told you so! No glass tower in the capital gives the pride of looking at a barn built with your own sweat!',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'marcos',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Falou tudo, {name}! Quando quiser reformar a Casa completa com cozinha e quarto amplo, minha prancheta está esperando por você.',
+            en: 'Well said, {name}! Whenever you are ready to renovate the full Farmhouse with a kitchen and nursery, my drafting table is waiting.',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'marcos',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Lembra do dia em que você olhou aquele matagal todo e quase deu meia-volta, {name}? Hoje sua fazenda é a obra-prima do vale inteiro!',
+          en: 'Remember the day you stared at all those weeds and nearly turned right around, {name}? Today your farm is the crown jewel of the whole valley!',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR':
+                'Eu vim para cá sem escolha, fugindo da falência... mas hoje não trocaria Cinzaverde por nada no mundo.',
+              en: 'I came here with no choice, fleeing bankruptcy... yet today I would not trade Cinzaverde for anything in the world.',
+            },
+            affinityDelta: { npcId: 'marcos', amount: 20 },
+            nextNodeId: 'arc_r1',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'marcos',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Hahaha, e olha que eu nunca erro uma previsão estrutural! Foi uma honra construir esse lar junto com você, {name}!',
+          en: 'Hahaha, and I never miss a structural forecast! It has been an honor building this home alongside you, {name}!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (npcId === 'henrique') {
+    if (storyAct === 1) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'henrique',
+          expression: 'neutral',
+          text: {
+            'pt-BR':
+              'Boa tarde, {name}. Sou o Dr. Matheus — trabalho aqui na Clínica em parceria profissional com a Enfermeira Josélia. Notei suas olheiras de quem atravessou semanas difíceis na capital...',
+            en: 'Good day, {name}. I am Dr. Matheus—I run this Clinic in professional partnership with Nurse Josélia. I noticed the fatigue in your eyes from rough weeks in the capital...',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Não me entenda mal, doutor... só vim para cá porque perdi tudo na cidade.',
+                en: "Don't misunderstand, Doctor... I only came here because I lost everything in the city.",
+              },
+              affinityDelta: { npcId: 'henrique', amount: 14 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Assim que eu quitar minhas dívidas, talvez eu vá embora. Só preciso aguentar firme.',
+                en: 'Once I pay off my debts, I might leave. I just need to push through.',
+              },
+              affinityDelta: { npcId: 'henrique', amount: 12 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'henrique',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Como médico, posso lhe garantir uma coisa, {name}: fugir da cidade às vezes cura muito mais do que qualquer remédio desta clínica. Respire o ar do vale sem culpa.',
+            en: 'As a physician, I can promise you one thing, {name}: escaping the city sometimes heals far more than any medicine on my shelves. Breathe the valley air without guilt.',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'henrique',
+          expression: 'neutral',
+          text: {
+            'pt-BR':
+              'Entendo a pressão, mas não force o corpo até o limite. Fugir da cidade às vezes cura mais do que remédio — desde que você se permita descansar à noite.',
+            en: 'I understand the pressure, yet do not push your body past the brink. Leaving the city sometimes heals more than medicine—provided you actually let yourself rest at night.',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (storyAct === 2) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'henrique',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Excelente fisionomia hoje, {name}! O cansaço tenso dos primeiros dias quase sumiu do seu rosto. O trabalho no campo tem feito bem à sua saúde?',
+            en: 'You look remarkably well today, {name}! That tense exhaustion from your early days is nearly gone. Has working the land been good for your health?',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Você tinha razão, doutor. Nunca pensei que gostaria de acordar cedo para cuidar da terra.',
+                en: 'You were right, Doctor. I never thought I would love waking early to tend the earth.',
+              },
+              affinityDelta: { npcId: 'henrique', amount: 16 },
+              nextNodeId: 'arc_r1',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'henrique',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Diagnóstico confirmado com sucesso! Continue assim — e mantenha um bom prato quente na rotina para encarar as Minas com vigor.',
+            en: 'Diagnosis confirmed! Keep it up—and keep a warm meal in your routine to face the Mines with strength.',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'henrique',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'É admirável ver sua transformação desde a semana em que chegou exausto da capital, {name}. Você realmente encontrou o seu equilíbrio aqui.',
+          en: 'It is remarkable seeing how much you have transformed since arriving exhausted from the capital, {name}. You truly found your balance here.',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR':
+                'Eu vim para cá sem escolha, fugindo da falência... mas hoje não trocaria Cinzaverde por nada no mundo.',
+              en: 'I came here with no choice, fleeing bankruptcy... yet today I would not trade Cinzaverde for anything in the world.',
+            },
+            affinityDelta: { npcId: 'henrique', amount: 20 },
+            nextNodeId: 'arc_r1',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'henrique',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Fico genuinamente feliz por você, {name}. A melhor cura sempre foi encontrar um lugar ao qual pertencemos.',
+          en: 'I am genuinely happy for you, {name}. The finest cure has always been finding a place where we truly belong.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (npcId === 'joselia') {
+    if (storyAct === 1) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'joselia',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Oi, {name}! Sou a Enfermeira Josélia — eu e meu colega Dr. Matheus cuidamos da Clínica juntos. Você parece um pouco perdido(a) com toda essa mudança repentina...',
+            en: 'Hi, {name}! I am Nurse Josélia—my colleague Dr. Matheus and I run the Clinic together. You look a little overwhelmed by such a sudden move...',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Não me entenda mal, Josélia... só estou aqui porque perdi tudo na cidade.',
+                en: "Don't get me wrong, Josélia... I'm only here because I lost everything in the city.",
+              },
+              affinityDelta: { npcId: 'joselia', amount: 15 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Esse mato todo parece trabalho demais para quem começou só com 100 ouros.',
+                en: 'All these weeds feel like too much work when starting with only 100 gold.',
+              },
+              affinityDelta: { npcId: 'joselia', amount: 14 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'joselia',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Eu sei que recomeçar do zero aperta o peito, {name}. Mas aqui em Cinzaverde ninguém precisa carregar o mundo sozinho — sempre que cansar, passa na Clínica para um chá quente!',
+            en: 'I know starting over from scratch weighs heavy on the heart, {name}. Yet here in Cinzaverde nobody carries the world alone—whenever you tire, drop by the Clinic for warm tea!',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'joselia',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Um passo de cada vez, {name}! Limpa um cantinho hoje, planta umas sementes amanhã... e promete que não vai desmaiar trabalhando até meia-noite, combinado?',
+            en: 'One step at a time, {name}! Clear a small patch today, sow a few seeds tomorrow... and promise me you will not work until you faint at midnight, deal?',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (storyAct === 2) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'joselia',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Que sorriso lindo hoje, {name}! Dá para ver de longe que o Sítio Raiz-Funda já não parece aquele fardo pesado do começo!',
+            en: 'What a bright smile today, {name}! Anyone can see from afar that Deep-Root Farm no longer feels like that heavy burden from the start!',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'A cidade grande parece tão distante agora... e vocês me fizeram sentir bem-vindo(a).',
+                en: 'The big city feels so far away now... and everyone here made me feel welcome.',
+              },
+              affinityDelta: { npcId: 'joselia', amount: 18 },
+              nextNodeId: 'arc_r1',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'joselia',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Ai, isso aquece meu coração! Cinzaverde ficou muito mais viva desde que você decidiu ficar firme por aqui, {name}. ♥',
+            en: 'Oh, that warms my heart! Cinzaverde has been so much brighter ever since you chose to stay strong here, {name}. ♥',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'joselia',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Quando lembro daquela primeira semana em que você olhava para a estrada querendo fugir de volta para a cidade, {name}... hoje você brilha aqui!',
+          en: 'When I think back to that first week when you stared down the road wishing to head back to the city, {name}... today you truly shine here!',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR':
+                'Eu vim para cá sem escolha, fugindo da falência... mas hoje não trocaria Cinzaverde por nada no mundo.',
+              en: 'I came here with no choice, fleeing bankruptcy... yet today I would not trade Cinzaverde for anything in the world.',
+            },
+            affinityDelta: { npcId: 'joselia', amount: 22 },
+            nextNodeId: 'arc_r1',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'joselia',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'E nós também não trocaríamos ter você neste vale por nada, {name}! Seja feliz no lar que você construiu com tanto carinho. ♥',
+          en: 'And we would not trade having you in this valley for anything either, {name}! Be happy in the home you built with so much love. ♥',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (npcId === 'samira') {
+    if (storyAct === 1) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'samira',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Olha só essa carinha de quem acabou de sair da capital, meu amorzinho! Bem-vindo(a) ao Brilho da Bruma — me conta, está gostando da calmaria de Cinzaverde ou morrendo de saudade do asfalto?',
+            en: 'Look at that fresh-out-of-the-capital face, darling! Welcome to Mist Glow—tell me honestly, loving Cinzaverde’s calm or missing the city asphalt?',
+          },
+          choices: [
+            {
+              archetype: 'sarcastic',
+              text: {
+                'pt-BR': 'Não me entenda mal, Samira — só estou aqui porque perdi tudo na cidade.',
+                en: "Don't get me wrong, Samira—I'm only here because I lost everything in the city.",
+              },
+              affinityDelta: { npcId: 'samira', amount: 14 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Assim que eu quitar minhas dívidas, talvez eu vá embora de volta para lá.',
+                en: 'Once I clear my debts, I might head right back there.',
+              },
+              affinityDelta: { npcId: 'samira', amount: 14 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'samira',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Hahaha, ai meu bem, eu também fugi da capital com a mala torta! Escuta a Samira: Cinzaverde tem um jeito muito curioso de conquistar até os mais teimosos. Aguarde e verá!',
+            en: 'Hahaha, oh sweetheart, I fled the capital with a crooked suitcase too! Listen to Samira: Cinzaverde has a funny way of winning over even the most stubborn folks. Just wait and see!',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'samira',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Aham, sei bem dessa história, meu amorzinho! Cinzaverde tem um jeito curioso de conquistar até os mais teimosos — dou poucos meses para você esquecer aquele trânsito cinzento!',
+            en: 'Uh-huh, I know that line, darling! Cinzaverde has a curious way of winning over even the most stubborn hearts—I give it a few months before you forget that grey city traffic!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (storyAct === 2) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'samira',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'E então, {name}? Cadê aquela pessoa teimosa que ia fazer as malas na primeira oportunidade? Você está radiante cuidando desse sítio!',
+            en: 'Well then, {name}? Where is that stubborn newcomer who swore they would pack up at the first chance? You are glowing tending that farm!',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Você acertou, Samira... nunca pensei que eu fosse gostar tanto de acordar cedo para cuidar da terra.',
+                en: 'You called it, Samira... I never thought I would enjoy waking early to tend the earth this much.',
+              },
+              affinityDelta: { npcId: 'samira', amount: 18 },
+              nextNodeId: 'arc_r1',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'samira',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Arrasa, meu bem!! Eu sabia! Quando a gente para de lutar contra o vento do vale, a vida fica estupenda!',
+            en: 'Own it, sweetheart!! I knew it! The moment you stop fighting the valley breeze, life turns stupendous!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'samira',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Olha para você agora, {name} — estrela absoluta de Cinzaverde! Ainda sente saudade daquela cidade cinzenta?',
+          en: 'Look at you now, {name}—the absolute star of Cinzaverde! Still missing that grey city at all?',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR':
+                'Eu vim para cá sem escolha, fugindo da falência... mas hoje não trocaria Cinzaverde por nada no mundo.',
+              en: 'I came here with no choice, fleeing bankruptcy... yet today I would not trade Cinzaverde for anything in the world.',
+            },
+            affinityDelta: { npcId: 'samira', amount: 20 },
+            nextNodeId: 'arc_r1',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'samira',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Que coisa mais estupenda de ouvir, meu amorzinho! Aqui ninguém sai sem brilhar — e você iluminou a vila inteira!',
+          en: 'What a stupendous thing to hear, darling! Nobody leaves here without shining—and you lit up the entire town!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (npcId === 'vespera') {
+    if (storyAct === 1) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'vespera',
+          expression: 'neutral',
+          text: {
+            'pt-BR':
+              'A fumaça do meu caldeirão tremeu quando você cruzou a ponte, {name}. Carrega nos ombros o cheiro de chuva da cidade... e uma relutância antiga.',
+            en: 'My cauldron smoke shivered the moment you crossed the bridge, {name}. You carry the scent of city rain on your shoulders... and a heavy reluctance.',
+          },
+          choices: [
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Não vim por magia, Vespera — perdi tudo e aquela carta foi minha única saída.',
+                en: 'I did not come for magic, Vespera—I lost everything and that letter was my only way out.',
+              },
+              affinityDelta: { npcId: 'vespera', amount: 14 },
+              nextNodeId: 'arc_r1',
+            },
+            {
+              archetype: 'sarcastic',
+              text: {
+                'pt-BR': 'Esse mato e essa névoa toda são demais para mim. Só quero me reerguer.',
+                en: 'All these weeds and mist are too much for me. I just want to get back on my feet.',
+              },
+              affinityDelta: { npcId: 'vespera', amount: 12 },
+              nextNodeId: 'arc_r2',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'vespera',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Heh... na capital chamam de falência. Na Bruma, chamamos de chamado. Ninguém recebe um selo esmeralda por debaixo da porta por acaso, {name}.',
+            en: 'Heh... in the capital they call it bankruptcy. In the Mist, we call it a summoning. Nobody finds an emerald wax seal beneath their door by accident, {name}.',
+          },
+          nextNodeId: null,
+        },
+        arc_r2: {
+          id: 'arc_r2',
+          speakerId: 'vespera',
+          expression: 'neutral',
+          text: {
+            'pt-BR':
+              'A terra selvagem testa quem chega desconfiado. Mas escute bem: as raízes de Raiz-Funda reconhecem quem tem coragem de recomeçar.',
+            en: 'Wild ground always tests reluctant newcomers. Yet listen closely: the roots of Deep-Root recognize anyone brave enough to start anew.',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    if (storyAct === 2) {
+      return {
+        arc_open: {
+          id: 'arc_open',
+          speakerId: 'vespera',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Curioso... a bruma ao seu redor já não recua em silêncio, {name}. Suas mãos agora têm o cheiro da terra fértil e não mais da pressa da capital.',
+            en: 'Curious... the mist around you no longer recoils in silence, {name}. Your hands carry the scent of fertile soil now instead of capital haste.',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'A cidade grande parece tão distante agora... começo a entender por que meu avô amava este vale.',
+                en: 'The big city feels so far away now... I am starting to understand why my grandfather loved this valley.',
+              },
+              affinityDelta: { npcId: 'vespera', amount: 18 },
+              nextNodeId: 'arc_r1',
+            },
+          ],
+        },
+        arc_r1: {
+          id: 'arc_r1',
+          speakerId: 'vespera',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Então o selo esmeralda cumpriu sua promessa. Quando a terra escolhe alguém, a magia floresce sem pressa.',
+            en: 'Then the emerald seal kept its promise. When the land chooses someone, magic blooms without haste.',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'vespera',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Os vagalumes do pântano e os da sua varanda agora brilham na mesma cadência, {name}. O coração relutante finalmente encontrou repouso?',
+          en: 'The fireflies of the bog and those on your porch now glow in the same rhythm, {name}. Has your reluctant heart finally found peace?',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR':
+                'Eu vim para cá sem escolha, fugindo da falência... mas hoje não trocaria Cinzaverde por nada no mundo.',
+              en: 'I came here with no choice, running from bankruptcy... yet today I would not trade Cinzaverde for anything in the world.',
+            },
+            affinityDelta: { npcId: 'vespera', amount: 22 },
+            nextNodeId: 'arc_r1',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'vespera',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Que a Bruma proteja cada colheita e cada noite na sua varanda, guardião(ã) de Raiz-Funda. Este vale agora é seu tanto quanto você é dele.',
+          en: 'May the Mist guard every harvest and every evening on your porch, keeper of Deep-Root. This valley is yours now as deeply as you belong to it.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  // Mercador das Sombras (shadow_merchant)
+  if (storyAct === 1) {
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'shadow_merchant',
+        expression: 'dark',
+        text: {
+          'pt-BR':
+            'Heh... bolsos vazios e cheiro de dívida da capital? Você desceu até os Esgotos cedo demais, {name}. Está desesperado por ouro rápido?',
+          en: 'Heh... empty pockets and the stench of capital debt? You climbed down into the Sewers early, {name}. Desperate for fast gold?',
+        },
+        choices: [
+          {
+            archetype: 'pragmatic',
+            text: {
+              'pt-BR': 'Assim que eu quitar minhas dívidas, talvez eu vá embora. Mostre o que tem.',
+              en: 'Once I clear my debts, I might leave. Show me what you have.',
+            },
+            affinityDelta: { npcId: 'shadow_merchant', amount: 12 },
+            nextNodeId: 'arc_r1',
+          },
+          {
+            archetype: 'sarcastic',
+            text: {
+              'pt-BR': 'Só estou aqui porque perdi tudo na cidade. Não tenho medo de uns canos escuros.',
+              en: "I'm only here because I lost everything in the city. Dark pipes don't scare me.",
+            },
+            affinityDelta: { npcId: 'shadow_merchant', amount: 14 },
+            nextNodeId: 'arc_r2',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'shadow_merchant',
+        expression: 'dark',
+        text: {
+          'pt-BR':
+            'Gosto de gente pragmática. Pegue minhas sementes proibidas ou minha Adaga das Sombras... mas aviso: quem cava fundo em Cinzaverde acaba criando raízes sem perceber.',
+          en: 'I like pragmatic clients. Take my forbidden seeds or my Shadow Dagger... yet fair warning: anyone who digs deep in Cinzaverde ends up growing roots without realizing it.',
+        },
+        nextNodeId: null,
+      },
+      arc_r2: {
+        id: 'arc_r2',
+        speakerId: 'shadow_merchant',
+        expression: 'dark',
+        text: {
+          'pt-BR':
+            'Coragem nascida da falência... excelente tempero para negócios. Volte sempre que quiser atalhos que a Prefeitura não aprova.',
+          en: 'Courage forged in bankruptcy... fine seasoning for business. Return whenever you want shortcuts Town Hall disapproves of.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+  if (storyAct === 2) {
+    return {
+      arc_open: {
+        id: 'arc_open',
+        speakerId: 'shadow_merchant',
+        expression: 'dark',
+        text: {
+          'pt-BR':
+            'Ora, ora... a bolsa tilinta mais pesada agora, {name}. Já juntou o bastante para fugir de volta à capital, ou Cinzaverde finalmente fisgou você?',
+          en: 'Well, well... your purse jingles heavier now, {name}. Saved enough to flee back to the capital, or did Cinzaverde finally hook you?',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR': 'A cidade grande parece tão distante agora... e ainda tenho muito o que descobrir aqui.',
+              en: 'The big city feels so far away now... and I still have plenty left to uncover here.',
+            },
+            affinityDelta: { npcId: 'shadow_merchant', amount: 16 },
+            nextNodeId: 'arc_r1',
+          },
+        ],
+      },
+      arc_r1: {
+        id: 'arc_r1',
+        speakerId: 'shadow_merchant',
+        expression: 'dark',
+        text: {
+          'pt-BR':
+            'Heh... eu sabia. Ninguém abandona um vale cheio de segredos depois de sentir o gosto da liberdade.',
+          en: 'Heh... I knew it. Nobody walks away from a valley full of secrets once they taste true freedom.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+  return {
+    arc_open: {
+      id: 'arc_open',
+      speakerId: 'shadow_merchant',
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'Veja só, {name}: chegou falido procurando fuga e virou lenda viva até aqui nos túneis. Afinal, quem venceu a aposta — a cidade ou o sítio?',
+        en: 'Look at you, {name}: arrived broke looking for an exit and became a living legend even down in these tunnels. Who won the wager—the city or the farm?',
+      },
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR':
+              'Eu vim para cá sem escolha, fugindo da falência... mas hoje não trocaria Cinzaverde por nada no mundo.',
+            en: 'I came here with no choice, fleeing bankruptcy... yet today I would not trade Cinzaverde for anything in the world.',
+          },
+          affinityDelta: { npcId: 'shadow_merchant', amount: 20 },
+          nextNodeId: 'arc_r1',
+        },
+      ],
+    },
+    arc_r1: {
+      id: 'arc_r1',
+      speakerId: 'shadow_merchant',
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'Heh... confesso que até eu respeito isso. Um brinde silencioso ao verdadeiro lar que você ergueu sobre a névoa, {name}.',
+        en: 'Heh... I admit even I respect that. A quiet toast to the true home you raised above the mist, {name}.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+// ============================================================================
+// PHASE 3D — HEART SCENES (4, 6 & 8 HEARTS) FOR ROMANCEABLE VILLAGERS
+// Integrated with the protagonist's emotional arc (Bankruptcy -> Reluctance -> True Home).
+// INVIOLABLE RULE: Dr. Matheus ('henrique') & Nurse Josélia ('joselia') NEVER have romance
+// between each other — any reference to the Clinic remains strictly professional & friendly.
+// ============================================================================
+
+export type HeartEventTier = 4 | 6 | 8;
+
+interface HeartSceneCopy {
+  open: Record<Language, string>;
+  choiceA: Record<Language, string>;
+  choiceB: Record<Language, string>;
+  replyA: Record<Language, string>;
+  replyB: Record<Language, string>;
+}
+
+const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSceneCopy>>> = {
+  joselia: {
+    4: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 4 Corações] Separei um chá de lavanda na varanda da Clínica, {name}. Quando você chegou aqui, seus olhos carregavam um cansaço imenso da cidade... Hoje vejo um sorriso sincero quando fala da fazenda.',
+        en: '♥ [4-Heart Scene] I brewed lavender tea on the Clinic porch, {name}. When you first arrived, your eyes carried such heavy city exhaustion... Today I see a genuine smile whenever you talk about the farm.',
+      },
+      choiceA: {
+        'pt-BR': 'Seu cuidado me fez sentir acolhido(a) desde o primeiro dia, Josélia.',
+        en: 'Your warmth made me feel welcome from the very first day, Josélia.',
+      },
+      choiceB: {
+        'pt-BR': 'Eu achei que nunca fosse me adaptar, mas Cinzaverde — e você — mudaram tudo.',
+        en: 'I thought I would never fit in, yet Cinzaverde—and you—changed everything.',
+      },
+      replyA: {
+        'pt-BR':
+          'Ai, {name}... eu e o Dr. Matheus trabalhamos duro como colegas na Clínica para cuidar de toda a vila, mas confesso que meu coração dispara quando é você quem aparece na porta.',
+        en: 'Oh, {name}... Dr. Matheus and I work hard as colleagues at the Clinic to care for the whole town, yet I confess my heart races when it is you stepping through the door.',
+      },
+      replyB: {
+        'pt-BR':
+          'Que lindo ouvir isso! Às vezes a vida tira o chão da gente na cidade só para nos plantar onde realmente vamos florescer.',
+        en: 'How lovely to hear that! Sometimes life pulls the city floor out from under us just to plant us where we will truly bloom.',
+      },
+    },
+    6: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 6 Corações] {name}, posso confessar algo? No meu descanso, fico observando as luzes do Sítio Raiz-Funda acenderem ao entardecer. Saber que você transformou aquele recomeço difícil em algo tão vivo me enche de admiração.',
+        en: '♥ [6-Heart Scene] {name}, may I confess something? During my evening break I watch the lights of Deep-Root Farm glow at dusk. Seeing how you turned that hard fresh start into something so alive fills me with admiration.',
+      },
+      choiceA: {
+        'pt-BR': 'Eu também penso em você quando acendo as lanternas da fazenda, Josélia.',
+        en: 'I think of you too whenever I light the farm lanterns, Josélia.',
+      },
+      choiceB: {
+        'pt-BR': 'Quer caminhar comigo perto do rio qualquer entardecer desses?',
+        en: 'Would you walk with me by the river some evening soon?',
+      },
+      replyA: {
+        'pt-BR':
+          'Você me deixou sem palavras, {name}... Guardarei cada palavra dessa noite no coração. Acho que já não somos apenas amigos.',
+        en: 'You left me speechless, {name}... I will treasure every word of this evening. I think we are far more than just friends now.',
+      },
+      replyB: {
+        'pt-BR':
+          'Com todo o meu coração! Com vagalumes sobre o rio e você ao meu lado, não existe lugar melhor em todo o vale.',
+        en: 'With all my heart! With fireflies over the river and you beside me, there is no better place in the entire valley.',
+      },
+    },
+    8: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 8 Corações] {name}, lembra da pessoa relutante que só queria quitar as dívidas e ir embora? Hoje você é o coração de Cinzaverde — e o dono do meu coração também. Se um dia trouxer o Amuleto de Compromisso com a nossa casa pronta...',
+        en: '♥ [8-Heart Scene] {name}, remember that reluctant newcomer who only wanted to pay off debts and leave? Today you are the heart of Cinzaverde—and you hold my heart too. If you ever bring the Commitment Amulet once our home is ready...',
+      },
+      choiceA: {
+        'pt-BR': 'Meu lar verdadeiro é onde você estiver, Josélia. Eu amo você.',
+        en: 'My true home is wherever you are, Josélia. I love you.',
+      },
+      choiceB: {
+        'pt-BR': 'Vou preparar a Casa Reformada e construir uma vida linda ao seu lado.',
+        en: 'I will prepare the Upgraded House and build a wonderful life beside you.',
+      },
+      replyA: {
+        'pt-BR':
+          'Eu também amo você, {name}! Quando quiser celebrar nosso casamento na Praça ou na Igreja, meu "sim" já é seu para sempre!',
+        en: 'I love you too, {name}! Whenever you are ready to celebrate our wedding at the Square or Church, my "yes" is already yours forever!',
+      },
+      replyB: {
+        'pt-BR':
+          'Já imagino nossas manhãs juntos tomando chá na varanda da fazenda... Estarei esperando seu pedido com o coração radiante!',
+        en: 'I can already picture our mornings together sipping tea on the farmhouse porch... I will be waiting for your proposal with a radiant heart!',
+      },
+    },
+  },
+  samira: {
+    4: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 4 Corações] Senta aqui nessa cadeira de veludo, {name}! Eu também fugi de uma cidade grande que sufocava meus sonhos. Ver você erguer Raiz-Funda do zero me faz torcer por você todos os dias!',
+        en: '♥ [4-Heart Scene] Sit right here in this velvet chair, {name}! I also fled a big city that suffocated my dreams. Watching you raise Deep-Root from scratch makes me cheer for you every single day!',
+      },
+      choiceA: {
+        'pt-BR': 'Seu brilho e sua coragem me deram forças quando eu queria desistir, Samira.',
+        en: 'Your radiance and courage gave me strength when I wanted to give up, Samira.',
+      },
+      choiceB: {
+        'pt-BR': 'Nós dois provamos que recomeçar em Cinzaverde vale cada esforço.',
+        en: 'Both of us proved that starting over in Cinzaverde is worth every effort.',
+      },
+      replyA: {
+        'pt-BR':
+          'Aiii, não me faz borrar a maquiagem, meu bem! Você chegou todo(a) desconfiado(a) e hoje ilumina essa vila inteira!',
+        en: 'Ohhh, do not make me smudge my makeup, sweetheart! You arrived so guarded and today you light up this whole town!',
+      },
+      replyB: {
+        'pt-BR':
+          'Fato absoluto! E agora que encontramos esse refúgio, ninguém tira a nossa paz — nem a nossa sintonia!',
+        en: 'Absolute truth! And now that we found this haven, nobody can take away our peace—or our chemistry!',
+      },
+    },
+    6: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 6 Corações] Fechei o salão mais cedo só para ver o pôr do sol com você, {name}. Entre flores de bruma e risadas, percebi que meu coração escolheu ficar onde você está.',
+        en: '♥ [6-Heart Scene] I closed the salon early just to watch the sunset with you, {name}. Amid mist flowers and laughter, I realized my heart chose to stay wherever you are.',
+      },
+      choiceA: {
+        'pt-BR': 'Estar perto de você é a melhor parte dos meus dias em Cinzaverde.',
+        en: 'Being near you is the brightest part of my days in Cinzaverde.',
+      },
+      choiceB: {
+        'pt-BR': 'Você transformou um recomeço solitário em alegria pura, Samira.',
+        en: 'You turned a lonely fresh start into pure joy, Samira.',
+      },
+      replyA: {
+        'pt-BR':
+          'Que declaração estupenda, {name}! Segure minha mão — quero viver mil estações ao seu lado!',
+        en: 'What a stupendous confession, {name}! Hold my hand—I want to live a thousand seasons beside you!',
+      },
+      replyB: {
+        'pt-BR':
+          'E você transformou meu salão num lar ainda mais feliz. Meu coração é todo seu!',
+        en: 'And you turned my salon into an even happier home. My heart is all yours!',
+      },
+    },
+    8: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 8 Corações] {name}, se alguém dissesse que aquela carta de herança traria o amor da minha vida para Cinzaverde, eu aplaudiria de pé! Com a Casa Reformada pronta e o Amuleto de Compromisso, você quer dividir o mesmo teto comigo?',
+        en: '♥ [8-Heart Scene] {name}, if anyone told me that inheritance letter would bring the love of my life to Cinzaverde, I would give a standing ovation! With the Upgraded House and Commitment Amulet, will you share a home with me?',
+      },
+      choiceA: {
+        'pt-BR': 'Sim, Samira! Você é o meu lar verdadeiro em Cinzaverde.',
+        en: 'Yes, Samira! You are my true home in Cinzaverde.',
+      },
+      choiceB: {
+        'pt-BR': 'Nossa casa na fazenda vai ser o lugar mais feliz e acolhedor do vale!',
+        en: 'Our farmhouse will be the happiest, warmest home in the valley!',
+      },
+      replyA: {
+        'pt-BR':
+          'É o dia mais lindo da minha vida!! Pode preparar o Amuleto de Compromisso ou o pedido — vamos celebrar na frente de toda Cinzaverde!',
+        en: 'This is the loveliest day of my life!! Prepare the Commitment Amulet or proposal—let us celebrate before all of Cinzaverde!',
+      },
+      replyB: {
+        'pt-BR':
+          'Já vou escolher o buquê de lírios da bruma! Meu coração transborda de amor por você, {name}!',
+        en: 'I am already picking out our mist-lily bouquet! My heart overflows with love for you, {name}!',
+      },
+    },
+  },
+  vespera: {
+    4: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 4 Corações] Poucos ousam voltar ao Pântano da Bruma sem medo, {name}. Você chegou aqui ferido(a) pela falência na cidade, mas nunca me tratou como uma estranha. Isso quebrou um silêncio de muitos anos.',
+        en: '♥ [4-Heart Scene] Few dare return to Mist Swamp without fear, {name}. You arrived wounded by bankruptcy in the city, yet never treated me as an outsider. That broke a silence of many years.',
+      },
+      choiceA: {
+        'pt-BR': 'Sua magia e sua honestidade fazem o Pântano parecer um santuário, Vespera.',
+        en: 'Your magic and honesty make the Swamp feel like a sanctuary, Vespera.',
+      },
+      choiceB: {
+        'pt-BR': 'Nós dois sabemos o que é ser subestimado — e como renascer mais forte.',
+        en: 'We both know what it is to be underestimated—and how to rise stronger.',
+      },
+      replyA: {
+        'pt-BR':
+          'Heh... cuidado com palavras tão doces perto do meu caldeirão, {name}. Ainda acaba enfeitiçando a própria bruxa.',
+        en: 'Heh... careful with words so sweet near my cauldron, {name}. You might end up enchanting the witch herself.',
+      },
+      replyB: {
+        'pt-BR':
+          'As raízes antigas não mentem. Há uma chama rara em você — e ela aquece até a névoa mais fria.',
+        en: 'The ancient roots do not lie. There is a rare flame inside you—and it warms even the coldest mist.',
+      },
+    },
+    6: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 6 Corações] Os vagalumes do Pântano só acendem em dourado quando dois espíritos entram em ressonância, {name}. Olhe ao redor... eles estão brilhando por você. E, confesso, por nós dois.',
+        en: '♥ [6-Heart Scene] Swamp fireflies only burn gold when two spirits resonate, {name}. Look around... they are glowing for you. And, I confess, for both of us.',
+      },
+      choiceA: {
+        'pt-BR': 'Não preciso de feitiço nenhum para saber que estou apaixonado(a) por você.',
+        en: 'I need no spell to know I am falling in love with you.',
+      },
+      choiceB: {
+        'pt-BR': 'Eu vim para o vale sem rumo, e encontrei você no coração da Bruma.',
+        en: 'I came to this valley adrift, and found you in the heart of the Mist.',
+      },
+      replyA: {
+        'pt-BR':
+          'O selo esmeralda que chegou à sua porta trouxe muito mais que uma fazenda, {name}... Trouxe você até mim.',
+        en: 'The emerald seal that slid beneath your door brought far more than a farm, {name}... It brought you to me.',
+      },
+      replyB: {
+        'pt-BR':
+          'Então prometa voltar sempre antes da meia-noite — meu coração agora guarda uma lanterna acesa só para o seu nome.',
+        en: 'Then promise to return often before midnight—my heart now keeps a lantern lit solely for your name.',
+      },
+    },
+    8: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 8 Corações] Li todas as cartas da Bruma, {name}, e nenhuma previu a felicidade que sinto ao seu lado. Se a Casa Reformada em Raiz-Funda tiver espaço para meus frascos e meu coração, basta trazer o Amuleto de Compromisso.',
+        en: '♥ [8-Heart Scene] I have read every card of the Mist, {name}, yet none foretold the happiness I feel beside you. If your Upgraded Farmhouse has room for my vials and my heart, simply bring the Commitment Amulet.',
+      },
+      choiceA: {
+        'pt-BR': 'Raiz-Funda só será completa com você lá dentro, Vespera.',
+        en: 'Deep-Root will only be complete with you inside it, Vespera.',
+      },
+      choiceB: {
+        'pt-BR': 'Quero envelhecer sob as estrelas de Cinzaverde ao seu lado.',
+        en: 'I want to grow old beneath Cinzaverde’s stars beside you.',
+      },
+      replyA: {
+        'pt-BR':
+          'Então que a Bruma testemunhe nossa promessa! Diga a hora, {name}, e selaremos nosso casamento diante de todo o vale!',
+        en: 'Then let the Mist witness our vow! Name the hour, {name}, and we shall seal our wedding before the entire valley!',
+      },
+      replyB: {
+        'pt-BR':
+          'Nunca imaginei trocar minha solidão por um lar... mas por você, eu escolheria essa fazenda em todas as vidas.',
+        en: 'I never imagined trading my solitude for a home... yet for you, I would choose this farm in every lifetime.',
+      },
+    },
+  },
+  marcos: {
+    4: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 4 Corações] Olha essas plantas na minha bancada, {name}. No primeiro dia você olhava para o sítio abandonado com desânimo... Hoje, ver cada telhado e viga que erguemos juntos me dá um orgulho danado de você!',
+        en: '♥ [4-Heart Scene] Look at these blueprints on my desk, {name}. On day one you looked at that overgrown farm in despair... Today, seeing every beam and roof we raised together makes me fiercely proud of you!',
+      },
+      choiceA: {
+        'pt-BR': 'Você acreditou no meu recomeço antes mesmo de eu acreditar, Marcos.',
+        en: 'You believed in my fresh start even before I believed in it myself, Marcos.',
+      },
+      choiceB: {
+        'pt-BR': 'Cada obra ficou mais bonita porque construímos juntos.',
+        en: 'Every build turned out better because we built it side by side.',
+      },
+      replyA: {
+        'pt-BR':
+          'Haha, bom engenheiro reconhece fundação firme de longe! E você tem o coração mais forte de todo esse vale.',
+        en: 'Haha, a good engineer spots a solid foundation from miles away! And you have the strongest heart in this entire valley.',
+      },
+      replyB: {
+        'pt-BR':
+          'Verdade... confesso que quando desenho as reformas da sua casa, às vezes me pego imaginando como seria morar num lugar tão vivo assim.',
+        en: 'True... I admit when I draft your house renovations, I sometimes catch myself imagining what it would be like living somewhere so full of life.',
+      },
+    },
+    6: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 6 Corações] Larguei o esquadro mais cedo hoje, {name}. Fiquei pensando em como minha oficina era silenciosa antes de você aparecer trazendo madeira, sonhos e essa vontade de vencer.',
+        en: '♥ [6-Heart Scene] I put down my drafting square early today, {name}. I kept thinking how quiet my workshop used to be before you started showing up with timber, dreams, and that determination to thrive.',
+      },
+      choiceA: {
+        'pt-BR': 'Adoro passar na sua oficina mesmo quando não preciso de nenhuma obra, Marcos.',
+        en: 'I love stopping by your workshop even when I do not need a single build, Marcos.',
+      },
+      choiceB: {
+        'pt-BR': 'Você construiu um espaço enorme dentro do meu coração também.',
+        en: 'You built a huge space inside my heart too.',
+      },
+      replyA: {
+        'pt-BR':
+          'Hehe, eu sabia! E sempre guardo café fresco e um sorriso especial esperando você abrir aquela porta.',
+        en: 'Hehe, I knew it! And I always keep fresh coffee and a special smile waiting for you to open that door.',
+      },
+      replyB: {
+        'pt-BR':
+          'Olha, eu entendo de vigas e alicerces, mas você derrubou todas as minhas defesas, {name}. Estou completamente apaixonado por você!',
+        en: 'Look, I know beams and foundations, yet you knocked down every one of my walls, {name}. I am completely in love with you!',
+      },
+    },
+    8: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 8 Corações] {name}, a Casa Reformada da Fazenda é a obra mais bonita que já assinei na vida — mas falta uma coisa para o projeto ficar perfeito: nós dois morando nela juntos. Quando trouxer o Amuleto de Compromisso, meu "sim" está garantido!',
+        en: '♥ [8-Heart Scene] {name}, your Upgraded Farmhouse is the finest work I have ever signed—yet one thing is missing to make the blueprint complete: both of us living there together. Whenever you bring the Commitment Amulet, my "yes" is guaranteed!',
+      },
+      choiceA: {
+        'pt-BR': 'Quero construir o resto da minha vida ao seu lado, Marcos!',
+        en: 'I want to build the rest of my life beside you, Marcos!',
+      },
+      choiceB: {
+        'pt-BR': 'Vim para Cinzaverde sem nada e ganhei o maior amor do mundo.',
+        en: 'I came to Cinzaverde with nothing and gained the greatest love in the world.',
+      },
+      replyA: {
+        'pt-BR':
+          'Combinado, meu amor! Pode fazer o pedido ou entregar o Amuleto — vamos celebrar nosso casamento com toda Cinzaverde!',
+        en: 'Deal, my love! Make the proposal or hand over the Amulet—let us celebrate our wedding with all of Cinzaverde!',
+      },
+      replyB: {
+        'pt-BR':
+          'Eu que tive sorte daquela carta trazer você até a minha porta. Prometo cuidar do nosso lar e da nossa família para sempre!',
+        en: 'I am the lucky one that letter brought you to my door. I promise to care for our home and family forever!',
+      },
+    },
+  },
+  henrique: {
+    4: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 4 Corações] Boa tarde, {name}. Terminei meu plantão e organizei os prontuários com minha colega Enfermeira Josélia. Queria dizer que seus exames e sua disposição mudaram da água para o vinho desde que deixou o estresse da cidade para trás.',
+        en: '♥ [4-Heart Scene] Good afternoon, {name}. I just wrapped my shift and filed charts with my colleague Nurse Josélia. I wanted to say your vitality has transformed completely since you left city stress behind.',
+      },
+      choiceA: {
+        'pt-BR': 'Conversar com você sempre traz paz, Dr. Matheus.',
+        en: 'Talking with you always brings me peace, Dr. Matheus.',
+      },
+      choiceB: {
+        'pt-BR': 'O ar do sítio — e saber que você cuida tão bem deste vale — me fez bem.',
+        en: 'The farm air—and knowing how deeply you care for this valley—healed me.',
+      },
+      replyA: {
+        'pt-BR':
+          'Confesso que sou reservado demais com quase todos, {name}... mas com você, até meus cadernos sobre a Bruma parecem menos solitários.',
+        en: 'I admit I am overly guarded around almost everyone, {name}... yet with you, even my journals on the Mist feel far less lonely.',
+      },
+      replyB: {
+        'pt-BR':
+          'Fico genuinamente feliz. Como médico, recomendo continuar cuidando da terra — e, pessoalmente, espero vê-lo(a) muito mais vezes fora do consultório.',
+        en: 'I am genuinely glad. As a doctor, I prescribe tending the earth—and personally, I hope to see much more of you outside the clinic.',
+      },
+    },
+    6: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 6 Corações] {name}, deixei o jaleco na Clínica hoje. Passei anos obcecado em decifrar a Bruma para fugir do meu próprio silêncio... até conhecer alguém que chegou sem nada e teve coragem de recomeçar de peito aberto.',
+        en: '♥ [6-Heart Scene] {name}, I left my coat at the Clinic today. I spent years obsessed with decoding the Mist to hide from my own silence... until I met someone who arrived with nothing and had the courage to start over with an open heart.',
+      },
+      choiceA: {
+        'pt-BR': 'Você não precisa carregar seus segredos sozinho, Matheus. Estou aqui.',
+        en: 'You do not have to carry your secrets alone, Matheus. I am right here.',
+      },
+      choiceB: {
+        'pt-BR': 'Acho que meu coração bate muito mais forte perto de você.',
+        en: 'I think my heart beats a lot faster whenever I am close to you.',
+      },
+      replyA: {
+        'pt-BR':
+          'Escutar você me chamar apenas de Matheus faz meu pulso acelerar, {name}... Obrigado por enxergar quem eu sou além da pesquisa.',
+        en: 'Hearing you call me simply Matheus makes my pulse race, {name}... Thank you for seeing who I am beyond the research.',
+      },
+      replyB: {
+        'pt-BR':
+          'Diagnóstico confirmado... porque o meu está exatamente igual. Quero estar ao seu lado de verdade, {name}.',
+        en: 'Diagnosis confirmed... because mine is doing the exact same thing. I truly want to be by your side, {name}.',
+      },
+    },
+    8: {
+      open: {
+        'pt-BR':
+          '♥ [Cena de 8 Corações] {name}, a ciência explica quase tudo na Bruma, mas não explica a calma profunda que sinto quando entro na sua fazenda. Se um dia me entregar o Amuleto de Compromisso na nossa Casa Reformada, eu direi "sim" sem hesitar.',
+        en: '♥ [8-Heart Scene] {name}, science explains almost everything in the Mist, yet cannot explain the deep peace I feel stepping onto your farm. If you ever offer me the Commitment Amulet with our Upgraded House ready, I will say "yes" without hesitation.',
+      },
+      choiceA: {
+        'pt-BR': 'Quero compartilhar minha casa e minha vida com você, Matheus.',
+        en: 'I want to share my home and my life with you, Matheus.',
+      },
+      choiceB: {
+        'pt-BR': 'Você transformou Cinzaverde no meu lar definitivo.',
+        en: 'You turned Cinzaverde into my forever home.',
+      },
+      replyA: {
+        'pt-BR':
+          'E eu quero acordar cada manhã ao seu lado em Raiz-Funda, {name}. Sempre que estiver pronto(a), celebraremos nosso casamento diante de toda a vila!',
+        en: 'And I want to wake every morning beside you at Deep-Root, {name}. Whenever you are ready, we will celebrate our wedding before the whole village!',
+      },
+      replyB: {
+        'pt-BR':
+          'Você também me deu um lar verdadeiro, {name}. Meu coração pertence a você — hoje e em todas as estações que virão.',
+        en: 'You gave me a true home too, {name}. My heart belongs to you—today and in every season to come.',
+      },
+    },
+  },
+};
+
+export function buildHeartEventDialogue(
+  npcId: NpcId,
+  tier: HeartEventTier
+): Record<string, DialogueNode> {
+  const custom = HEART_SCENE_SCRIPTS[npcId]?.[tier];
+  const npcNamePt = NPC_CATALOG[npcId]?.names['pt-BR'] ?? npcId;
+  const npcNameEn = NPC_CATALOG[npcId]?.names.en ?? npcId;
+
+  const fallback: Record<HeartEventTier, HeartSceneCopy> = {
+    4: {
+      open: {
+        'pt-BR': `♥ [Cena de 4 Corações] Sabe, {name}, quando você chegou da cidade carregando o peso da falência, eu temia que fosse embora na primeira semana. Mas ver o carinho que você dedica a Raiz-Funda me conquistou de verdade.`,
+        en: `♥ [4-Heart Scene] You know, {name}, when you first arrived from the city carrying the weight of ruin, I worried you might leave in the first week. Yet seeing the care you pour into Deep-Root truly won me over.`,
+      },
+      choiceA: {
+        'pt-BR': `Sua companhia tornou Cinzaverde muito mais acolhedora, ${npcNamePt}.`,
+        en: `Your company made Cinzaverde feel so much warmer, ${npcNameEn}.`,
+      },
+      choiceB: {
+        'pt-BR': 'Eu também não imaginava encontrar alguém tão especial neste vale.',
+        en: 'I never imagined meeting someone so special in this valley either.',
+      },
+      replyA: {
+        'pt-BR':
+          'Fico tão feliz em ouvir isso, {name}! Que venham muitas estações de conversas ao entardecer!',
+        en: 'I am so happy to hear that, {name}! Here is to many seasons of twilight talks!',
+      },
+      replyB: {
+        'pt-BR':
+          'Meu coração ficou quentinho agora... Promete que não vai fugir de volta para a cidade cinzenta?',
+        en: 'My heart just warmed right up... Promise you will not run back to the grey city?',
+      },
+    },
+    6: {
+      open: {
+        'pt-BR': `♥ [Cena de 6 Corações] {name}, estive pensando muito em nós dois. Você chegou aqui relutante e acabou trazendo luz para a minha vida inteira. Eu realmente me apaixonei por você.`,
+        en: `♥ [6-Heart Scene] {name}, I have been thinking a lot about the two of us. You arrived reluctantly and ended up bringing light into my entire life. I have truly fallen in love with you.`,
+      },
+      choiceA: {
+        'pt-BR': `Eu sinto exatamente o mesmo por você, ${npcNamePt}!`,
+        en: `I feel the exact same way about you, ${npcNameEn}!`,
+      },
+      choiceB: {
+        'pt-BR': 'Quero construir memórias inesquecíveis ao seu lado em Cinzaverde.',
+        en: 'I want to build unforgettable memories beside you in Cinzaverde.',
+      },
+      replyA: {
+        'pt-BR':
+          'Então não há mais segredo entre nós! Estar ao seu lado é o maior presente que esse vale já me deu.',
+        en: 'Then there are no more secrets between us! Being beside you is the greatest gift this valley has ever given me.',
+      },
+      replyB: {
+        'pt-BR':
+          'Cada manhã na fazenda e cada passeio na Praça agora têm um brilho diferente porque temos um ao outro!',
+        en: 'Every farm morning and every stroll through the Square shines differently now because we have each other!',
+      },
+    },
+    8: {
+      open: {
+        'pt-BR': `♥ [Cena de 8 Corações] {name}, olhe tudo o que você construiu desde aquela noite chuvosa na cidade... Se a Casa Reformada da Fazenda estiver pronta e você trouxer o Amuleto de Compromisso, eu adoraria dividir meu lar e minha vida com você!`,
+        en: `♥ [8-Heart Scene] {name}, look at everything you built since that rainy night in the city... If your Upgraded Farmhouse is ready and you bring the Commitment Amulet, I would love to share my home and life with you!`,
+      },
+      choiceA: {
+        'pt-BR': `Você é o meu lar verdadeiro, ${npcNamePt}. Vamos nos casar!`,
+        en: `You are my true home, ${npcNameEn}. Let us get married!`,
+      },
+      choiceB: {
+        'pt-BR': 'Vou preparar a Casa Reformada e celebrar nosso amor diante de toda a vila!',
+        en: 'I will prepare our Upgraded House and celebrate our love before the entire village!',
+      },
+      replyA: {
+        'pt-BR':
+          'Sim, mil vezes sim!! Entregue o Amuleto de Compromisso ou escolha Pedir em Casamento quando estiver pronto(a) — meu coração é seu para sempre!',
+        en: 'Yes, a thousand times yes!! Present the Commitment Amulet or choose Propose whenever you are ready—my heart is yours forever!',
+      },
+      replyB: {
+        'pt-BR':
+          'Já sonho com nossas manhãs juntos na Fazenda Raiz-Funda e com o futuro da nossa família em Cinzaverde!',
+        en: 'I already dream of our mornings together at Deep-Root Farm and the future of our family in Cinzaverde!',
+      },
+    },
+  };
+
+  const scene = custom ?? fallback[tier];
+
+  return {
+    heart_open: {
+      id: 'heart_open',
+      speakerId: npcId,
+      expression: 'happy',
+      text: scene.open,
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: scene.choiceA,
+          affinityDelta: { npcId, amount: 25 },
+          nextNodeId: 'heart_r1',
+        },
+        {
+          archetype: 'pragmatic',
+          text: scene.choiceB,
+          affinityDelta: { npcId, amount: 25 },
+          nextNodeId: 'heart_r2',
+        },
+      ],
+    },
+    heart_r1: {
+      id: 'heart_r1',
+      speakerId: npcId,
+      expression: 'happy',
+      text: scene.replyA,
+      nextNodeId: null,
+    },
+    heart_r2: {
+      id: 'heart_r2',
+      speakerId: npcId,
+      expression: 'happy',
+      text: scene.replyB,
+      nextNodeId: null,
+    },
+  };
+}
+
+
 

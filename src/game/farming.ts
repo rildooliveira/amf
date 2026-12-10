@@ -177,6 +177,18 @@ export type ItemId =
   | 'unlock_scroll'
   | 'gear_shadow_blade'
   | 'gear_occult_amulet'
+  // Catalog Integration: New Weapons, Outfits/Armors, Hats, Winged Boots & Shadow Emerald Amulet
+  | 'gear_forest_bow'
+  | 'gear_solar_sword'
+  | 'gear_leather_tunic'
+  | 'gear_gothic_coat'
+  | 'gear_crystal_armor'
+  | 'gear_royal_gala'
+  | 'gear_straw_hat'
+  | 'gear_witch_hat'
+  | 'gear_winged_boots'
+  | 'gear_shadow_emerald_amulet'
+  | 'engagement_amulet'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -1773,10 +1785,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
   gear_shadow_blade: {
     id: 'gear_shadow_blade',
     kind: 'gear',
-    names: { 'pt-BR': 'Lâmina Sombria', en: 'Shadow Blade' },
+    names: { 'pt-BR': 'Adaga das Sombras', en: 'Shadow Dagger' },
     descriptions: {
-      'pt-BR': 'Arma proibida forjada na penumbra dos Esgotos (+34 ATQ, +10% Velocidade). Equipável na aba Personagem.',
-      en: 'Forbidden blade forged in sewer shadows (+34 ATK, +10% Speed). Equippable in the Character tab.',
+      'pt-BR': 'Adaga veloz vendida pelo Mercador das Sombras (recarga 0,32s, 35% chance de crítico, +34 ATQ, +10% Vel.).',
+      en: 'Swift dagger sold by the Shadow Merchant (0.32s cooldown, 35% crit chance, +34 ATK, +10% Speed).',
     },
     sellPrice: 520,
     energyRestore: null,
@@ -1790,6 +1802,128 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       en: 'Secret talisman etched with Mist runes (+6 DEF, +25 HP, +5 Luck/Wisdom). Shimmers with violet aura!',
     },
     sellPrice: 460,
+    energyRestore: null,
+  },
+  gear_forest_bow: {
+    id: 'gear_forest_bow',
+    kind: 'gear',
+    names: { 'pt-BR': 'Arco do Bosque', en: 'Forest Bow' },
+    descriptions: {
+      'pt-BR': 'Arma de longo alcance que dispara flechas esmeralda na direção do olhar (recarga 0,55s, +30% dano contra Morcegos, Espectros e Jacarés!).',
+      en: 'Ranged bow firing emerald arrows where you face (0.55s cooldown, +30% damage vs Bats, Specters & Alligators!).',
+    },
+    sellPrice: 380,
+    energyRestore: null,
+  },
+  gear_solar_sword: {
+    id: 'gear_solar_sword',
+    kind: 'gear',
+    names: { 'pt-BR': 'Espada Solar Mítica', en: 'Mythic Solar Sword' },
+    descriptions: {
+      'pt-BR': 'Lâmina lendária radiante de alto dano (+46 ATQ, +12% Vel., +4 Sorte) com corte dourado brilhante.',
+      en: 'Radiant mythic blade of high damage (+46 ATK, +12% Speed, +4 Luck) with a glowing golden arc.',
+    },
+    sellPrice: 820,
+    energyRestore: null,
+  },
+  gear_leather_tunic: {
+    id: 'gear_leather_tunic',
+    kind: 'gear',
+    names: { 'pt-BR': 'Túnica de Couro do Explorador', en: 'Explorer Leather Tunic' },
+    descriptions: {
+      'pt-BR': 'Traje resistente de viagem com fivelas de latão (+8 DEF, +15 HP, +5% Vel.). Visível no protagonista!',
+      en: 'Sturdy traveler leather tunic with brass buckles (+8 DEF, +15 HP, +5% Speed). Visible on your character!',
+    },
+    sellPrice: 180,
+    energyRestore: null,
+  },
+  gear_gothic_coat: {
+    id: 'gear_gothic_coat',
+    kind: 'gear',
+    names: { 'pt-BR': 'Casaco Nobre Gótico', en: 'Gothic Noble Coat' },
+    descriptions: {
+      'pt-BR': 'Sobretudo aristocrático de Cinzaverde em veludo escuro e carmesim (+12 DEF, +20 HP, +3 Sorte/Sab.). Visível no avatar!',
+      en: 'Aristocratic Cinzaverde overcoat in dark crimson velvet (+12 DEF, +20 HP, +3 Luck/Wis). Visible on your avatar!',
+    },
+    sellPrice: 280,
+    energyRestore: null,
+  },
+  gear_crystal_armor: {
+    id: 'gear_crystal_armor',
+    kind: 'gear',
+    names: { 'pt-BR': 'Armadura de Cristal da Bruma', en: 'Mist Crystal Armor' },
+    descriptions: {
+      'pt-BR': 'Placas forjadas com cristais esmeralda das minas profundas (+22 DEF, +45 HP, +4 Sorte/Sab.). Visível no personagem!',
+      en: 'Plate forged with deep-mine emerald mist crystals (+22 DEF, +45 HP, +4 Luck/Wis). Visible on your character!',
+    },
+    sellPrice: 540,
+    energyRestore: null,
+  },
+  gear_royal_gala: {
+    id: 'gear_royal_gala',
+    kind: 'gear',
+    names: { 'pt-BR': 'Traje Real de Gala', en: 'Royal Gala Ensemble' },
+    descriptions: {
+      'pt-BR': 'Vestimenta cerimonial azul-real com bordados dourados (+10 DEF, +25 HP, +6 Sorte/Sab.). Visível no protagonista!',
+      en: 'Ceremonial royal-blue gala ensemble with gold embroidery (+10 DEF, +25 HP, +6 Luck/Wis). Visible on your character!',
+    },
+    sellPrice: 440,
+    energyRestore: null,
+  },
+  gear_straw_hat: {
+    id: 'gear_straw_hat',
+    kind: 'gear',
+    names: { 'pt-BR': 'Chapéu de Palha do Fazendeiro', en: 'Farmer Straw Hat' },
+    descriptions: {
+      'pt-BR': 'Chapéu de palha trançada com fita artesanal (+4 DEF, +10 HP, +2 Sorte). Aparece na cabeça do personagem!',
+      en: 'Handwoven straw hat with rustic ribbon (+4 DEF, +10 HP, +2 Luck). Appears on your character’s head!',
+    },
+    sellPrice: 95,
+    energyRestore: null,
+  },
+  gear_witch_hat: {
+    id: 'gear_witch_hat',
+    kind: 'gear',
+    names: { 'pt-BR': 'Chapéu de Bruxo da Bruma', en: 'Mist Witch Hat' },
+    descriptions: {
+      'pt-BR': 'Chapéu pontudo encantado pela Bruxa Vespera (+8 DEF, +15 HP, +5 Sorte/Sab.). Aparece na cabeça do avatar!',
+      en: 'Pointed hat enchanted by Witch Vespera (+8 DEF, +15 HP, +5 Luck/Wis). Appears on your avatar’s head!',
+    },
+    sellPrice: 240,
+    energyRestore: null,
+  },
+  gear_winged_boots: {
+    id: 'gear_winged_boots',
+    kind: 'gear',
+    names: { 'pt-BR': 'Botas Aladas de Couro', en: 'Winged Leather Boots' },
+    descriptions: {
+      'pt-BR': 'Botas leves com asas douradas no calcanhar (+6 DEF, +15% Velocidade de movimento!). Visível no personagem.',
+      en: 'Swift leather boots with golden heel wings (+6 DEF, +15% Movement Speed!). Visible on your character.',
+    },
+    sellPrice: 260,
+    energyRestore: null,
+  },
+  gear_shadow_emerald_amulet: {
+    id: 'gear_shadow_emerald_amulet',
+    kind: 'gear',
+    names: { 'pt-BR': 'Amuleto Esmeralda das Sombras', en: 'Shadow Emerald Amulet' },
+    descriptions: {
+      'pt-BR': 'Pingente raro de esmeralda sombria (+5 DEF, +25 HP, +7 Sorte/Sab.) que irradia brilho esmeralda no personagem!',
+      en: 'Rare dark-emerald pendant (+5 DEF, +25 HP, +7 Luck/Wis) radiating an emerald aura on your character!',
+    },
+    sellPrice: 480,
+    energyRestore: null,
+  },
+  engagement_amulet: {
+    id: 'engagement_amulet',
+    kind: 'forage',
+    names: { 'pt-BR': 'Anel & Amuleto de Compromisso', en: 'Commitment Ring & Amulet' },
+    descriptions: {
+      'pt-BR':
+        'Joia tradicional de Cinzaverde forjada em ouro e esmeralda. Presenteie um morador com 8+ corações (com a Casa Reformada Nv. 2) para celebrar o casamento!',
+      en: 'Traditional Cinzaverde gold-and-emerald keepsake. Present to an eligible villager at 8+ hearts (with Upgraded House Lv. 2) to celebrate your wedding!',
+    },
+    sellPrice: 225,
     energyRestore: null,
   },
 };

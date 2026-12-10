@@ -1,3 +1,4 @@
+import type { AssetKey } from './assetManager';
 import type { Language } from './game/config';
 
 export type CosmeticCategory = 'traje' | 'armamento_visual' | 'acessorio' | 'decoracao';
@@ -20,12 +21,22 @@ export interface CosmeticItemDef {
   defaultUnlocked: boolean;
   /** Preview swatch accent */
   swatchHex: string;
+  /** Optional real HD PNG asset key for wardrobe card & character overlay */
+  iconAssetKey?: AssetKey;
   /** Optional outfit tunic palette RGB (null = preserve native classic forest green) */
   outfitTintRgb?: CosmeticRgb | null;
   /** Optional weapon swing/blade visual accent color */
   weaponGlowHex?: string;
   /** Optional wearable accessory render mode */
-  accessoryKind?: 'none' | 'straw_hat' | 'mist_cloak' | 'emerald_aura' | 'solar_crown';
+  accessoryKind?:
+    | 'none'
+    | 'straw_hat'
+    | 'witch_hat'
+    | 'winged_boots'
+    | 'emerald_shadow_amulet'
+    | 'mist_cloak'
+    | 'emerald_aura'
+    | 'solar_crown';
   /** Optional farmhouse visual decoration tag */
   decorationStyle?: 'default' | 'botanical_rug' | 'crystal_trophy' | 'plushie_sanctuary';
   /** Optional in-game gold unlock cost for Jogo items (undefined = starter/special) */
@@ -161,6 +172,69 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     unlockGold: 350,
   },
   {
+    id: 'traje_couro_explorador',
+    names: { 'pt-BR': 'Túnica de Couro do Explorador', en: 'Explorer Leather Tunic' },
+    descriptions: {
+      'pt-BR': 'Traje de couro marrom com fivelas douradas perfeito para expedições na Pedreira e Bosque.',
+      en: 'Brown leather traveler tunic with brass buckles built for Quarry & Woods expeditions.',
+    },
+    category: 'traje',
+    rarity: 'comum',
+    origin: 'jogo',
+    defaultUnlocked: true,
+    swatchHex: '#8C5B38',
+    iconAssetKey: 'outfitTunicaCouro',
+    outfitTintRgb: { r: 146, g: 94, b: 56 },
+  },
+  {
+    id: 'traje_casaco_nobre_gotico',
+    names: { 'pt-BR': 'Casaco Nobre Gótico', en: 'Gothic Noble Coat' },
+    descriptions: {
+      'pt-BR': 'Sobretudo elegante em carmesim escuro e veludo grafite, marca da alta sociedade de Cinzaverde.',
+      en: 'Aristocratic dark-crimson and slate velvet overcoat of Cinzaverde high society.',
+    },
+    category: 'traje',
+    rarity: 'raro',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#6E2538',
+    iconAssetKey: 'outfitCasacoNobre',
+    outfitTintRgb: { r: 118, g: 38, b: 58 },
+    unlockGold: 420,
+  },
+  {
+    id: 'traje_armadura_cristal_bruma',
+    names: { 'pt-BR': 'Armadura de Cristal da Bruma', en: 'Mist Crystal Armor' },
+    descriptions: {
+      'pt-BR': 'Visual de placas cristalinas esmeralda forjadas nas profundezas das Minas.',
+      en: 'Crystalline emerald-mist armor visual forged from the deep Mines.',
+    },
+    category: 'traje',
+    rarity: 'epico',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#2FA687',
+    iconAssetKey: 'outfitArmaduraCristal',
+    outfitTintRgb: { r: 46, g: 168, b: 142 },
+    unlockGold: 780,
+  },
+  {
+    id: 'traje_real_gala',
+    names: { 'pt-BR': 'Traje Real de Gala', en: 'Royal Gala Ensemble' },
+    descriptions: {
+      'pt-BR': 'Traje de gala azul-real com detalhes dourados ideal para festivais e casamentos.',
+      en: 'Royal-blue gala attire with gilded trim ideal for seasonal festivals and weddings.',
+    },
+    category: 'traje',
+    rarity: 'mitico',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#2B4C8C',
+    iconAssetKey: 'outfitTrajeRealGala',
+    outfitTintRgb: { r: 48, g: 82, b: 152 },
+    unlockGold: 950,
+  },
+  {
     id: 'traje_guardiao_bruma',
     names: { 'pt-BR': 'Manto do Guardião da Bruma', en: 'Mist Warden Mantle' },
     descriptions: {
@@ -172,6 +246,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     origin: 'loja_especial',
     defaultUnlocked: false,
     swatchHex: '#2FA687',
+    iconAssetKey: 'outfitArmaduraCristal',
     outfitTintRgb: { r: 44, g: 162, b: 132 },
   },
   {
@@ -186,6 +261,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     origin: 'loja_especial',
     defaultUnlocked: false,
     swatchHex: '#D9A74A',
+    iconAssetKey: 'outfitTrajeRealGala',
     outfitTintRgb: { r: 212, g: 162, b: 74 },
   },
 
@@ -234,18 +310,52 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     weaponGlowHex: '#FF7D45',
   },
   {
-    id: 'arma_solar_antigo',
-    names: { 'pt-BR': 'Arsenal Solar de Alistair', en: 'Alistair Solar Arsenal' },
+    id: 'arma_adaga_sombras',
+    names: { 'pt-BR': 'Visual Adaga das Sombras', en: 'Shadow Dagger Finish' },
     descriptions: {
-      'pt-BR': 'Acabamento mítico banhado em luz dourada para Espada, Picareta e Machado.',
-      en: 'Mythic sun-gilded finish for Sword, Pickaxe, and Axe.',
+      'pt-BR': 'Aplica trilha sombria violeta inspirada na Adaga das Sombras dos Esgotos.',
+      en: 'Applies a dark-violet slash finish inspired by the Sewer Shadow Dagger.',
+    },
+    category: 'armamento_visual',
+    rarity: 'epico',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#8E52D4',
+    iconAssetKey: 'weaponAdagaSombras',
+    weaponGlowHex: '#B469F5',
+    unlockGold: 520,
+  },
+  {
+    id: 'arma_arco_bosque',
+    names: { 'pt-BR': 'Visual Arco Esmeralda do Bosque', en: 'Emerald Forest Bow Finish' },
+    descriptions: {
+      'pt-BR': 'Reveste disparos e golpes com energia verdejante do Bosque dos Sussurros.',
+      en: 'Infuses arrows and swings with emerald energy from Whispering Woods.',
+    },
+    category: 'armamento_visual',
+    rarity: 'raro',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#3FE0A0',
+    iconAssetKey: 'weaponArcoBosque',
+    weaponGlowHex: '#3FE0A0',
+    unlockGold: 380,
+  },
+  {
+    id: 'arma_solar_antigo',
+    names: { 'pt-BR': 'Espada Solar Mítica (Visual)', en: 'Mythic Solar Sword (Skin)' },
+    descriptions: {
+      'pt-BR': 'Acabamento mítico banhado em luz dourada solar para sua espada e arsenal.',
+      en: 'Mythic sun-gilded finish for your sword and weapon swings.',
     },
     category: 'armamento_visual',
     rarity: 'mitico',
-    origin: 'loja_especial',
+    origin: 'jogo',
     defaultUnlocked: false,
     swatchHex: '#F2C96B',
+    iconAssetKey: 'weaponEspadaSolarMitica',
     weaponGlowHex: '#FFE27A',
+    unlockGold: 1100,
   },
 
   // ===== 3. ACESSÓRIOS (Hats, Capes & Subtle Auras) =====
@@ -265,7 +375,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
   },
   {
     id: 'acessorio_chapeu_palha',
-    names: { 'pt-BR': 'Chapéu de Palha do Vale', en: 'Valley Straw Hat' },
+    names: { 'pt-BR': 'Chapéu de Palha do Fazendeiro', en: 'Farmer Straw Hat' },
     descriptions: {
       'pt-BR': 'Chapéu artesanal de palha dourada com fita verde, perfeito para dias de colheita.',
       en: 'Handwoven golden straw hat with a green ribbon, perfect for harvest days.',
@@ -275,7 +385,56 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     origin: 'jogo',
     defaultUnlocked: true,
     swatchHex: '#DFB664',
+    iconAssetKey: 'accChapeuPalha',
     accessoryKind: 'straw_hat',
+  },
+  {
+    id: 'acessorio_chapeu_bruxo',
+    names: { 'pt-BR': 'Chapéu de Bruxo da Bruma', en: 'Mist Witch Hat' },
+    descriptions: {
+      'pt-BR': 'Chapéu místico de aba larga com fivela dourada da Bruxa Vespera.',
+      en: 'Wide-brimmed mystic pointed hat with golden buckle from Witch Vespera.',
+    },
+    category: 'acessorio',
+    rarity: 'raro',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#4E3B6E',
+    iconAssetKey: 'accChapeuBruxo',
+    accessoryKind: 'witch_hat',
+    unlockGold: 360,
+  },
+  {
+    id: 'acessorio_botas_aladas',
+    names: { 'pt-BR': 'Botas Aladas de Couro', en: 'Winged Leather Boots' },
+    descriptions: {
+      'pt-BR': 'Botas de couro com pequenas asas douradas visíveis nos pés do personagem.',
+      en: 'Leather boots adorned with golden wings visible on your character’s feet.',
+    },
+    category: 'acessorio',
+    rarity: 'raro',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#A66B3C',
+    iconAssetKey: 'accBotasAladas',
+    accessoryKind: 'winged_boots',
+    unlockGold: 420,
+  },
+  {
+    id: 'acessorio_amuleto_esmeralda_sombras',
+    names: { 'pt-BR': 'Amuleto Esmeralda das Sombras', en: 'Shadow Emerald Amulet' },
+    descriptions: {
+      'pt-BR': 'Amuleto esmeralda luminoso que envolve o protagonista com aura verdejante.',
+      en: 'Luminous dark-emerald pendant enveloping your character in an emerald shimmer.',
+    },
+    category: 'acessorio',
+    rarity: 'epico',
+    origin: 'jogo',
+    defaultUnlocked: false,
+    swatchHex: '#28C48B',
+    iconAssetKey: 'accAmuletoEsmeralda',
+    accessoryKind: 'emerald_shadow_amulet',
+    unlockGold: 620,
   },
   {
     id: 'acessorio_capa_nevoa',

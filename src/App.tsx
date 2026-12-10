@@ -49,19 +49,21 @@ import { FishingModal } from './components/FishingModal';
 import { GolemModal, PlacedMachineModal } from './components/GolemAndMachineModal';
 import { HotbarItemIcon } from './components/HotbarIcons';
 import { HouseChestModal } from './components/HouseChestModal';
+import { IntroCutsceneOverlay } from './components/IntroCutsceneOverlay';
 import { LedgerBookModal } from './components/LedgerBookModal';
 import { MuseumModal } from './components/MuseumModal';
 import { NpcActionMenu } from './components/NpcActionMenu';
-import { PauseMenuModal } from './components/PauseMenuModal';
+import { Achievements1000GPanel, PauseMenuModal } from './components/PauseMenuModal';
 import { ProfessionModal } from './components/ProfessionModal';
 import { RadialWheel } from './components/RadialWheel';
 import { ArcadeMinigamesModal } from './components/ArcadeMinigamesModal';
 import { SalonModal } from './components/SalonModal';
 import { ShippingBoxModal } from './components/ShippingBoxModal';
 import { ShopModal } from './components/ShopModal';
+import { StudioSplashOverlay } from './components/StudioSplashOverlay';
 import { TavernMinigamesModal } from './components/TavernMinigamesModal';
 import { WorldMapModal } from './components/WorldMapModal';
-import { getAchievementDef } from './game/achievements';
+import { getAchievementDef, MAX_GAMERSCORE } from './game/achievements';
 import { LEGEND_CARDS_CATALOG } from './game/cards';
 import { SKILL_ORDER } from './game/characterStats';
 import {
@@ -97,7 +99,7 @@ const INITIAL_INVENTORY: InventorySlotSnapshot[] = [
 ];
 
 const INITIAL_SNAPSHOT: GameSnapshot = {
-  gameState: 'TITLE_MENU',
+  gameState: 'STUDIO_SPLASH',
   currentMap: 'farm',
   language: 'pt-BR',
   activeInput: 'keyboard',
@@ -384,6 +386,28 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   shippedItemsToday: [],
   discoveredNpcFavorites: {},
   completedNpcSecretQuests: [],
+  storyAct: 1,
+  act3PorchSceneSeen: false,
+  activeCutsceneMode: null,
+  completedValleyProjects: [],
+  valleyProjectProgress: {},
+  boat: {
+    unlocked: false,
+    mounted: false,
+    mapId: 'farm',
+    x: 21 * 32,
+    y: 32 * 32 + 6,
+    facing: 'east',
+    visitedWaterfall: false,
+    visitedSea: false,
+  },
+  cookedRecipeIds: [],
+  mineFloor5Discovered: false,
+  waterfallChestOpened: false,
+  renaissanceFestivalActive: false,
+  celebrationBanner: null,
+  seenHeartEvents: [],
+  totalGamerscore: 0,
 };
 
 export default function App() {
@@ -391,6 +415,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(INITIAL_SNAPSHOT);
+  const [titleAchievementsOpen, setTitleAchievementsOpen] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -527,7 +552,8 @@ export default function App() {
     activePlacedMachine !== null ||
     snapshot.blueprintsModalOpen ||
     snapshot.museumModalOpen ||
-    snapshot.shippingBoxOpen;
+    snapshot.shippingBoxOpen ||
+    snapshot.activeCutsceneMode !== null;
 
   return (
     <main className="w-screen h-screen bg-[#1B2A38] flex items-center justify-center overflow-hidden">
@@ -548,9 +574,11 @@ export default function App() {
 
         {/* 90% Title-Safe Area Container (exact 5% margin on all four edges for Xbox / TV) */}
         <div className="pointer-events-none absolute inset-[5%] flex flex-col justify-between">
-          {snapshot.gameState === 'TITLE_MENU' ? (
+          {snapshot.gameState === 'STUDIO_SPLASH' ? (
+            <div className="pointer-events-none flex-1" aria-hidden="true" />
+          ) : snapshot.gameState === 'TITLE_MENU' ? (
             /* ================= TITLE SCREEN / LANGUAGE SELECTOR ================= */
-            <div className="pointer-events-auto relative flex-1 flex flex-col items-center justify-center px-4">
+            <div className="pointer-events-auto relative flex-1 flex flex-col items-center justify-center px-4 animate-title-reveal">
               <div
                 className="pointer-events-none absolute -inset-[6%] bg-[radial-gradient(ellipse_at_center,rgba(27,42,56,0.72)_0%,rgba(27,42,56,0.34)_62%,rgba(27,42,56,0.14)_100%)]"
                 aria-hidden="true"
@@ -655,12 +683,54 @@ export default function App() {
                       {snapshot.hasSavedGame ? t.titleNewGameButton : t.playButton}
                     </span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTitleAchievementsOpen(true)}
+                    className="parchment-button cursor-pointer w-full py-1.5 px-4 min-h-[34px] flex items-center justify-center gap-2 font-pixel text-xs text-[#D9B45B] hover:border-[#D9B45B] whitespace-nowrap shrink-0"
+                  >
+                    <Trophy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {snapshot.language === 'pt-BR' ? 'Conquistas Xbox' : 'Xbox Achievements'} ·{' '}
+                      {snapshot.totalGamerscore}/{MAX_GAMERSCORE}G
+                    </span>
+                  </button>
                 </div>
 
                 <p className="mt-4 font-pixel text-[#EFE4CE]/90 text-[clamp(0.65rem,1.05vw,0.82rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] tracking-wide">
                   {isXbox ? t.titleHintXbox : t.titleHintKeyboard}
                 </p>
               </section>
+
+              {titleAchievementsOpen && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[#1B2A38]/85 p-3"
+                >
+                  <div className="parchment-frame w-full max-w-[min(96%,520px)] max-h-full overflow-hidden p-4 flex flex-col gap-3">
+                    <div className="flex items-center justify-between border-b border-[#4A3528] pb-2">
+                      <span className="font-gothic font-bold text-[#D9B45B] text-base">
+                        {snapshot.language === 'pt-BR'
+                          ? 'Conquistas · 1000G'
+                          : 'Achievements · 1000G'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setTitleAchievementsOpen(false)}
+                        className="parchment-button cursor-pointer px-2.5 py-1 font-pixel text-xs text-[#EFE4CE]"
+                      >
+                        {snapshot.language === 'pt-BR' ? 'Fechar' : 'Close'}
+                      </button>
+                    </div>
+                    <Achievements1000GPanel
+                      unlockedIds={snapshot.unlockedAchievementIds}
+                      language={snapshot.language}
+                      snapshot={snapshot.hasSavedGame ? snapshot : null}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           ) : snapshot.gameState === 'CHARACTER_CREATOR' ? (
             /* ================= CHARACTER CREATOR (STAGE 08A + CUSTOM NAME / XBOX VKB) ================= */
@@ -684,20 +754,22 @@ export default function App() {
               onSetField={(patch) => engineRef.current?.setPlayerAppearanceField(patch)}
               onConfirm={() => engineRef.current?.confirmCharacterCreation()}
             />
+          ) : snapshot.gameState === 'INTRO_CUTSCENE' ? (
+            <div className="pointer-events-none flex-1" aria-hidden="true" />
           ) : (
             /* ================= GAMEPLAY HUD (STRICTLY INSIDE 90% SAFE AREA) ================= */
             <>
-              {/* Xbox Achievement Unlock Banner (Top-Center, Dark Parchment + Civic Gold) */}
+              {/* Xbox Achievement Unlock Golden Toast (Bottom-Center of 90% Title-Safe Area) */}
               {snapshot.activeAchievementBanner && (() => {
                 const achDef = getAchievementDef(snapshot.activeAchievementBanner.id);
                 return (
                   <div
                     role="status"
                     aria-live="polite"
-                    className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-40 parchment-frame border-2 border-[#D9B45B] px-3.5 py-2 shadow-[0_6px_22px_rgba(27,42,56,0.95)] flex items-center gap-2.5 min-w-[230px] max-w-[92%]"
+                    className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-50 parchment-frame border-2 border-[#D9B45B] px-4 py-2.5 shadow-[0_8px_28px_rgba(13,11,10,0.95)] flex items-center gap-3 min-w-[260px] max-w-[92%]"
                   >
-                    <div className="w-8 h-8 shrink-0 bg-[#3A2E1E] border border-[#D9B45B] flex items-center justify-center text-[#D9B45B]">
-                      <Trophy className="w-4 h-4" aria-hidden="true" />
+                    <div className="w-9 h-9 shrink-0 bg-[#3A2E1E] border border-[#D9B45B] flex items-center justify-center text-[#D9B45B]">
+                      <Trophy className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div className="min-w-0 flex flex-col">
                       <span className="font-pixel text-[9px] sm:text-[10px] text-[#D9B45B] uppercase tracking-wider leading-none">
@@ -707,12 +779,52 @@ export default function App() {
                         {achDef.titles[snapshot.language]}
                       </span>
                     </div>
-                    <span className="ml-auto pl-2 font-pixel text-xs font-bold text-[#D9B45B] tabular-nums shrink-0">
-                      {achDef.gamerscore}G
+                    <span className="ml-auto pl-2 font-pixel text-sm font-bold text-[#D9B45B] tabular-nums shrink-0">
+                      +{achDef.gamerscore}G
                     </span>
                   </div>
                 );
               })()}
+
+              {/* Phase 3D: Valley Restoration Project Celebration Banner with Villager Reaction */}
+              {snapshot.celebrationBanner && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-40 parchment-frame border-2 border-[#3FE0A0] px-4 py-2.5 shadow-[0_10px_28px_rgba(13,11,10,0.94)] max-w-[min(92%,520px)] text-center"
+                >
+                  <div className="font-pixel text-[10px] text-[#D9B45B] uppercase tracking-widest">
+                    ✨{' '}
+                    {snapshot.language === 'pt-BR'
+                      ? 'Projeto do Vale Concluído!'
+                      : 'Valley Project Restored!'}{' '}
+                    ✨
+                  </div>
+                  <div className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base mt-0.5">
+                    {snapshot.celebrationBanner.title[snapshot.language]}
+                  </div>
+                  <p className="font-ui text-xs text-[#3FE0A0] italic mt-1">
+                    {snapshot.celebrationBanner.quote[snapshot.language]}
+                  </p>
+                  <div className="font-pixel text-[10px] text-[#EFE4CE]/75 mt-0.5">
+                    — {snapshot.celebrationBanner.speaker[snapshot.language]}
+                  </div>
+                </div>
+              )}
+
+              {/* Phase 3D: Compact River Boat Sailing Controls Bar */}
+              {snapshot.boat.mounted && (
+                <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-30 bg-[#1B2A38]/92 border border-[#6EC6E6]/80 px-3.5 py-1.5 font-pixel text-[10px] sm:text-xs text-[#EFE4CE] shadow-[0_4px_16px_rgba(13,11,10,0.85)] whitespace-nowrap">
+                  ⛵{' '}
+                  {snapshot.language === 'pt-BR'
+                    ? isXbox
+                      ? '[LS] Navegar · [A] Desembarcar no Cais · [X] Pescar do Barco (+25% Sorte)'
+                      : '[WASD] Navegar · [E] Desembarcar no Cais · [Espaço] Pescar do Barco (+25% Sorte)'
+                    : isXbox
+                    ? '[LS] Sail · [A] Disembark at Pier · [X] Fish from Boat (+25% Luck)'
+                    : '[WASD] Sail · [E] Disembark at Pier · [Space] Fish from Boat (+25% Luck)'}
+                </div>
+              )}
               <header className="flex items-start justify-between gap-3 w-full">
                 {/* Top-Left: Location Name + Compact System Controls & Discreet Affinity/Reputation Toasts */}
                 <div className="flex flex-col items-start gap-1.5">
@@ -1875,6 +1987,9 @@ export default function App() {
                   onSelectIndex={(idx) => engineRef.current?.selectCivicBoardIndex(idx)}
                   onDeliverDecree={(id) => engineRef.current?.deliverDecree(id)}
                   onBuildWork={(id) => engineRef.current?.buildCivicWork(id)}
+                  onContributeProject={(projectId, slotId) =>
+                    engineRef.current?.contributeValleyProjectSlot(projectId, slotId)
+                  }
                 />
               )}
 
@@ -2044,6 +2159,7 @@ export default function App() {
                   audioSettings={snapshot.audioSettings}
                   isXbox={isXbox}
                   t={t}
+                  snapshot={snapshot}
                   onSelectIndex={(idx) => engineRef.current?.selectPauseIndex(idx)}
                   onExecute={(opt) => engineRef.current?.executePauseOption(opt)}
                   onChangeAudioSetting={(channel, value) =>
@@ -2056,6 +2172,24 @@ export default function App() {
             </>
           )}
         </div>
+
+        {/* Full-screen 1920x1080 Studio Splash Screen ("Forklabs") */}
+        {snapshot.gameState === 'STUDIO_SPLASH' && (
+          <StudioSplashOverlay
+            onComplete={() => engineRef.current?.completeStudioSplash()}
+          />
+        )}
+
+        {/* Full-screen 1920x1080 Cinematic Cutscene (Opening Bankruptcy Intro & Act 3 Evening Porch Reflection) */}
+        {(snapshot.gameState === 'INTRO_CUTSCENE' || snapshot.activeCutsceneMode !== null) && (
+          <IntroCutsceneOverlay
+            mode={snapshot.activeCutsceneMode ?? 'opening_intro'}
+            language={snapshot.language}
+            isXbox={isXbox}
+            onComplete={() => engineRef.current?.completeActiveCutscene()}
+            onSlideCue={(idx) => engineRef.current?.playCutsceneSlideCue(idx)}
+          />
+        )}
       </div>
     </main>
   );

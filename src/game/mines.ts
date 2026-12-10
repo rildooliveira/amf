@@ -74,6 +74,7 @@ export interface MistProjectileEntity {
   vy: number;
   damage: number;
   life: number;
+  kind?: 'mist_bolt' | 'forest_arrow';
 }
 
 export interface MineDropEntity {
@@ -93,7 +94,7 @@ export interface SwordSlashEffect {
   timer: number;
   duration: number;
   isCrit: boolean;
-  style?: 'sword' | 'hammer';
+  style?: 'sword' | 'hammer' | 'dagger' | 'solar';
 }
 
 export interface MineFloorState {
@@ -650,13 +651,16 @@ export class MinesSystem {
     dexterity: number,
     hasFighterProf: boolean,
     hasScoutProf: boolean,
-    equipmentAttackBonus = 0
+    equipmentAttackBonus = 0,
+    customCooldown: number = MINE_CONFIG.SWING_COOLDOWN,
+    critBonusChance = 0,
+    slashStyle: 'sword' | 'dagger' | 'solar' = 'sword'
   ): SwordSwingOutcome | null {
     if (!this.floorState || this.swingCooldown > 0) return null;
-    this.swingCooldown = MINE_CONFIG.SWING_COOLDOWN;
-    this.swingCooldownMax = MINE_CONFIG.SWING_COOLDOWN;
+    this.swingCooldown = customCooldown;
+    this.swingCooldownMax = customCooldown;
 
-    const range = 48;
+    const range = slashStyle === 'solar' ? 58 : slashStyle === 'dagger' ? 46 : 50;
     const offset = {
       north: { x: 0, y: -24 },
       south: { x: 0, y: 20 },
@@ -667,7 +671,7 @@ export class MinesSystem {
     const cx = px + offset.x;
     const cy = py + offset.y;
 
-    const critChance = Math.min(0.65, 0.1 + dexterity * 0.03 + (hasScoutProf ? 0.15 : 0));
+    const critChance = Math.min(0.8, 0.1 + dexterity * 0.03 + (hasScoutProf ? 0.15 : 0) + critBonusChance);
     const baseDmg = Math.round((18 + strength * 3 + Math.max(0, equipmentAttackBonus)) * (hasFighterProf ? 1.2 : 1));
 
     let hitCount = 0;
@@ -718,9 +722,10 @@ export class MinesSystem {
       x: cx,
       y: cy,
       facing,
-      timer: 0.24,
-      duration: 0.24,
+      timer: slashStyle === 'dagger' ? 0.18 : 0.24,
+      duration: slashStyle === 'dagger' ? 0.18 : 0.24,
       isCrit: critCount > 0,
+      style: slashStyle,
     };
 
     return { hitCount, critCount, objectiveCompletedNow, defeated };
@@ -927,6 +932,41 @@ export class MinesSystem {
       vy,
       damage,
       life: 1.4,
+      kind: 'mist_bolt',
+    });
+    return true;
+  }
+
+  /**
+   * Fires a high-velocity emerald Forest Bow arrow in the facing direction (0.55s cooldown).
+   * Deals +30% bonus damage against flying Bats!
+   */
+  public fireForestBow(
+    px: number,
+    py: number,
+    facing: Direction,
+    dexterity: number,
+    equipmentAttackBonus = 0,
+    hasFighterProf = false
+  ): boolean {
+    if (!this.floorState || this.swingCooldown > 0) return false;
+    this.swingCooldown = 0.55;
+    this.swingCooldownMax = 0.55;
+    const speed = 340;
+    const vx = facing === 'east' ? speed : facing === 'west' ? -speed : 0;
+    const vy = facing === 'south' ? speed : facing === 'north' ? -speed : 0;
+    const damage = Math.round(
+      (22 + dexterity * 3.5 + Math.max(0, equipmentAttackBonus) * 0.9) * (hasFighterProf ? 1.15 : 1)
+    );
+    this.floorState.projectiles.push({
+      id: this.nextEntityId++,
+      x: px + (vx !== 0 ? Math.sign(vx) * 14 : 0),
+      y: py - 8 + (vy !== 0 ? Math.sign(vy) * 14 : 0),
+      vx,
+      vy,
+      damage,
+      life: 1.35,
+      kind: 'forest_arrow',
     });
     return true;
   }
@@ -1289,8 +1329,9 @@ export class MinesSystem {
       let hit = false;
       for (let ei = this.floorState.enemies.length - 1; ei >= 0; ei--) {
         const e = this.floorState.enemies[ei];
-        if (e.invulnTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) <= 22) {
-          e.hp -= p.damage;
+        if (e.invulnTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) <= 24) {
+          const bonusMult = p.kind === 'forest_arrow' && e.kind === 'bat' ? 1.3 : 1;
+          e.hp -= Math.round(p.damage * bonusMult);
           e.hitFlash = 0.24;
           e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
           const mag = Math.max(1, Math.hypot(p.vx, p.vy));

@@ -1,13 +1,16 @@
 import type { Language } from './config';
 
 export type AchievementId =
-  | 'first_harvest'
-  | 'card_guardian'
-  | 'cinzaverde_wedding'
-  | 'new_generation'
+  | 'cinzaverde_restart'
   | 'claw_master'
   | 'master_angler'
-  | 'museum_guardian';
+  | 'museum_guardian'
+  | 'mine_depth_five'
+  | 'farm_architect'
+  | 'kitchen_master'
+  | 'river_captain'
+  | 'heart_of_cinzaverde'
+  | 'true_home';
 
 export interface AchievementDef {
   id: AchievementId;
@@ -21,99 +24,151 @@ export interface AchievementBannerState {
   gamerscore: number;
 }
 
+export const MAX_GAMERSCORE = 1000;
+
+/**
+ * Full 1000G Xbox Achievement / Trophy Catalog (10 milestones summing to exactly 1000G).
+ */
 export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
   {
-    id: 'first_harvest',
-    gamerscore: 15,
-    titles: {
-      'pt-BR': 'Primeira Colheita',
-      en: 'First Harvest',
-    },
-    descriptions: {
-      'pt-BR': 'Colha sua primeira safra madura na Fazenda Raiz-Funda.',
-      en: 'Harvest your very first ripe crop at Deep-Root Farm.',
-    },
-  },
-  {
-    id: 'card_guardian',
+    id: 'cinzaverde_restart',
     gamerscore: 50,
     titles: {
-      'pt-BR': 'Guardião das 12 Cartas',
-      en: 'Keeper of the Twelve Cards',
+      'pt-BR': 'Recomeço em Cinzaverde',
+      en: 'Fresh Start in Cinzaverde',
     },
     descriptions: {
-      'pt-BR': 'Reúna todas as 12 Cartas lendárias de Alistair Vane na sua Mochila.',
-      en: "Gather all 12 of Alistair Vane's legendary Cards in your Backpack.",
-    },
-  },
-  {
-    id: 'cinzaverde_wedding',
-    gamerscore: 30,
-    titles: {
-      'pt-BR': 'Casamento em Cinzaverde',
-      en: 'Cinzaverde Wedding',
-    },
-    descriptions: {
-      'pt-BR': 'Celebre seu casamento na Praça Central com um morador elegível.',
-      en: 'Celebrate your wedding at Central Square with an eligible villager.',
-    },
-  },
-  {
-    id: 'new_generation',
-    gamerscore: 40,
-    titles: {
-      'pt-BR': 'Nova Geração em Cinzaverde',
-      en: 'New Generation in Cinzaverde',
-    },
-    descriptions: {
-      'pt-BR': 'Prepare o berço na fazenda e conclua a missão de filho ou adoção com seu cônjuge.',
-      en: 'Prepare the nursery crib at your farmhouse and complete the child or adoption quest with your spouse.',
+      'pt-BR': 'Conclua a introdução e sobreviva à sua primeira semana na fazenda (Dia 7).',
+      en: 'Complete the opening introduction and survive your first week on the farm (Day 7).',
     },
   },
   {
     id: 'claw_master',
-    gamerscore: 50,
+    gamerscore: 100,
     titles: {
-      'pt-BR': 'Mestre da Garra de Cinzaverde',
-      en: 'Cinzaverde Claw Master',
+      'pt-BR': 'Mestre das Pelúcias',
+      en: 'Plushie Master',
     },
     descriptions: {
-      'pt-BR': 'Conquiste todas as 20 pelúcias colecionáveis da Máquina de Garra no Fliperama.',
-      en: 'Collect all 20 unique plushies from the Arcade Claw Machine.',
+      'pt-BR': 'Colete todas as 20 Pelúcias exclusivas na máquina de garra do Fliperama.',
+      en: 'Collect all 20 unique Plushies from the Arcade Claw Machine.',
     },
   },
   {
     id: 'master_angler',
-    gamerscore: 40,
+    gamerscore: 100,
     titles: {
-      'pt-BR': 'Mestre Pescador de Cinzaverde',
-      en: 'Master Angler of Cinzaverde',
+      'pt-BR': 'Lenda da Vara de Pesca',
+      en: 'Legend of the Fishing Rod',
     },
     descriptions: {
-      'pt-BR': 'Capture todas as 8 espécies exclusivas do Álbum de Pesca do vale.',
-      en: 'Catch all 8 exclusive fish species in the valley Fishing Album.',
+      'pt-BR': 'Capture todos os 8/8 peixes exclusivos do Álbum de Pesca de Cinzaverde.',
+      en: 'Catch all 8/8 exclusive fish species in the Cinzaverde Fishing Album.',
     },
   },
   {
     id: 'museum_guardian',
-    gamerscore: 50,
+    gamerscore: 100,
     titles: {
-      'pt-BR': 'Guardião da História de Cinzaverde',
-      en: 'Guardian of Cinzaverde History',
+      'pt-BR': 'Guardião da História',
+      en: 'Guardian of History',
     },
     descriptions: {
-      'pt-BR': 'Complete todas as 9 doações das vitrines do Museu de Cinzaverde.',
-      en: 'Complete all 9 display donations at the Cinzaverde Museum.',
+      'pt-BR': 'Complete todas as 9/9 doações nas vitrines do Museu de Cinzaverde.',
+      en: 'Complete all 9/9 display donations at the Cinzaverde Museum.',
+    },
+  },
+  {
+    id: 'mine_depth_five',
+    gamerscore: 100,
+    titles: {
+      'pt-BR': 'Fundo do Poço',
+      en: 'Bottom of the Shaft',
+    },
+    descriptions: {
+      'pt-BR': 'Chegue ao 5º andar das Minas e descubra o antigo Elevador Quebrado.',
+      en: 'Reach Floor 5 of the Mines and uncover the Broken Elevator.',
+    },
+  },
+  {
+    id: 'farm_architect',
+    gamerscore: 100,
+    titles: {
+      'pt-BR': 'Arquiteto do Sítio',
+      en: 'Farm Architect',
+    },
+    descriptions: {
+      'pt-BR': 'Construa Galinheiro, Celeiro, Poço/Silo e reforme a Casa com o Engenheiro Marcos.',
+      en: 'Build the Coop, Barn, Well/Silo, and renovate the Farmhouse with Engineer Marcos.',
+    },
+  },
+  {
+    id: 'kitchen_master',
+    gamerscore: 75,
+    titles: {
+      'pt-BR': 'Mestre da Cozinha',
+      en: 'Master of the Kitchen',
+    },
+    descriptions: {
+      'pt-BR': 'Prepare todas as 8 receitas culinárias no fogão da fazenda.',
+      en: 'Cook all 8 culinary recipes at the farmhouse stove.',
+    },
+  },
+  {
+    id: 'river_captain',
+    gamerscore: 75,
+    titles: {
+      'pt-BR': 'Capitão do Rio',
+      en: 'River Captain',
+    },
+    descriptions: {
+      'pt-BR': 'Navegue de barco pelo curso do rio desde a Cachoeira do Norte até o Mar.',
+      en: 'Sail by boat along the river course from the Northern Waterfall to the Sea.',
+    },
+  },
+  {
+    id: 'heart_of_cinzaverde',
+    gamerscore: 150,
+    titles: {
+      'pt-BR': 'Coração de Cinzaverde',
+      en: 'Heart of Cinzaverde',
+    },
+    descriptions: {
+      'pt-BR': 'Conclua todos os 4 Projetos de Restauração do Vale na Prefeitura.',
+      en: 'Complete all 4 Valley Restoration Projects at Town Hall.',
+    },
+  },
+  {
+    id: 'true_home',
+    gamerscore: 150,
+    titles: {
+      'pt-BR': 'Lar Verdadeiro',
+      en: 'A True Home',
+    },
+    descriptions: {
+      'pt-BR': 'Atinja o Ato 3 do vínculo com o sítio e forme família ou laço máximo com um morador.',
+      en: 'Reach Act 3 of your bond with the farm and start a family or max bond with a villager.',
     },
   },
 ];
+
+const VALID_ACHIEVEMENT_IDS = new Set<string>(ACHIEVEMENTS_CATALOG.map((a) => a.id));
 
 export function getAchievementDef(id: AchievementId): AchievementDef {
   return ACHIEVEMENTS_CATALOG.find((a) => a.id === id) ?? ACHIEVEMENTS_CATALOG[0];
 }
 
+export function computeTotalGamerscore(unlockedIds: readonly AchievementId[]): number {
+  let sum = 0;
+  for (const id of unlockedIds) {
+    const def = ACHIEVEMENTS_CATALOG.find((a) => a.id === id);
+    if (def) sum += def.gamerscore;
+  }
+  return sum;
+}
+
 /**
- * Tracks Xbox-style Achievements & manages the non-intrusive top-center Unlock Banner queue.
+ * Tracks 1000G Xbox-style Achievements & manages the golden bottom-safe-area Unlock Toast queue.
  */
 export class AchievementsSystem {
   private unlocked = new Set<AchievementId>();
@@ -138,10 +193,16 @@ export class AchievementsSystem {
     return Array.from(this.unlocked);
   }
 
-  public restoreUnlocked(ids: AchievementId[]): void {
+  public getTotalGamerscore(): number {
+    return computeTotalGamerscore(this.getUnlockedIds());
+  }
+
+  public restoreUnlocked(ids: readonly string[]): void {
     this.unlocked.clear();
-    for (const id of ids) {
-      this.unlocked.add(id);
+    for (const rawId of ids) {
+      if (VALID_ACHIEVEMENT_IDS.has(rawId)) {
+        this.unlocked.add(rawId as AchievementId);
+      }
     }
     this.queue = [];
     this.activeBanner = null;
@@ -149,7 +210,7 @@ export class AchievementsSystem {
   }
 
   /**
-   * Unlocks an achievement once and enqueues the Xbox Achievement Unlock Banner.
+   * Unlocks an achievement once and enqueues the Xbox Achievement Unlock Toast.
    * Returns true if newly unlocked.
    */
   public unlock(id: AchievementId): boolean {

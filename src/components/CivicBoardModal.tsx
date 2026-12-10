@@ -1,6 +1,22 @@
-import { Calendar, CheckCircle2, Coins, Landmark, Scale, ScrollText, ShieldCheck, X } from 'lucide-react';
+import {
+  Calendar,
+  CheckCircle2,
+  Coins,
+  Hammer,
+  Landmark,
+  Scale,
+  ScrollText,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { getWeatherLabel } from '../data/calendar';
 import { CivicWorkId, DecreeId, ECONOMY_DATA } from '../data/economy';
+import {
+  ProjectRequirementSlot,
+  VALLEY_RESTORATION_PROJECTS,
+  ValleyProjectId,
+} from '../data/restorationProjects';
 import { CivicBoardTab, GameSnapshot } from '../game/config';
 import { ITEM_CATALOG } from '../game/farming';
 import { TranslationDictionary } from '../game/i18n';
@@ -17,6 +33,7 @@ interface CivicBoardModalProps {
   onSelectIndex: (index: number) => void;
   onDeliverDecree: (decreeId: DecreeId) => void;
   onBuildWork: (workId: CivicWorkId) => void;
+  onContributeProject: (projectId: ValleyProjectId, slotId?: string) => void;
 }
 
 /**
@@ -33,6 +50,7 @@ export function CivicBoardModal({
   onSelectIndex,
   onDeliverDecree,
   onBuildWork,
+  onContributeProject,
 }: CivicBoardModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
@@ -47,6 +65,11 @@ export function CivicBoardModal({
     return total;
   };
 
+  const countOwnedForRequirement = (req: ProjectRequirementSlot): number => {
+    if (req.kind === 'gold') return snapshot.gold;
+    return (req.acceptedItemIds ?? []).reduce((sum: number, id) => sum + countOwned(id), 0);
+  };
+
   const focusedDecree =
     snapshot.civicBoardTab === 'decrees'
       ? ECONOMY_DATA.decrees[snapshot.civicBoardSelectedIndex] ?? ECONOMY_DATA.decrees[0]
@@ -55,6 +78,12 @@ export function CivicBoardModal({
   const focusedWork =
     snapshot.civicBoardTab === 'works'
       ? ECONOMY_DATA.civicWorks[snapshot.civicBoardSelectedIndex] ?? ECONOMY_DATA.civicWorks[0]
+      : null;
+
+  const focusedProject =
+    snapshot.civicBoardTab === 'restoration'
+      ? VALLEY_RESTORATION_PROJECTS[snapshot.civicBoardSelectedIndex] ??
+        VALLEY_RESTORATION_PROJECTS[0]
       : null;
 
   return (
@@ -147,6 +176,24 @@ export function CivicBoardModal({
             <span>
               {t.civicBoardTabWorks} ({snapshot.completedWorkIds.length}/
               {ECONOMY_DATA.civicWorks.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={snapshot.civicBoardTab === 'restoration'}
+            onClick={() => onSelectTab('restoration')}
+            className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              snapshot.civicBoardTab === 'restoration'
+                ? 'bg-[#352B25] border-2 border-[#3FE0A0] text-[#3FE0A0]'
+                : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#3FE0A0]/65'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>
+              {lang === 'pt-BR' ? 'Projetos do Vale' : 'Valley Projects'} (
+              {snapshot.completedValleyProjects.length}/{VALLEY_RESTORATION_PROJECTS.length})
             </span>
           </button>
 
@@ -347,7 +394,7 @@ export function CivicBoardModal({
               )}
             </div>
           </div>
-        ) : (
+        ) : snapshot.civicBoardTab === 'works' ? (
           /* ================= TAB 2: CIVIC WORKS (BENEFACTOR VS. TYCOON) ================= */
           <div className="grid grid-cols-1 md:grid-cols-[1.25fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
             <div className="flex flex-col gap-2">
@@ -519,6 +566,212 @@ export function CivicBoardModal({
               )}
             </div>
           </div>
+        ) : (
+          /* ================= TAB 3: 4 COMMUNITY-CENTER VALLEY RESTORATION PROJECTS ================= */
+          <div className="grid grid-cols-1 md:grid-cols-[1.15fr_1.15fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-2">
+              {VALLEY_RESTORATION_PROJECTS.map((project, idx) => {
+                const completed = snapshot.completedValleyProjects.includes(project.id);
+                const isFocused = snapshot.civicBoardSelectedIndex === idx;
+                const progress = snapshot.valleyProjectProgress[project.id] ?? {};
+                const doneSlots = project.requirements.filter(
+                  (r) => (progress[r.slotId] ?? 0) >= r.requiredAmount
+                ).length;
+                const pct = completed
+                  ? 100
+                  : Math.round((doneSlots / Math.max(1, project.requirements.length)) * 100);
+
+                return (
+                  <button
+                    key={project.id}
+                    type="button"
+                    onMouseEnter={() => onSelectIndex(idx)}
+                    onClick={() => onSelectIndex(idx)}
+                    className={`cursor-pointer w-full px-3 py-2.5 flex flex-col gap-1.5 text-left transition-colors ${
+                      isFocused
+                        ? 'bg-[#382E28] border-2 border-[#3FE0A0] shadow-[inset_0_0_10px_rgba(63,224,160,0.22)]'
+                        : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-8 h-8 shrink-0 bg-[#1D1816] border border-[#D9B45B]/65 flex items-center justify-center">
+                          <Hammer
+                            className={`w-4 h-4 ${completed ? 'text-[#3FE0A0]' : 'text-[#D9B45B]'}`}
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                            {project.titles[lang]}
+                          </div>
+                          <div className="font-pixel text-[10px] text-[#EFE4CE]/65 truncate">
+                            {project.shortTitles[lang]}
+                          </div>
+                        </div>
+                      </div>
+
+                      {completed ? (
+                        <span className="inline-flex items-center gap-1 font-pixel text-[10px] text-[#3FE0A0] shrink-0">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{lang === 'pt-BR' ? 'Concluído' : 'Restored'}</span>
+                        </span>
+                      ) : (
+                        <span className="font-pixel text-[10px] text-[#D9B45B] tabular-nums shrink-0">
+                          {doneSlots}/{project.requirements.length}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="w-full h-1.5 bg-[#161210] border border-[#4A3528] overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${
+                          completed ? 'bg-[#3FE0A0]' : 'bg-[#D9B45B]'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Selected Restoration Project Bundle Delivery Panel */}
+            <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col justify-between gap-2.5">
+              {focusedProject && (() => {
+                const completed = snapshot.completedValleyProjects.includes(focusedProject.id);
+                const progress = snapshot.valleyProjectProgress[focusedProject.id] ?? {};
+                const canContributeAny =
+                  !completed &&
+                  focusedProject.requirements.some(
+                    (req) =>
+                      (progress[req.slotId] ?? 0) < req.requiredAmount &&
+                      countOwnedForRequirement(req) > 0
+                  );
+
+                return (
+                  <>
+                    <div className="flex flex-col gap-2">
+                      <div>
+                        <div className="font-pixel text-[10px] text-[#3FE0A0] uppercase tracking-wide">
+                          {focusedProject.shortTitles[lang]}
+                        </div>
+                        <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                          {focusedProject.titles[lang]}
+                        </h3>
+                        <p className="font-ui text-[11px] text-[#EFE4CE]/82 leading-relaxed mt-1">
+                          {focusedProject.descriptions[lang]}
+                        </p>
+                      </div>
+
+                      <div className="bg-[#241E1C] border border-[#3FE0A0]/45 px-2.5 py-1.5">
+                        <span className="font-pixel text-[9px] text-[#D9B45B] block uppercase">
+                          {lang === 'pt-BR' ? 'Transformação Permanente no Vale' : 'Permanent Valley Reward'}
+                        </span>
+                        <span className="font-ui text-[11px] text-[#3FE0A0] font-semibold">
+                          {focusedProject.rewardSummary[lang]}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        {focusedProject.requirements.map((req) => {
+                          const delivered = completed
+                            ? req.requiredAmount
+                            : Math.min(req.requiredAmount, progress[req.slotId] ?? 0);
+                          const isDone = delivered >= req.requiredAmount;
+                          const owned = countOwnedForRequirement(req);
+                          const canDeliverSlot = !completed && !isDone && owned > 0;
+
+                          return (
+                            <div
+                              key={req.slotId}
+                              className="bg-[#241E1C] border border-[#4A3528] px-2 py-1.5 flex items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className="w-7 h-7 shrink-0 bg-[#161210] border border-[#4A3528] flex items-center justify-center">
+                                  {req.kind === 'gold' ? (
+                                    <Coins className="w-4 h-4 text-[#D9B45B]" aria-hidden="true" />
+                                  ) : req.previewItemId ? (
+                                    <HotbarItemIcon
+                                      itemId={req.previewItemId}
+                                      className="w-5 h-5 pixel-canvas"
+                                    />
+                                  ) : (
+                                    <Sparkles className="w-4 h-4 text-[#3FE0A0]" aria-hidden="true" />
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-pixel text-[10px] text-[#EFE4CE] truncate">
+                                    {req.label[lang]}
+                                  </div>
+                                  <div className="font-pixel text-[9px] tabular-nums text-[#EFE4CE]/65">
+                                    {delivered}/{req.requiredAmount}
+                                    {!isDone && (
+                                      <span className="ml-1.5 text-[#D9B45B]">
+                                        ({lang === 'pt-BR' ? 'Você tem' : 'Owned'}: {owned})
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {isDone ? (
+                                <CheckCircle2
+                                  className="w-4 h-4 text-[#3FE0A0] shrink-0"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!canDeliverSlot}
+                                  onClick={() => onContributeProject(focusedProject.id, req.slotId)}
+                                  className={`px-2 py-1 font-pixel text-[10px] shrink-0 transition-colors ${
+                                    canDeliverSlot
+                                      ? 'bg-[#352B25] border border-[#D9B45B] text-[#D9B45B] hover:bg-[#D9B45B] hover:text-[#1D1816] cursor-pointer'
+                                      : 'bg-[#181412] border border-[#4A3528]/60 text-[#EFE4CE]/35 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {lang === 'pt-BR' ? 'Entregar' : 'Deliver'}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canContributeAny}
+                      onClick={() => onContributeProject(focusedProject.id)}
+                      className={`w-full py-2 px-3 min-h-[38px] flex items-center justify-center gap-2 font-pixel text-xs whitespace-nowrap ${
+                        canContributeAny
+                          ? 'parchment-cta cursor-pointer'
+                          : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                      }`}
+                    >
+                      {!completed && (
+                        <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                      )}
+                      <span>
+                        {completed
+                          ? lang === 'pt-BR'
+                            ? 'Projeto Concluído!'
+                            : 'Project Restored!'
+                          : canContributeAny
+                          ? lang === 'pt-BR'
+                            ? 'Entregar Próximo Recurso'
+                            : 'Deliver Next Resource'
+                          : lang === 'pt-BR'
+                          ? 'Faltam recursos na mochila'
+                          : 'Missing resources'}
+                      </span>
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
         )}
 
         {/* Footer Prompts */}
@@ -533,7 +786,11 @@ export function CivicBoardModal({
               <span>
                 {snapshot.civicBoardTab === 'decrees'
                   ? t.civicDecreeDeliverAction
-                  : t.civicWorkBuildAction}
+                  : snapshot.civicBoardTab === 'works'
+                  ? t.civicWorkBuildAction
+                  : lang === 'pt-BR'
+                  ? 'Entregar Recurso'
+                  : 'Deliver Resource'}
               </span>
             </span>
           </div>

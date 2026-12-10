@@ -371,6 +371,10 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'outfit_gothic', kind: 'outfit', outfitId: 'gothic_overcoat', price: 240 },
       { offerId: 'outfit_market', kind: 'outfit', outfitId: 'market_vest', price: 200 },
       { offerId: 'outfit_nav', kind: 'outfit', outfitId: 'navigator_cloak', price: 280 },
+      { offerId: 'tailor_straw_hat', kind: 'item', itemId: 'gear_straw_hat', price: 180 },
+      { offerId: 'tailor_leather_tunic', kind: 'item', itemId: 'gear_leather_tunic', price: 320 },
+      { offerId: 'tailor_gothic_coat', kind: 'item', itemId: 'gear_gothic_coat', price: 540 },
+      { offerId: 'tailor_winged_boots', kind: 'item', itemId: 'gear_winged_boots', price: 520 },
     ],
   },
   beach: {
@@ -405,6 +409,9 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     },
     offers: [
       { offerId: 'forge_mine_bomb', kind: 'item', itemId: 'mine_bomb', price: 120 },
+      { offerId: 'forge_forest_bow', kind: 'item', itemId: 'gear_forest_bow', price: 720 },
+      { offerId: 'forge_solar_sword', kind: 'item', itemId: 'gear_solar_sword', price: 1650 },
+      { offerId: 'forge_crystal_armor', kind: 'item', itemId: 'gear_crystal_armor', price: 1120 },
       { offerId: 'forge_magnet_ring', kind: 'item', itemId: 'gear_magnet_ring', price: 450 },
       { offerId: 'forge_war_hammer', kind: 'item', itemId: 'gear_war_hammer', price: 650 },
       { offerId: 'forge_mist_staff', kind: 'item', itemId: 'gear_mist_staff', price: 1100 },
@@ -431,6 +438,8 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     offers: [
       { offerId: 'atelier_gala_offer', kind: 'outfit', outfitId: 'atelier_gala', price: 600 },
       { offerId: 'atelier_velvet_offer', kind: 'outfit', outfitId: 'atelier_velvet', price: 400 },
+      { offerId: 'atelier_royal_gala_gear', kind: 'item', itemId: 'gear_royal_gala', price: 880 },
+      { offerId: 'atelier_engagement_amulet', kind: 'item', itemId: 'engagement_amulet', price: 450 },
       {
         offerId: 'atelier_paint_mist',
         kind: 'furniture',
@@ -482,7 +491,8 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'sewer_clandestine_relic', kind: 'item', itemId: 'clandestine_relic', price: 460 },
       { offerId: 'sewer_unlock_scroll', kind: 'item', itemId: 'unlock_scroll', price: 380 },
       { offerId: 'sewer_shadow_blade', kind: 'item', itemId: 'gear_shadow_blade', price: 1150 },
-      { offerId: 'sewer_occult_amulet', kind: 'item', itemId: 'gear_occult_amulet', price: 980 },
+      { offerId: 'sewer_emerald_amulet', kind: 'item', itemId: 'gear_shadow_emerald_amulet', price: 980 },
+      { offerId: 'sewer_occult_amulet', kind: 'item', itemId: 'gear_occult_amulet', price: 890 },
       { offerId: 'sewer_mine_bomb', kind: 'item', itemId: 'mine_bomb', price: 95 },
       { offerId: 'sewer_warp_totem', kind: 'item', itemId: 'farm_warp_totem', price: 160 },
     ],
@@ -620,6 +630,7 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     offers: [
       { offerId: 'witch_swamp_vigor', kind: 'item', itemId: 'potion_swamp_vigor', price: 130 },
       { offerId: 'witch_mist_clarity', kind: 'item', itemId: 'potion_mist_clarity', price: 175 },
+      { offerId: 'witch_hat_offer', kind: 'item', itemId: 'gear_witch_hat', price: 480 },
       { offerId: 'witch_seed_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 75 },
       { offerId: 'witch_seed_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
       { offerId: 'witch_fert_organic', kind: 'item', itemId: 'fert_organic_bio', price: 65 },

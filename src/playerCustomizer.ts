@@ -60,9 +60,19 @@ const OUTFIT_TINTS: Record<string, Rgb | null> = {
   navigator_cloak: { r: 46, g: 98, b: 138 },
   atelier_gala: { r: 226, g: 214, b: 192 },
   atelier_velvet: { r: 148, g: 44, b: 76 },
+  traje_couro_explorador: { r: 148, g: 96, b: 56 },
+  traje_casaco_nobre_gotico: { r: 46, g: 48, b: 72 },
+  traje_armadura_cristal_bruma: { r: 68, g: 192, b: 172 },
+  traje_real_gala: { r: 164, g: 44, b: 68 },
 };
 
-const PLATE_ARMOR_RGB: Rgb = { r: 158, g: 176, b: 198 };
+const ARMOR_TINTS: Record<string, { rgb: Rgb; metallic?: boolean }> = {
+  gear_armor_plate: { rgb: { r: 158, g: 176, b: 198 }, metallic: true },
+  gear_leather_tunic: { rgb: { r: 148, g: 96, b: 56 } },
+  gear_gothic_coat: { rgb: { r: 46, g: 48, b: 72 } },
+  gear_crystal_armor: { rgb: { r: 68, g: 192, b: 172 }, metallic: true },
+  gear_royal_gala: { rgb: { r: 164, g: 44, b: 68 }, metallic: true },
+};
 
 function clampByte(v: number): number {
   return Math.max(0, Math.min(255, Math.round(v)));
@@ -252,15 +262,22 @@ export function buildCustomizedPlayerSheet(
   ctx.drawImage(completeSheetImg, 0, 0, w, h);
 
   const skinTarget = SKIN_TARGETS[config.skinTone] ?? null;
-  const wearingPlateArmor = equippedArmorId === 'gear_armor_plate';
-  const outfitKey =
-    cosmeticOutfitId && cosmeticOutfitId !== 'traje_classico_vale'
-      ? cosmeticOutfitId
-      : config.outfitId && config.outfitId !== 'farm_default'
-      ? config.outfitId
-      : (config.starterOutfitColor ?? 'classic');
-  const outfitTint: Rgb | null = wearingPlateArmor
-    ? PLATE_ARMOR_RGB
+  const armorStyle = equippedArmorId ? ARMOR_TINTS[equippedArmorId] ?? null : null;
+  const hasCosmeticOverride = Boolean(cosmeticOutfitId && cosmeticOutfitId !== 'traje_classico_vale');
+  const outfitKey = hasCosmeticOverride
+    ? cosmeticOutfitId!
+    : config.outfitId && config.outfitId !== 'farm_default'
+    ? config.outfitId
+    : (config.starterOutfitColor ?? 'classic');
+  const wearingMetallicArmor = Boolean(
+    (!hasCosmeticOverride && armorStyle?.metallic) ||
+      cosmeticOutfitId === 'traje_armadura_cristal_bruma' ||
+      cosmeticOutfitId === 'traje_real_gala'
+  );
+  const outfitTint: Rgb | null = hasCosmeticOverride
+    ? OUTFIT_TINTS[outfitKey] ?? null
+    : armorStyle
+    ? armorStyle.rgb
     : OUTFIT_TINTS[outfitKey as StartingOutfitColorId] ?? OUTFIT_TINTS[outfitKey] ?? null;
 
   // Fast path: native complete sheet requires zero pixel modification!
@@ -311,7 +328,7 @@ export function buildCustomizedPlayerSheet(
         if (outfitTint && !skinMatch && isGreenTunicPixel(r, g, b, normY, lum255)) {
           // Preserve relative tunic shading/highlights by normalizing against mid-tunic luminance (~0.44)
           const rel = Math.max(0.32, Math.min(1.48, Math.pow(lum / 0.44, 0.94)));
-          const shine = wearingPlateArmor && lum > 0.64 ? 22 : 0;
+          const shine = wearingMetallicArmor && lum > 0.62 ? 24 : 0;
           data[idx] = clampByte(outfitTint.r * rel + shine);
           data[idx + 1] = clampByte(outfitTint.g * rel + shine);
           data[idx + 2] = clampByte(outfitTint.b * rel + shine);

@@ -134,9 +134,11 @@ function WardrobePreviewCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    let cancelled = false;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      if (cancelled) return;
       const custom = getCustomizedPlayerSheet(
         img,
         snapshot.playerAppearance,
@@ -174,96 +176,176 @@ function WardrobePreviewCanvas({
         drawH
       );
 
+      // Helper to asynchronously layer crisp HD PNG gear/hat/weapon sprites onto the 4-direction preview
+      const drawOverlayPng = (
+        assetKey: Parameters<typeof getLoadedAssetUrl>[0],
+        dx: number,
+        dy: number,
+        dw: number,
+        dh: number
+      ) => {
+        const url = getLoadedAssetUrl(assetKey);
+        if (!url) return false;
+        const ov = new Image();
+        ov.crossOrigin = 'anonymous';
+        ov.onload = () => {
+          if (cancelled) return;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(ov, dx, dy, dw, dh);
+        };
+        ov.src = url;
+        return true;
+      };
+
       // Visual overlays for all 6 equipped RPG gear slots (Helmet, Armor, Boots, Weapon, Amulet)
       const eq = snapshot.equipment;
+      const acc = previewAccessoryId ? getCosmeticById(previewAccessoryId) : null;
+
       if (eq.amulet) {
-        const amuletColor =
-          eq.amulet === 'gear_occult_amulet'
-            ? '#B469F5'
-            : eq.amulet === 'gear_amulet_mist'
-            ? '#3FE0A0'
-            : '#F2C94C';
-        const aura = ctx.createRadialGradient(64, drawY + 46, 2, 64, drawY + 46, 18);
-        aura.addColorStop(0, `${amuletColor}66`);
+        const isEmeraldShadow = eq.amulet === 'gear_shadow_emerald_amulet';
+        const amuletColor = isEmeraldShadow
+          ? '#3FE0A0'
+          : eq.amulet === 'gear_occult_amulet'
+          ? '#B469F5'
+          : eq.amulet === 'gear_amulet_mist'
+          ? '#3FE0A0'
+          : '#F2C94C';
+        const aura = ctx.createRadialGradient(64, drawY + 48, 2, 64, drawY + 48, isEmeraldShadow ? 24 : 18);
+        aura.addColorStop(0, `${amuletColor}77`);
         aura.addColorStop(1, `${amuletColor}00`);
         ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.arc(64, drawY + 46, 18, 0, Math.PI * 2);
+        ctx.arc(64, drawY + 48, isEmeraldShadow ? 24 : 18, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = amuletColor;
         ctx.beginPath();
-        ctx.arc(64, drawY + 46, 3.5, 0, Math.PI * 2);
+        ctx.arc(64, drawY + 48, isEmeraldShadow ? 4.2 : 3.5, 0, Math.PI * 2);
         ctx.fill();
       }
       if (eq.armor) {
-        const plateColor = eq.armor === 'gear_armor_plate' ? '#9EB4C8' : '#8C6239';
-        const trimColor = eq.armor === 'gear_armor_plate' ? '#E4EEF7' : '#D9B45B';
-        ctx.fillStyle = plateColor;
-        ctx.fillRect(48, drawY + 40, 32, 16);
-        ctx.strokeStyle = trimColor;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(48.5, drawY + 40.5, 31, 15);
+        const trimColor =
+          eq.armor === 'gear_crystal_armor'
+            ? '#7FFFD4'
+            : eq.armor === 'gear_royal_gala'
+            ? '#F2C94C'
+            : eq.armor === 'gear_gothic_coat'
+            ? '#C0A464'
+            : eq.armor === 'gear_armor_plate'
+            ? '#E4EEF7'
+            : '#D9B45B';
+        // Crisp shoulder/collar trim (the entire tunic sprite itself is recolored natively via getCustomizedPlayerSheet!)
+        ctx.fillStyle = trimColor;
+        ctx.fillRect(49, drawY + 39, 7, 3);
+        ctx.fillRect(72, drawY + 39, 7, 3);
       }
-      if (eq.boots) {
-        const bootColor =
-          eq.boots === 'gear_boots_iron' ? '#70859B' : '#3FE0A0';
-        ctx.fillStyle = bootColor;
-        ctx.fillRect(50, drawY + drawH - 15, 11, 9);
-        ctx.fillRect(67, drawY + drawH - 15, 11, 9);
-        ctx.fillStyle = '#D9B45B';
-        ctx.fillRect(50, drawY + drawH - 15, 11, 2);
-        ctx.fillRect(67, drawY + drawH - 15, 11, 2);
+      if (eq.boots || acc?.accessoryKind === 'winged_boots') {
+        if (eq.boots === 'gear_winged_boots' || acc?.accessoryKind === 'winged_boots') {
+          ctx.fillStyle = '#7A4E2D';
+          ctx.fillRect(50, drawY + drawH - 15, 11, 9);
+          ctx.fillRect(67, drawY + drawH - 15, 11, 9);
+          ctx.fillStyle = '#FFF0B8';
+          ctx.fillRect(43, drawY + drawH - 16, 7, 5);
+          ctx.fillRect(78, drawY + drawH - 16, 7, 5);
+        } else {
+          const bootColor = eq.boots === 'gear_boots_iron' ? '#70859B' : '#3FE0A0';
+          ctx.fillStyle = bootColor;
+          ctx.fillRect(50, drawY + drawH - 15, 11, 9);
+          ctx.fillRect(67, drawY + drawH - 15, 11, 9);
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(50, drawY + drawH - 15, 11, 2);
+          ctx.fillRect(67, drawY + drawH - 15, 11, 2);
+        }
       }
       if (eq.weapon) {
-        const bladeColor =
-          eq.weapon === 'gear_shadow_blade'
-            ? '#9B5DE5'
-            : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff'
-            ? '#3FE0A0'
-            : eq.weapon === 'gear_sword_iron'
-            ? '#CBD8E6'
-            : '#D9A760';
-        ctx.save();
-        ctx.translate(82, drawY + 58);
-        ctx.rotate(-0.35);
-        ctx.fillStyle = bladeColor;
-        ctx.fillRect(-2, -24, 5, 24);
-        ctx.fillStyle = '#D9B45B';
-        ctx.fillRect(-6, -2, 13, 3);
-        ctx.fillStyle = '#5C3D26';
-        ctx.fillRect(-1.5, 1, 4, 8);
-        ctx.restore();
+        const weaponAssetMap: Partial<Record<string, Parameters<typeof getLoadedAssetUrl>[0]>> = {
+          gear_forest_bow: 'weaponArcoBosque',
+          gear_shadow_blade: 'weaponAdagaSombras',
+          gear_solar_sword: 'weaponEspadaSolarMitica',
+          gear_sword_mist: 'gearSwordMist',
+          gear_mist_staff: 'gearCajadoBruma',
+          gear_war_hammer: 'gearMarteloGuerra',
+          gear_sword_iron: 'uiSword',
+        };
+        const wKey = weaponAssetMap[eq.weapon];
+        if (!wKey || !drawOverlayPng(wKey, 76, drawY + 34, 34, 34)) {
+          const bladeColor =
+            eq.weapon === 'gear_shadow_blade'
+              ? '#9B5DE5'
+              : eq.weapon === 'gear_solar_sword'
+              ? '#FFE27A'
+              : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff' || eq.weapon === 'gear_forest_bow'
+              ? '#3FE0A0'
+              : eq.weapon === 'gear_sword_iron'
+              ? '#CBD8E6'
+              : '#D9A760';
+          ctx.save();
+          ctx.translate(82, drawY + 58);
+          ctx.rotate(-0.35);
+          ctx.fillStyle = bladeColor;
+          ctx.fillRect(-2, -24, 5, 24);
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(-6, -2, 13, 3);
+          ctx.fillStyle = '#5C3D26';
+          ctx.fillRect(-1.5, 1, 4, 8);
+          ctx.restore();
+        }
       }
-      if (eq.helmet) {
-        const helmColor = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
-        ctx.fillStyle = helmColor;
-        ctx.beginPath();
-        ctx.arc(64, drawY + 19, 15, Math.PI, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#D9B45B';
-        ctx.fillRect(49, drawY + 17, 30, 3);
+      if (eq.helmet && acc?.accessoryKind !== 'straw_hat' && acc?.accessoryKind !== 'witch_hat') {
+        const drewHat =
+          eq.helmet === 'gear_straw_hat'
+            ? drawOverlayPng('accChapeuPalha', 37, drawY - 10, 54, 42)
+            : eq.helmet === 'gear_witch_hat'
+            ? drawOverlayPng('accChapeuBruxo', 36, drawY - 18, 56, 48)
+            : eq.helmet === 'gear_helmet_iron'
+            ? drawOverlayPng('gearHelmetIron', 44, drawY - 6, 40, 36)
+            : false;
+        if (!drewHat) {
+          const helmColor = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
+          ctx.fillStyle = helmColor;
+          ctx.beginPath();
+          ctx.arc(64, drawY + 19, 15, Math.PI, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(49, drawY + 17, 30, 3);
+        }
       }
 
       // Accessory visual overlay in preview
-      const acc = previewAccessoryId ? getCosmeticById(previewAccessoryId) : null;
-      if (acc?.accessoryKind === 'emerald_aura') {
+      if (acc?.accessoryKind === 'emerald_aura' || acc?.accessoryKind === 'emerald_shadow_amulet') {
         const grad = ctx.createRadialGradient(64, 68, 6, 64, 68, 46);
-        grad.addColorStop(0, 'rgba(63, 224, 160, 0.32)');
+        grad.addColorStop(0, 'rgba(63, 224, 160, 0.34)');
         grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(64, 68, 46, 0, Math.PI * 2);
         ctx.fill();
       } else if (acc?.accessoryKind === 'straw_hat') {
-        ctx.fillStyle = '#D9B15E';
-        ctx.beginPath();
-        ctx.ellipse(64, drawY + 18, 22, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#C69742';
-        ctx.fillRect(52, drawY + 6, 24, 12);
-        ctx.fillStyle = '#A63A32';
-        ctx.fillRect(52, drawY + 13, 24, 4);
+        if (!drawOverlayPng('accChapeuPalha', 37, drawY - 10, 54, 42)) {
+          ctx.fillStyle = '#D9B15E';
+          ctx.beginPath();
+          ctx.ellipse(64, drawY + 18, 22, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#C69742';
+          ctx.fillRect(52, drawY + 6, 24, 12);
+          ctx.fillStyle = '#A63A32';
+          ctx.fillRect(52, drawY + 13, 24, 4);
+        }
+      } else if (acc?.accessoryKind === 'witch_hat') {
+        if (!drawOverlayPng('accChapeuBruxo', 36, drawY - 18, 56, 48)) {
+          ctx.fillStyle = '#2A2344';
+          ctx.beginPath();
+          ctx.ellipse(64, drawY + 18, 22, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(50, drawY + 17);
+          ctx.lineTo(78, drawY + 17);
+          ctx.lineTo(66, drawY - 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#3FE0A0';
+          ctx.fillRect(53, drawY + 13, 22, 3);
+        }
       } else if (acc?.accessoryKind === 'solar_crown') {
         ctx.fillStyle = '#F2C94C';
         ctx.fillRect(52, drawY + 11, 24, 5);
@@ -286,6 +368,9 @@ function WardrobePreviewCanvas({
       }
     };
     img.src = sheetUrl;
+    return () => {
+      cancelled = true;
+    };
   }, [
     sheetUrl,
     snapshot.playerAppearance,
@@ -2726,16 +2811,24 @@ export function LedgerBookModal({
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div
-                            className="w-9 h-9 shrink-0 border flex items-center justify-center"
+                            className="w-10 h-10 shrink-0 border flex items-center justify-center bg-[#191513] overflow-hidden"
                             style={{
-                              backgroundColor: item.swatchHex,
+                              backgroundColor: item.iconAssetKey ? '#191513' : item.swatchHex,
                               borderColor: rarityStyle.border,
                             }}
                           >
-                            <div
-                              className="w-3.5 h-3.5 border border-[#1B2A38]/50"
-                              style={{ backgroundColor: item.weaponGlowHex ?? rarityStyle.color }}
-                            />
+                            {item.iconAssetKey && getLoadedAssetUrl(item.iconAssetKey) ? (
+                              <img
+                                src={getLoadedAssetUrl(item.iconAssetKey)!}
+                                alt={item.names[lang]}
+                                className="w-8 h-8 object-contain pixel-canvas"
+                              />
+                            ) : (
+                              <div
+                                className="w-3.5 h-3.5 border border-[#1B2A38]/50"
+                                style={{ backgroundColor: item.weaponGlowHex ?? rarityStyle.color }}
+                              />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">

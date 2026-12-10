@@ -82,16 +82,28 @@ import {
   buildSamiraBark,
   buildShadowMerchantBark,
   buildSquareScene02,
+  buildStoryActNpcDialogue,
   buildTenorioCharityDialogue,
   buildTenorioStudyDialogue,
   buildVesperaBark,
   buildWaterfallDateDialogue,
   buildWeddingScene,
+  buildHeartEventDialogue,
   DialogueCallbacks,
   DialogueManager,
   getPortraitAssetKey,
+  HeartEventTier,
   RomanceNpcId,
+  STORY_ACT_META,
+  STORY_ARC_NPC_IDS,
+  StoryArcNpcId,
 } from '../dialogue';
+import {
+  getValleyProjectById,
+  isProjectFullyDelivered,
+  VALLEY_RESTORATION_PROJECTS,
+  ValleyProjectId,
+} from '../data/restorationProjects';
 import {
   FESTIVAL_DAY,
   getBirthdaysOn,
@@ -183,9 +195,12 @@ import {
   ActiveFoodBuffState,
   ActiveMinigameId,
   ALL_UPGRADABLE_TOOL_IDS,
+  BoatSnapshot,
   BuildingLevels,
   BuildingUpgradeId,
+  CelebrationBannerState,
   ChestPaneFocus,
+  CinematicCutsceneMode,
   CivicBoardTab,
   ConstructionOrder,
   DaySummaryData,
@@ -203,6 +218,7 @@ import {
   NotificationToast,
   NpcActionMenuState,
   NpcMenuOptionId,
+  OutdoorMapId,
   OwnedPetState,
   PauseOptionId,
   PetSpecies,
@@ -211,6 +227,7 @@ import {
   ShopTab,
   SleepPromptFocus,
   SprinklerTier,
+  StoryAct,
   TitleFocus,
   ToolDurabilityMap,
   ToolLevel,
@@ -284,6 +301,7 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
 
 const PAUSE_OPTIONS: readonly PauseOptionId[] = [
   'resume',
+  'achievements',
   'calendar',
   'volume_master',
   'volume_music',
@@ -330,7 +348,7 @@ export class GameEngine {
   public readonly automation: FarmAutomationSystem;
   public readonly renderer: Renderer;
 
-  private gameState: GameState = 'TITLE_MENU';
+  private gameState: GameState = 'STUDIO_SPLASH';
   private currentMap: MapId = 'farm';
   private showSafeArea = false;
   private titleFocus: TitleFocus = 'lang-pt';
@@ -524,10 +542,56 @@ export class GameEngine {
   private shippingBoxOpen = false;
   private discoveredNpcFavorites: Record<string, ItemId[]> = {};
   private completedNpcSecretQuests = new Set<string>();
+  private storyAct: StoryAct = 1;
+  private introCutsceneSeen = false;
+  private pendingPrologueAfterFade = false;
+  private act3PorchSceneSeen = false;
+  private activeCutsceneMode: CinematicCutsceneMode = null;
+  private totalHarvestsSold = 0;
+  private seenStoryActDialogues = new Set<string>();
   private attackCooldown = 0;
   private attackCooldownMax = 0.45;
   private thunderTimer = 14;
   private morningRainWateredCount = 0;
+  // Phase 3D: 4 Valley Restoration Projects, Navigable River Boat, Heart Scenes & 1000G Xbox Achievements
+  private completedValleyProjects = new Set<ValleyProjectId>();
+  private valleyProjectProgress: Record<string, Record<string, number>> = {};
+  private boatState: BoatSnapshot = {
+    unlocked: false,
+    mounted: false,
+    mapId: 'farm',
+    x: 21 * WORLD.TILE_SIZE,
+    y: 32 * WORLD.TILE_SIZE + 6,
+    facing: 'east',
+    visitedWaterfall: false,
+    visitedSea: false,
+  };
+  private boatVx = 0;
+  private boatVy = 0;
+  private boatWakeParticles: Array<{
+    x: number;
+    y: number;
+    life: number;
+    maxLife: number;
+    radius: number;
+  }> = [];
+  private boatWakeAccum = 0;
+  private celebrationFireworks: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    color: string;
+    life: number;
+    maxLife: number;
+    size: number;
+  }> = [];
+  private celebrationBanner: CelebrationBannerState | null = null;
+  private cookedRecipeIds = new Set<string>();
+  private mineFloor5Discovered = false;
+  private waterfallChestOpened = false;
+  private seenHeartEvents = new Set<string>();
+  private daysMarried = 0;
 
   private rafId: number | null = null;
   private lastTimestamp = 0;
@@ -642,6 +706,7 @@ export class GameEngine {
             applied > 0 ? 'affinity' : 'warning'
           );
           this.playTone(applied > 0 ? 587.33 : 220, 0.08, 0.045);
+          this.refreshStoryAct();
         }
       },
       onReputationChange: (kind, amount) => {
@@ -681,15 +746,15 @@ export class GameEngine {
           this.enterCatacombs('graveyard');
         } else if (scriptId === 'family_quest_new_generation') {
           this.relationships.completeFamilyQuest();
-          const alreadyClaimed = this.achievements.getUnlockedIds().includes('new_generation');
+          const alreadyClaimed = this.achievements.getUnlockedIds().includes('true_home');
           if (!alreadyClaimed) {
             this.farming.gold += RELATIONSHIP_CONFIG.FAMILY_QUEST_GOLD_REWARD;
             this.civic.civicSeals += RELATIONSHIP_CONFIG.FAMILY_QUEST_SEALS_REWARD;
             this.farming.addMaxEnergy(RELATIONSHIP_CONFIG.FAMILY_QUEST_MAX_ENERGY_BONUS);
             this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, true);
             this.pushToast(this.i18n.t('familyQuestRewardToast'), 'reward');
-            this.unlockAchievement('new_generation');
           }
+          this.evaluateAllAchievements();
         }
         if (this.pendingOutdoorDoorNpcId) {
           const pendingNpc = this.pendingOutdoorDoorNpcId;
@@ -985,6 +1050,21 @@ export class GameEngine {
         Object.entries(this.discoveredNpcFavorites).map(([k, v]) => [k, [...v]])
       ),
       completedNpcSecretQuests: Array.from(this.completedNpcSecretQuests),
+      storyAct: this.storyAct,
+      act3PorchSceneSeen: this.act3PorchSceneSeen,
+      activeCutsceneMode: this.activeCutsceneMode,
+      completedValleyProjects: Array.from(this.completedValleyProjects),
+      valleyProjectProgress: Object.fromEntries(
+        Object.entries(this.valleyProjectProgress).map(([k, v]) => [k, { ...v }])
+      ),
+      boat: { ...this.boatState },
+      cookedRecipeIds: Array.from(this.cookedRecipeIds),
+      mineFloor5Discovered: this.mineFloor5Discovered,
+      waterfallChestOpened: this.waterfallChestOpened,
+      renaissanceFestivalActive: this.completedValleyProjects.has('mist_seal_lighthouse'),
+      celebrationBanner: this.celebrationBanner ? { ...this.celebrationBanner } : null,
+      seenHeartEvents: Array.from(this.seenHeartEvents),
+      totalGamerscore: this.achievements.getTotalGamerscore(),
     };
   }
 
@@ -1204,6 +1284,18 @@ export class GameEngine {
         .map(([k, v]) => `${k}:${v.join('.')}`)
         .join(','),
       snap.completedNpcSecretQuests.join(','),
+      String(snap.storyAct),
+      snap.act3PorchSceneSeen ? '1' : '0',
+      snap.activeCutsceneMode ?? '',
+      snap.completedValleyProjects.join(','),
+      JSON.stringify(snap.valleyProjectProgress),
+      `${snap.boat.unlocked ? 1 : 0}:${snap.boat.mounted ? 1 : 0}:${snap.boat.mapId}:${Math.round(snap.boat.x)}:${Math.round(snap.boat.y)}:${snap.boat.facing}:${snap.boat.visitedWaterfall ? 1 : 0}:${snap.boat.visitedSea ? 1 : 0}`,
+      snap.cookedRecipeIds.join(','),
+      snap.mineFloor5Discovered ? '1' : '0',
+      snap.waterfallChestOpened ? '1' : '0',
+      snap.celebrationBanner ? `${snap.celebrationBanner.title['pt-BR']}:${Math.ceil(snap.celebrationBanner.timer)}` : '',
+      snap.seenHeartEvents.join(','),
+      String(snap.totalGamerscore),
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1249,6 +1341,7 @@ export class GameEngine {
 
   private isAnyModalBlocking(): boolean {
     return (
+      this.activeCutsceneMode !== null ||
       this.pauseOpen ||
       this.worldMapOpen ||
       this.calendarOpen ||
@@ -1518,6 +1611,10 @@ export class GameEngine {
         this.fadeAlpha = 0;
         this.mapFadePhase = 'none';
         this.mapTransitionCooldown = Math.max(this.mapTransitionCooldown, 0.6);
+        if (this.pendingPrologueAfterFade && !this.prologueCompleted) {
+          this.pendingPrologueAfterFade = false;
+          this.startPrologueScene01();
+        }
         // Auto-trigger Scene 02 on very first arrival in Praça Central de Cinzaverde
         // ONLY while physically on square and both outdoor intro NPCs are present!
         if (this.currentMap === 'square' && !this.scene02Completed) {
@@ -1576,10 +1673,21 @@ export class GameEngine {
     }
   }
 
-  /** Clicking "Jogar / Play" on the Title Screen opens the Character Creator first */
+  /** Completes the initial Forklabs studio splash screen and reveals the Title Screen */
+  public completeStudioSplash(): void {
+    if (this.gameState !== 'STUDIO_SPLASH') return;
+    this.gameState = 'TITLE_MENU';
+    this.fadeAlpha = 0.85;
+    this.emitSnapshot(true);
+  }
+
+  /** Clicking "Novo Jogo / Play" on the Title Screen opens the Character Creator first */
   public startGame(): void {
-    if (this.gameState === 'PLAYING') return;
+    if (this.gameState === 'PLAYING' || this.gameState === 'STUDIO_SPLASH') return;
     if (this.gameState === 'TITLE_MENU') {
+      this.prologueCompleted = false;
+      this.introCutsceneSeen = false;
+      this.pendingPrologueAfterFade = false;
       this.gameState = 'CHARACTER_CREATOR';
       this.creatorFocusRow = 'name';
       this.virtualKeyboardOpen = false;
@@ -1741,10 +1849,9 @@ export class GameEngine {
   }
 
   public confirmCharacterCreation(): void {
-    if (this.gameState === 'PLAYING') return;
+    if (this.gameState === 'PLAYING' || this.gameState === 'INTRO_CUTSCENE') return;
     this.playerName = resolveDisplayName(this.playerName, this.i18n.getLanguage());
     this.virtualKeyboardOpen = false;
-    this.gameState = 'PLAYING';
     this.ledgerOpen = false;
     this.worldMapOpen = false;
     this.calendarOpen = false;
@@ -1765,6 +1872,12 @@ export class GameEngine {
       this.toolDurability = { ...DEFAULT_TOOL_DURABILITY };
       this.discoveredNpcFavorites = {};
       this.completedNpcSecretQuests.clear();
+      this.storyAct = 1;
+      this.introCutsceneSeen = false;
+      this.act3PorchSceneSeen = false;
+      this.totalHarvestsSold = 0;
+      this.seenStoryActDialogues.clear();
+      this.farming.gold = 100;
       this.attackCooldown = 0;
       this.farmMap.syncFarmBlueprints(this.builtBlueprints);
       this.houseMap.setHouseUpgraded(false);
@@ -1781,6 +1894,28 @@ export class GameEngine {
       this.museumClaimedMilestones.clear();
       this.secretCookingRecipeUnlocked = false;
       this.nurseryCuddledToday = false;
+      this.completedValleyProjects.clear();
+      this.valleyProjectProgress = {};
+      this.boatState = {
+        unlocked: false,
+        mounted: false,
+        mapId: 'farm',
+        x: 21 * WORLD.TILE_SIZE,
+        y: 32 * WORLD.TILE_SIZE + 6,
+        facing: 'east',
+        visitedWaterfall: false,
+        visitedSea: false,
+      };
+      this.boatVx = 0;
+      this.boatVy = 0;
+      this.boatWakeParticles = [];
+      this.celebrationFireworks = [];
+      this.celebrationBanner = null;
+      this.cookedRecipeIds.clear();
+      this.mineFloor5Discovered = false;
+      this.waterfallChestOpened = false;
+      this.seenHeartEvents.clear();
+      this.daysMarried = 0;
     }
     this.civicBoardOpen = false;
     this.npcActionMenu = null;
@@ -1802,14 +1937,106 @@ export class GameEngine {
       this.switchActiveMap('farm');
     }
     this.player.reset();
-    this.playTone(523.25, 0.08, 0.06);
-    setTimeout(() => this.playTone(659.25, 0.12, 0.05), 65);
 
-    if (!this.prologueCompleted) {
-      this.startPrologueScene01();
+    if (!this.prologueCompleted && !this.introCutsceneSeen) {
+      this.gameState = 'INTRO_CUTSCENE';
+      this.activeCutsceneMode = 'opening_intro';
+      this.playCutsceneSlideCue(0);
+    } else {
+      this.gameState = 'PLAYING';
+      this.activeCutsceneMode = null;
+      this.playTone(523.25, 0.08, 0.06);
+      setTimeout(() => this.playTone(659.25, 0.12, 0.05), 65);
+      if (!this.prologueCompleted) {
+        this.startPrologueScene01();
+      }
     }
 
     this.emitSnapshot(true);
+  }
+
+  public playCutsceneSlideCue(slideIndex: number): void {
+    const baseFreqs = [293.66, 349.23, 440.0];
+    const freq = baseFreqs[Math.max(0, Math.min(baseFreqs.length - 1, slideIndex))];
+    this.playTone(freq, 0.24, 0.038);
+    setTimeout(() => this.playTone(freq * 1.25, 0.28, 0.028), 160);
+  }
+
+  public completeActiveCutscene(): void {
+    const mode = this.activeCutsceneMode;
+    if (!mode && this.gameState !== 'INTRO_CUTSCENE') return;
+
+    if (mode === 'opening_intro' || this.gameState === 'INTRO_CUTSCENE') {
+      this.introCutsceneSeen = true;
+      this.activeCutsceneMode = null;
+      this.gameState = 'PLAYING';
+      if (this.currentMap !== 'farm') {
+        this.switchActiveMap('farm');
+      }
+      this.player.reset();
+      // Smooth fade-in from dark directly into Day 1 of Spring on Deep-Root Farm
+      this.fadeAlpha = 1;
+      this.mapFadePhase = 'fading_in';
+      this.pendingPrologueAfterFade = !this.prologueCompleted;
+      this.playTone(523.25, 0.09, 0.055);
+      setTimeout(() => this.playTone(659.25, 0.14, 0.05), 80);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (mode === 'act3_porch') {
+      this.act3PorchSceneSeen = true;
+      this.activeCutsceneMode = null;
+      this.playCardDiscoveryChime();
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🏡 Lar Verdadeiro — Da falência ao seu lugar no mundo em Cinzaverde!'
+          : '🏡 True Home — From bankruptcy to your place in the world in Cinzaverde!',
+        'reward'
+      );
+      this.emitSnapshot(true);
+    }
+  }
+
+  private refreshStoryAct(silent = false): void {
+    const builtCount =
+      this.builtBlueprints.size +
+      Math.max(0, this.buildingLevels.house - 1) +
+      Math.max(0, this.buildingLevels.barn - 1) +
+      Math.max(0, this.buildingLevels.coop - 1) +
+      Math.max(0, this.buildingLevels.well_silo - 1) +
+      Math.max(0, this.buildingLevels.shipyard - 1);
+    const houseUpgraded =
+      this.buildingLevels.house >= 2 || this.builtBlueprints.has('house_upgrade');
+    const relNpcs = this.relationships.getSnapshot(this.player.appearance.gender).npcs;
+    const npcsAt3Hearts = relNpcs.filter((n) => n.hearts >= 3).length;
+    const npcsAt5Hearts = relNpcs.filter((n) => n.hearts >= 5).length;
+
+    const ts = this.timeManager.getSnapshot();
+    const seasonIdx = ['spring', 'summer', 'autumn', 'winter'].indexOf(ts.season);
+    const totalDays = (ts.year - 1) * 112 + Math.max(0, seasonIdx) * 28 + ts.day;
+
+    let nextAct: StoryAct = 1;
+    if (houseUpgraded || (builtCount >= 2 && npcsAt5Hearts >= 2) || npcsAt5Hearts >= 3) {
+      nextAct = 3;
+    } else if (
+      (builtCount >= 1 && npcsAt3Hearts >= 2) ||
+      (totalDays >= 5 && (builtCount >= 1 || npcsAt3Hearts >= 2)) ||
+      (this.totalHarvestsSold >= 25 && npcsAt3Hearts >= 1)
+    ) {
+      nextAct = 2;
+    }
+
+    if (nextAct > this.storyAct) {
+      this.storyAct = nextAct;
+      if (!silent) {
+        const lang = this.i18n.getLanguage();
+        const meta = STORY_ACT_META[nextAct];
+        this.pushToast(`📖 ${meta.title[lang]} — ${meta.subtitle[lang]}`, 'reward');
+        this.playCardDiscoveryChime();
+      }
+    }
   }
 
   public startPrologueScene01(): void {
@@ -1883,6 +2110,34 @@ export class GameEngine {
       this.playCardDiscoveryChime();
     }
 
+    this.refreshStoryAct();
+    this.evaluateAllAchievements();
+
+    // Phase 3D: Dedicated Heart Scenes at 4, 6 & 8 Hearts for romanceable adults
+    const npcMeta = NPC_CATALOG[npcId];
+    if (npcMeta?.romanceEligible) {
+      const npcHearts = this.relationships.getHearts(npcId);
+      const heartTiers: HeartEventTier[] = [4, 6, 8];
+      for (const tier of heartTiers) {
+        const eventKey = `${npcId}:${tier}`;
+        if (npcHearts >= tier && !this.seenHeartEvents.has(eventKey)) {
+          this.seenHeartEvents.add(eventKey);
+          const heartNodes = buildHeartEventDialogue(npcId, tier);
+          this.dialogue.start(
+            `heart_event_${npcId}_${tier}`,
+            heartNodes,
+            'heart_open',
+            this.getDialogueCallbacks()
+          );
+          this.farming.spawnBurst(this.player.x, this.player.y - 26, '#E87A7A', '#D9B45B', 14);
+          this.playTone(587.33, 0.08, 0.05);
+          setTimeout(() => this.playTone(739.99, 0.1, 0.045), 75);
+          this.emitSnapshot(true);
+          return;
+        }
+      }
+    }
+
     // Check 4-Stage Progressive NPC Story Milestone (Stages II, III, IV with one-time lore & gift!)
     const storyStage = this.relationships.getStoryStage(npcId);
     const milestoneKey = `${npcId}:${storyStage}`;
@@ -1895,6 +2150,25 @@ export class GameEngine {
         this.emitSnapshot(true);
         return;
       }
+    }
+
+    // 3-Act Protagonist Emotional Arc (Falência → Relutância → Amor pelo Sítio)
+    const canPlayActArc =
+      STORY_ARC_NPC_IDS.has(npcId) &&
+      (npcId !== 'bartolomeu' || this.scene02Completed) &&
+      !this.seenStoryActDialogues.has(`${npcId}:${this.storyAct}`);
+    if (canPlayActArc) {
+      this.seenStoryActDialogues.add(`${npcId}:${this.storyAct}`);
+      const arcNodes = buildStoryActNpcDialogue(npcId as StoryArcNpcId, this.storyAct);
+      this.dialogue.start(
+        `${npcId}_act_${this.storyAct}`,
+        arcNodes,
+        'arc_open',
+        this.getDialogueCallbacks()
+      );
+      this.playTone(493.88, 0.065, 0.045);
+      this.emitSnapshot(true);
+      return;
     }
 
     if (npcId === 'gideon') {
@@ -2107,7 +2381,24 @@ export class GameEngine {
 
   public proposeToNpc(npcId: NpcId): void {
     if (!this.relationships.canPropose(npcId, this.player.appearance.gender)) return;
+    const houseUpgraded =
+      this.buildingLevels.house >= 2 || this.builtBlueprints.has('house_upgrade');
+    if (!houseUpgraded) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🏡 Reforme a Casa da Fazenda (Nv. 2 com Quarto de Casal) na Oficina do Engenheiro Marcos antes de se casar!'
+          : '🏡 Upgrade your Farmhouse (Lv. 2 with Master Bedroom) at Engineer Marcos\'s Workshop before getting married!',
+        'warning'
+      );
+      this.playTone(210, 0.1, 0.05);
+      return;
+    }
+    if (this.farming.getItemCount('engagement_amulet') > 0) {
+      this.farming.consumeItemsById('engagement_amulet', 1);
+    }
     this.relationships.marry(npcId);
+    this.daysMarried = 0;
     this.ledgerOpen = false;
     this.npcActionMenu = null;
 
@@ -2121,7 +2412,7 @@ export class GameEngine {
       'wed_1',
       this.getDialogueCallbacks()
     );
-    this.unlockAchievement('cinzaverde_wedding');
+    this.evaluateAllAchievements();
     this.emitSnapshot(true);
   }
 
@@ -2404,6 +2695,26 @@ export class GameEngine {
   public giveEquippedGiftToNpc(npcId: NpcId): void {
     const itemId = this.getEquippedGiftableItem();
     if (!itemId) return;
+
+    // Phase 3D: Presenting the Engagement Amulet directly proposes at 8+ hearts (with Upgraded House Lv.2)!
+    if (itemId === 'engagement_amulet') {
+      const lang = this.i18n.getLanguage();
+      if (this.relationships.canPropose(npcId, this.player.appearance.gender)) {
+        this.proposeToNpc(npcId);
+        return;
+      }
+      const npcMeta = NPC_CATALOG[npcId];
+      const msg = !npcMeta?.romanceEligible
+        ? lang === 'pt-BR'
+          ? 'Este morador agradece com carinho, mas prefere manter uma bela amizade.'
+          : 'This villager smiles warmly, preferring to cherish a close friendship.'
+        : lang === 'pt-BR'
+        ? `Alcance 8 corações (♥) e declare namoro com ${npcMeta.names['pt-BR']} antes de entregar o Amuleto de Compromisso!`
+        : `Reach 8 hearts (♥) and date ${npcMeta.names.en} before presenting the Commitment Amulet!`;
+      this.pushToast(msg, 'warning');
+      this.playTone(210, 0.09, 0.05);
+      return;
+    }
 
     if (this.relationships.hasGiftedToday(npcId)) {
       const npcName = NPC_CATALOG[npcId].names[this.i18n.getLanguage()];
@@ -2855,7 +3166,8 @@ export class GameEngine {
     const bonusMult =
       (this.cards.isUnlocked(2) ? 1.2 : 1) *
       ((this.buildingLevels.house ?? 1) >= 3 ? 1.15 : 1) *
-      ((this.buildingLevels.village_shops ?? 1) >= 3 ? 1.15 : 1);
+      ((this.buildingLevels.village_shops ?? 1) >= 3 ? 1.15 : 1) *
+      (this.completedValleyProjects.has('mist_seal_lighthouse') ? 1.2 : 1);
     const res = this.farming.shipFromInventorySlot(slotIndex, quantity, bonusMult);
     if (!res) return;
     this.audio.playCoins();
@@ -3397,7 +3709,7 @@ export class GameEngine {
     if (this.civicBoardTab === tab) return;
     this.civicBoardTab = tab;
     this.civicBoardSelectedIndex = 0;
-    this.playTone(tab === 'decrees' ? 523.25 : 587.33, 0.05, 0.04);
+    this.playTone(tab === 'decrees' ? 523.25 : tab === 'works' ? 587.33 : 659.25, 0.05, 0.04);
     this.emitSnapshot(true);
   }
 
@@ -3405,13 +3717,567 @@ export class GameEngine {
     const count =
       this.civicBoardTab === 'decrees'
         ? ECONOMY_DATA.decrees.length
-        : ECONOMY_DATA.civicWorks.length;
+        : this.civicBoardTab === 'works'
+        ? ECONOMY_DATA.civicWorks.length
+        : VALLEY_RESTORATION_PROJECTS.length;
     if (count <= 0) return;
     const clamped = ((index % count) + count) % count;
     if (clamped === this.civicBoardSelectedIndex) return;
     this.civicBoardSelectedIndex = clamped;
     this.playTone(440 + clamped * 26, 0.035, 0.03);
     this.emitSnapshot(true);
+  }
+
+  // ================= PHASE 3D: 4 VALLEY RESTORATION PROJECTS, RIVER BOAT & 1000G =================
+
+  public contributeValleyProjectSlot(projectId: ValleyProjectId, slotId?: string): void {
+    const project = getValleyProjectById(projectId);
+    if (!project) return;
+    const lang = this.i18n.getLanguage();
+    if (this.completedValleyProjects.has(projectId)) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `✅ "${project.titles['pt-BR']}" já foi concluído!`
+          : `✅ "${project.titles.en}" is already completed!`,
+        'reward'
+      );
+      return;
+    }
+
+    const progress = (this.valleyProjectProgress[projectId] ??= {});
+    const targetReq = slotId
+      ? project.requirements.find((r) => r.slotId === slotId)
+      : project.requirements.find((r) => (progress[r.slotId] ?? 0) < r.requiredAmount);
+    if (!targetReq) return;
+
+    const already = progress[targetReq.slotId] ?? 0;
+    const needed = Math.max(0, targetReq.requiredAmount - already);
+    if (needed <= 0) return;
+
+    let contributed = 0;
+    if (targetReq.kind === 'gold') {
+      const canPay = Math.min(needed, this.farming.gold);
+      if (canPay <= 0) {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Ouro insuficiente para contribuir nesta etapa do projeto.'
+            : 'Not enough Gold to contribute to this project step.',
+          'warning'
+        );
+        this.playTone(190, 0.09, 0.05);
+        return;
+      }
+      this.farming.gold -= canPay;
+      contributed = canPay;
+    } else {
+      const accepted = targetReq.acceptedItemIds ?? [];
+      let remaining = needed;
+      for (const itemId of accepted) {
+        if (remaining <= 0) break;
+        const owned = this.farming.getItemCount(itemId);
+        if (owned > 0) {
+          const take = Math.min(remaining, owned);
+          this.farming.consumeItemsById(itemId, take);
+          contributed += take;
+          remaining -= take;
+        }
+      }
+      if (contributed <= 0) {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `Você ainda não possui ${targetReq.label['pt-BR']} na mochila.`
+            : `You don't have ${targetReq.label.en} in your backpack yet.`,
+          'warning'
+        );
+        this.playTone(190, 0.09, 0.05);
+        return;
+      }
+    }
+
+    progress[targetReq.slotId] = already + contributed;
+    this.audio.playCoins();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `📦 +${contributed} ${targetReq.label['pt-BR']} entregue em "${project.titles['pt-BR']}" (${progress[targetReq.slotId]}/${targetReq.requiredAmount})`
+        : `📦 +${contributed} ${targetReq.label.en} delivered to "${project.titles.en}" (${progress[targetReq.slotId]}/${targetReq.requiredAmount})`,
+      'reward'
+    );
+
+    if (isProjectFullyDelivered(project, progress)) {
+      this.completeValleyProject(projectId);
+    }
+    this.emitSnapshot(true);
+  }
+
+  private completeValleyProject(projectId: ValleyProjectId): void {
+    const project = getValleyProjectById(projectId);
+    if (!project || this.completedValleyProjects.has(projectId)) return;
+    this.completedValleyProjects.add(projectId);
+
+    // Apply permanent world transformation!
+    if (projectId === 'shipyard_river') {
+      this.builtBlueprints.add('shipyard');
+      this.buildingLevels.shipyard = Math.max(2, this.buildingLevels.shipyard ?? 0);
+      this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+      this.boatState.unlocked = true;
+    } else if (projectId === 'valley_bridges_roads') {
+      this.unlockedExpansions = {
+        capitalBridge: true,
+        sanctuaryGate: true,
+        mistIsland: true,
+      };
+      this.applyAllExpansionUnlocks();
+    } else if (projectId === 'greenhouse_square') {
+      this.builtBlueprints.add('well_silo');
+      this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+    } else if (projectId === 'mist_seal_lighthouse') {
+      this.relationships.addReputation('benefactor', 25);
+    }
+
+    this.triggerProjectCelebration(
+      project.titles,
+      project.villagerCelebrationQuote.speaker,
+      project.villagerCelebrationQuote.text
+    );
+    this.refreshStoryAct();
+    this.evaluateAllAchievements();
+  }
+
+  private triggerProjectCelebration(
+    title: Record<Language, string>,
+    speaker: Record<Language, string>,
+    quote: Record<Language, string>
+  ): void {
+    this.celebrationBanner = {
+      title,
+      speaker,
+      quote,
+      timer: 7.5,
+    };
+    this.audio.playAchievement();
+    // Spawn golden celebration fireworks around the player!
+    const colors = ['#D9B45B', '#3FE0A0', '#FFE8A3', '#F28F6B', '#6EC6E6'];
+    for (let burst = 0; burst < 3; burst++) {
+      const bx = this.player.x + (burst - 1) * 58;
+      const by = this.player.y - 46 - burst * 14;
+      for (let i = 0; i < 18; i++) {
+        const angle = (Math.PI * 2 * i) / 18 + Math.random() * 0.25;
+        const speed = 38 + Math.random() * 68;
+        this.celebrationFireworks.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 22,
+          color: colors[(i + burst) % colors.length],
+          life: 1.4 + Math.random() * 0.7,
+          maxLife: 2.1,
+          size: 2.2 + Math.random() * 1.8,
+        });
+      }
+    }
+  }
+
+  private evaluateAllAchievements(): void {
+    const totalDays = this.timeManager.exportState().totalDaysElapsed;
+    // 1. cinzaverde_restart (50G)
+    if (this.prologueCompleted && totalDays >= 7) {
+      this.unlockAchievement('cinzaverde_restart');
+    }
+    // 2. claw_master (100G)
+    if (this.unlockedPlushieIds.size >= PLUSHIE_CATALOG.length) {
+      this.unlockAchievement('claw_master');
+    }
+    // 3. master_angler (100G)
+    const caughtUnique = FISH_SPECIES.filter(
+      (f) => (this.fishingAlbum[f.id]?.caughtCount ?? 0) > 0
+    ).length;
+    if (caughtUnique >= FISH_SPECIES.length) {
+      this.unlockAchievement('master_angler');
+    }
+    // 4. museum_guardian (100G)
+    if (this.museumDonatedIds.size >= 9) {
+      this.unlockAchievement('museum_guardian');
+    }
+    // 5. mine_depth_five (100G)
+    if (this.mineFloor5Discovered) {
+      this.unlockAchievement('mine_depth_five');
+    }
+    // 6. farm_architect (100G)
+    const hasCoop = (this.buildingLevels.coop ?? 0) >= 2 || this.builtBlueprints.has('coop');
+    const hasBarn = (this.buildingLevels.barn ?? 0) >= 2 || this.builtBlueprints.has('barn');
+    const hasWellSilo =
+      (this.buildingLevels.well_silo ?? 0) >= 2 || this.builtBlueprints.has('well_silo');
+    const hasHouseUp =
+      (this.buildingLevels.house ?? 1) >= 2 || this.builtBlueprints.has('house_upgrade');
+    if (hasCoop && hasBarn && hasWellSilo && hasHouseUp) {
+      this.unlockAchievement('farm_architect');
+    }
+    // 7. kitchen_master (75G)
+    if (this.cookedRecipeIds.size >= FIREPLACE_RECIPES.length) {
+      this.unlockAchievement('kitchen_master');
+    }
+    // 8. river_captain (75G)
+    if (this.boatState.visitedWaterfall && this.boatState.visitedSea) {
+      this.unlockAchievement('river_captain');
+    }
+    // 9. heart_of_cinzaverde (150G)
+    if (this.completedValleyProjects.size >= VALLEY_RESTORATION_PROJECTS.length) {
+      this.unlockAchievement('heart_of_cinzaverde');
+    }
+    // 10. true_home (150G)
+    const maxHearts = this.relationships
+      .getSnapshot()
+      .npcs.reduce((best, n) => Math.max(best, n.hearts), 0);
+    if (
+      this.storyAct === 3 &&
+      (this.relationships.hasChild || this.relationships.spouseId !== null || maxHearts >= 10)
+    ) {
+      this.unlockAchievement('true_home');
+    }
+  }
+
+  private tryOpenWaterfallChest(): boolean {
+    if (this.currentMap !== 'waterfall' || this.waterfallChestOpened) return false;
+    const chest = this.map.waterfallChestZone;
+    if (!chest) return false;
+    if (Math.hypot(this.player.x - chest.x, this.player.y - chest.y) > chest.radius + 14) {
+      return false;
+    }
+    this.waterfallChestOpened = true;
+    this.farming.addItemToChestOrInventory('emerald_crystal', 2);
+    this.farming.addItemToChestOrInventory('ancient_relic', 1);
+    this.farming.gold += 350;
+    this.farming.spawnBurst(chest.x, chest.y - 12, '#D9B45B', '#3FE0A0', 24);
+    this.playCardDiscoveryChime();
+    const lang = this.i18n.getLanguage();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? '💎 Baú Secreto da Cachoeira aberto! +2 Cristais Esmeralda, +1 Relíquia Antiga e +350G!'
+        : '💎 Hidden Waterfall Chest opened! +2 Emerald Crystals, +1 Ancient Relic & +350G!',
+      'reward'
+    );
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private tryBoardOrSummonBoat(): boolean {
+    if (this.boatState.mounted) return false;
+    const isUnlocked =
+      this.boatState.unlocked ||
+      this.builtBlueprints.has('shipyard') ||
+      this.completedValleyProjects.has('shipyard_river');
+    if (!isUnlocked) {
+      // If player stands right on a river boat pier, give helpful hint!
+      const nearPierHint = this.map.boatPiers.find(
+        (p) => Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 58
+      );
+      if (nearPierHint) {
+        const lang = this.i18n.getLanguage();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '⛵ Restaure o Estaleiro do Rio no Quadro de Projetos da Prefeitura para desbloquear o Barco!'
+            : '⛵ Restore the River Shipyard at the Town Hall Restoration Board to unlock the River Boat!',
+          'warning'
+        );
+        this.playTone(210, 0.09, 0.05);
+        return true;
+      }
+      return false;
+    }
+    this.boatState.unlocked = true;
+
+    if (isInteriorMap(this.currentMap) || this.currentMap === 'mines' || this.currentMap === 'catacombs') {
+      return false;
+    }
+
+    const nearMooredBoat =
+      this.boatState.mapId === this.currentMap &&
+      Math.hypot(this.player.x - this.boatState.x, this.player.y - this.boatState.y) <= 76;
+    const nearPier = this.map.boatPiers.find(
+      (p) => Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 66
+    );
+    if (!nearMooredBoat && !nearPier) return false;
+
+    if (this.player.isMountedOnHorse) {
+      this.dismountHorse(true);
+    }
+
+    if (!nearMooredBoat && nearPier) {
+      // Summon boat to this river pier cleanly
+      this.boatState.mapId = this.currentMap as OutdoorMapId;
+      this.boatState.x = nearPier.waterX;
+      this.boatState.y = nearPier.waterY;
+    }
+
+    this.boatState.mounted = true;
+    this.boatVx = 0;
+    this.boatVy = 0;
+    this.player.x = this.boatState.x;
+    this.player.y = this.boatState.y;
+    if (this.currentMap === 'waterfall') this.boatState.visitedWaterfall = true;
+    if (this.currentMap === 'beach') this.boatState.visitedSea = true;
+    this.farming.spawnBurst(this.boatState.x, this.boatState.y, '#6EC6E6', '#EFE4CE', 12);
+    this.playTone(392, 0.08, 0.05);
+    setTimeout(() => this.playTone(523.25, 0.09, 0.045), 65);
+    this.evaluateAllAchievements();
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private findSafeLandNearBoat(): { x: number; y: number } | null {
+    // 1. Prefer nearest wooden boat pier on current map!
+    const nearPier = this.map.boatPiers
+      .map((p) => ({ pier: p, dist: Math.hypot(this.boatState.x - p.waterX, this.boatState.y - p.waterY) }))
+      .sort((a, b) => a.dist - b.dist)[0];
+    if (nearPier && nearPier.dist <= 98) {
+      return { x: nearPier.pier.landX, y: nearPier.pier.landY };
+    }
+
+    // 2. Otherwise scan nearby shallow dry land tiles around the moored boat
+    const radii = [28, 42, 58, 74];
+    const dirs = [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+      [-0.7, -0.7],
+      [0.7, -0.7],
+      [-0.7, 0.7],
+      [0.7, 0.7],
+    ];
+    for (const r of radii) {
+      for (const [dx, dy] of dirs) {
+        const tx = Math.max(24, Math.min(this.map.width - 24, this.boatState.x + dx * r));
+        const ty = Math.max(24, Math.min(this.map.height - 24, this.boatState.y + dy * r));
+        if (this.map.isWaterAt(tx, ty)) continue;
+        const blocked = this.map.colliders.some(
+          (c) => tx + 8 > c.x && tx - 8 < c.x + c.w && ty + 4 > c.y && ty - 8 < c.y + c.h
+        );
+        if (!blocked) {
+          return { x: tx, y: ty };
+        }
+      }
+    }
+    return null;
+  }
+
+  private disembarkBoat(): void {
+    if (!this.boatState.mounted) return;
+    const land = this.findSafeLandNearBoat();
+    if (!land) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Aproxime o barco de um cais de madeira ou margem rasa para desembarcar!'
+          : 'Steer close to a wooden pier or shallow bank to disembark safely!',
+        'warning'
+      );
+      this.playTone(210, 0.08, 0.05);
+      return;
+    }
+    this.boatState.mounted = false;
+    this.boatVx = 0;
+    this.boatVy = 0;
+    // Boat stays safely moored at its exact coordinates & map!
+    this.player.x = land.x;
+    this.player.y = land.y;
+    this.farming.spawnBurst(land.x, land.y - 8, '#D9B45B', '#6EC6E6', 10);
+    this.playTone(440, 0.07, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  private tryFishFromBoat(): boolean {
+    if (!this.boatState.mounted) return false;
+    const hasBasicRod = this.farming.getItemCount('fishing_rod_basic') > 0;
+    const hasFiberRod = this.farming.getItemCount('fishing_rod_fiber') > 0;
+    if (!hasBasicRod && !hasFiberRod) {
+      this.pushToast(this.i18n.t('fishingNeedRodToast'), 'warning');
+      this.playTone(210, 0.09, 0.05);
+      return true;
+    }
+    const hasBait = this.farming.getItemCount('bait_mist') > 0;
+    if (hasBait) {
+      this.farming.consumeItemsById('bait_mist', 1);
+    }
+    const timeSnap = this.timeManager.getSnapshot();
+    const isEveningOrNight =
+      this.timeManager.isEveningFishWindow() || this.currentMap === 'waterfall';
+    const isShadowDay = timeSnap.weekdayIndex === 6;
+    const catchingCard10 =
+      this.currentMap === 'beach' &&
+      !this.cards.isUnlocked(10) &&
+      (this.timeManager.isEveningFishWindow() || isShadowDay);
+    const biome: FishingBiome =
+      this.currentMap === 'swamp'
+        ? 'swamp'
+        : this.currentMap === 'beach'
+        ? 'ocean'
+        : 'river';
+    const currentHour = Math.floor(timeSnap.minutes / 60);
+    this.fishingMouseHold = false;
+    this.fishing.start({
+      biome,
+      hour: currentHour,
+      season: timeSnap.season,
+      weather: timeSnap.weather,
+      // Phase 3D: Fishing directly from the River Boat grants +25% rare luck bonus!
+      luckBonusPct: this.getFoodBuffPct('luck') + 25,
+      dexterityLevel: this.characterStats.attributes.dexterity,
+      hasFiberglassRod: hasFiberRod,
+      hasFisherProfession: this.characterStats.hasProfession('fishing_fisher'),
+      hasBait,
+      isEveningOrNight,
+      isShadowDay,
+      isFoggy: timeSnap.weather === 'fog',
+      catchingCard10,
+    });
+    this.farming.spawnBurst(this.boatState.x, this.boatState.y + 10, '#6EC6E6', '#D9B45B', 14);
+    this.playTone(520, 0.08, 0.05);
+    setTimeout(() => this.playTone(680, 0.09, 0.045), 65);
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private transitionBoatToRiverMap(
+    targetMap: OutdoorMapId,
+    targetX: number,
+    targetY: number,
+    facing: Direction
+  ): void {
+    this.switchActiveMap(targetMap);
+    this.boatState.mapId = targetMap;
+    this.boatState.x = targetX;
+    this.boatState.y = targetY;
+    this.boatState.facing = facing;
+    this.boatVx *= 0.35;
+    this.boatVy *= 0.35;
+    this.player.x = targetX;
+    this.player.y = targetY;
+    this.player.facing = facing;
+    if (targetMap === 'waterfall') this.boatState.visitedWaterfall = true;
+    if (targetMap === 'beach') this.boatState.visitedSea = true;
+    this.fadeAlpha = 0.55;
+    this.evaluateAllAchievements();
+    this.emitSnapshot(true);
+  }
+
+  private updateBoatSailing(dt: number, input: ReturnType<InputManager['update']>): void {
+    const jp = input.justPressed;
+    if (jp.harvestOrInteract) {
+      this.disembarkBoat();
+      return;
+    }
+    if (jp.useItem) {
+      this.tryFishFromBoat();
+      return;
+    }
+
+    const accel = 310;
+    const drag = 3.1;
+    const maxSpeed = 148;
+    const ix = input.moveX;
+    const iy = input.moveY;
+    const mag = Math.hypot(ix, iy);
+    if (mag > 0.12) {
+      const nx = ix / Math.max(1, mag);
+      const ny = iy / Math.max(1, mag);
+      this.boatVx += nx * accel * dt;
+      this.boatVy += ny * accel * dt;
+      if (Math.abs(nx) >= Math.abs(ny)) {
+        this.boatState.facing = nx >= 0 ? 'east' : 'west';
+      } else {
+        this.boatState.facing = ny >= 0 ? 'south' : 'north';
+      }
+      this.player.facing = this.boatState.facing;
+    }
+
+    const damp = Math.exp(-drag * dt);
+    this.boatVx *= damp;
+    this.boatVy *= damp;
+    const spd = Math.hypot(this.boatVx, this.boatVy);
+    if (spd > maxSpeed) {
+      this.boatVx = (this.boatVx / spd) * maxSpeed;
+      this.boatVy = (this.boatVy / spd) * maxSpeed;
+    }
+
+    const nextX = Math.max(18, Math.min(this.map.width - 18, this.boatState.x + this.boatVx * dt));
+    const nextY = Math.max(18, Math.min(this.map.height - 18, this.boatState.y + this.boatVy * dt));
+
+    // Move along water independently on X and Y for silky riverbank gliding
+    if (this.map.isWaterAt(nextX, this.boatState.y)) {
+      this.boatState.x = nextX;
+    } else {
+      this.boatVx *= -0.12;
+    }
+    if (this.map.isWaterAt(this.boatState.x, nextY)) {
+      this.boatState.y = nextY;
+    } else {
+      this.boatVy *= -0.12;
+    }
+
+    this.player.x = this.boatState.x;
+    this.player.y = this.boatState.y;
+
+    // White foam wake particles behind stern
+    if (spd > 18) {
+      this.boatWakeAccum += dt;
+      if (this.boatWakeAccum >= 0.075) {
+        this.boatWakeAccum = 0;
+        const backX =
+          this.boatState.facing === 'east' ? -18 : this.boatState.facing === 'west' ? 18 : 0;
+        const backY =
+          this.boatState.facing === 'south' ? -14 : this.boatState.facing === 'north' ? 14 : 4;
+        this.boatWakeParticles.push({
+          x: this.boatState.x + backX + (Math.random() - 0.5) * 6,
+          y: this.boatState.y + backY + (Math.random() - 0.5) * 5,
+          life: 0.72,
+          maxLife: 0.72,
+          radius: 5 + Math.random() * 4,
+        });
+      }
+    }
+
+    // Seamless River Course Transitions (Waterfall <-> Woods <-> Farm/Square <-> Swamp <-> Sea/Beach)
+    const T = WORLD.TILE_SIZE;
+    const bx = this.boatState.x;
+    const by = this.boatState.y;
+    if (this.currentMap === 'farm') {
+      if (bx >= this.map.width - 34) {
+        this.transitionBoatToRiverMap('square', 44.5 * T, 25.5 * T, 'south');
+      } else if (bx <= 34) {
+        this.transitionBoatToRiverMap('woods', 42.5 * T, 27.5 * T, 'north');
+      }
+    } else if (this.currentMap === 'waterfall') {
+      if (bx >= this.map.width - 34 || by >= this.map.height - 34) {
+        this.transitionBoatToRiverMap('woods', 42.5 * T, 5.5 * T, 'south');
+      }
+    } else if (this.currentMap === 'woods') {
+      if (by <= 2.4 * T) {
+        this.transitionBoatToRiverMap('waterfall', 25.5 * T, 7.5 * T, 'west');
+      } else if (by >= this.map.height - 2.4 * T) {
+        this.transitionBoatToRiverMap('square', 44.5 * T, 3.2 * T, 'south');
+      } else if (bx >= this.map.width - 30 && by >= 18 * T) {
+        this.transitionBoatToRiverMap('farm', 2.6 * T, 32 * T, 'east');
+      }
+    } else if (this.currentMap === 'square') {
+      if (by <= 2.2 * T) {
+        this.transitionBoatToRiverMap('woods', 42.5 * T, 29.5 * T, 'north');
+      } else if (by >= this.map.height - 2.2 * T) {
+        this.transitionBoatToRiverMap('swamp', 7.5 * T, 3.2 * T, 'south');
+      } else if (bx <= 3 * T && by >= 22 * T) {
+        this.transitionBoatToRiverMap('farm', 45 * T, 32 * T, 'west');
+      }
+    } else if (this.currentMap === 'swamp') {
+      if (by <= 2.2 * T) {
+        this.transitionBoatToRiverMap('square', 44.5 * T, 30.5 * T, 'north');
+      } else if (by >= this.map.height - 2.2 * T) {
+        this.transitionBoatToRiverMap('beach', 43.5 * T, 4.2 * T, 'south');
+      }
+    } else if (this.currentMap === 'beach') {
+      if (by <= 2.2 * T && bx >= 36 * T) {
+        this.transitionBoatToRiverMap('swamp', 7.5 * T, 30.5 * T, 'north');
+      }
+    }
   }
 
   public deliverDecree(decreeId: DecreeId): void {
@@ -4059,7 +4925,13 @@ export class GameEngine {
       this.relationships.spouseId !== null
         ? RELATIONSHIP_CONFIG.SPOUSE_MORNING_ENERGY_BONUS
         : 0;
+    const shippedTodayCount = this.farming.shippedItemsLog.reduce(
+      (sum, entry) => sum + entry.quantity,
+      0
+    );
+    this.totalHarvestsSold += shippedTodayCount;
     this.farming.simulateNextDay(this.civic.getDailyPassiveGold(), spouseBonus);
+    this.refreshStoryAct();
     // Stage 3A: Dynamic Daily Weather morning automation
     const newWeather = this.timeManager.getWeather();
     this.morningRainWateredCount = 0;
@@ -4112,6 +4984,7 @@ export class GameEngine {
         this.builtBlueprints.add('well_silo');
       } else if (completedOrder.structureId === 'shipyard' && completedOrder.targetLevel >= 2) {
         this.builtBlueprints.add('shipyard');
+        this.boatState.unlocked = true;
       }
       this.farmMap.syncFarmBlueprints(this.builtBlueprints);
       const structName = line?.names[petLang] ?? completedOrder.structureId;
@@ -4120,7 +4993,55 @@ export class GameEngine {
           ? `🏗️ Engenheiro Marcos concluiu a obra: ${structName} → Nv.${completedOrder.targetLevel}!`
           : `🏗️ Engineer Marcos finished construction: ${structName} → Lv.${completedOrder.targetLevel}!`
       );
+      this.refreshStoryAct();
     }
+    // Phase 3D: Married Spouse Morning Help (watering farm plots OR cooking a warm morning dish) & Nursery Crib readiness
+    if (this.relationships.spouseId !== null) {
+      this.daysMarried += 1;
+      const spouseName = NPC_CATALOG[this.relationships.spouseId]?.names[petLang] ?? '';
+      const houseUpgraded =
+        this.buildingLevels.house >= 2 || this.builtBlueprints.has('house_upgrade');
+      if (houseUpgraded && this.daysMarried >= 3 && !this.relationships.cribInstalled) {
+        this.relationships.installCrib();
+        if (!this.ownedFurnitureIds.includes('wooden_crib')) {
+          this.ownedFurnitureIds.push('wooden_crib');
+        }
+        this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
+        this.pendingMorningPetToasts.push(
+          petLang === 'pt-BR'
+            ? `🍼 ${spouseName} preparou o Berçário da Casa Reformada! Interaja com o berço para falar sobre aumentar a família.`
+            : `🍼 ${spouseName} prepared the Upgraded House Nursery! Interact with the crib to talk about starting a family.`
+        );
+      }
+      if (Math.random() < 0.45) {
+        if (Math.random() < 0.5) {
+          const watered = this.farming.waterAllFarmPlots();
+          if (watered > 0) {
+            this.pendingMorningPetToasts.push(
+              petLang === 'pt-BR'
+                ? `💧 ${spouseName} acordou cedo e regou ${watered} canteiros da Fazenda para você!`
+                : `💧 ${spouseName} woke up early and watered ${watered} farm plots for you!`
+            );
+          }
+        } else {
+          const dishes: ItemId[] = [
+            'food_maca_mel',
+            'food_cha_bruma',
+            'food_sopa_cogumelos',
+            'food_torta_frutas',
+          ];
+          const dishId = dishes[Math.floor(Math.random() * dishes.length)];
+          this.farming.addItemToChestOrInventory(dishId, 1);
+          const dishName = ITEM_CATALOG[dishId]?.names[petLang] ?? dishId;
+          this.pendingMorningPetToasts.push(
+            petLang === 'pt-BR'
+              ? `🍳 ${spouseName} preparou um café da manhã quentinho: +1 ${dishName}!`
+              : `🍳 ${spouseName} cooked a warm morning dish for you: +1 ${dishName}!`
+          );
+        }
+      }
+    }
+    this.evaluateAllAchievements();
     for (const pet of this.ownedPets) {
       pet.caredToday = false;
       pet.fedToday = false;
@@ -4420,6 +5341,20 @@ export class GameEngine {
           Object.entries(this.discoveredNpcFavorites).map(([k, v]) => [k, [...v]])
         ),
         completedNpcSecretQuests: Array.from(this.completedNpcSecretQuests),
+        storyAct: this.storyAct,
+        introCutsceneSeen: this.introCutsceneSeen,
+        act3PorchSceneSeen: this.act3PorchSceneSeen,
+        totalHarvestsSold: this.totalHarvestsSold,
+        completedValleyProjects: Array.from(this.completedValleyProjects),
+        valleyProjectProgress: Object.fromEntries(
+          Object.entries(this.valleyProjectProgress).map(([k, v]) => [k, { ...v }])
+        ),
+        boat: { ...this.boatState, mounted: false },
+        cookedRecipeIds: Array.from(this.cookedRecipeIds),
+        mineFloor5Discovered: this.mineFloor5Discovered,
+        waterfallChestOpened: this.waterfallChestOpened,
+        seenHeartEvents: Array.from(this.seenHeartEvents),
+        daysMarried: this.daysMarried,
       },
       equipment: { ...this.equipment },
       cosmetics: {
@@ -4617,6 +5552,15 @@ export class GameEngine {
       Object.entries(data.progression.discoveredNpcFavorites ?? {}).map(([k, v]) => [k, [...v]])
     );
     this.completedNpcSecretQuests = new Set(data.progression.completedNpcSecretQuests ?? []);
+    this.storyAct = data.progression.storyAct ?? 1;
+    this.introCutsceneSeen = data.progression.introCutsceneSeen ?? true;
+    this.act3PorchSceneSeen = Boolean(data.progression.act3PorchSceneSeen);
+    this.totalHarvestsSold =
+      typeof data.progression.totalHarvestsSold === 'number'
+        ? data.progression.totalHarvestsSold
+        : 0;
+    this.activeCutsceneMode = null;
+    this.seenStoryActDialogues.clear();
     this.shippingBoxOpen = false;
     this.beehiveDaysElapsed = typeof data.beehiveDays === 'number' ? data.beehiveDays : 2;
     this.toolChargeActive = false;
@@ -4695,12 +5639,63 @@ export class GameEngine {
     };
     this.cards.restoreUnlocked(data.progression.unlockedCardIds ?? []);
     this.achievements.restoreUnlocked(data.progression.unlockedAchievementIds ?? []);
+    this.completedValleyProjects.clear();
+    if (Array.isArray(data.progression.completedValleyProjects)) {
+      for (const pid of data.progression.completedValleyProjects) {
+        this.completedValleyProjects.add(pid);
+      }
+    }
+    this.valleyProjectProgress = data.progression.valleyProjectProgress
+      ? Object.fromEntries(
+          Object.entries(data.progression.valleyProjectProgress).map(([k, v]) => [k, { ...v }])
+        )
+      : {};
+    const savedBoat = data.progression.boat;
+    this.boatState = savedBoat
+      ? {
+          ...savedBoat,
+          mounted: false,
+          unlocked:
+            Boolean(savedBoat.unlocked) ||
+            this.builtBlueprints.has('shipyard') ||
+            this.completedValleyProjects.has('shipyard_river'),
+        }
+      : {
+          unlocked:
+            this.builtBlueprints.has('shipyard') ||
+            this.completedValleyProjects.has('shipyard_river'),
+          mounted: false,
+          mapId: 'farm',
+          x: 21 * WORLD.TILE_SIZE,
+          y: 32 * WORLD.TILE_SIZE + 6,
+          facing: 'east',
+          visitedWaterfall: false,
+          visitedSea: false,
+        };
+    this.boatVx = 0;
+    this.boatVy = 0;
+    this.boatWakeParticles = [];
+    this.celebrationFireworks = [];
+    this.celebrationBanner = null;
+    this.cookedRecipeIds = new Set(data.progression.cookedRecipeIds ?? []);
+    this.mineFloor5Discovered = Boolean(data.progression.mineFloor5Discovered);
+    this.waterfallChestOpened = Boolean(data.progression.waterfallChestOpened);
+    this.seenHeartEvents = new Set(data.progression.seenHeartEvents ?? []);
+    this.daysMarried = data.progression.daysMarried ?? 0;
+    if (this.completedValleyProjects.has('valley_bridges_roads')) {
+      this.unlockedExpansions = {
+        capitalBridge: true,
+        sanctuaryGate: true,
+        mistIsland: true,
+      };
+    }
     this.mines.restoreState(
       data.economy.hp ?? MINE_CONFIG.MAX_HP,
       data.progression.unlockedElevatorFloors ?? [1]
     );
     this.syncEquipmentStats();
     this.applyAllExpansionUnlocks();
+    this.evaluateAllAchievements();
 
     this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, this.relationships.hasChild);
     this.woodsMap.respawnWoodsForage();
@@ -4759,6 +5754,7 @@ export class GameEngine {
     }
     this.hasSavedGameFlag = true;
     this.lastSavedAt = data.savedAt ?? null;
+    this.refreshStoryAct(true);
   }
 
   public togglePause(force?: boolean): void {
@@ -4795,6 +5791,12 @@ export class GameEngine {
     const chosen = opt ?? PAUSE_OPTIONS[this.pauseSelectedIndex];
     if (chosen === 'resume') {
       this.togglePause(false);
+    } else if (chosen === 'achievements') {
+      this.pauseOpen = false;
+      this.ledgerOpen = true;
+      this.ledgerTab = 'achievements';
+      this.playTone(587.33, 0.06, 0.045);
+      this.emitSnapshot(true);
     } else if (chosen === 'calendar') {
       this.pauseOpen = false;
       this.toggleCalendar(true);
@@ -5188,6 +6190,10 @@ export class GameEngine {
         'reward'
       );
     }
+    if (floor >= 5) {
+      this.mineFloor5Discovered = true;
+      this.evaluateAllAchievements();
+    }
     this.beginMapTransition('mines', 14.5 * WORLD.TILE_SIZE, 5.2 * WORLD.TILE_SIZE, 'south');
   }
 
@@ -5572,6 +6578,8 @@ export class GameEngine {
 
     consumeFireplaceIngredients(this.farming, recipe, this.secretCookingRecipeUnlocked);
     this.farming.addItemToInventory(recipe.outputItemId, 1);
+    this.cookedRecipeIds.add(recipe.id);
+    this.evaluateAllAchievements();
     this.pushToast(`${this.i18n.t('fireplaceCookedToast')}: ${recipe.names[lang]}`, 'reward');
     this.grantSkillXp('farming', 24);
     this.playTone(587.33, 0.07, 0.05);
@@ -6011,17 +7019,52 @@ export class GameEngine {
   }
 
   private tryAttackWorldHostiles(): boolean {
+    const equipped = this.farming.getEquippedSlot();
+    const activeWeapon =
+      equipped.id === 'gear_forest_bow' ||
+      equipped.id === 'gear_shadow_blade' ||
+      equipped.id === 'gear_solar_sword' ||
+      equipped.id === 'gear_war_hammer' ||
+      equipped.id === 'gear_mist_staff' ||
+      equipped.id === 'rusty_sword'
+        ? equipped.id
+        : this.equipment.weapon;
+
+    // Forest Bow (Arco do Bosque): fires emerald arrows in facing direction on any outdoor/dungeon map!
+    if (activeWeapon === 'gear_forest_bow' && !isInteriorMap(this.currentMap)) {
+      if (this.attackCooldown > 0) return true;
+      this.attackCooldownMax = 0.55;
+      this.attackCooldown = 0.55;
+      const bonuses = this.getEquipmentBonuses();
+      const dex = this.characterStats.attributes.dexterity;
+      const dmgFoodMult = 1 + this.getFoodBuffPct('damage') / 100;
+      const arrowDamage = Math.round((28 + bonuses.attack + dex * 2.2) * dmgFoodMult);
+      this.map.spawnWorldArrow(
+        this.player.x,
+        this.player.y,
+        this.player.facing,
+        arrowDamage
+      );
+      this.player.triggerAction('rusty_sword');
+      this.farming.spawnBurst(this.player.x, this.player.y - 10, '#3FE0A0', '#B8FFE5', 6);
+      this.playTone(540, 0.045, 0.04);
+      setTimeout(() => this.playTone(760, 0.055, 0.03), 35);
+      this.emitSnapshot(true);
+      return true;
+    }
+
     if (this.map.hostiles.length === 0) return false;
     if (this.currentMap !== 'catacombs' && this.currentMap !== 'swamp') return false;
     const aliveNearby = this.map.hostiles.some(
       (h) => !h.defeated && Math.hypot(h.x - this.player.x, h.y - this.player.y) <= 84
     );
-    const equipped = this.farming.getEquippedSlot();
     const isWeaponItem =
       equipped.id === 'rusty_sword' ||
       equipped.id === 'gear_war_hammer' ||
       equipped.id === 'gear_mist_staff' ||
       equipped.id === 'gear_shadow_blade' ||
+      equipped.id === 'gear_forest_bow' ||
+      equipped.id === 'gear_solar_sword' ||
       equipped.id === 'iron_pickaxe' ||
       equipped.id === 'axe' ||
       this.equipment.weapon !== null;
@@ -6029,34 +7072,61 @@ export class GameEngine {
     if (this.attackCooldown > 0) return true;
 
     const isHeavyTool = equipped.id === 'axe' || equipped.id === 'iron_pickaxe';
-    this.attackCooldownMax = isHeavyTool ? 0.6 : 0.45;
+    const isDagger = activeWeapon === 'gear_shadow_blade';
+    const isSolar = activeWeapon === 'gear_solar_sword';
+    const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
+    this.attackCooldownMax = isHeavyTool
+      ? 0.6
+      : isDagger
+      ? 0.32
+      : isSolar
+      ? 0.44
+      : isStarterWoodSword
+      ? 0.48
+      : 0.45;
     this.attackCooldown = this.attackCooldownMax;
 
     const bonuses = this.getEquipmentBonuses();
     const combatLevel =
       this.characterStats.getSnapshot().skills.find((s) => s.id === 'combat')?.level ?? 1;
     const swordTierBonus = (this.toolLevels.rusty_sword - 1) * 5;
-    const baseDamage =
-      equipped.id === 'gear_shadow_blade' || this.equipment.weapon === 'gear_shadow_blade'
-        ? 38
-        : equipped.id === 'gear_war_hammer'
-        ? 34
-        : equipped.id === 'gear_mist_staff'
-        ? 30
-        : equipped.id === 'rusty_sword'
-        ? 24 + swordTierBonus
-        : equipped.id === 'axe' || equipped.id === 'iron_pickaxe'
-        ? 18 + ((equipped.id === 'axe' ? this.toolLevels.axe : this.toolLevels.iron_pickaxe) - 1) * 3
-        : this.equipment.weapon
-        ? 22 + swordTierBonus
-        : 12;
+    const baseDamage = isSolar
+      ? 48
+      : isDagger
+      ? 34
+      : activeWeapon === 'gear_war_hammer'
+      ? 34
+      : activeWeapon === 'gear_mist_staff'
+      ? 30
+      : equipped.id === 'rusty_sword'
+      ? 24 + swordTierBonus
+      : equipped.id === 'axe' || equipped.id === 'iron_pickaxe'
+      ? 18 + ((equipped.id === 'axe' ? this.toolLevels.axe : this.toolLevels.iron_pickaxe) - 1) * 3
+      : this.equipment.weapon
+      ? 22 + swordTierBonus
+      : 12;
+    const critChance = isDagger ? 0.35 : isSolar ? 0.22 : 0.1;
+    const isCrit = Math.random() < critChance;
     const dmgFoodMult = 1 + this.getFoodBuffPct('damage') / 100;
-    const totalDamage = Math.round((baseDamage + bonuses.attack + combatLevel * 2) * dmgFoodMult);
-    const range = equipped.id === 'gear_mist_staff' ? 88 : 66;
+    const totalDamage = Math.round(
+      (baseDamage + bonuses.attack + combatLevel * 2) * dmgFoodMult * (isCrit ? 1.7 : 1)
+    );
+    const range = activeWeapon === 'gear_mist_staff' ? 88 : isSolar ? 76 : 66;
 
     this.player.triggerAction(
       equipped.id === 'axe' ? 'axe' : equipped.id === 'iron_pickaxe' ? 'iron_pickaxe' : 'rusty_sword'
     );
+    if (!isHeavyTool) {
+      this.mines.activeSlash = {
+        x: this.player.x,
+        y: this.player.y,
+        facing: this.player.facing,
+        timer: isDagger ? 0.14 : 0.19,
+        duration: isDagger ? 0.14 : 0.19,
+        isCrit,
+        style: isDagger ? 'dagger' : isSolar ? 'solar' : activeWeapon === 'gear_war_hammer' ? 'hammer' : 'sword',
+      };
+    }
     const hits = this.map.strikeHostiles(
       this.player.x,
       this.player.y,
@@ -6071,7 +7141,7 @@ export class GameEngine {
         this.consumeToolDurability('rusty_sword', 1);
       }
     }
-    this.audio.playSword(hits.length > 0, false);
+    this.audio.playSword(hits.length > 0, isCrit || isSolar);
 
     if (hits.length === 0) {
       return isWeaponItem && aliveNearby;
@@ -6083,11 +7153,16 @@ export class GameEngine {
       this.farming.spawnBurst(
         h.x,
         h.y - 14,
-        h.kind === 'espectro' ? '#6FE8C4' : '#D9B45B',
+        isSolar ? '#FFE27A' : isDagger ? '#C084FC' : h.kind === 'espectro' ? '#6FE8C4' : '#D9B45B',
         '#EFE4CE',
-        hit.defeated ? 16 : 8
+        hit.defeated ? 16 : isCrit ? 12 : 8
       );
-      this.farming.spawnFloatingText(h.x, h.y - 34, `-${hit.damage}`, '#EFE4CE');
+      this.farming.spawnFloatingText(
+        h.x,
+        h.y - 34,
+        isCrit ? `CRIT -${hit.damage}!` : `-${hit.damage}`,
+        isCrit ? (isDagger ? '#C084FC' : '#FFE27A') : '#EFE4CE'
+      );
       if (hit.defeated) {
         const goldGain = h.kind === 'espectro' ? 40 : 32;
         this.farming.gold += goldGain;
@@ -6170,11 +7245,34 @@ export class GameEngine {
     const activeWeapon =
       equippedHotbarId === 'gear_war_hammer' ||
       equippedHotbarId === 'gear_mist_staff' ||
-      equippedHotbarId === 'gear_shadow_blade'
+      equippedHotbarId === 'gear_shadow_blade' ||
+      equippedHotbarId === 'gear_forest_bow' ||
+      equippedHotbarId === 'gear_solar_sword'
         ? equippedHotbarId
         : this.equipment.weapon;
 
-    // 1. Mist Staff (Cajado da Bruma): ranged emerald arcane bolt scaling with Wisdom
+    // 1. Forest Bow (Arco do Bosque): ranged emerald arrow (+30% damage vs Bats)
+    if (activeWeapon === 'gear_forest_bow') {
+      const fired = this.mines.fireForestBow(
+        this.player.x,
+        this.player.y,
+        this.player.facing,
+        this.characterStats.attributes.dexterity,
+        eqAttackBonus,
+        this.characterStats.hasProfession('combat_scout')
+      );
+      if (!fired) return;
+      this.attackCooldownMax = 0.55;
+      this.attackCooldown = 0.55;
+      this.player.triggerAction('rusty_sword');
+      this.farming.spawnBurst(this.player.x, this.player.y - 10, '#3FE0A0', '#B8FFE5', 7);
+      this.playTone(540, 0.045, 0.04);
+      setTimeout(() => this.playTone(760, 0.055, 0.03), 35);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    // 2. Mist Staff (Cajado da Bruma): ranged emerald arcane bolt scaling with Wisdom
     if (activeWeapon === 'gear_mist_staff') {
       const fired = this.mines.fireMistStaff(
         this.player.x,
@@ -6195,8 +7293,16 @@ export class GameEngine {
       return;
     }
 
-    // 2. War Hammer (Martelo de Guerra): heavy 360° stun shockwave
+    // 3. Melee Weapons: War Hammer, Shadow Dagger (0.32s +35% crit), Mythic Solar Sword (0.44s radiant), Wooden/Iron Sword (0.48s/0.45s)
     const isHammer = activeWeapon === 'gear_war_hammer';
+    const isDagger = activeWeapon === 'gear_shadow_blade';
+    const isSolar = activeWeapon === 'gear_solar_sword';
+    const isStarterWoodSword = !activeWeapon && this.toolLevels.rusty_sword <= 1;
+    const swingCd = isDagger ? 0.32 : isSolar ? 0.44 : isStarterWoodSword ? 0.48 : 0.45;
+    const bonusCrit = isDagger ? 0.35 : isSolar ? 0.2 : 0;
+    const slashStyle: 'sword' | 'dagger' | 'solar' = isDagger ? 'dagger' : isSolar ? 'solar' : 'sword';
+    const extraSolarAttack = isSolar ? 18 : 0;
+
     const outcome = isHammer
       ? this.mines.performWarHammerSwing(
           this.player.x,
@@ -6216,12 +7322,15 @@ export class GameEngine {
           this.characterStats.attributes.dexterity,
           this.characterStats.hasProfession('combat_fighter'),
           this.characterStats.hasProfession('combat_scout'),
-          eqAttackBonus
+          eqAttackBonus + extraSolarAttack,
+          swingCd,
+          bonusCrit,
+          slashStyle
         );
     if (!outcome) return;
 
-    this.attackCooldownMax = 0.45;
-    this.attackCooldown = 0.45;
+    this.attackCooldownMax = swingCd;
+    this.attackCooldown = swingCd;
     if (outcome.hitCount > 0) {
       this.consumeToolDurability('rusty_sword', 1);
     }
@@ -6232,10 +7341,15 @@ export class GameEngine {
       if ((outcome.stunnedCount ?? 0) > 0) {
         this.pushToast(this.i18n.t('warHammerStunToast'), 'reward');
       }
+    } else if (isSolar) {
+      this.farming.spawnBurst(this.player.x, this.player.y - 8, '#FFE27A', '#FFF8D6', 10);
+      if (outcome.hitCount > 0) {
+        this.renderer.triggerCameraShake(3.8, 0.15);
+      }
     } else if (outcome.hitCount > 0) {
       this.renderer.triggerCameraShake(outcome.critCount > 0 ? 3.5 : 2.0, 0.14);
     }
-    this.audio.playSword(outcome.hitCount > 0, outcome.critCount > 0 || isHammer);
+    this.audio.playSword(outcome.hitCount > 0, outcome.critCount > 0 || isHammer || isSolar);
 
     const lang = this.i18n.getLanguage();
     for (const enemy of outcome.defeated) {
@@ -6724,6 +7838,9 @@ export class GameEngine {
         equipped.id === 'rusty_sword' ||
         equipped.id === 'gear_war_hammer' ||
         equipped.id === 'gear_mist_staff' ||
+        equipped.id === 'gear_shadow_blade' ||
+        equipped.id === 'gear_forest_bow' ||
+        equipped.id === 'gear_solar_sword' ||
         (equipped.id !== 'iron_pickaxe' &&
           !(equipped.id && isEdibleItem(equipped.kind)) &&
           this.equipment.weapon !== null)
@@ -7882,6 +8999,14 @@ export class GameEngine {
       return;
     }
 
+    // 2c. Phase 3D: Hidden Waterfall Chest & Navigable River Boat boarding
+    if (this.tryOpenWaterfallChest()) {
+      return;
+    }
+    if (this.tryBoardOrSummonBoat()) {
+      return;
+    }
+
     // 3. Bakery Counter Shop (Cinzaverde Square)
     if (this.isNearBakeryCounter()) {
       this.openShop('bakery');
@@ -8275,7 +9400,7 @@ export class GameEngine {
     }
 
     if (result.harvested) {
-      this.unlockAchievement('first_harvest');
+      this.evaluateAllAchievements();
       this.grantSkillXp('farming', 18);
       if (result.cropId === 'mist_turnip' || result.cropId === 'ash_fennel') {
         this.grantSkillXp('botany', 12);
@@ -8927,7 +10052,7 @@ export class GameEngine {
     this.cardLoreModalId = unlocked.id;
     this.albumSelectedIndex = unlocked.id - 1;
     if (this.cards.getCount().unlocked >= 12) {
-      this.unlockAchievement('card_guardian');
+      this.evaluateAllAchievements();
       if (!this.eternalPactUnlocked) {
         this.eternalPactUnlocked = true;
         this.farming.addItemToInventory('seed_eternal_pact_flower', 3);
@@ -8989,6 +10114,7 @@ export class GameEngine {
     // During gameplay, Xbox [View] opens the World Map; keyboard [L] still toggles language everywhere
     if (
       input.justPressed.toggleLanguage &&
+      this.gameState !== 'STUDIO_SPLASH' &&
       (this.gameState !== 'PLAYING' || input.activeMode === 'keyboard')
     ) {
       this.toggleLanguage();
@@ -9023,10 +10149,42 @@ export class GameEngine {
       }
     }
 
-    if (this.gameState === 'TITLE_MENU') {
+    // Phase 3D: Update boat wake foam, golden fireworks & project celebration banner
+    for (let i = this.boatWakeParticles.length - 1; i >= 0; i--) {
+      this.boatWakeParticles[i].life -= dt;
+      this.boatWakeParticles[i].radius += dt * 7;
+      if (this.boatWakeParticles[i].life <= 0) {
+        this.boatWakeParticles.splice(i, 1);
+      }
+    }
+    for (let i = this.celebrationFireworks.length - 1; i >= 0; i--) {
+      const fw = this.celebrationFireworks[i];
+      fw.x += fw.vx * dt;
+      fw.y += fw.vy * dt;
+      fw.vy += 42 * dt;
+      fw.life -= dt;
+      if (fw.life <= 0) {
+        this.celebrationFireworks.splice(i, 1);
+      }
+    }
+    if (this.celebrationBanner) {
+      this.celebrationBanner.timer -= dt;
+      if (this.celebrationBanner.timer <= 0) {
+        this.celebrationBanner = null;
+      }
+    }
+
+    if (this.gameState === 'STUDIO_SPLASH') {
+      // Forklabs studio splash handles its own 60fps fade animation & skip input
+    } else if (this.gameState === 'TITLE_MENU') {
+      if (this.fadeAlpha > 0) {
+        this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * 1.45);
+      }
       this.updateTitleMenu(input);
     } else if (this.gameState === 'CHARACTER_CREATOR') {
       this.updateCharacterCreator(input);
+    } else if (this.gameState === 'INTRO_CUTSCENE' || this.activeCutsceneMode !== null) {
+      // Full-screen cinematic cutscene handles its own Keyboard + Xbox Gamepad input
     } else if (this.pauseOpen) {
       this.updatePauseModal(input);
     } else if (this.sleepFadePhase !== 'none') {
@@ -9130,6 +10288,24 @@ export class GameEngine {
         this.foodEnergyRegenAccum = 0;
       }
     }
+    // Act 3 — Lar Verdadeiro: Special evening porch reflection cutscene at dusk on the Farm
+    if (
+      !worldFrozen &&
+      this.currentMap === 'farm' &&
+      this.storyAct === 3 &&
+      !this.act3PorchSceneSeen
+    ) {
+      const timeNow = this.timeManager.getSnapshot();
+      const porch = this.farmMap.houseDoorZone;
+      if (porch) {
+        const distToPorch = Math.hypot(this.player.x - porch.x, this.player.y - (porch.y + 18));
+        if (timeNow.minutes >= 17 * 60 && distToPorch <= 115) {
+          this.activeCutsceneMode = 'act3_porch';
+          this.playCutsceneSlideCue(0);
+          this.emitSnapshot(true);
+        }
+      }
+    }
     this.farming.updateEffects(dt);
     this.map.updatePropShakes(dt);
     this.map.updateNpcs(
@@ -9184,6 +10360,51 @@ export class GameEngine {
           this.playTone(170, 0.25, 0.06);
           this.emitSnapshot(true);
         }
+      }
+    }
+    if (this.currentMap !== 'mines' && this.mines.activeSlash && this.mines.activeSlash.timer > 0) {
+      this.mines.activeSlash.timer = Math.max(0, this.mines.activeSlash.timer - dt);
+      if (this.mines.activeSlash.timer <= 0) {
+        this.mines.activeSlash = null;
+      }
+    }
+    if (this.map.worldArrows.length > 0 && !worldFrozen) {
+      const arrowHits = this.map.updateWorldArrows(dt);
+      if (arrowHits.length > 0) {
+        const lang = this.i18n.getLanguage();
+        for (const hit of arrowHits) {
+          const h = hit.hostile;
+          this.farming.spawnBurst(h.x, h.y - 14, '#3FE0A0', '#B8FFE5', hit.defeated ? 16 : 9);
+          this.farming.spawnFloatingText(h.x, h.y - 34, `-${hit.damage}`, '#3FE0A0');
+          this.audio.playSword(true, hit.defeated);
+          if (hit.defeated) {
+            const goldGain = h.kind === 'espectro' ? 40 : 32;
+            this.farming.gold += goldGain;
+            this.farming.dailyGoldEarned += goldGain;
+            this.grantSkillXp('combat', 28);
+            this.farming.spawnFloatingText(h.x, h.y - 48, `+${goldGain}g`, '#D9B45B');
+            let dropText = '';
+            if (Math.random() < 0.45) {
+              const dropId: ItemId =
+                h.kind === 'espectro'
+                  ? Math.random() < 0.55
+                    ? 'ancient_relic'
+                    : 'emerald_crystal'
+                  : 'forage_swamp_mushroom';
+              if (this.farming.addItemToInventory(dropId, 1)) {
+                dropText = ` · +1 ${ITEM_CATALOG[dropId].names[lang]}`;
+              }
+            }
+            this.pushToast(
+              lang === 'pt-BR'
+                ? `🏹 ${h.names['pt-BR']} abatido! +${goldGain} Ouro${dropText}`
+                : `🏹 ${h.names.en} felled! +${goldGain} Gold${dropText}`,
+              'reward'
+            );
+            this.audio.playCoins();
+          }
+        }
+        this.emitSnapshot(true);
       }
     }
     this.map.updateCitizens(dt, this.player.x, this.player.y, worldFrozen);
@@ -9296,7 +10517,88 @@ export class GameEngine {
         this.player.y,
         this.unlockedExpansions
       );
-      if (this.map.bakeryCounterZone && this.isNearBakeryCounter()) {
+      if (this.boatState.mounted) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.boatState.x,
+          y: this.boatState.y - 34,
+          text: isXbox
+            ? lang === 'pt-BR'
+              ? '[A] Desembarcar · [X] Pescar (+25%)'
+              : '[A] Disembark · [X] Fish (+25%)'
+            : lang === 'pt-BR'
+            ? '[E] Desembarcar · [Espaço] Pescar (+25%)'
+            : '[E] Disembark · [Space] Fish (+25%)',
+        };
+      } else if (
+        this.currentMap === 'waterfall' &&
+        !this.waterfallChestOpened &&
+        this.map.waterfallChestZone &&
+        Math.hypot(
+          this.player.x - this.map.waterfallChestZone.x,
+          this.player.y - this.map.waterfallChestZone.y
+        ) <= this.map.waterfallChestZone.radius + 14
+      ) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.waterfallChestZone.x,
+          y: this.map.waterfallChestZone.y - 26,
+          text: isXbox
+            ? lang === 'pt-BR'
+              ? '[A] Abrir Baú Secreto da Cachoeira'
+              : '[A] Open Hidden Waterfall Chest'
+            : lang === 'pt-BR'
+            ? '[E] Abrir Baú Secreto da Cachoeira'
+            : '[E] Open Hidden Waterfall Chest',
+        };
+      } else if (
+        (this.boatState.unlocked ||
+          this.builtBlueprints.has('shipyard') ||
+          this.completedValleyProjects.has('shipyard_river')) &&
+        this.boatState.mapId === this.currentMap &&
+        Math.hypot(this.player.x - this.boatState.x, this.player.y - this.boatState.y) <= 76
+      ) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.boatState.x,
+          y: this.boatState.y - 28,
+          text: isXbox
+            ? lang === 'pt-BR'
+              ? '[A] Embarcar no Barco'
+              : '[A] Board River Boat'
+            : lang === 'pt-BR'
+            ? '[E] Embarcar no Barco'
+            : '[E] Board River Boat',
+        };
+      } else if (
+        this.map.boatPiers.some(
+          (p) => Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 64
+        )
+      ) {
+        const pier = this.map.boatPiers.find(
+          (p) => Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 64
+        )!;
+        const lang = this.i18n.getLanguage();
+        const unlocked =
+          this.boatState.unlocked ||
+          this.builtBlueprints.has('shipyard') ||
+          this.completedValleyProjects.has('shipyard_river');
+        worldPrompt = {
+          x: pier.x,
+          y: pier.y - 28,
+          text: unlocked
+            ? isXbox
+              ? lang === 'pt-BR'
+                ? '[A] Embarcar no Barco'
+                : '[A] Board River Boat'
+              : lang === 'pt-BR'
+              ? '[E] Embarcar no Barco'
+              : '[E] Board River Boat'
+            : lang === 'pt-BR'
+            ? 'Cais (Restaure o Estaleiro do Rio)'
+            : 'Pier (Restore River Shipyard)',
+        };
+      } else if (this.map.bakeryCounterZone && this.isNearBakeryCounter()) {
         worldPrompt = {
           x: this.map.bakeryCounterZone.x,
           y: this.map.bakeryCounterZone.y - 30,
@@ -10328,7 +11630,7 @@ export class GameEngine {
       this.crafting.getAllSnapshots(),
       this.civic.isWorkCompleted('work_bakery_restoration'),
       this.currentMap === 'mines' ? this.mines.floorState : null,
-      this.currentMap === 'mines' ? this.mines.activeSlash : null,
+      this.mines.activeSlash,
       showGhostShipShimmer,
       {
         beehiveReady: this.beehiveDaysElapsed >= 2,
@@ -10354,6 +11656,19 @@ export class GameEngine {
         equipment: this.equipment,
         buildingLevels: this.buildingLevels,
         attackCooldownRatio: this.getAttackCooldownRatio(),
+        toolLevels: this.toolLevels,
+        equippedItemId: this.farming.getEquippedSlot().id,
+        boat: {
+          ...this.boatState,
+          unlocked:
+            this.boatState.unlocked ||
+            this.builtBlueprints.has('shipyard') ||
+            this.completedValleyProjects.has('shipyard_river'),
+        },
+        boatWakeParticles: this.boatWakeParticles,
+        completedValleyProjects: Array.from(this.completedValleyProjects),
+        waterfallChestOpened: this.waterfallChestOpened,
+        celebrationFireworks: this.celebrationFireworks,
       }
     );
 
@@ -10385,12 +11700,14 @@ export class GameEngine {
       this.closeCivicBoard();
       return;
     }
+    const tabs: CivicBoardTab[] = ['decrees', 'works', 'restoration'];
+    const curTabIdx = Math.max(0, tabs.indexOf(this.civicBoardTab));
     if (jp.tabPrev || jp.hotbarPrev || jp.menuLeft) {
-      this.setCivicBoardTab(this.civicBoardTab === 'decrees' ? 'works' : 'decrees');
+      this.setCivicBoardTab(tabs[(curTabIdx - 1 + tabs.length) % tabs.length]);
       return;
     }
     if (jp.tabNext || jp.hotbarNext || jp.menuRight) {
-      this.setCivicBoardTab(this.civicBoardTab === 'decrees' ? 'works' : 'decrees');
+      this.setCivicBoardTab(tabs[(curTabIdx + 1) % tabs.length]);
       return;
     }
     if (jp.menuUp) {
@@ -10405,9 +11722,12 @@ export class GameEngine {
       if (this.civicBoardTab === 'decrees') {
         const decree = ECONOMY_DATA.decrees[this.civicBoardSelectedIndex];
         if (decree) this.deliverDecree(decree.id);
-      } else {
+      } else if (this.civicBoardTab === 'works') {
         const work = ECONOMY_DATA.civicWorks[this.civicBoardSelectedIndex];
         if (work) this.buildCivicWork(work.id);
+      } else {
+        const proj = VALLEY_RESTORATION_PROJECTS[this.civicBoardSelectedIndex];
+        if (proj) this.contributeValleyProjectSlot(proj.id);
       }
     }
   }
@@ -11057,6 +12377,12 @@ export class GameEngine {
       this.playTone(460 + this.farming.selectedSlot * 24, 0.04, 0.032);
     }
 
+    // 4b. Phase 3D: Active River Boat Sailing Mode
+    if (this.boatState.mounted) {
+      this.updateBoatSailing(dt, input);
+      return;
+    }
+
     // 5. Player movement & collisions (Endurance + Boots + Horse +55% outdoors + Fish Stew +10%)
     const eqBonuses = this.getEquipmentBonuses();
     const horseMult =
@@ -11440,6 +12766,9 @@ export class GameEngine {
           equipped.id === 'rusty_sword' ||
           equipped.id === 'gear_war_hammer' ||
           equipped.id === 'gear_mist_staff' ||
+          equipped.id === 'gear_shadow_blade' ||
+          equipped.id === 'gear_forest_bow' ||
+          equipped.id === 'gear_solar_sword' ||
           (equipped.id !== 'iron_pickaxe' &&
             !(equipped.id && isEdibleItem(equipped.kind)) &&
             this.equipment.weapon !== null)
