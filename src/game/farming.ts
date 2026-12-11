@@ -273,12 +273,13 @@ export const ENERGY_CONFIG = {
   HARVEST_COST: 0,
 } as const;
 
-export type BackpackTier = 1 | 2 | 3;
+export type BackpackTier = 1 | 2 | 3 | 4;
 
 export const BACKPACK_TIER_SLOTS: Record<BackpackTier, number> = {
   1: 12,
-  2: 24,
-  3: 36,
+  2: 18,
+  3: 24,
+  4: 36,
 };
 
 export const INVENTORY_SIZE = 12;
@@ -2090,7 +2091,7 @@ export class FarmingSystem {
     this.reset();
   }
 
-  public expandBackpack(targetTier: 2 | 3 = 2): boolean {
+  public expandBackpack(targetTier: 2 | 3 | 4 = 2): boolean {
     if (this.backpackTier >= targetTier) return false;
     this.backpackTier = targetTier;
     this.backpackUpgraded = targetTier >= 2;
@@ -2135,8 +2136,7 @@ export class FarmingSystem {
       forbidden_mist: 0,
     };
 
-    // Earned Farm Start: 100 Gold, basic starter tools (Hoe, Watering Can, Axe, Pickaxe, Scythe) + ONLY 5 Turnip Seeds!
-    // Additional seed varieties, animal tools, and animals must be earned/bought in town!
+    // Starter kit: basic tools + 5 Turnip Seeds + 1 Iron Helmet & 1 Wooden Sword in Backpack for immediate visual equip testing!
     this.inventory = [
       { index: 0, id: 'hoe', kind: 'tool', quantity: null },
       { index: 1, id: 'watering_can', kind: 'tool', quantity: null },
@@ -2144,9 +2144,11 @@ export class FarmingSystem {
       { index: 3, id: 'iron_pickaxe', kind: 'tool', quantity: null },
       { index: 4, id: 'scythe', kind: 'tool', quantity: null },
       { index: 5, id: 'seed_mist_turnip', kind: 'seed', cropId: 'mist_turnip', quantity: 5 },
-      { index: 6, id: 'milk_pail', kind: 'tool', quantity: null },
-      { index: 7, id: 'shears', kind: 'tool', quantity: null },
-      { index: 8, id: 'shovel', kind: 'tool', quantity: null },
+      { index: 6, id: 'gear_helmet_iron', kind: 'gear', quantity: 1 },
+      { index: 7, id: 'rusty_sword', kind: 'tool', quantity: null },
+      { index: 8, id: 'milk_pail', kind: 'tool', quantity: null },
+      { index: 9, id: 'shears', kind: 'tool', quantity: null },
+      { index: 10, id: 'shovel', kind: 'tool', quantity: null },
     ];
     const startSlots = BACKPACK_TIER_SLOTS[this.backpackTier];
     for (let i = this.inventory.length; i < startSlots; i++) {
@@ -3541,7 +3543,10 @@ export class FarmingSystem {
     this.selectedSlot = Math.max(0, Math.min(HOTBAR_SIZE - 1, data.selectedSlot));
 
     const inferredTier: BackpackTier =
-      data.backpackTier === 1 || data.backpackTier === 2 || data.backpackTier === 3
+      data.backpackTier === 1 ||
+      data.backpackTier === 2 ||
+      data.backpackTier === 3 ||
+      data.backpackTier === 4
         ? data.backpackTier
         : data.backpackUpgraded
         ? 2

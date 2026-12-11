@@ -63,6 +63,8 @@ export interface InteriorDefinition {
   ambientG: number;
   ambientB: number;
   ambientAlpha: number;
+  /** Real shop opening hours (openHour..closeHour in 24h clock). Undefined = open 24h (e.g. Farmhouse, Church, Greenhouse). */
+  openingHours?: { openHour: number; closeHour: number };
 }
 
 const T = WORLD.TILE_SIZE;
@@ -669,9 +671,52 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
   },
 };
 
+export const INTERIOR_OPENING_HOURS: Partial<
+  Record<InteriorMapId, { openHour: number; closeHour: number }>
+> = {
+  interior_general: { openHour: 8, closeHour: 19 },
+  interior_helena: { openHour: 8, closeHour: 19 },
+  interior_engineer: { openHour: 8, closeHour: 19 },
+  interior_petshop: { openHour: 8, closeHour: 19 },
+  interior_tailor: { openHour: 8, closeHour: 19 },
+  interior_furniture: { openHour: 8, closeHour: 19 },
+  interior_atelier: { openHour: 8, closeHour: 19 },
+  interior_salon: { openHour: 8, closeHour: 19 },
+  interior_bakery: { openHour: 8, closeHour: 19 },
+  interior_townhall: { openHour: 8, closeHour: 19 },
+  interior_museum: { openHour: 8, closeHour: 19 },
+  interior_beach: { openHour: 8, closeHour: 19 },
+  interior_clinic: { openHour: 8, closeHour: 20 },
+  interior_arcade: { openHour: 12, closeHour: 23 },
+  interior_tavern: { openHour: 12, closeHour: 23 },
+};
+
+export function isInteriorOpenAt(
+  mapId: InteriorMapId,
+  minutes: number,
+  lang: Language = 'pt-BR'
+): { open: boolean; hoursLabel: string; closedText: string } {
+  const schedule = INTERIOR_OPENING_HOURS[mapId];
+  if (!schedule) {
+    return { open: true, hoursLabel: '', closedText: '' };
+  }
+  const openMin = schedule.openHour * 60;
+  const closeMin = schedule.closeHour * 60;
+  const open = minutes >= openMin && minutes < closeMin;
+  const openStr = `${String(schedule.openHour).padStart(2, '0')}:00`;
+  const closeStr = `${String(schedule.closeHour).padStart(2, '0')}:00`;
+  const hoursLabel = lang === 'pt-BR' ? `${openStr} às ${closeStr}` : `${openStr}–${closeStr}`;
+  const closedText =
+    lang === 'pt-BR'
+      ? `Fechado — Funcionamento: ${hoursLabel}`
+      : `Closed — Open: ${hoursLabel}`;
+  return { open, hoursLabel, closedText };
+}
+
 export function getInteriorDefinition(mapId: MapId): InteriorDefinition | null {
   if (!isInteriorMap(mapId)) return null;
-  return INTERIOR_DEFINITIONS[mapId];
+  const def = INTERIOR_DEFINITIONS[mapId];
+  return def ? { ...def, openingHours: INTERIOR_OPENING_HOURS[mapId] } : null;
 }
 
 export function getInteriorExitMatRect(def: InteriorDefinition): Rect {

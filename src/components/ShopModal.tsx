@@ -275,7 +275,20 @@ export function ShopModal({
   const renderOfferIcon = (offer: ShopOfferEntry, large = false) => {
     const size = large ? 'w-8 h-8' : 'w-7 h-7';
     if (offer.kind === 'backpack_upgrade') {
-      return <Backpack className={`${size} text-[#D9B45B]`} aria-hidden="true" />;
+      const bagSrc =
+        offer.backpackTierTarget === 4
+          ? '/assets/items/bolsa_explorador.png'
+          : offer.backpackTierTarget === 3
+          ? '/assets/items/bolsa_grande.png'
+          : '/assets/items/bolsa_media.png';
+      return (
+        <img
+          src={bagSrc}
+          alt=""
+          className={`${size} object-contain`}
+          aria-hidden="true"
+        />
+      );
     }
     if (offer.kind === 'furniture') {
       return <Home className={`${size} text-[#E8A849]`} aria-hidden="true" />;

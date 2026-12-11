@@ -959,6 +959,30 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  furnitureGuardaRoupa: {
+    path: '/assets/furniture/guarda_roupa_casa.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  itemBolsaMedia: {
+    path: '/assets/items/bolsa_media.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemBolsaGrande: {
+    path: '/assets/items/bolsa_grande.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemBolsaExplorador: {
+    path: '/assets/items/bolsa_explorador.png',
+    category: 'ui',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
 
   // ===== 4 Equipment Gear PNGs =====
   gearHelmetIron: {

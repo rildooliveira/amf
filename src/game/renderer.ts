@@ -86,6 +86,10 @@ export class Renderer {
   private lightCtx: CanvasRenderingContext2D;
   private assets: AssetManager;
 
+  public viewW: number = SCREEN.WIDTH;
+  public viewH: number = SCREEN.HEIGHT;
+  private renderScale: number = Renderer.HD_SCALE;
+
   public camX = 0;
   public camY = 0;
   private smoothCamX = 0;
@@ -134,7 +138,7 @@ export class Renderer {
     this.groundCtx = gCtx;
     this.groundCtx.imageSmoothingEnabled = false;
 
-    // Offscreen 640x360 dynamic Cozy-Gothic lightmap buffer
+    // Offscreen dynamic Cozy-Gothic lightmap buffer (resizes automatically with widescreen viewport)
     this.lightCanvas = document.createElement('canvas');
     this.lightCanvas.width = SCREEN.WIDTH;
     this.lightCanvas.height = SCREEN.HEIGHT;
@@ -147,6 +151,55 @@ export class Renderer {
 
     this.bakeStaticGround(map);
     this.initAtmosphere(map);
+  }
+
+  /**
+   * True Widescreen Viewport: fills 100% of the monitor/window maintaining exact 1:1 square pixels
+   * with ZERO stretching or distortion, expanding horizontal FOV naturally on wide & ultrawide screens.
+   */
+  public resizeViewport(cssW: number, cssH: number): void {
+    const safeCssW = Math.max(320, Math.round(cssW));
+    const safeCssH = Math.max(200, Math.round(cssH));
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    let targetW = Math.round(safeCssW * dpr);
+    let targetH = Math.round(safeCssH * dpr);
+    // Cap backing resolution cleanly at 4K UHD while preserving exact aspect ratio for locked 60 FPS
+    const maxW = 3840;
+    const maxH = 2160;
+    if (targetW > maxW || targetH > maxH) {
+      const clampRatio = Math.min(maxW / targetW, maxH / targetH);
+      targetW = Math.max(640, Math.round(targetW * clampRatio));
+      targetH = Math.max(360, Math.round(targetH * clampRatio));
+    }
+
+    const aspect = targetW / targetH;
+    const baseAspect = SCREEN.WIDTH / SCREEN.HEIGHT; // 16:9
+    if (aspect >= baseAspect) {
+      // Widescreen / Ultrawide: keep exact vertical pixel height and expand horizontal camera FOV!
+      this.viewH = SCREEN.HEIGHT;
+      this.viewW = Math.min(1152, SCREEN.HEIGHT * aspect);
+    } else {
+      // Narrower screens (16:10, 4:3): keep exact horizontal pixel width and expand vertical FOV
+      this.viewW = SCREEN.WIDTH;
+      this.viewH = Math.min(640, SCREEN.WIDTH / aspect);
+    }
+
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+      this.ctx.imageSmoothingEnabled = false;
+    }
+
+    // Exact 1:1 square pixel scale (targetW / viewW === targetH / viewH)
+    this.renderScale = targetH / this.viewH;
+
+    const lw = Math.max(1, Math.ceil(this.viewW));
+    const lh = Math.max(1, Math.ceil(this.viewH));
+    if (this.lightCanvas.width !== lw || this.lightCanvas.height !== lh) {
+      this.lightCanvas.width = lw;
+      this.lightCanvas.height = lh;
+      this.lightCtx.imageSmoothingEnabled = false;
+    }
   }
 
   private initAtmosphere(map: GameMap): void {
@@ -904,31 +957,31 @@ export class Renderer {
     const interiorDef = getInteriorDefinition(map.id);
     if (gameState !== 'PLAYING') {
       // Gentle cinematic drift across Deep-Root Farm showcasing the barn, house, soil plot, and Gideon
-      const maxX = map.width - SCREEN.WIDTH;
-      const maxY = map.height - SCREEN.HEIGHT;
+      const maxX = Math.max(0, map.width - this.viewW);
+      const maxY = Math.max(0, map.height - this.viewH);
       targetX = maxX * (0.36 + 0.28 * Math.sin(time * 0.14));
       targetY = maxY * (0.34 + 0.12 * Math.cos(time * 0.11));
     } else if (interiorDef) {
-      // Dedicated 16:9 pixel-art interior scenes fill the full 640x360 screen with a fixed centered camera
-      targetX = 0;
-      targetY = 0;
+      // Center fixed 640x360 pixel-art interior scenes cleanly inside widescreen viewport with zero stretching
+      targetX = -(this.viewW - SCREEN.WIDTH) * 0.5;
+      targetY = -(this.viewH - SCREEN.HEIGHT) * 0.5;
     } else {
       // Lock camera smoothly onto player center
-      targetX = player.x - SCREEN.WIDTH * 0.5;
-      targetY = player.y - player.spriteHeight * 0.35 - SCREEN.HEIGHT * 0.5;
+      targetX = player.x - this.viewW * 0.5;
+      targetY = player.y - player.spriteHeight * 0.35 - this.viewH * 0.5;
     }
 
-    // Clamp to map bounds (interiors use exact fixed 0,0 framing for 640x360 full-screen scenes)
+    // Clamp to map bounds (interiors stay cleanly centered at exact 1:1 aspect ratio)
     const clampedX = interiorDef
-      ? 0
-      : map.width <= SCREEN.WIDTH
-      ? -(SCREEN.WIDTH - map.width) * 0.5
-      : Math.max(0, Math.min(map.width - SCREEN.WIDTH, targetX));
+      ? -(this.viewW - SCREEN.WIDTH) * 0.5
+      : map.width <= this.viewW
+      ? -(this.viewW - map.width) * 0.5
+      : Math.max(0, Math.min(map.width - this.viewW, targetX));
     const clampedY = interiorDef
-      ? 0
-      : map.height <= SCREEN.HEIGHT
-      ? -(SCREEN.HEIGHT - map.height) * 0.5
-      : Math.max(0, Math.min(map.height - SCREEN.HEIGHT, targetY));
+      ? -(this.viewH - SCREEN.HEIGHT) * 0.5
+      : map.height <= this.viewH
+      ? -(this.viewH - map.height) * 0.5
+      : Math.max(0, Math.min(map.height - this.viewH, targetY));
 
     // Snap immediately on map switch, interior, title menu, or teleport; otherwise smooth 60fps lerp
     const distFromTarget = Math.hypot(clampedX - this.smoothCamX, clampedY - this.smoothCamY);
@@ -959,9 +1012,9 @@ export class Renderer {
       shakeY = Math.cos(time * 54) * amp;
     }
 
-    // Quantize to exact 1080p HD pixel grid for ultra-fluid motion with zero shimmer
-    this.camX = Math.round((this.smoothCamX + shakeX) * Renderer.HD_SCALE) / Renderer.HD_SCALE;
-    this.camY = Math.round((this.smoothCamY + shakeY) * Renderer.HD_SCALE) / Renderer.HD_SCALE;
+    // Quantize to exact screen pixel grid for ultra-fluid motion with zero shimmer
+    this.camX = Math.round((this.smoothCamX + shakeX) * this.renderScale) / this.renderScale;
+    this.camY = Math.round((this.smoothCamY + shakeY) * this.renderScale) / this.renderScale;
   }
 
   public render(
@@ -1023,7 +1076,7 @@ export class Renderer {
     }
   ): void {
     const ctx = this.ctx;
-    ctx.setTransform(Renderer.HD_SCALE, 0, 0, Renderer.HD_SCALE, 0, 0);
+    ctx.setTransform(this.renderScale, 0, 0, this.renderScale, 0, 0);
     ctx.imageSmoothingEnabled = false;
     const isFarm = map.id === 'farm';
     const isGreenhouse = map.id === 'interior_greenhouse';
@@ -1053,7 +1106,7 @@ export class Renderer {
         this.drawVignette(ctx);
         if (fadeAlpha > 0.005) {
           ctx.fillStyle = `rgba(27, 42, 56, ${Math.min(1, fadeAlpha).toFixed(3)})`;
-          ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+          ctx.fillRect(0, 0, this.viewW, this.viewH);
         }
         if (showSafeArea) {
           this.drawSafeAreaGuide(ctx, debugAssetsText);
@@ -1064,9 +1117,9 @@ export class Renderer {
 
     // 1. Clear with official Night Shadow (#1B2A38)
     ctx.fillStyle = PALETTE.night;
-    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
 
-    // 2. Draw dedicated 16:9 pixel-art interior background full-screen (640x360) OR HD scenarios OR baked ground
+    // 2. Draw dedicated 16:9 pixel-art interior background centered at 1:1 ratio OR HD scenarios OR baked ground
     const activeInteriorDef = isIndoor ? getInteriorDefinition(map.id) : null;
     const isUpgradedHouse = map.id === 'house' && Boolean(stage11b2?.houseUpgraded);
     const interiorBgImg = isUpgradedHouse
@@ -1083,14 +1136,20 @@ export class Renderer {
       ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
       ctx.imageSmoothingEnabled = false;
     } else if (isUpgradedHouse) {
+      ctx.save();
+      ctx.translate(-this.camX, -this.camY);
       this.drawUpgradedHouseInteriorFallback(
         ctx,
         time,
         Boolean(stage11b2?.cribInstalled || stage11b2?.hasChild),
         Boolean(stage11b2?.hasChild)
       );
+      ctx.restore();
     } else if (map.id === 'interior_museum') {
+      ctx.save();
+      ctx.translate(-this.camX, -this.camY);
       this.drawMuseumInteriorFallback(ctx, time, (stage11b2?.museumDonatedIds?.length ?? 0) >= 9);
+      ctx.restore();
     } else if (map.id === 'sewers') {
       const sewerBg = this.assets.getImage('interiorEsgotoHd');
       if (sewerBg && sewerBg.naturalWidth > 0) {
@@ -1098,7 +1157,7 @@ export class Renderer {
         ctx.drawImage(sewerBg, -this.camX, -this.camY, map.width, map.height);
         ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = 'rgba(10, 22, 24, 0.22)';
-        ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
       } else {
         ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
       }
@@ -1109,7 +1168,7 @@ export class Renderer {
         ctx.drawImage(cataBg, -this.camX, -this.camY, map.width, map.height);
         ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = 'rgba(12, 16, 26, 0.28)';
-        ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
       } else {
         ctx.drawImage(this.groundCanvas, -this.camX, -this.camY);
       }
@@ -1138,14 +1197,14 @@ export class Renderer {
           5: 'rgba(12, 42, 34, 0.38)',
         };
         ctx.fillStyle = floorTints[floorNum] ?? 'rgba(14, 18, 28, 0.36)';
-        ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
         // Drifting crystal dust motes
         ctx.save();
         for (let i = 0; i < 20; i++) {
-          const mx = ((i * 89 + time * (8 + (i % 4) * 3)) % (SCREEN.WIDTH + 40)) - 20;
+          const mx = ((i * 89 + time * (8 + (i % 4) * 3)) % (this.viewW + 40)) - 20;
           const my =
-            ((i * 53 + Math.sin(time * 1.1 + i) * 18) % (SCREEN.HEIGHT + 20) + SCREEN.HEIGHT) %
-            SCREEN.HEIGHT;
+            ((i * 53 + Math.sin(time * 1.1 + i) * 18) % (this.viewH + 20) + this.viewH) %
+            this.viewH;
           const alpha = 0.22 + 0.24 * Math.sin(time * 2.5 + i * 1.7);
           ctx.fillStyle =
             floorNum >= 5
@@ -1274,9 +1333,9 @@ export class Renderer {
         if (spot.dug) continue;
         if (
           spot.x < this.camX - 32 ||
-          spot.x > this.camX + SCREEN.WIDTH + 32 ||
+          spot.x > this.camX + this.viewW + 32 ||
           spot.y < this.camY - 32 ||
-          spot.y > this.camY + SCREEN.HEIGHT + 32
+          spot.y > this.camY + this.viewH + 32
         ) {
           continue;
         }
@@ -1309,17 +1368,26 @@ export class Renderer {
       npcByPropId.set(npc.id, npc);
     }
 
+    const outdoorNightCurfew = !isIndoor && timeSnap.minutes >= 20 * 60;
     for (const prop of map.props) {
       if (
         prop.x + prop.w < this.camX - 48 ||
-        prop.x > this.camX + SCREEN.WIDTH + 48 ||
+        prop.x > this.camX + this.viewW + 48 ||
         prop.y + prop.h < this.camY - 48 ||
-        prop.y > this.camY + SCREEN.HEIGHT + 48
+        prop.y > this.camY + this.viewH + 48
       ) {
         continue;
       }
       const npcEntity = npcByPropId.get(prop.id);
       if (prop.id.startsWith('npc-') && (!npcEntity || npcEntity.mapId !== map.id)) {
+        continue;
+      }
+      // Night Routine (20:00+): regular outdoor villagers retire indoors (except Witch Vespera, Shadow Merchant & Gideon)
+      if (
+        outdoorNightCurfew &&
+        npcEntity &&
+        !GameMap.isNpcOutdoorsAtNight(npcEntity.npcId)
+      ) {
         continue;
       }
       renderItems.push({
@@ -1348,9 +1416,9 @@ export class Renderer {
         const ty = tile.row * WORLD.TILE_SIZE;
         if (
           tx + 32 < this.camX - 16 ||
-          tx > this.camX + SCREEN.WIDTH + 16 ||
+          tx > this.camX + this.viewW + 16 ||
           ty + 32 < this.camY - 16 ||
-          ty > this.camY + SCREEN.HEIGHT + 16
+          ty > this.camY + this.viewH + 16
         ) {
           return;
         }
@@ -1366,9 +1434,9 @@ export class Renderer {
         const sy = sp.row * WORLD.TILE_SIZE;
         if (
           sx + 32 < this.camX - 24 ||
-          sx > this.camX + SCREEN.WIDTH + 24 ||
+          sx > this.camX + this.viewW + 24 ||
           sy + 32 < this.camY - 24 ||
-          sy > this.camY + SCREEN.HEIGHT + 24
+          sy > this.camY + this.viewH + 24
         ) {
           continue;
         }
@@ -1385,9 +1453,9 @@ export class Renderer {
           const my = machine.row * WORLD.TILE_SIZE;
           if (
             mx + 40 < this.camX - 32 ||
-            mx > this.camX + SCREEN.WIDTH + 32 ||
+            mx > this.camX + this.viewW + 32 ||
             my + 40 < this.camY - 32 ||
-            my > this.camY + SCREEN.HEIGHT + 32
+            my > this.camY + this.viewH + 32
           ) {
             continue;
           }
@@ -1403,9 +1471,9 @@ export class Renderer {
         for (const golem of stage11b2.mossGolems) {
           if (
             golem.x < this.camX - 64 ||
-            golem.x > this.camX + SCREEN.WIDTH + 64 ||
+            golem.x > this.camX + this.viewW + 64 ||
             golem.y < this.camY - 64 ||
-            golem.y > this.camY + SCREEN.HEIGHT + 64
+            golem.y > this.camY + this.viewH + 64
           ) {
             continue;
           }
@@ -1423,9 +1491,9 @@ export class Renderer {
         if (tuft.cut) continue;
         if (
           tuft.x < this.camX - 32 ||
-          tuft.x > this.camX + SCREEN.WIDTH + 32 ||
+          tuft.x > this.camX + this.viewW + 32 ||
           tuft.y < this.camY - 32 ||
-          tuft.y > this.camY + SCREEN.HEIGHT + 32
+          tuft.y > this.camY + this.viewH + 32
         ) {
           continue;
         }
@@ -1452,9 +1520,9 @@ export class Renderer {
       if (fl.collected) continue;
       if (
         fl.x < this.camX - 36 ||
-        fl.x > this.camX + SCREEN.WIDTH + 36 ||
+        fl.x > this.camX + this.viewW + 36 ||
         fl.y < this.camY - 36 ||
-        fl.y > this.camY + SCREEN.HEIGHT + 36
+        fl.y > this.camY + this.viewH + 36
       ) {
         continue;
       }
@@ -1469,9 +1537,9 @@ export class Renderer {
       if (animal.mountedHidden) continue;
       if (
         animal.x < this.camX - 64 ||
-        animal.x > this.camX + SCREEN.WIDTH + 64 ||
+        animal.x > this.camX + this.viewW + 64 ||
         animal.y < this.camY - 64 ||
-        animal.y > this.camY + SCREEN.HEIGHT + 64
+        animal.y > this.camY + this.viewH + 64
       ) {
         continue;
       }
@@ -1486,9 +1554,9 @@ export class Renderer {
       if (hostile.defeated) continue;
       if (
         hostile.x < this.camX - 72 ||
-        hostile.x > this.camX + SCREEN.WIDTH + 72 ||
+        hostile.x > this.camX + this.viewW + 72 ||
         hostile.y < this.camY - 72 ||
-        hostile.y > this.camY + SCREEN.HEIGHT + 72
+        hostile.y > this.camY + this.viewH + 72
       ) {
         continue;
       }
@@ -1515,20 +1583,22 @@ export class Renderer {
       });
     }
 
-    // 10 Ambient Town Citizens strolling Square, Church & Beach (512x512 tinted HD sheets)
-    for (const citizen of map.citizens) {
-      if (
-        citizen.x < this.camX - 64 ||
-        citizen.x > this.camX + SCREEN.WIDTH + 64 ||
-        citizen.y < this.camY - 64 ||
-        citizen.y > this.camY + SCREEN.HEIGHT + 64
-      ) {
-        continue;
+    // 10 Ambient Town Citizens strolling Square, Church & Beach (retire indoors at 20:00+)
+    if (!outdoorNightCurfew) {
+      for (const citizen of map.citizens) {
+        if (
+          citizen.x < this.camX - 64 ||
+          citizen.x > this.camX + this.viewW + 64 ||
+          citizen.y < this.camY - 64 ||
+          citizen.y > this.camY + this.viewH + 64
+        ) {
+          continue;
+        }
+        renderItems.push({
+          sortY: citizen.y,
+          draw: () => this.drawTownCitizen(ctx, citizen),
+        });
       }
-      renderItems.push({
-        sortY: citizen.y,
-        draw: () => this.drawTownCitizen(ctx, citizen),
-      });
     }
 
     // Municipal Catacombs live rocks, vault chest, and enemies
@@ -1726,7 +1796,7 @@ export class Renderer {
 
     if (gameState === 'PLAYING' && !isPlayerInBoat) {
       renderItems.push({
-        sortY: player.y,
+        sortY: player.isSeatedOnBench ? player.y + 30 : player.y,
         draw: () =>
           this.drawPlayer(ctx, player, time, timeSnap.lanternActive || isMines || isCatacombs),
       });
@@ -1847,13 +1917,13 @@ export class Renderer {
       stage11b2?.hasMagnetRing ?? false
     );
 
-    // 12. World-space prompts & floating texts drawn in native 1920x1080 HD vector space above lighting
+    // 12. World-space prompts & floating texts drawn in native HD vector space above lighting
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
 
-    const toHdX = (wx: number) => Math.round((wx - this.camX) * Renderer.HD_SCALE);
-    const toHdY = (wy: number) => Math.round((wy - this.camY) * Renderer.HD_SCALE);
+    const toHdX = (wx: number) => Math.round((wx - this.camX) * this.renderScale);
+    const toHdY = (wy: number) => Math.round((wy - this.camY) * this.renderScale);
 
     if (gameState === 'PLAYING' && nearNpcPrompt) {
       const bob = Math.sin(time * 3.4) * 1.5;
@@ -1895,7 +1965,7 @@ export class Renderer {
 
     this.drawFloatingTexts(ctx, farming);
     ctx.restore();
-    ctx.setTransform(Renderer.HD_SCALE, 0, 0, Renderer.HD_SCALE, 0, 0);
+    ctx.setTransform(this.renderScale, 0, 0, this.renderScale, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     // 13. Subtle cozy vignette framing
@@ -1904,7 +1974,7 @@ export class Renderer {
     // 14. Smooth sleep/exhaustion dark fade transition (#1B2A38)
     if (fadeAlpha > 0.005) {
       ctx.fillStyle = `rgba(27, 42, 56, ${Math.min(1, fadeAlpha).toFixed(3)})`;
-      ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
     }
 
     // 15. Optional [F1] 90% Title-Safe Area Guide + discreet debug asset counter
@@ -1924,9 +1994,9 @@ export class Renderer {
     const drawChevron = (cx: number, cy: number, dir: 'north' | 'south' | 'east' | 'west') => {
       if (
         cx < this.camX - 32 ||
-        cx > this.camX + SCREEN.WIDTH + 32 ||
+        cx > this.camX + this.viewW + 32 ||
         cy < this.camY - 32 ||
-        cy > this.camY + SCREEN.HEIGHT + 32
+        cy > this.camY + this.viewH + 32
       ) {
         return;
       }
@@ -2014,9 +2084,9 @@ export class Renderer {
 
     // Collect all visible river water tiles in one pass
     const minC = Math.max(0, Math.floor(this.camX / T) - 1);
-    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + SCREEN.WIDTH) / T) + 1);
+    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + this.viewW) / T) + 1);
     const minR = Math.max(0, Math.floor(this.camY / T) - 1);
-    const maxR = Math.min(map.rows - 1, Math.ceil((this.camY + SCREEN.HEIGHT) / T) + 1);
+    const maxR = Math.min(map.rows - 1, Math.ceil((this.camY + this.viewH) / T) + 1);
 
     const waterCells: Array<{ c: number; r: number; x: number; y: number }> = [];
     for (let r = minR; r <= maxR; r++) {
@@ -2051,8 +2121,8 @@ export class Renderer {
           ctx.fillRect(
             (this.camX - pad - swayX) / texScale,
             (this.camY - pad - driftY) / texScale,
-            (SCREEN.WIDTH + pad * 2) / texScale,
-            (SCREEN.HEIGHT + pad * 2) / texScale
+            (this.viewW + pad * 2) / texScale,
+            (this.viewH + pad * 2) / texScale
           );
           ctx.setTransform(1, 0, 0, 1, 0, 0);
         }
@@ -2071,7 +2141,7 @@ export class Renderer {
 
       if (isSwamp) {
         ctx.fillStyle = 'rgba(22, 68, 50, 0.24)';
-        ctx.fillRect(this.camX - 16, this.camY - 16, SCREEN.WIDTH + 32, SCREEN.HEIGHT + 32);
+        ctx.fillRect(this.camX - 16, this.camY - 16, this.viewW + 32, this.viewH + 32);
       }
 
       // Soft organic animated specular current glints (world-space continuous, no tile grid!)
@@ -2083,9 +2153,9 @@ export class Renderer {
         const gy = ((i * 71 + time * speed) % Math.max(64, map.height));
         if (
           gx < this.camX - 24 ||
-          gx > this.camX + SCREEN.WIDTH + 24 ||
+          gx > this.camX + this.viewW + 24 ||
           gy < this.camY - 24 ||
-          gy > this.camY + SCREEN.HEIGHT + 24
+          gy > this.camY + this.viewH + 24
         ) {
           continue;
         }
@@ -2174,9 +2244,9 @@ export class Renderer {
       for (const b of bridges) {
         if (
           b.x + b.w < this.camX - 16 ||
-          b.x > this.camX + SCREEN.WIDTH + 16 ||
+          b.x > this.camX + this.viewW + 16 ||
           b.y + b.h < this.camY - 16 ||
-          b.y > this.camY + SCREEN.HEIGHT + 16
+          b.y > this.camY + this.viewH + 16
         ) {
           continue;
         }
@@ -2202,9 +2272,9 @@ export class Renderer {
   private drawWinterGroundOverlay(ctx: CanvasRenderingContext2D, map: GameMap): void {
     const T = map.tileSize;
     const startC = Math.max(0, Math.floor(this.camX / T));
-    const endC = Math.min(map.cols - 1, Math.ceil((this.camX + SCREEN.WIDTH) / T));
+    const endC = Math.min(map.cols - 1, Math.ceil((this.camX + this.viewW) / T));
     const startR = Math.max(0, Math.floor(this.camY / T));
-    const endR = Math.min(map.rows - 1, Math.ceil((this.camY + SCREEN.HEIGHT) / T));
+    const endR = Math.min(map.rows - 1, Math.ceil((this.camY + this.viewH) / T));
 
     ctx.save();
     for (let r = startR; r <= endR; r++) {
@@ -2317,8 +2387,8 @@ export class Renderer {
     timeSnap: TimeSnapshot,
     time: number
   ): void {
-    const W = SCREEN.WIDTH;
-    const H = SCREEN.HEIGHT;
+    const W = this.viewW;
+    const H = this.viewH;
     const { season, weather } = timeSnap;
 
     ctx.save();
@@ -2485,9 +2555,9 @@ export class Renderer {
 
       if (
         x + T < this.camX ||
-        x > this.camX + SCREEN.WIDTH ||
+        x > this.camX + this.viewW ||
         y + T < this.camY ||
-        y > this.camY + SCREEN.HEIGHT
+        y > this.camY + this.viewH
       ) {
         return;
       }
@@ -2947,8 +3017,8 @@ export class Renderer {
     for (const ft of farming.floatingTexts) {
       const alpha = Math.min(1, ft.life / (ft.maxLife * 0.45));
       ctx.globalAlpha = Math.max(0, alpha);
-      const tx = Math.round((ft.x - this.camX) * Renderer.HD_SCALE);
-      const ty = Math.round((ft.y - this.camY) * Renderer.HD_SCALE);
+      const tx = Math.round((ft.x - this.camX) * this.renderScale);
+      const ty = Math.round((ft.y - this.camY) * this.renderScale);
       // Crisp HD outline shadow for instant readability on a 40-inch TV
       ctx.lineWidth = 5;
       ctx.strokeStyle = PALETTE.night;
@@ -3189,6 +3259,36 @@ export class Renderer {
       case 'house-crib-baby':
         this.drawHouseCrib(ctx, prop.x, prop.y, true, time);
         break;
+      case 'house-wardrobe': {
+        const wardrobeImg = this.assets.getImage('furnitureGuardaRoupa');
+        ctx.save();
+        ctx.fillStyle = 'rgba(18, 12, 8, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h - 3, prop.w * 0.44, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (wardrobeImg && wardrobeImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            wardrobeImg,
+            0,
+            0,
+            wardrobeImg.naturalWidth,
+            wardrobeImg.naturalHeight,
+            prop.x,
+            prop.y,
+            prop.w,
+            prop.h
+          );
+        } else {
+          ctx.fillStyle = '#5A3A24';
+          ctx.fillRect(prop.x + 6, prop.y + 4, prop.w - 12, prop.h - 6);
+          ctx.strokeStyle = '#D9B45B';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(prop.x + 8, prop.y + 8, prop.w - 16, prop.h - 14);
+        }
+        ctx.restore();
+        break;
+      }
       case 'pier-bollard':
         this.drawPierBollard(ctx, prop.x, prop.y);
         break;
@@ -7600,7 +7700,8 @@ export class Renderer {
       const frameW = Math.floor(customSheet.width / 4);
       const frameH = Math.floor(customSheet.height / 4);
 
-      if (!isMounted) {
+      const isSeated = player.isSeatedOnBench && !isMounted;
+      if (!isMounted && !isSeated) {
         // Clean fixed elliptical ground shadow under protagonist's feet scaled by bodyType & room size
         const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
         const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
@@ -7610,17 +7711,18 @@ export class Renderer {
         ctx.fill();
       }
 
-      // Map cardinal facing direction to exact 4x4 spritesheet row (128x128 px per frame on 512x512 HD)
-      const row =
-        player.facing === 'west'
-          ? 1
-          : player.facing === 'east'
-          ? 2
-          : player.facing === 'north'
-          ? 3
-          : 0; // 'south'
-      // When mounted on horse, ALWAYS stay in seated still pose (col = 0, zero leg walking!)
-      const col = isMounted ? 0 : player.isMoving ? player.animFrame % 4 : 0;
+      // Map cardinal facing direction to exact 4x4 spritesheet row (seated on bench always faces forward)
+      const row = isSeated
+        ? 0
+        : player.facing === 'west'
+        ? 1
+        : player.facing === 'east'
+        ? 2
+        : player.facing === 'north'
+        ? 3
+        : 0; // 'south'
+      // When mounted on horse or seated on bench, stay in still pose (col = 0)
+      const col = isMounted || isSeated ? 0 : player.isMoving ? player.animFrame % 4 : 0;
 
       // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
       const drawW = Math.round(baseSize * bodyScaleX * (isMounted ? 0.88 : 1));
@@ -7670,6 +7772,43 @@ export class Renderer {
           ctx.fillStyle = '#C8A252';
           ctx.fillRect(bootX + 1, saddleSeatY + 6, 3, 2);
         }
+      } else if (isSeated) {
+        // True seated bench posture: centered firmly on the wooden seat in front of the backrest,
+        // shortened torso resting on the bench plank + bent knees & boots dangling forward!
+        const srcSeatedH = Math.floor(frameH * 0.73);
+        const dstSeatedH = Math.round(drawH * 0.73);
+        const seatPlankY = Math.round(footY - 4);
+        const drawX = Math.round(footX - drawW * 0.5);
+        const drawY = Math.round(seatPlankY - dstSeatedH + 4);
+
+        // Soft seat contact shadow on the wooden bench plank
+        ctx.fillStyle = 'rgba(20, 14, 10, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(footX, seatPlankY + 1, 12, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bent knees & boots resting forward over the front edge of the bench
+        ctx.fillStyle = '#2F3647';
+        ctx.fillRect(footX - 7, seatPlankY - 1, 5, 6);
+        ctx.fillRect(footX + 2, seatPlankY - 1, 5, 6);
+        ctx.fillStyle = '#3C2415';
+        ctx.fillRect(footX - 8, seatPlankY + 4, 6, 4);
+        ctx.fillRect(footX + 2, seatPlankY + 4, 6, 4);
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          customSheet,
+          0,
+          0,
+          frameW,
+          srcSeatedH,
+          drawX,
+          drawY,
+          drawW,
+          dstSeatedH
+        );
+        ctx.restore();
       } else {
         const drawX = Math.round(footX - drawW * 0.5);
         const drawY = Math.round(footY - drawH + 3);
@@ -7735,7 +7874,11 @@ export class Renderer {
     // Render equipped wearable cosmetic accessory (Straw Hat, Witch Hat, Winged Boots, Emerald Amulet, Mist Cloak, Emerald Aura, Solar Crown)
     const accId = this.currentCosmetics?.equipped.acessorio ?? null;
     const accDef = accId ? getCosmeticById(accId) : null;
-    const headOffsetY = isMounted ? footY - 62 + gallopBob : footY - (this.currentRenderIsIndoor ? 68 : 54);
+    const headOffsetY = isMounted
+      ? footY - 62 + gallopBob
+      : player.isSeatedOnBench
+      ? footY - (this.currentRenderIsIndoor ? 54 : 44)
+      : footY - (this.currentRenderIsIndoor ? 68 : 54);
     const drawHatPng = (assetKey: AssetKey, size = 26, yShift = -6) => {
       const hatImg = this.assets.getImage(assetKey);
       if (hatImg && hatImg.naturalWidth > 0) {
@@ -7923,6 +8066,7 @@ export class Renderer {
       }
       if (eq.weapon && !(player.actionTool && player.actionTimer > 0)) {
         const weaponPngMap: Partial<Record<string, AssetKey>> = {
+          rusty_sword: 'weaponEspadaMadeira',
           gear_forest_bow: 'weaponArcoBosque',
           gear_shadow_blade: 'weaponAdagaSombras',
           gear_solar_sword: 'weaponEspadaSolarMitica',
@@ -8077,18 +8221,21 @@ export class Renderer {
     } else if (tool === 'fishing_rod') {
       resolvedKey = 'uiFishingRod';
     } else if (tool === 'rusty_sword') {
+      // Strictly render ONLY the weapon currently selected in the active hotbar hand slot — NEVER draw a ghost sword!
       const eqItem = this.currentEquippedItemId;
-      const wSlot = this.currentEquipment?.weapon ?? null;
-      activeWeaponId =
-        eqItem === 'gear_forest_bow' ||
-        eqItem === 'gear_shadow_blade' ||
-        eqItem === 'gear_solar_sword' ||
-        eqItem === 'gear_sword_mist' ||
-        eqItem === 'gear_mist_staff' ||
-        eqItem === 'gear_war_hammer' ||
-        eqItem === 'gear_sword_iron'
-          ? eqItem
-          : wSlot;
+      if (
+        eqItem !== 'rusty_sword' &&
+        eqItem !== 'gear_forest_bow' &&
+        eqItem !== 'gear_shadow_blade' &&
+        eqItem !== 'gear_solar_sword' &&
+        eqItem !== 'gear_sword_mist' &&
+        eqItem !== 'gear_mist_staff' &&
+        eqItem !== 'gear_war_hammer' &&
+        eqItem !== 'gear_sword_iron'
+      ) {
+        return;
+      }
+      activeWeaponId = eqItem;
       isBowAction = activeWeaponId === 'gear_forest_bow';
       if (activeWeaponId === 'gear_forest_bow') {
         resolvedKey = 'weaponArcoBosque';
@@ -8102,6 +8249,8 @@ export class Renderer {
         resolvedKey = 'gearCajadoBruma';
       } else if (activeWeaponId === 'gear_war_hammer') {
         resolvedKey = 'gearMarteloGuerra';
+      } else if (activeWeaponId === 'gear_sword_iron') {
+        resolvedKey = 'uiSword';
       } else {
         const swordLv = lvMap?.rusty_sword ?? 1;
         resolvedKey = swordLv <= 1 ? 'weaponEspadaMadeira' : 'uiSword';
@@ -8458,7 +8607,7 @@ export class Renderer {
       const boostScale = light.color === 'rune' ? 1.15 : 0.9 + 0.28 * nightBoost;
       const r = light.radius * boostScale * (0.95 + 0.05 * pulse);
 
-      if (sx + r < 0 || sx - r > SCREEN.WIDTH || sy + r < 0 || sy - r > SCREEN.HEIGHT) {
+      if (sx + r < 0 || sx - r > this.viewW || sy + r < 0 || sy - r > this.viewH) {
         continue;
       }
       activeLights.push({
@@ -8524,12 +8673,12 @@ export class Renderer {
     // 2. Render offscreen lightmap: fill darkness/tint, carve warm/runic cutouts via destination-out
     const lCtx = this.lightCtx;
     lCtx.save();
-    lCtx.clearRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+    lCtx.clearRect(0, 0, this.lightCanvas.width, this.lightCanvas.height);
 
     if (darknessAlpha > 0.005) {
       lCtx.globalCompositeOperation = 'source-over';
       lCtx.fillStyle = `rgba(${tintR}, ${tintG}, ${tintB}, ${darknessAlpha.toFixed(3)})`;
-      lCtx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+      lCtx.fillRect(0, 0, this.lightCanvas.width, this.lightCanvas.height);
 
       // Carve soft light holes through twilight, night, or subterranean mines darkness
       if (minutes >= 17 * 60 || isMines) {
@@ -8699,21 +8848,26 @@ export class Renderer {
 
   private drawVignette(ctx: CanvasRenderingContext2D): void {
     const grad = ctx.createRadialGradient(
-      SCREEN.WIDTH * 0.5,
-      SCREEN.HEIGHT * 0.5,
-      SCREEN.HEIGHT * 0.42,
-      SCREEN.WIDTH * 0.5,
-      SCREEN.HEIGHT * 0.5,
-      SCREEN.WIDTH * 0.62
+      this.viewW * 0.5,
+      this.viewH * 0.5,
+      this.viewH * 0.42,
+      this.viewW * 0.5,
+      this.viewH * 0.5,
+      this.viewW * 0.62
     );
     grad.addColorStop(0, 'rgba(27, 42, 56, 0)');
     grad.addColorStop(1, 'rgba(27, 42, 56, 0.34)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
   }
 
   private drawSafeAreaGuide(ctx: CanvasRenderingContext2D, debugAssetsText: string): void {
-    const { SAFE_X, SAFE_Y, SAFE_W, SAFE_H, WIDTH, HEIGHT } = SCREEN;
+    const WIDTH = this.viewW;
+    const HEIGHT = this.viewH;
+    const SAFE_X = Math.round(WIDTH * 0.05);
+    const SAFE_Y = Math.round(HEIGHT * 0.05);
+    const SAFE_W = Math.round(WIDTH * 0.9);
+    const SAFE_H = Math.round(HEIGHT * 0.9);
 
     ctx.save();
     // Subtle dark shade in the outer 5% TV overscan zone
@@ -8753,7 +8907,7 @@ export class Renderer {
     ctx.fillStyle = PALETTE.uiGold;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('90% TITLE-SAFE (1728x972 HD)', WIDTH / 2, SAFE_Y + SAFE_H - 7);
+    ctx.fillText(`90% TITLE-SAFE (${this.canvas.width}x${this.canvas.height})`, WIDTH / 2, SAFE_Y + SAFE_H - 7);
 
     // Discreet bottom-right external asset counter (only visible in [F1] debug mode)
     const assetTextW = Math.ceil(ctx.measureText(debugAssetsText).width);
@@ -8787,9 +8941,9 @@ export class Renderer {
 
     // 0. Seamless World-Space Sea Water Pattern (mar_agua_ondas.png) across all ocean tiles (row >= 14) with ZERO grid seams!
     const minC = Math.max(0, Math.floor(this.camX / T) - 1);
-    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + SCREEN.WIDTH) / T) + 1);
+    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + this.viewW) / T) + 1);
     const minR = Math.max(14, Math.floor(this.camY / T) - 1);
-    const maxR = Math.min(map.rows - 1, Math.ceil((this.camY + SCREEN.HEIGHT) / T) + 1);
+    const maxR = Math.min(map.rows - 1, Math.ceil((this.camY + this.viewH) / T) + 1);
 
     if (minR <= maxR) {
       ctx.save();
@@ -8816,8 +8970,8 @@ export class Renderer {
           ctx.fillRect(
             (this.camX - pad - swayX) / texScale,
             (this.camY - pad - swayY) / texScale,
-            (SCREEN.WIDTH + pad * 2) / texScale,
-            (SCREEN.HEIGHT + pad * 2) / texScale
+            (this.viewW + pad * 2) / texScale,
+            (this.viewH + pad * 2) / texScale
           );
           ctx.setTransform(1, 0, 0, 1, 0, 0);
         }
@@ -8839,7 +8993,7 @@ export class Renderer {
       depthGrad.addColorStop(0.35, 'rgba(24, 86, 112, 0.10)');
       depthGrad.addColorStop(1, 'rgba(10, 32, 52, 0.36)');
       ctx.fillStyle = depthGrad;
-      ctx.fillRect(this.camX - 16, 14 * T, SCREEN.WIDTH + 32, map.height - 14 * T);
+      ctx.fillRect(this.camX - 16, 14 * T, this.viewW + 32, map.height - 14 * T);
       ctx.restore();
     }
 
@@ -9424,27 +9578,27 @@ export class Renderer {
   ): void {
     // Aspect-cover draw of public/assets/xbox_store/hero_art_16x9.jpg with subtle atmospheric drift
     const scale = Math.max(
-      SCREEN.WIDTH / heroImg.naturalWidth,
-      SCREEN.HEIGHT / heroImg.naturalHeight
+      this.viewW / heroImg.naturalWidth,
+      this.viewH / heroImg.naturalHeight
     ) * 1.03;
     const dw = heroImg.naturalWidth * scale;
     const dh = heroImg.naturalHeight * scale;
     const driftX = Math.sin(time * 0.22) * 5;
     const driftY = Math.cos(time * 0.17) * 3;
-    const dx = Math.round((SCREEN.WIDTH - dw) * 0.5 + driftX);
-    const dy = Math.round((SCREEN.HEIGHT - dh) * 0.5 + driftY);
+    const dx = Math.round((this.viewW - dw) * 0.5 + driftX);
+    const dy = Math.round((this.viewH - dh) * 0.5 + driftY);
 
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(heroImg, dx, dy, Math.round(dw), Math.round(dh));
     ctx.imageSmoothingEnabled = false;
 
     // Cozy-Gothic darkened veil so title typography & parchment frame stand out sharply
-    const grad = ctx.createLinearGradient(0, 0, 0, SCREEN.HEIGHT);
+    const grad = ctx.createLinearGradient(0, 0, 0, this.viewH);
     grad.addColorStop(0, 'rgba(27, 42, 56, 0.56)');
     grad.addColorStop(0.5, 'rgba(27, 42, 56, 0.44)');
     grad.addColorStop(1, 'rgba(27, 42, 56, 0.78)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     // Animated drifting fog ribbons (#5B587A) sweeping across the hero artwork
     ctx.save();
@@ -9452,7 +9606,7 @@ export class Renderer {
       const bandW = 240 + (i % 3) * 70;
       const bandH = 34 + (i % 2) * 14;
       const speed = 10 + i * 2.8;
-      const rawX = ((time * speed + i * 135) % (SCREEN.WIDTH + bandW)) - bandW;
+      const rawX = ((time * speed + i * 135) % (this.viewW + bandW)) - bandW;
       const rawY = 232 + (i % 3) * 38 + Math.sin(time * 0.7 + i * 1.4) * 6;
       const alpha = 0.16 + 0.05 * Math.sin(time * 0.6 + i);
 
@@ -9474,9 +9628,9 @@ export class Renderer {
     // Gentle floating amber & emerald fireflies over the mist
     for (let i = 0; i < 10; i++) {
       const fx =
-        ((i * 71 + 40 + Math.sin(time * (0.45 + (i % 3) * 0.15) + i * 1.7) * 34) % SCREEN.WIDTH +
-          SCREEN.WIDTH) %
-        SCREEN.WIDTH;
+        ((i * 71 + 40 + Math.sin(time * (0.45 + (i % 3) * 0.15) + i * 1.7) * 34) % this.viewW +
+          this.viewW) %
+        this.viewW;
       const fy = 60 + (i * 29) % 240 + Math.cos(time * (0.6 + (i % 2) * 0.2) + i) * 14;
       const pulse = 0.4 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.4 + i * 2.1));
       const isRune = i % 3 === 0;

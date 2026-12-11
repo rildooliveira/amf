@@ -101,6 +101,7 @@ export type PropKind =
   | 'house-table-lamp'
   | 'house-crib'
   | 'house-crib-baby'
+  | 'house-wardrobe'
   | 'pier-bollard'
   // Stage 08C Props
   | 'gnarled-tree'
@@ -594,6 +595,7 @@ export class GameMap {
   public barnHatchZone: ZonePoint | null = null;
   public beehiveZone: ZonePoint | null = null;
   public bedZone: ZonePoint | null = null;
+  public wardrobeZone: ZonePoint | null = null;
   public chestZones: ZonePoint[] = [];
   public fireplaceZone: ZonePoint | null = null;
   public kitchenStoveZone: ZonePoint | null = null;
@@ -2590,6 +2592,18 @@ export class GameMap {
     // Invisible Sleep prompt zone aligned right beside the painted bed
     this.bedZone = { x: 168, y: 184, radius: 64 };
 
+    // Farmhouse Wardrobe furniture (guarda_roupa_casa.png) — ONLY place to change owned outfits & styles!
+    this.props.push({
+      id: 'house-wardrobe',
+      kind: 'house-wardrobe',
+      x: 194,
+      y: 92,
+      w: 54,
+      h: 64,
+      sortY: 152,
+    });
+    this.wardrobeZone = { x: 221, y: 158, radius: 52 };
+
     // Invisible 36-Slot Chest prompt zones aligned to the upper-right and bottom-left painted chests
     this.chestZones = [
       { x: 474, y: 166, radius: 54 },
@@ -2644,6 +2658,19 @@ export class GameMap {
       // Lower-Left Kitchen Dining Table
       { x: 64, y: 230, w: 104, h: 54 }
     );
+
+    // Reposition Farmhouse Wardrobe neatly beside the upgraded Master Bedroom
+    this.props = this.props.filter((p) => p.id !== 'house-wardrobe');
+    this.props.push({
+      id: 'house-wardrobe',
+      kind: 'house-wardrobe',
+      x: 396,
+      y: 94,
+      w: 52,
+      h: 64,
+      sortY: 154,
+    });
+    this.wardrobeZone = { x: 422, y: 162, radius: 54 };
 
     // Interactive Zones for Upgraded Farmhouse
     this.kitchenStoveZone = { x: 134, y: 174, radius: 66 };
@@ -7267,7 +7294,9 @@ export class GameMap {
     }
   }
 
-  public getNearestCitizen(px: number, py: number): TownCitizenEntity | null {
+  public getNearestCitizen(px: number, py: number, minutes = 600): TownCitizenEntity | null {
+    // Night Routine (20:00+): regular strolling villagers retire indoors for the night
+    if (!isInteriorMap(this.id) && minutes >= 20 * 60) return null;
     let best: TownCitizenEntity | null = null;
     let bestDist = Infinity;
     for (const c of this.citizens) {
@@ -8140,13 +8169,25 @@ export class GameMap {
     return this.flowerNodes.some((f) => !f.collected);
   }
 
-  public getNearestNpc(px: number, py: number, currentMap: MapId = this.id): NpcEntity | null {
+  public static isNpcOutdoorsAtNight(npcId: NpcId): boolean {
+    return npcId === 'vespera' || npcId === 'shadow_merchant' || npcId === 'gideon';
+  }
+
+  public getNearestNpc(
+    px: number,
+    py: number,
+    currentMap: MapId = this.id,
+    minutes = 600
+  ): NpcEntity | null {
+    const outdoorNightCurfew = !isInteriorMap(currentMap) && minutes >= 20 * 60;
     let best: NpcEntity | null = null;
     let bestDist = Infinity;
     for (const npc of this.npcs) {
       // Strict same-environment rule: an indoor NPC can NEVER interact with an outdoor player (and vice versa)
       if (npc.mapId !== currentMap) continue;
       if (npc.routineState === 'walkingToDoor') continue;
+      // Night Routine (20:00+): regular daytime villagers retire indoors (except Witch Vespera, Shadow Merchant & Gideon)
+      if (outdoorNightCurfew && !GameMap.isNpcOutdoorsAtNight(npc.npcId)) continue;
       const dist = Math.hypot(px - npc.x, py - npc.y);
       if (dist <= npc.interactRadius && dist < bestDist) {
         best = npc;

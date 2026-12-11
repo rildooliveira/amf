@@ -69,7 +69,7 @@ export interface ShopOfferEntry {
   animalSpecies?: 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse';
   petSpecies?: 'cachorro' | 'gato' | 'papagaio';
   requiredBlueprint?: FarmBlueprintId;
-  backpackTierTarget?: 2 | 3;
+  backpackTierTarget?: 2 | 3 | 4;
   names?: Record<Language, string>;
   descriptions?: Record<Language, string>;
 }
@@ -290,33 +290,44 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: 'South-Wind General Store',
     },
     subtitles: {
-      'pt-BR': 'Lucas Vento-Sul · Sementes, Biofertilizante e Mochilas de Maior Capacidade (24 e 36 slots).',
-      en: 'Lucas South-Wind · Seeds, Bio-Fertilizer, and Larger Capacity Backpacks (24 & 36 slots).',
+      'pt-BR': 'Lucas Vento-Sul · Sementes, Biofertilizante e Mochilas Maiores (18, 24 e 36 espaços).',
+      en: 'Lucas South-Wind · Seeds, Bio-Fertilizer, and Larger Backpacks (18, 24 & 36 slots).',
     },
     offers: [
       {
-        offerId: 'upgrade_backpack_24',
+        offerId: 'upgrade_backpack_18',
         kind: 'backpack_upgrade',
         backpackTierTarget: 2,
-        price: 500,
-        names: { 'pt-BR': 'Mochila Média (24 slots)', en: 'Medium Backpack (24 slots)' },
+        price: 450,
+        names: { 'pt-BR': 'Mochila Média (18 espaços)', en: 'Medium Backpack (18 slots)' },
         descriptions: {
-          'pt-BR': 'Expande imediatamente sua Mochila de 12 para 24 espaços de inventário (grade 6x4).',
-          en: 'Immediately expands your Backpack from 12 to 24 inventory slots (6x4 grid).',
+          'pt-BR': 'Mochila resistente de lona que amplia seu inventário de 12 para 18 espaços (grade 6×3).',
+          en: 'Sturdy canvas backpack expanding your inventory from 12 to 18 slots (6×3 grid).',
+        },
+      },
+      {
+        offerId: 'upgrade_backpack_24',
+        kind: 'backpack_upgrade',
+        backpackTierTarget: 3,
+        price: 1200,
+        names: { 'pt-BR': 'Mochila Grande (24 espaços)', en: 'Large Backpack (24 slots)' },
+        descriptions: {
+          'pt-BR': 'Mochila de couro reforçado com fivelas de latão que amplia sua bolsa para 24 espaços (grade 6×4).',
+          en: 'Reinforced leather pack with brass buckles expanding your bag to 24 slots (6×4 grid).',
         },
       },
       {
         offerId: 'upgrade_backpack_36',
         kind: 'backpack_upgrade',
-        backpackTierTarget: 3,
-        price: 1500,
+        backpackTierTarget: 4,
+        price: 2800,
         names: {
-          'pt-BR': 'Mochila Grande de Explorador (36 slots)',
-          en: 'Large Explorer Backpack (36 slots)',
+          'pt-BR': 'Mochila do Explorador (36 espaços)',
+          en: 'Explorer Backpack (36 slots)',
         },
         descriptions: {
-          'pt-BR': 'Mochila expedicionária de couro reforçado que amplia seu inventário para 36 espaços (grade 6x6).',
-          en: 'Reinforced expedition leather pack expanding your inventory to 36 full slots (6x6 grid).',
+          'pt-BR': 'Mochila lendária expedicionária com compartimentos arcanos que libera 36 espaços completos (grade 6×6).',
+          en: 'Legendary expedition pack with arcane pouches unlocking 36 full inventory slots (6×6 grid).',
         },
       },
       { offerId: 'gen_sprinkler_basic', kind: 'item', itemId: 'sprinkler_basic', price: 180 },

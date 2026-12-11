@@ -2036,10 +2036,10 @@ export function buildCryptLoreDialogue(
 ): Record<string, DialogueNode> {
   const hintPt = nextHint
     ? `Um sussurro gravado na pedra indica a próxima Carta perdida: "${nextHint['pt-BR']}"`
-    : 'Todas as 12 Cartas de Alistair foram reunidas! O Pacto da Raiz-Funda brilha em plenitude sobre Cinzaverde.';
+    : 'Todas as 100 Cartas de Alistair foram reunidas! O Pacto da Raiz-Funda brilha em plenitude sobre Cinzaverde.';
   const hintEn = nextHint
     ? `An inscription whispered in stone hints at your next missing Card: "${nextHint.en}"`
-    : 'All 12 of Alistair’s Cards have been reunited! The Deep-Root Pact shines in full glory over Cinzaverde.';
+    : 'All 100 of Alistair’s Cards have been reunited! The Deep-Root Pact shines in full glory over Cinzaverde.';
 
   return {
     crypt_1: {
@@ -2051,8 +2051,8 @@ export function buildCryptLoreDialogue(
       },
       expression: 'dark',
       text: {
-        'pt-BR': `"Aqui repousa Alistair Vane, Guardião da Bruma e Fundador da Fazenda Raiz-Funda. A {poss} {heir} {name}: a terra jamais esquece quem cuida de suas raízes." (${unlockedCount}/12 Cartas descobertas)`,
-        en: `"Here rests Alistair Vane, Warden of the Mist and Founder of Deep-Root Farm. To {poss} {heir} {name}: the soil never forgets those who tend its roots." (${unlockedCount}/12 Cards discovered)`,
+        'pt-BR': `"Aqui repousa Alistair Vane, Guardião da Bruma e Fundador da Fazenda Raiz-Funda. A {poss} {heir} {name}: a terra jamais esquece quem cuida de suas raízes." (${unlockedCount}/100 Cartas descobertas)`,
+        en: `"Here rests Alistair Vane, Warden of the Mist and Founder of Deep-Root Farm. To {poss} {heir} {name}: the soil never forgets those who tend its roots." (${unlockedCount}/100 Cards discovered)`,
       },
       nextNodeId: 'crypt_2',
     },
