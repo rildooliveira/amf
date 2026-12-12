@@ -31,8 +31,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'relic_fossil_bruma',
     category: 'relic',
-    pedestalX: 126,
-    pedestalY: 162,
+    pedestalX: 108,
+    pedestalY: 156,
     glowColor: '#3FE0A0',
     hint: {
       'pt-BR': 'Encontrado em minas profundas, pedreiras ou pontos de escavação.',
@@ -42,8 +42,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'relic_sol_antigo',
     category: 'relic',
-    pedestalX: 204,
-    pedestalY: 162,
+    pedestalX: 176,
+    pedestalY: 156,
     glowColor: '#E8A849',
     hint: {
       'pt-BR': 'Artefato solar raro das profundezas das Minas, Catacumbas ou escavações.',
@@ -53,8 +53,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'copper_ore',
     category: 'mineral',
-    pedestalX: 126,
-    pedestalY: 228,
+    pedestalX: 108,
+    pedestalY: 238,
     glowColor: '#C87846',
     hint: {
       'pt-BR': 'Minerado na Pedreira do Norte ou nos andares 1–3 das Minas.',
@@ -64,8 +64,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'iron_ore',
     category: 'mineral',
-    pedestalX: 204,
-    pedestalY: 228,
+    pedestalX: 176,
+    pedestalY: 238,
     glowColor: '#A6B5C7',
     hint: {
       'pt-BR': 'Minerado nos andares intermediários das Minas de Cinzaverde.',
@@ -77,8 +77,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'gold_ore',
     category: 'mineral',
-    pedestalX: 436,
-    pedestalY: 162,
+    pedestalX: 464,
+    pedestalY: 156,
     glowColor: '#F2C94C',
     hint: {
       'pt-BR': 'Minério precioso obtido nos andares fundos das Minas.',
@@ -88,8 +88,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'emerald_crystal',
     category: 'mineral',
-    pedestalX: 514,
-    pedestalY: 162,
+    pedestalX: 532,
+    pedestalY: 156,
     glowColor: '#3FE0A0',
     hint: {
       'pt-BR': 'Cristal da Bruma obtido nos andares profundos e Slimes de Cristal.',
@@ -101,8 +101,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'fish_esturjao_antigo',
     category: 'fish',
-    pedestalX: 416,
-    pedestalY: 232,
+    pedestalX: 432,
+    pedestalY: 238,
     glowColor: '#76B5C5',
     hint: {
       'pt-BR': 'Peixe raro pescado nos rios e na Cachoeira de Cinzaverde.',
@@ -112,8 +112,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'fish_enguia_luminosa',
     category: 'fish',
-    pedestalX: 476,
-    pedestalY: 232,
+    pedestalX: 488,
+    pedestalY: 238,
     glowColor: '#3FE0A0',
     hint: {
       'pt-BR': 'Pescada no Pântano da Bruma à noite ou sob chuva.',
@@ -123,8 +123,8 @@ export const MUSEUM_DONATIONS_CATALOG: readonly MuseumDonationDef[] = [
   {
     itemId: 'fish_peixe_lua_bruma',
     category: 'fish',
-    pedestalX: 536,
-    pedestalY: 232,
+    pedestalX: 544,
+    pedestalY: 238,
     glowColor: '#B8C4F0',
     hint: {
       'pt-BR': 'Peixe raro pescado no Mar / Cais à noite ou na bruma.',

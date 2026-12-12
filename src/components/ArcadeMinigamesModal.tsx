@@ -39,7 +39,7 @@ interface ArcadeMinigamesModalProps {
   onRedeemPrize: (prizeId: string) => void;
 }
 
-const ARCADE_COIN_COST = 1;
+const ARCADE_COIN_COST = 100;
 
 // Retro Chiptune Web Audio SFX
 function playArcadeSfx(
@@ -381,7 +381,7 @@ function ArcadeShooterView({
 
   return (
     <div className="flex flex-col gap-2.5 items-center">
-      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs">
+      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs font-num tabular-nums">
         <span className="text-[#7CE8A5]">SCORE: {score}</span>
         <span className="text-[#EFE4CE]/80">HI: {Math.max(highScore, score)}</span>
         <span className="text-[#D9B45B]">
@@ -422,8 +422,8 @@ function ArcadeShooterView({
       <div className="w-full flex items-center justify-between gap-2">
         <span className="font-pixel text-[10px] text-[#EFE4CE]/75">
           {language === 'pt-BR'
-            ? 'Setas/Mouse: Mover · [Espaço]/[A]/Clique: Atirar (1 Ouro)'
-            : 'Arrows/Mouse: Move · [Space]/[A]/Click: Fire (1 Gold)'}
+            ? 'Setas/Mouse: Mover · [Espaço]/[A]/Clique: Atirar (100g)'
+            : 'Arrows/Mouse: Move · [Space]/[A]/Click: Fire (100g)'}
         </span>
         {phase !== 'playing' && (
           <button
@@ -437,7 +437,7 @@ function ArcadeShooterView({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{language === 'pt-BR' ? 'Inserir Ficha (1g)' : 'Insert Coin (1g)'}</span>
+            <span>{language === 'pt-BR' ? 'Inserir Ficha (100g)' : 'Insert Coin (100g)'}</span>
           </button>
         )}
       </div>
@@ -446,7 +446,7 @@ function ArcadeShooterView({
 }
 
 /* ============================================================================
- * 2) COBRA DA BRUMA (Left-Front Green Cabinet) — Retro Snake (1g)
+ * 2) COBRA DA BRUMA (Left-Front Green Cabinet) — Retro Snake (100g)
  * ============================================================================ */
 
 const GRID_W = 20;
@@ -665,7 +665,7 @@ function ArcadeSnakeView({
 
   return (
     <div className="flex flex-col gap-2.5 items-center">
-      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs">
+      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs font-num tabular-nums">
         <span className="text-[#7CE8A5]">SCORE: {score}</span>
         <span className="text-[#D9B45B]">HI: {Math.max(highScore, score)}</span>
       </div>
@@ -685,8 +685,8 @@ function ArcadeSnakeView({
       <div className="w-full flex items-center justify-between gap-2">
         <span className="font-pixel text-[10px] text-[#EFE4CE]/75">
           {language === 'pt-BR'
-            ? 'WASD / Setas / D-Pad: Guiar Cobra da Bruma (1 Ouro)'
-            : 'WASD / Arrows / D-Pad: Steer Mist Serpent (1 Gold)'}
+            ? 'WASD / Setas / D-Pad: Guiar Cobra da Bruma (100g)'
+            : 'WASD / Arrows / D-Pad: Steer Mist Serpent (100g)'}
         </span>
         {phase !== 'playing' && (
           <button
@@ -700,7 +700,7 @@ function ArcadeSnakeView({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{language === 'pt-BR' ? 'Inserir Ficha (1g)' : 'Insert Coin (1g)'}</span>
+            <span>{language === 'pt-BR' ? 'Inserir Ficha (100g)' : 'Insert Coin (100g)'}</span>
           </button>
         )}
       </div>
@@ -709,7 +709,7 @@ function ArcadeSnakeView({
 }
 
 /* ============================================================================
- * 3) QUEBRA-BLOCOS ARCANO (Back 1 Green Cabinet) — Breakout (1g)
+ * 3) QUEBRA-BLOCOS ARCANO (Back 1 Green Cabinet) — Breakout (100g)
  * ============================================================================ */
 
 const BRK_W = 360;
@@ -941,7 +941,7 @@ function ArcadeBreakoutView({
 
   return (
     <div className="flex flex-col gap-2.5 items-center">
-      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs">
+      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs font-num tabular-nums">
         <span className="text-[#3FE0A0]">SCORE: {score}</span>
         <span className="text-[#D9B45B]">HI: {Math.max(highScore, score)}</span>
       </div>
@@ -972,8 +972,8 @@ function ArcadeBreakoutView({
       <div className="w-full flex items-center justify-between gap-2">
         <span className="font-pixel text-[10px] text-[#EFE4CE]/75">
           {language === 'pt-BR'
-            ? 'Setas / Mouse: Rebater a esfera e quebrar os blocos arcanos (1g)'
-            : 'Arrows / Mouse: Bounce orb & shatter arcane bricks (1g)'}
+            ? 'Setas / Mouse: Rebater a esfera e quebrar os blocos arcanos (100g)'
+            : 'Arrows / Mouse: Bounce orb & shatter arcane bricks (100g)'}
         </span>
         {phase !== 'playing' && (
           <button
@@ -987,7 +987,7 @@ function ArcadeBreakoutView({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{language === 'pt-BR' ? 'Inserir Ficha (1g)' : 'Insert Coin (1g)'}</span>
+            <span>{language === 'pt-BR' ? 'Inserir Ficha (100g)' : 'Insert Coin (100g)'}</span>
           </button>
         )}
       </div>
@@ -996,7 +996,7 @@ function ArcadeBreakoutView({
 }
 
 /* ============================================================================
- * 4) PESCA RELÂMPAGO (Back 2 Blue Cabinet) — Green-Zone Reflex Fishing (1g)
+ * 4) PESCA RELÂMPAGO (Back 2 Blue Cabinet) — Green-Zone Reflex Fishing (100g)
  * ============================================================================ */
 
 function ArcadeFishingView({
@@ -1039,15 +1039,15 @@ function ArcadeFishingView({
     if (!onSpendGold(ARCADE_COIN_COST)) return;
     scoreRef.current = 0;
     livesRef.current = 3;
-    speedRef.current = 82;
+    speedRef.current = 118;
     fishPosRef.current = 12;
     fishDirRef.current = 1;
-    zoneCenterRef.current = 45 + Math.random() * 20;
-    zoneHalfRef.current = 14;
+    zoneCenterRef.current = 35 + Math.random() * 30;
+    zoneHalfRef.current = 10.5;
     setScore(0);
     setLives(3);
     setZoneCenter(zoneCenterRef.current);
-    setZoneHalf(14);
+    setZoneHalf(10.5);
     setFeedback('');
     setTicketsWon(0);
     setPhase('playing');
@@ -1057,23 +1057,27 @@ function ArcadeFishingView({
     if (phaseRef.current !== 'playing') return;
     const dist = Math.abs(fishPosRef.current - zoneCenterRef.current);
     if (dist <= zoneHalfRef.current) {
-      const perfect = dist <= zoneHalfRef.current * 0.42;
-      const pts = perfect ? 40 : 25;
+      const perfect = dist <= zoneHalfRef.current * 0.36;
+      const pts = perfect ? 35 : 20;
       scoreRef.current += pts;
       setScore(scoreRef.current);
       playArcadeSfx('eat');
       setFeedback(
         perfect
           ? language === 'pt-BR'
-            ? 'PERFEITO! +40 pts'
-            : 'PERFECT! +40 pts'
+            ? 'PERFEITO! +35 pts'
+            : 'PERFECT! +35 pts'
           : language === 'pt-BR'
-          ? 'FISGOU! +25 pts'
-          : 'CAUGHT! +25 pts'
+          ? 'FISGOU! +20 pts'
+          : 'CAUGHT! +20 pts'
       );
-      speedRef.current = Math.min(205, speedRef.current + 12);
-      zoneCenterRef.current = 20 + Math.random() * 60;
-      zoneHalfRef.current = Math.max(7.5, zoneHalfRef.current - 0.55);
+      // Challenging speed ramp + narrower green zone + occasional sudden direction flip!
+      speedRef.current = Math.min(265, speedRef.current + 18);
+      if (Math.random() < 0.45) {
+        fishDirRef.current = -fishDirRef.current;
+      }
+      zoneCenterRef.current = 18 + Math.random() * 64;
+      zoneHalfRef.current = Math.max(5.2, zoneHalfRef.current - 0.65);
       setZoneCenter(zoneCenterRef.current);
       setZoneHalf(zoneHalfRef.current);
     } else {
@@ -1082,10 +1086,14 @@ function ArcadeFishingView({
       playArcadeSfx('hit');
       setFeedback(language === 'pt-BR' ? 'ESCAPOU!' : 'MISSED!');
       if (livesRef.current <= 0) {
-        const earned = Math.max(4, Math.floor(scoreRef.current / 12));
+        // Skill-based ticket payout: 0 on 0 pts, ~10-16 on strong run, hard-capped at 25 tickets max!
+        const earned =
+          scoreRef.current <= 0
+            ? 0
+            : Math.min(25, Math.max(2, Math.round(scoreRef.current / 22)));
         setTicketsWon(earned);
         setPhase('done');
-        playArcadeSfx(scoreRef.current >= 80 ? 'win' : 'over');
+        playArcadeSfx(scoreRef.current >= 140 ? 'win' : 'over');
         onRecordArcadeScore('arcade_fishing', scoreRef.current);
         onGrantArcadeReward({
           ticketsEarned: earned,
@@ -1159,7 +1167,7 @@ function ArcadeFishingView({
 
   return (
     <div className="flex flex-col gap-3 items-center">
-      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs">
+      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs font-num tabular-nums">
         <span className="text-[#56CFE1]">SCORE: {score}</span>
         <span className="text-[#EFE4CE]/80">HI: {Math.max(highScore, score)}</span>
         <span className="text-[#E06868]">{'♥'.repeat(Math.max(0, lives))}</span>
@@ -1197,8 +1205,8 @@ function ArcadeFishingView({
               ? '[Espaço] / [A] / Clique para FISGAR!'
               : '[Space] / [A] / Click to CATCH!'
             : language === 'pt-BR'
-            ? 'Pressione [Espaço] ou Clique para iniciar (1 Ouro)'
-            : 'Press [Space] or Click to start (1 Gold)'}
+            ? 'Pressione [Espaço] ou Clique para iniciar (100g)'
+            : 'Press [Space] or Click to start (100g)'}
         </div>
       </div>
 
@@ -1228,7 +1236,7 @@ function ArcadeFishingView({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{language === 'pt-BR' ? 'Inserir Ficha (1g)' : 'Insert Coin (1g)'}</span>
+            <span>{language === 'pt-BR' ? 'Inserir Ficha (100g)' : 'Insert Coin (100g)'}</span>
           </button>
         )}
       </div>
@@ -1237,7 +1245,7 @@ function ArcadeFishingView({
 }
 
 /* ============================================================================
- * 5) CORRIDA DE CARROÇAS (Back 3 Amber Cabinet) — 3-Lane Obstacle Dodger (1g)
+ * 5) CORRIDA DE CARROÇAS (Back 3 Amber Cabinet) — 3-Lane Obstacle Dodger (100g)
  * ============================================================================ */
 
 const RACE_W = 360;
@@ -1466,7 +1474,7 @@ function ArcadeRacingView({
 
   return (
     <div className="flex flex-col gap-2.5 items-center">
-      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs">
+      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs font-num tabular-nums">
         <span className="text-[#E8A849]">SCORE: {score}</span>
         <span className="text-[#D9B45B]">HI: {Math.max(highScore, score)}</span>
       </div>
@@ -1495,8 +1503,8 @@ function ArcadeRacingView({
       <div className="w-full flex items-center justify-between gap-2">
         <span className="font-pixel text-[10px] text-[#EFE4CE]/75">
           {language === 'pt-BR'
-            ? 'Setas / A-D / Clique na faixa: Desvie de troncos e pedras! (1g)'
-            : 'Arrows / A-D / Click lane: Dodge logs & rocks! (1g)'}
+            ? 'Setas / A-D / Clique na faixa: Desvie de troncos e pedras! (100g)'
+            : 'Arrows / A-D / Click lane: Dodge logs & rocks! (100g)'}
         </span>
         {phase !== 'playing' && (
           <button
@@ -1510,7 +1518,7 @@ function ArcadeRacingView({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{language === 'pt-BR' ? 'Inserir Ficha (1g)' : 'Insert Coin (1g)'}</span>
+            <span>{language === 'pt-BR' ? 'Inserir Ficha (100g)' : 'Insert Coin (100g)'}</span>
           </button>
         )}
       </div>
@@ -1519,7 +1527,7 @@ function ArcadeRacingView({
 }
 
 /* ============================================================================
- * 6) MEMÓRIA DAS RUNAS (Back 4 Purple Cabinet) — Simon Sequence (1g)
+ * 6) MEMÓRIA DAS RUNAS (Back 4 Purple Cabinet) — Simon Sequence (100g)
  * ============================================================================ */
 
 const RUNES = [
@@ -1651,7 +1659,7 @@ function ArcadeMemoryView({
 
   return (
     <div className="flex flex-col gap-3 items-center">
-      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs">
+      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs font-num tabular-nums">
         <span className="text-[#E39CF7]">SCORE: {score}</span>
         <span className="text-[#EFE4CE]/80">
           {language === 'pt-BR' ? `RODADA: ${sequence.length}` : `ROUND: ${sequence.length}`}
@@ -1698,8 +1706,8 @@ function ArcadeMemoryView({
             ? `Sequência quebrada! ${score} pts · +${ticketsWon} Tickets!`
             : `Sequence broken! ${score} pts · +${ticketsWon} Tickets!`
           : language === 'pt-BR'
-          ? 'Repita a sequência de cores e sons das runas (1 Ouro)!'
-          : 'Repeat the rune color & sound sequence (1 Gold)!'}
+          ? 'Repita a sequência de cores e sons das runas (100g)!'
+          : 'Repeat the rune color & sound sequence (100g)!'}
       </div>
 
       {(phase === 'ready' || phase === 'done') && (
@@ -1714,7 +1722,7 @@ function ArcadeMemoryView({
           }`}
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>{language === 'pt-BR' ? 'Inserir Ficha (1g)' : 'Insert Coin (1g)'}</span>
+          <span>{language === 'pt-BR' ? 'Inserir Ficha (100g)' : 'Insert Coin (100g)'}</span>
         </button>
       )}
     </div>
@@ -1722,7 +1730,7 @@ function ArcadeMemoryView({
 }
 
 /* ============================================================================
- * 7) MÁQUINA DE GARRA DE ESFERAS (Right Wall) — Stardew Bar + Capsule Open (1g)
+ * 7) MÁQUINA DE GARRA DE ESFERAS (Right Wall) — Stardew Bar + Capsule Open (100g)
  *    20 Collectible Plushies (Exact 1..100 integer roll, 5 numbers each = 5%)
  * ============================================================================ */
 
@@ -1921,7 +1929,7 @@ function ArcadeClawView({
   return (
     <div className="flex flex-col gap-2.5 items-center">
       {/* Album Counter Header */}
-      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs">
+      <div className="w-full flex items-center justify-between bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 font-pixel text-xs font-num tabular-nums">
         <span className="text-[#E39CF7] flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-[#F7C948]" />
           <span>
@@ -1930,7 +1938,7 @@ function ArcadeClawView({
               : `Plushie Album: ${unlockedPlushieIds.length}/20`}
           </span>
         </span>
-        <span className="text-[#D9B45B]">1 Ouro / Jogada</span>
+        <span className="text-[#D9B45B]">100g / {language === 'pt-BR' ? 'Jogada' : 'Play'}</span>
       </div>
 
       {/* Main Claw Machine Stage */}
@@ -2043,8 +2051,8 @@ function ArcadeClawView({
                     : 'HOLD [Space] / [A] / Mouse to lift the green claw zone over the capsule until 100%!'
                   : phase === 'missed'
                   ? language === 'pt-BR'
-                    ? 'A esfera escapou da garra! Tente novamente por apenas 1 Ouro.'
-                    : 'The capsule slipped away! Try again for just 1 Gold.'
+                    ? 'A esfera escapou da garra! Tente novamente por 100g.'
+                    : 'The capsule slipped away! Try again for 100g.'
                   : language === 'pt-BR'
                   ? 'Cada esfera sorteia 1 entre 20 pelúcias exclusivas (5% cada). Complete 20/20 para a conquista Mestre da Garra!'
                   : 'Every capsule rolls 1 of 20 exclusive plushies (5% each). Collect 20/20 for the Claw Master achievement!'}
@@ -2084,11 +2092,11 @@ function ArcadeClawView({
             <span>
               {language === 'pt-BR'
                 ? phase === 'revealed'
-                  ? 'Pegar Outra (1g)'
-                  : 'Jogar Garra (1g)'
+                  ? 'Pegar Outra (100g)'
+                  : 'Jogar Garra (100g)'
                 : phase === 'revealed'
-                ? 'Play Again (1g)'
-                : 'Play Claw (1g)'}
+                ? 'Play Again (100g)'
+                : 'Play Claw (100g)'}
             </span>
           </button>
         )}
@@ -2183,7 +2191,7 @@ function ArcadePrizeCounterView({
                 }`}
               >
                 <Ticket className="w-3 h-3" />
-                <span>
+                <span className="font-num tabular-nums">
                   {alreadyOwned
                     ? language === 'pt-BR'
                       ? 'Na Casa ✓'
@@ -2253,11 +2261,11 @@ export function ArcadeMinigamesModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 bg-[#1D1816] border border-[#4A3528] px-2 py-0.5 font-pixel text-[11px] text-[#D9B45B] tabular-nums">
+            <div className="flex items-center gap-1 bg-[#1D1816] border border-[#4A3528] px-2 py-0.5 font-pixel text-[11px] text-[#D9B45B] font-num tabular-nums">
               <Coins className="w-3.5 h-3.5" />
               <span>{gold}g</span>
             </div>
-            <div className="flex items-center gap-1 bg-[#1D1816] border border-[#4A3528] px-2 py-0.5 font-pixel text-[11px] text-[#7CE8A5] tabular-nums">
+            <div className="flex items-center gap-1 bg-[#1D1816] border border-[#4A3528] px-2 py-0.5 font-pixel text-[11px] text-[#7CE8A5] font-num tabular-nums">
               <Ticket className="w-3.5 h-3.5" />
               <span>{tickets}</span>
             </div>

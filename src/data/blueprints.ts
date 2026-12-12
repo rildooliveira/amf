@@ -52,7 +52,7 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
           'pt-BR': 'Visual Nv. 2 · Libera Cozinha, Prateleira, Berçário e +20 Energia Máx.',
           en: 'Lv. 2 Visual · Unlocks Kitchen, Display Shelf, Nursery & +20 Max Energy',
         },
-        costGold: 2200,
+        costGold: 2600,
         materials: [
           { itemId: 'wood', quantity: 90 },
           { itemId: 'stone', quantity: 45 },
@@ -96,7 +96,7 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
           'pt-BR': 'Libera criação de Galinhas e Patos (até 4 aves)',
           en: 'Unlocks raising Chickens & Ducks (up to 4 birds)',
         },
-        costGold: 500,
+        costGold: 650,
         materials: [
           { itemId: 'wood', quantity: 40 },
           { itemId: 'stone', quantity: 20 },
@@ -157,7 +157,7 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
           'pt-BR': 'Libera Vacas, Ovelhas, Porcos, Cabras e Cavalo',
           en: 'Unlocks Cows, Sheep, Pigs, Goats & Horse',
         },
-        costGold: 1200,
+        costGold: 1500,
         materials: [
           { itemId: 'wood', quantity: 80 },
           { itemId: 'stone', quantity: 40 },
@@ -219,7 +219,7 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
           'pt-BR': 'Recarga instantânea do Regador e ração na Fazenda',
           en: 'Instant Watering Can refill & farm feed storage',
         },
-        costGold: 600,
+        costGold: 750,
         materials: [
           { itemId: 'stone', quantity: 30 },
           { itemId: 'wood', quantity: 20 },
@@ -278,7 +278,7 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
           'pt-BR': 'Restaura o Estaleiro para navegação no rio',
           en: 'Restores the Shipyard for river navigation',
         },
-        costGold: 1500,
+        costGold: 1800,
         materials: [
           { itemId: 'wood', quantity: 80 },
           { itemId: 'stone', quantity: 30 },
@@ -436,7 +436,7 @@ export const FARM_BLUEPRINTS_CATALOG: readonly FarmBlueprintDef[] = [
       'pt-BR': 'Libera a compra e criação de Galinhas e Patos',
       en: 'Unlocks buying & raising Chickens and Ducks',
     },
-    costGold: 500,
+    costGold: 650,
     materials: [
       { itemId: 'wood', quantity: 40 },
       { itemId: 'stone', quantity: 20 },
@@ -453,7 +453,7 @@ export const FARM_BLUEPRINTS_CATALOG: readonly FarmBlueprintDef[] = [
       'pt-BR': 'Libera Vacas, Ovelhas, Porcos, Cabras e Cavalo',
       en: 'Unlocks Cows, Sheep, Pigs, Goats, and Horse',
     },
-    costGold: 1200,
+    costGold: 1500,
     materials: [
       { itemId: 'wood', quantity: 80 },
       { itemId: 'stone', quantity: 40 },
@@ -471,7 +471,7 @@ export const FARM_BLUEPRINTS_CATALOG: readonly FarmBlueprintDef[] = [
       'pt-BR': 'Recarga instantânea do Regador e ração automática para animais',
       en: 'Instant Watering Can refill & automatic animal feed storage',
     },
-    costGold: 600,
+    costGold: 750,
     materials: [
       { itemId: 'stone', quantity: 30 },
       { itemId: 'wood', quantity: 20 },
@@ -488,7 +488,7 @@ export const FARM_BLUEPRINTS_CATALOG: readonly FarmBlueprintDef[] = [
       'pt-BR': 'Expande a Casa da Fazenda (+20 Energia Máx. e Berçário pronto)',
       en: 'Expands the Farmhouse (+20 Max Energy & Nursery ready)',
     },
-    costGold: 2200,
+    costGold: 2600,
     materials: [
       { itemId: 'wood', quantity: 90 },
       { itemId: 'stone', quantity: 45 },
@@ -506,7 +506,7 @@ export const FARM_BLUEPRINTS_CATALOG: readonly FarmBlueprintDef[] = [
       'pt-BR': 'Restaura o Estaleiro para navegação no rio e travessias rápidas',
       en: 'Restores the Shipyard for river navigation & scenic crossings',
     },
-    costGold: 1500,
+    costGold: 1800,
     materials: [
       { itemId: 'wood', quantity: 80 },
       { itemId: 'stone', quantity: 30 },

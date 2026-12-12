@@ -21,6 +21,10 @@ export interface DialogueChoice {
   affinityDelta?: { npcId: NpcId; amount: number };
   affinityDeltas?: Array<{ npcId: NpcId; amount: number }>;
   reputationDelta?: { kind: ReputationKind; amount: number };
+  /** Hidden morality shift (- = goodness, + = evil) */
+  moralityDelta?: number;
+  /** Optional engine hook invoked when player selects this choice */
+  customActionId?: string;
   nextNodeId: string;
 }
 
@@ -60,6 +64,8 @@ export interface DialogueSnapshot {
 export interface DialogueCallbacks {
   onAffinityChange: (npcId: NpcId, amount: number) => void;
   onReputationChange: (kind: ReputationKind, amount: number) => void;
+  onMoralityChange?: (delta: number) => void;
+  onCustomAction?: (actionId: string) => void;
   onReward: (reward: DialogueReward) => void;
   onScriptComplete: (scriptId: string) => void;
   onTypeBlip?: () => void;
@@ -736,6 +742,38 @@ export function buildGiftReactionDialogue(
   tier: GiftReactionTier,
   _itemId: ItemId
 ): Record<string, DialogueNode> {
+  // Strictly isolate Gideon so NO other NPC can ever fall through into Gideon's lines!
+  if (npcId === 'gideon') {
+    if (tier === 'love' || tier === 'like') {
+      return {
+        gift: {
+          id: 'gift',
+          speakerId: 'gideon',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Um presente vindo direto da terra de Raiz-Funda! Eu não como, mas o cheiro de raiz úmida me traz boas memórias de Alistair. Obrigado, {rookie}.',
+            en: "A gift straight from Deep-Root soil! I don't eat, yet the scent of damp roots brings back fond memories of Alistair. Much obliged, {rookie}.",
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+    return {
+      gift: {
+        id: 'gift',
+        speakerId: 'gideon',
+        expression: 'sarcastic',
+        text: {
+          'pt-BR':
+            'Um presente para um espantalho de estopa? Heh... Vou pendurar no bolso do casaco como amuleto contra corvos. Valeu a intenção.',
+          en: "A gift for a burlap scarecrow? Heh... I'll tuck it in my coat pocket as a charm against crows. Appreciate the thought.",
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
   if (npcId === 'clara') {
     if (tier === 'love') {
       return {
@@ -745,8 +783,8 @@ export function buildGiftReactionDialogue(
           expression: 'happy',
           text: {
             'pt-BR':
-              'Ah, meu coração, {dear} {name}!! Você trouxe um Pão de Infusão da minha própria receita para compartilharmos?! Que gesto mais bonito — nunca vou esquecer!',
-            en: 'Oh, bless my heart, {dear} {name}!! You brought a loaf of my own Herbal Bread for us to share?! What a deeply thoughtful gesture—I will treasure this!',
+              'Ah, meu coração, {dear} {name}!! Você trouxe algo que eu amo tanto para compartilharmos?! Que gesto mais bonito — nunca vou esquecer!',
+            en: 'Oh, bless my heart, {dear} {name}!! You brought something I love so much for us to share?! What a deeply thoughtful gesture—I will treasure this!',
           },
           nextNodeId: null,
         },
@@ -791,8 +829,8 @@ export function buildGiftReactionDialogue(
           expression: 'happy',
           text: {
             'pt-BR':
-              'Por todos os selos do arquivo, {commissioner} {name} — um Morango de Muro perfeitamente maduro!! Você descobriu minha maior fraqueza! Esplêndido!',
-            en: 'By all the archival seals, {commissioner} {name}—a perfectly ripe Wall-Strawberry!! You have uncovered my greatest weakness! Splendid!',
+              'Por todos os selos do arquivo, {commissioner} {name} — você descobriu minha maior fraqueza! Esplêndido!',
+            en: 'By all the archival seals, {commissioner} {name}—you have uncovered my greatest weakness! Splendid!',
           },
           nextNodeId: null,
         },
@@ -828,165 +866,210 @@ export function buildGiftReactionDialogue(
     };
   }
 
-  if (
-    npcId === 'helena' ||
-    npcId === 'silas' ||
-    npcId === 'livia' ||
-    npcId === 'camila' ||
-    npcId === 'mateus' ||
-    npcId === 'lucas' ||
-    npcId === 'rafael' ||
-    npcId === 'beatriz' ||
-    npcId === 'sofia' ||
-    npcId === 'arthur' ||
-    npcId === 'tenorio' ||
-    npcId === 'maria_helena' ||
-    npcId === 'bruto'
-  ) {
-    if (tier === 'love') {
-      const loveLines: Partial<Record<NpcId, Record<Language, string>>> = {
-        helena: {
-          'pt-BR':
-            'Caramba... Você lembrou exatamente do que eu mais adoro! Até a brasa da forja parece mais doce hoje. Obrigada de verdade!',
-          en: 'Whoa... You remembered my absolute favorite! Even the forge embers feel sweeter today. Thank you so much!',
-        },
-        silas: {
-          'pt-BR':
-            'Fascinante!! Um exemplar botânico impecável de Raiz-Funda! Meu caderno de alquimia — e meu coração — agradecem imensamente.',
-          en: 'Fascinating!! A flawless botanical specimen from Deep-Root! My alchemy journal—and my heart—thank you deeply.',
-        },
-        livia: {
-          'pt-BR':
-            'Que dádiva mais gentil! Sinto a serenidade da fazenda em cada detalhe. Vou guardar esse gesto em minhas preces e crônicas.',
-          en: 'What a gentle gift! I can feel the farm’s peace in every detail. I will treasure this kindness in my chronicles.',
-        },
-        camila: {
-          'pt-BR':
-            'Isso sim é combustível de campeã!! Obrigada por trazer algo tão incrível — vou treinar com o dobro de energia hoje!',
-          en: 'Now THAT is champion fuel!! Thank you for bringing something so awesome—I’ll train with double the energy today!',
-        },
-        mateus: {
-          'pt-BR':
-            'Pelas marés de Cinzaverde, isso tem cheiro de lar! Você sempre sabe exatamente como alegrar meu dia nas docas.',
-          en: 'By the tides of Cinzaverde, this smells just like home! You always know how to brighten my day down at the docks.',
-        },
-        lucas: {
-          'pt-BR':
-            'Uau, de primeira qualidade!! Se eu colocasse algo assim na vitrine da Loja Geral, a fila dobraria a esquina. Obrigado!',
-          en: 'Whoa, first-rate quality!! If I put something like this in the General Store window, folks would line up down the block. Thank you!',
-        },
-        rafael: {
-          'pt-BR':
-            'Trabalho honesto e sabor de verdade — exatamente o que um marceneiro precisa depois de lixar carvalho o dia inteiro. Muito obrigado!',
-          en: 'Honest craft and true flavor—just what a carpenter needs after sanding oak all day. Thank you kindly!',
-        },
-        beatriz: {
-          'pt-BR':
-            'Oh, que primor!! Tem até a paleta perfeita de Cinzaverde! Você acaba de inspirar minha próxima coleção na Alfaiataria!',
-          en: 'Oh, how exquisite!! It even matches Cinzaverde’s finest palette! You just inspired my next collection at the Tailor Shop!',
-        },
-        sofia: {
-          'pt-BR':
-            'Pelas ondas do cais! Trouxe exatamente o que eu mais amo sentir no vento da praia. Você tem uma estrela marinha no coração!',
-          en: 'By the harbor tides! You brought the very thing I love most out on the pier. You have a sailor’s heart of gold!',
-        },
-        arthur: {
-          'pt-BR':
-            'Curioso... Raramente alguém acerta tão bem o que aquece um cronista noturno. Guardarei essa lembrança ao lado dos meus manuscritos.',
-          en: 'Curious... Rarely does anyone guess so accurately what warms a nocturnal chronicler. I shall keep this beside my manuscripts.',
-        },
-        tenorio: {
-          'pt-BR':
-            'Que a luz dos vitrais abençoe suas mãos generosas! Compartilharei essa dádiva com toda a paróquia de Cinzaverde.',
-          en: 'May the stained-glass light bless your generous hands! I shall share this kindness across the Cinzaverde parish.',
-        },
-        maria_helena: {
-          'pt-BR':
-            'Oh, {dear} {name}! Meu preferido! Vou preparar um chá especial aqui no adro da capela e rezar pela sua colheita!',
-          en: 'Oh, {dear} {name}! My absolute favorite! I will brew a special tea by the chapel yard and pray for your harvest!',
-        },
-        bruto: {
-          'pt-BR':
-            'HAHAHA!! Proteína, vigor e fibra de campeão! Isso sim faz o bigode arrepiar! Obrigado, {name}!',
-          en: 'HAHAHA!! Pure champion vigor and grit! Now THAT curls the mustache! Thank you, {name}!',
-        },
-        valentin: {
-          'pt-BR':
-            'Magnifique, {name}!! Que cores, que perfume! Você acaba de inspirar minha próxima obra-prima no Ateliê Pincel & Seda!',
-          en: 'Magnifique, {name}!! Such color, such grace! You just inspired my next masterpiece at Brush & Silk Atelier!',
-        },
-        samira: {
-          'pt-BR':
-            'Ai, meu amorzinho, que babado!! Isso é simplesmente estupendo, {name}! Você sabe mesmo como fazer o Salão Brilho da Bruma reluzir!',
-          en: 'Oh, my darling, what a fabulous surprise!! This is simply stupendous, {name}! You truly know how to make Mist Glow Salon sparkle!',
-        },
-        henrique: {
-          'pt-BR':
-            'Que gentileza admirável, {name}! Um presente assim renova o ânimo de qualquer médico após um plantão longo na Clínica.',
-          en: 'What a thoughtful gesture, {name}! A gift like this lifts any physician’s spirits after a long shift at the Clinic.',
-        },
-        joselia: {
-          'pt-BR':
-            'Nossa, {name}, você lembrou de mim com algo tão especial?! Meu coração até acelerou — olha que eu sei medir batimento, hein! Obrigada de verdade!',
-          en: 'Oh my goodness, {name}, you brought me something this special?! My pulse actually raced — and trust me, as a nurse I know! Thank you so much!',
-        },
-      };
-      return {
-        gift: {
-          id: 'gift',
-          speakerId: npcId,
-          expression: 'happy',
-          text: loveLines[npcId] ?? {
-            'pt-BR': 'Que presente maravilhoso, {name}! Muito obrigado!',
-            en: 'What a wonderful gift, {name}! Thank you so much!',
-          },
-          nextNodeId: null,
-        },
-      };
-    }
+  // Every remaining villager uses exclusively their own speakerId and personalized voice!
+  const loveLines: Partial<Record<NpcId, Record<Language, string>>> = {
+    helena: {
+      'pt-BR':
+        'Caramba... Você lembrou exatamente do que eu mais adoro! Até a brasa da forja parece mais doce hoje. Obrigada de verdade!',
+      en: 'Whoa... You remembered my absolute favorite! Even the forge embers feel sweeter today. Thank you so much!',
+    },
+    silas: {
+      'pt-BR':
+        'Fascinante!! Um exemplar impecável de Raiz-Funda! Meu caderno de alquimia — e meu coração — agradecem imensamente.',
+      en: 'Fascinating!! A flawless specimen from Deep-Root! My alchemy journal—and my heart—thank you deeply.',
+    },
+    livia: {
+      'pt-BR':
+        'Que dádiva mais gentil! Sinto a serenidade da fazenda em cada detalhe. Vou guardar esse gesto em minhas preces e crônicas.',
+      en: 'What a gentle gift! I can feel the farm’s peace in every detail. I will treasure this kindness in my chronicles.',
+    },
+    camila: {
+      'pt-BR':
+        'Isso sim é combustível de campeã!! Obrigada por trazer algo tão incrível — vou treinar com o dobro de energia hoje!',
+      en: 'Now THAT is champion fuel!! Thank you for bringing something so awesome—I’ll train with double the energy today!',
+    },
+    mateus: {
+      'pt-BR':
+        'Pelas marés de Cinzaverde, isso tem cheiro de lar! Você sempre sabe exatamente como alegrar meu dia nas docas.',
+      en: 'By the tides of Cinzaverde, this smells just like home! You always know how to brighten my day down at the docks.',
+    },
+    lucas: {
+      'pt-BR':
+        'Uau, de primeira qualidade!! Se eu colocasse algo assim na vitrine da Loja Geral, a fila dobraria a esquina. Obrigado!',
+      en: 'Whoa, first-rate quality!! If I put something like this in the General Store window, folks would line up down the block. Thank you!',
+    },
+    rafael: {
+      'pt-BR':
+        'Trabalho honesto e sabor de verdade — exatamente o que um marceneiro precisa depois de lixar carvalho o dia inteiro. Muito obrigado!',
+      en: 'Honest craft and true flavor—just what a carpenter needs after sanding oak all day. Thank you kindly!',
+    },
+    beatriz: {
+      'pt-BR':
+        'Oh, que primor!! Tem até a paleta perfeita de Cinzaverde! Você acaba de inspirar minha próxima coleção na Alfaiataria!',
+      en: 'Oh, how exquisite!! It even matches Cinzaverde’s finest palette! You just inspired my next collection at the Tailor Shop!',
+    },
+    sofia: {
+      'pt-BR':
+        'Pelas ondas do cais! Trouxe exatamente o que eu mais amo sentir no vento da praia. Você tem uma estrela marinha no coração!',
+      en: 'By the harbor tides! You brought the very thing I love most out on the pier. You have a sailor’s heart of gold!',
+    },
+    arthur: {
+      'pt-BR':
+        'Curioso... Raramente alguém acerta tão bem o que aquece um cronista noturno. Guardarei essa lembrança ao lado dos meus manuscritos.',
+      en: 'Curious... Rarely does anyone guess so accurately what warms a nocturnal chronicler. I shall keep this beside my manuscripts.',
+    },
+    tenorio: {
+      'pt-BR':
+        'Que a luz dos vitrais abençoe suas mãos generosas! Compartilharei essa dádiva com toda a paróquia de Cinzaverde.',
+      en: 'May the stained-glass light bless your generous hands! I shall share this kindness across the Cinzaverde parish.',
+    },
+    maria_helena: {
+      'pt-BR':
+        'Oh, {dear} {name}! Meu preferido! Vou preparar um chá especial aqui no adro da capela e rezar pela sua colheita!',
+      en: 'Oh, {dear} {name}! My absolute favorite! I will brew a special tea by the chapel yard and pray for your harvest!',
+    },
+    bruto: {
+      'pt-BR':
+        'HAHAHA!! Proteína, vigor e fibra de campeão! Isso sim faz o bigode arrepiar! Obrigado, {name}!',
+      en: 'HAHAHA!! Pure champion vigor and grit! Now THAT curls the mustache! Thank you, {name}!',
+    },
+    valentin: {
+      'pt-BR':
+        'Magnifique, {name}!! Que cores, que perfume! Você acaba de inspirar minha próxima obra-prima no Ateliê Pincel & Seda!',
+      en: 'Magnifique, {name}!! Such color, such grace! You just inspired my next masterpiece at Brush & Silk Atelier!',
+    },
+    samira: {
+      'pt-BR':
+        'Ai, meu amorzinho, que babado!! Isso é simplesmente estupendo, {name}! Você sabe mesmo como fazer o Salão Brilho da Bruma reluzir!',
+      en: 'Oh, my darling, what a fabulous surprise!! This is simply stupendous, {name}! You truly know how to make Mist Glow Salon sparkle!',
+    },
+    henrique: {
+      'pt-BR':
+        'Que gentileza admirável, {name}! Um presente assim renova o ânimo de qualquer médico após um plantão longo na Clínica.',
+      en: 'What a thoughtful gesture, {name}! A gift like this lifts any physician’s spirits after a long shift at the Clinic.',
+    },
+    joselia: {
+      'pt-BR':
+        'Nossa, {name}, você lembrou de mim com algo tão especial?! Meu coração até acelerou — olha que eu sei medir batimento, hein! Obrigada de verdade!',
+      en: 'Oh my goodness, {name}, you brought me something this special?! My pulse actually raced — and trust me, as a nurse I know! Thank you so much!',
+    },
+    bento: {
+      'pt-BR':
+        'Pelos lírios da praça, {name}!! Isso me lembra os jardins de quando seu avô Alistair ainda cuidava do vale. Obrigado de coração!',
+      en: 'By the square’s lilies, {name}!! This reminds me of the gardens back when your grandfather Alistair tended the valley. Thank you dearly!',
+    },
+    vespera: {
+      'pt-BR':
+        'Ooh... sinta a vibração arcana disso, {name}! Você tem verdadeiro faro para os segredos da bruma. Meu caldeirão agradece!',
+      en: 'Ooh... feel the arcane hum inside this, {name}! You truly have a gift for the mist’s secrets. My cauldron thanks you!',
+    },
+    marcos: {
+      'pt-BR':
+        'Isso sim é material de primeira linha, {name}!! Vai direto pra bancada da Oficina — até me deu novas ideias para as obras do vale!',
+      en: 'Now THAT is top-grade material, {name}!! Going straight onto my Workshop bench—it even sparked new ideas for valley builds!',
+    },
+    shadow_merchant: {
+      'pt-BR':
+        'Heh... Raro alguém oferecer uma relíquia à altura do mercado oculto. Considere-se um cliente de honra nas sombras, {name}.',
+      en: 'Heh... Rare for someone to offer a gift worthy of the hidden market. Consider yourself an honored patron of the shadows, {name}.',
+    },
+  };
 
-    if (tier === 'like') {
-      return {
-        gift: {
-          id: 'gift',
-          speakerId: npcId,
-          expression: 'happy',
-          text: {
-            'pt-BR':
-              'Que presente ótimo, {name}! Dá para ver o capricho da Fazenda Raiz-Funda nisso aqui. Valeu demais pela lembrança!',
-            en: 'What a lovely gift, {name}! You can truly tell the care of Deep-Root Farm in this. Thank you so much for thinking of me!',
-          },
-          nextNodeId: null,
-        },
-      };
-    }
+  const likeLines: Partial<Record<NpcId, Record<Language, string>>> = {
+    bento: {
+      'pt-BR': 'Que beleza, {name}! A terra boa de Raiz-Funda sempre entrega coisa boa. Obrigado!',
+      en: 'How lovely, {name}! Good Deep-Root soil always yields fine things. Thank you!',
+    },
+    vespera: {
+      'pt-BR': 'Curioso e bem útil para minhas poções noturnas. Agradeço a gentileza, {name}.',
+      en: 'Curious and quite useful for my nightly brews. I appreciate the kindness, {name}.',
+    },
+    marcos: {
+      'pt-BR': 'Boa pedida, {name}! Nada como um agrado honesto entre uma reforma e outra na Oficina.',
+      en: 'Good pick, {name}! Nothing beats a thoughtful treat between workshop blueprints.',
+    },
+    shadow_merchant: {
+      'pt-BR': 'Hmm... interessante. Tem mais valor do que parece sob a neblina. Obrigado.',
+      en: 'Hmm... interesting. Holds more value than meets the eye beneath the mist. Thanks.',
+    },
+    henrique: {
+      'pt-BR': 'Muito obrigado, {name}! Vou guardar aqui no consultório para o intervalo entre consultas.',
+      en: 'Thank you kindly, {name}! I will keep this at the clinic for my break between patients.',
+    },
+    joselia: {
+      'pt-BR': 'Oba, que carinho, {name}! Vai alegrar o meu turno inteiro aqui na Clínica!',
+      en: 'Yay, how sweet of you, {name}! This will brighten my entire shift at the Clinic!',
+    },
+    samira: {
+      'pt-BR': 'Amei o mimo, {name}! Que bom gosto — vai ficar um luxo aqui no Salão!',
+      en: 'Love the treat, {name}! Such fine taste—it will look fabulous in the Salon!',
+    },
+    valentin: {
+      'pt-BR': 'Charme puro, {name}! Um detalhe delicado que combina com meu Ateliê.',
+      en: 'Pure charm, {name}! A delicate touch that suits my Atelier.',
+    },
+  };
 
+  const neutralLines: Partial<Record<NpcId, Record<Language, string>>> = {
+    bento: {
+      'pt-BR': 'Obrigado pela lembrança, {name}. Cuide bem das raízes lá na Fazenda!',
+      en: 'Thank you for thinking of me, {name}. Take good care of the roots back on the Farm!',
+    },
+    vespera: {
+      'pt-BR': 'Uma oferenda curiosa, {name}. Guardarei na prateleira de ingredientes da cabana.',
+      en: 'A curious offering, {name}. I shall set it on my hut’s ingredient shelf.',
+    },
+    marcos: {
+      'pt-BR': 'Valeu, {name}! Quando quiser planejar a próxima obra da Fazenda, é só passar na Oficina.',
+      en: 'Thanks, {name}! Whenever you want to plan the next Farm build, just drop by the Workshop.',
+    },
+    shadow_merchant: {
+      'pt-BR': 'Aceito o gesto, viajante. A noite no pântano recompensa quem sabe negociar.',
+      en: 'I accept the gesture, traveler. The swamp night rewards those who know how to deal.',
+    },
+    henrique: {
+      'pt-BR': 'Obrigado pelo presente, {name}. Lembre-se de descansar bem e não exagerar no esforço na fazenda.',
+      en: 'Thank you for the gift, {name}. Remember to rest well and not overwork yourself on the farm.',
+    },
+    joselia: {
+      'pt-BR': 'Obrigada, {name}! Adoro quando você dá uma passadinha para conversar comigo!',
+      en: 'Thank you, {name}! I love when you stop by to chat with me!',
+    },
+    samira: {
+      'pt-BR': 'Obrigada, querido(a) {name}! Passa no Salão quando quiser dar um tapa no visual!',
+      en: 'Thank you, darling {name}! Swing by the Salon whenever you want a fresh look!',
+    },
+    valentin: {
+      'pt-BR': 'Obrigado pela gentileza, {name}. Toda visita traz novas cores ao meu dia.',
+      en: 'Thank you for the kindness, {name}. Every visit brings fresh colors to my day.',
+    },
+  };
+
+  if (tier === 'love') {
     return {
       gift: {
         id: 'gift',
         speakerId: npcId,
-        expression: 'neutral',
-        text: {
-          'pt-BR':
-            'Ei, {name}, obrigado pelo presente! Sempre fico feliz quando você passa por aqui para conversar.',
-          en: 'Hey, {name}, thank you for the gift! I am always glad when you stop by to talk.',
+        expression: 'happy',
+        text: loveLines[npcId] ?? {
+          'pt-BR': 'Que presente maravilhoso, {name}! Muito obrigado!',
+          en: 'What a wonderful gift, {name}! Thank you so much!',
         },
         nextNodeId: null,
       },
     };
   }
 
-  // Gideon
   if (tier === 'like') {
     return {
       gift: {
         id: 'gift',
-        speakerId: 'gideon',
+        speakerId: npcId,
         expression: 'happy',
-        text: {
+        text: likeLines[npcId] ?? {
           'pt-BR':
-            'Um Nabo da Bruma recém-arrancado da terra de Raiz-Funda! Eu não como, mas o cheiro de raiz úmida me traz boas memórias de Alistair. Obrigado, {rookie}.',
-          en: "A freshly pulled Mist-Turnip from Deep-Root soil! I don't eat, yet the scent of damp roots brings back fond memories of Alistair. Much obliged, {rookie}.",
+            'Que presente ótimo, {name}! Dá para ver o capricho da Fazenda Raiz-Funda nisso aqui. Valeu demais pela lembrança!',
+          en: 'What a lovely gift, {name}! You can truly tell the care of Deep-Root Farm in this. Thank you so much for thinking of me!',
         },
         nextNodeId: null,
       },
@@ -996,12 +1079,12 @@ export function buildGiftReactionDialogue(
   return {
     gift: {
       id: 'gift',
-      speakerId: 'gideon',
-      expression: 'sarcastic',
-      text: {
+      speakerId: npcId,
+      expression: 'neutral',
+      text: neutralLines[npcId] ?? {
         'pt-BR':
-          'Um presente para um espantalho de estopa? Heh... Vou pendurar no bolso do casaco como amuleto contra corvos. Valeu a intenção.',
-        en: "A gift for a burlap scarecrow? Heh... I'll tuck it in my coat pocket as a charm against crows. Appreciate the thought.",
+          'Ei, {name}, obrigado pelo presente! Sempre fico feliz quando você passa por aqui para conversar.',
+        en: 'Hey, {name}, thank you for the gift! I am always glad when you stop by to talk.',
       },
       nextNodeId: null,
     },
@@ -1943,6 +2026,16 @@ export class DialogueManager {
       }
       if (choice.reputationDelta) {
         callbacks.onReputationChange(choice.reputationDelta.kind, choice.reputationDelta.amount);
+      }
+      if (typeof choice.moralityDelta === 'number' && choice.moralityDelta !== 0) {
+        callbacks.onMoralityChange?.(choice.moralityDelta);
+      } else if (choice.archetype === 'sarcastic') {
+        callbacks.onMoralityChange?.(5);
+      } else if (choice.archetype === 'empathetic') {
+        callbacks.onMoralityChange?.(-3);
+      }
+      if (choice.customActionId) {
+        callbacks.onCustomAction?.(choice.customActionId);
       }
       this.transitionTo(choice.nextNodeId, callbacks);
       return this.active ? 'advanced' : 'closed';
@@ -4471,6 +4564,527 @@ export function buildHeartEventDialogue(
     },
   };
 }
+
+/**
+ * 3 Secret Cult Infiltrators in Cinzaverde:
+ * - Lucas Vento-Sul (Merchant)
+ * - Prefeito Bartolomeu (Town Hall Official)
+ * - Arthur Sombrio (Late-night regular)
+ * STRICT RULE: Dr. Matheus ('henrique'), Mateus ('mateus'), and Nurse Josélia ('joselia')
+ * are 100% OUTSIDE the cult!
+ */
+export const SECRET_CULT_NPC_IDS: readonly NpcId[] = ['lucas', 'bartolomeu', 'arthur'];
+
+export function isSecretCultNpc(npcId: NpcId): boolean {
+  return SECRET_CULT_NPC_IDS.includes(npcId);
+}
+
+/**
+ * Subtle behavioral clues for the 3 secret cult NPCs — they NEVER confess,
+ * only losing patience abruptly before smoothing it over, or giving nervous excuses
+ * when spotted alone near the sewer manhole late at night.
+ */
+export function buildSecretCultClueDialogue(
+  npcId: NpcId,
+  mode: 'impatient_slip' | 'late_night_sewer',
+  counter: number
+): Record<string, DialogueNode> {
+  if (mode === 'late_night_sewer') {
+    const excuses: Partial<Record<NpcId, Record<Language, string>>> = {
+      lucas: {
+        'pt-BR':
+          'O que você faz aqui tão tarde, {name}?! ...Digo, só vim conferir uma entrega que atrasou perto deste bueiro. Nada demais! Volte para a fazenda.',
+        en: 'What are you doing out this late, {name}?! ...I mean, I was just checking a delayed shipment near this manhole. Nothing to see! Head back to the farm.',
+      },
+      bartolomeu: {
+        'pt-BR':
+          'Humpf! Pare de me seguir pelas sombras! ...Ahem. Quero dizer, estou fazendo uma inspeção sanitária urgente nos bueiros municipais. Assunto estritamente burocrático!',
+        en: 'Hmph! Stop creeping behind me! ...Ahem. That is, I am conducting an urgent municipal drainage inspection. Strictly bureaucratic business!',
+      },
+      arthur: {
+        'pt-BR':
+          'Cale-se, você quebrou minha concentração— ...Perdão, {name}. A bruma perto das grades do esgoto inspira versos noturnos. Esqueça que me viu aqui.',
+        en: 'Silence, you broke my focus— ...Forgive me, {name}. The mist rising from these sewer grates inspires nocturnal verses. Forget you saw me here.',
+      },
+    };
+    const chosen = excuses[npcId] ?? excuses.lucas!;
+    return {
+      clue: {
+        id: 'clue',
+        speakerId: npcId,
+        expression: 'worried',
+        text: chosen,
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR': 'Tudo bem, boa noite. Tenha cuidado andando sozinho a esta hora.',
+              en: 'Alright, good night. Stay safe walking alone at this hour.',
+            },
+            moralityDelta: -4,
+            nextNodeId: 'clue_kind',
+          },
+          {
+            archetype: 'sarcastic',
+            text: {
+              'pt-BR': 'Não sou bobo. Todo mundo tem segredos sujos em Cinzaverde.',
+              en: "I'm no fool. Everyone has filthy secrets in Cinzaverde.",
+            },
+            moralityDelta: 7,
+            affinityDelta: { npcId, amount: -8 },
+            nextNodeId: 'clue_harsh',
+          },
+        ],
+      },
+      clue_kind: {
+        id: 'clue_kind',
+        speakerId: npcId,
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'H-hm... obrigado. Agora vá descansar, a noite hoje está estranha.',
+          en: 'H-hm... thank you. Now go get some rest, the night feels strange.',
+        },
+        nextNodeId: null,
+      },
+      clue_harsh: {
+        id: 'clue_harsh',
+        speakerId: npcId,
+        expression: 'angry',
+        text: {
+          'pt-BR': 'Cuidado com onde enfia o nariz, {name}. Alguns segredos não gostam de curiosos.',
+          en: 'Watch where you poke your nose, {name}. Some secrets do not care for meddlers.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  // Abrupt loss of patience during an ordinary daytime conversation before quickly disguising it
+  const slips: Record<string, Array<Record<Language, string>>> = {
+    lucas: [
+      {
+        'pt-BR':
+          'Fale logo o que quer comprar, não tenho paciência para— ...Ah! Desculpe, {name}! Dormi muito mal esta noite. Em que posso ajudar?',
+        en: 'Spit out what you want already, I have no patience for— ...Oh! Forgive me, {name}! I barely slept last night. How may I help?',
+      },
+      {
+        'pt-BR':
+          'Vocês fazem barulho demais por migalhas... Digo, que dia movimentado na loja! Precisa de sementes frescas?',
+        en: 'You people fuss far too much over crumbs... I mean, what a lively day at the store! Need fresh seeds?',
+      },
+    ],
+    bartolomeu: [
+      {
+        'pt-BR':
+          'Chega dessas bobagens da vila, temos assuntos muito maiores sob— ...Ahem! Quero dizer, sob a mesa de tributos! Excelente dia, {name}.',
+        en: 'Enough of this village drivel, we have far greater matters beneath— ...Ahem! Beneath the tax ledger, I mean! Splendid day, {name}.',
+      },
+      {
+        'pt-BR':
+          'Não me interrompa quando estou contando os minutos para o anoitecer! ...Perdão, são apenas prazos fiscais apertados.',
+        en: 'Do not interrupt me while I count the minutes to nightfall! ...Pardon me, just tight fiscal deadlines.',
+      },
+    ],
+    arthur: [
+      {
+        'pt-BR':
+          'Afaste-se, sua voz irrita o silêncio do voto— ...Ah, {name}. Desculpe o tom áspero, eu estava recitando uma peça sombria de cor.',
+        en: 'Step back, your voice mars the silence of the vow— ...Ah, {name}. Pardon my sharp tone, I was reciting a dark play from memory.',
+      },
+      {
+        'pt-BR':
+          'Por que as pessoas insistem em perguntar o que faço depois da meia-noite?! ...Esqueça. Apenas insônia poética.',
+        en: 'Why do people keep asking what I do after midnight?! ...Forget it. Merely poetic insomnia.',
+      },
+    ],
+  };
+  const pool = slips[npcId] ?? slips.lucas;
+  const chosen = pool[counter % pool.length];
+  return {
+    slip: {
+      id: 'slip',
+      speakerId: npcId,
+      expression: 'angry',
+      text: chosen,
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Sem problemas, espero que consiga descansar melhor hoje.',
+            en: 'No worries, I hope you get better rest tonight.',
+          },
+          moralityDelta: -4,
+          affinityDelta: { npcId, amount: 4 },
+          nextNodeId: 'slip_ok',
+        },
+        {
+          archetype: 'sarcastic',
+          text: {
+            'pt-BR': 'Que grosseria. Não venha descontar seu mau humor em mim.',
+            en: "How rude. Don't take your foul mood out on me.",
+          },
+          moralityDelta: 7,
+          affinityDelta: { npcId, amount: -6 },
+          nextNodeId: 'slip_cold',
+        },
+      ],
+    },
+    slip_ok: {
+      id: 'slip_ok',
+      speakerId: npcId,
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Sim... obrigado pela compreensão. Tenha um bom dia.',
+        en: 'Yes... thank you for understanding. Have a good day.',
+      },
+      nextNodeId: null,
+    },
+    slip_cold: {
+      id: 'slip_cold',
+      speakerId: npcId,
+      expression: 'dark',
+      text: {
+        'pt-BR': 'Hmph. Então não desperdice mais o meu tempo.',
+        en: 'Hmph. Then waste no more of my time.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Shadow Merchant secret Pentagram Key dialogue (triggered at 100% friendship + Maldade > 80%).
+ */
+export function buildShadowMerchantPentagramKeyDialogue(): Record<string, DialogueNode> {
+  return {
+    key_1: {
+      id: 'key_1',
+      speakerId: 'shadow_merchant',
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'Shhh... chegue mais perto, {name}. Você conquistou minha confiança total — e o cheiro de sangue e sombras que o acompanha à noite não mente.',
+        en: 'Shhh... step closer, {name}. You have earned my complete trust—and the scent of blood and shadows following you at night does not lie.',
+      },
+      nextNodeId: 'key_2',
+    },
+    key_2: {
+      id: 'key_2',
+      speakerId: 'shadow_merchant',
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'Os fantasmas e demônios noturnos já reconhecem seu nome. Pegue isto em silêncio: a Chave do Pentagrama. O portão de ferro ali adiante agora abrirá para você.',
+        en: 'The night ghosts and flying demons already know your name. Take this quietly: the Pentagram Key. The iron gate yonder will now open for you.',
+      },
+      choices: [
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR': 'Pegar a Chave do Pentagrama e entrar no culto secreto.',
+            en: 'Take the Pentagram Key and claim passage to the secret cult.',
+          },
+          moralityDelta: 6,
+          customActionId: 'grant_pentagram_key',
+          nextNodeId: 'key_3',
+        },
+      ],
+    },
+    key_3: {
+      id: 'key_3',
+      speakerId: 'shadow_merchant',
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'Lembre-se: lá em cima na vila, ninguém jamais admite quem serve sob o pentagrama. Só os olhos atentos reconhecem os nossos.',
+        en: 'Remember: up in the village, no one ever admits who serves beneath the pentagram. Only watchful eyes recognize our own.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildPentagramGateLockedDialogue(meetsCriteria: boolean): Record<string, DialogueNode> {
+  return {
+    locked: {
+      id: 'locked',
+      speakerId: 'shadow_merchant',
+      speakerNameOverride: { 'pt-BR': 'Portão do Pentagrama', en: 'Pentagram Gate' },
+      expression: 'dark',
+      text: meetsCriteria
+        ? {
+            'pt-BR':
+              'O selo carmesim vibra com a escuridão em você. O Mercador das Sombras faz um gesto discreto para você falar com ele.',
+            en: 'The crimson seal hums with the darkness inside you. The Shadow Merchant subtly motions for you to speak with him.',
+          }
+        : {
+            'pt-BR':
+              'Um portão de ferro selado por um símbolo antigo. O Mercador das Sombras finge não ouvir quando você pergunta sobre ele.',
+            en: 'An iron gate sealed by an ancient symbol. The Shadow Merchant pretends not to hear when you ask about it.',
+          },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildCultAltarDialogue(signedPacts: string[]): Record<string, DialogueNode> {
+  const hasGold = signedPacts.includes('pact_gold');
+  const hasHarvest = signedPacts.includes('pact_harvest');
+  const hasShadow = signedPacts.includes('pact_shadow');
+
+  const choices: DialogueChoice[] = [];
+  if (!hasGold) {
+    choices.push({
+      archetype: 'sarcastic',
+      text: {
+        'pt-BR': 'Pacto da Ganância (+1.200 Ouro imediato · sela sua alma às sombras)',
+        en: 'Pact of Greed (+1,200 Gold immediately · binds your soul to shadow)',
+      },
+      moralityDelta: 15,
+      customActionId: 'cult_pact_gold',
+      nextNodeId: 'altar_sealed',
+    });
+  }
+  if (!hasHarvest) {
+    choices.push({
+      archetype: 'pragmatic',
+      text: {
+        'pt-BR': 'Pacto da Colheita Carmesim (amadurece toda a fazenda na hora)',
+        en: 'Pact of Crimson Harvest (instantly matures every crop on your farm)',
+      },
+      moralityDelta: 15,
+      customActionId: 'cult_pact_harvest',
+      nextNodeId: 'altar_sealed',
+    });
+  }
+  if (!hasShadow) {
+    choices.push({
+      archetype: 'sarcastic',
+      text: {
+        'pt-BR': 'Pacto da Fúria Abissal (+35% Dano & +20% Velocidade hoje)',
+        en: 'Pact of Abyssal Fury (+35% Damage & +20% Speed today)',
+      },
+      moralityDelta: 15,
+      customActionId: 'cult_pact_shadow',
+      nextNodeId: 'altar_sealed',
+    });
+  }
+  choices.push({
+    archetype: 'empathetic',
+    text: {
+      'pt-BR': 'Afastar-se do altar em silêncio',
+      en: 'Step away from the altar in silence',
+    },
+    nextNodeId: 'altar_leave',
+  });
+
+  return {
+    altar_open: {
+      id: 'altar_open',
+      speakerId: 'shadow_merchant',
+      speakerNameOverride: { 'pt-BR': 'Lorde do Pentagrama', en: 'Lord of the Pentagram' },
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'AJOELHE-SE, {name}... O sangue vertido nos campos e a frieza do teu coração ecoaram até este salão. Que pacto desejas selar sob o pentagrama carmesim?',
+        en: 'KNEEL, {name}... The blood spilled in the fields and the coldness of your heart echoed down to this hall. Which pact will you seal beneath the crimson pentagram?',
+      },
+      choices,
+    },
+    altar_sealed: {
+      id: 'altar_sealed',
+      speakerId: 'shadow_merchant',
+      speakerNameOverride: { 'pt-BR': 'Lorde do Pentagrama', en: 'Lord of the Pentagram' },
+      expression: 'dark',
+      text: {
+        'pt-BR':
+          'ESTÁ SELADO. A chama escarlate aceita tua oferenda. Nossos irmãos infiltrados na vila acima observam tua ascensão nas trevas...',
+        en: 'IT IS SEALED. The scarlet flame accepts your offering. Our hooded brethren up in the village watch your rise through the dark...',
+      },
+      nextNodeId: null,
+    },
+    altar_leave: {
+      id: 'altar_leave',
+      speakerId: 'shadow_merchant',
+      speakerNameOverride: { 'pt-BR': 'Lorde do Pentagrama', en: 'Lord of the Pentagram' },
+      expression: 'dark',
+      text: {
+        'pt-BR': 'O pentagrama espera. Quando quiseres mais poder, as chamas nunca se apagam.',
+        en: 'The pentagram waits. Whenever you crave more power, the flames never die.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildCultMemberWhisperDialogue(index: number): Record<string, DialogueNode> {
+  const lines: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        '“Sob o manto ninguém tem rosto, {name}... Três de nós caminham à luz do dia pela Praça de Cinzaverde. O médico e a enfermeira da clínica jamais dobraram os joelhos, mas outros já são nossos.”',
+      en: '“Beneath the hood none have a face, {name}... Three of us walk in daylight across Cinzaverde Square. The clinic doctor and nurse never bent the knee, yet others already belong to us.”',
+    },
+    {
+      'pt-BR':
+        '“Quando a noite cai após as vinte horas, os espíritos e demônios do ar pressentem quem carrega a marca da escuridão. Não tema — eles apenas anunciam a nossa ordem.”',
+      en: '“When night falls past eight, spirits and winged demons sense who bears the mark of darkness. Fear not—they merely herald our order.”',
+    },
+    {
+      'pt-BR':
+        '“A nova igreja ao lado da academia tenta dissipar nossa névoa com orações... Não pise naqueles bancos se quiser preservar o favor do altar.”',
+      en: '“That new church beside the gym tries to scatter our mist with prayers... Stay off those pews if you wish to keep the altar’s favor.”',
+    },
+  ];
+  const chosen = lines[index % lines.length];
+  return {
+    whisper: {
+      id: 'whisper',
+      speakerId: 'shadow_merchant',
+      speakerNameOverride: { 'pt-BR': 'Encapuzado da Seita', en: 'Hooded Cultist' },
+      expression: 'dark',
+      text: chosen,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildEvangelicalChurchDialogue(
+  mode: 'pew' | 'pulpit',
+  prayedToday: boolean,
+  counter: number
+): Record<string, DialogueNode> {
+  const sermons: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        '“A luz brilha nas trevas, e as trevas não a derrotaram. Mesmo quem errou o caminho pode recomeçar em paz hoje.”',
+      en: '“The light shines in the darkness, and the darkness has not overcome it. Even those who strayed can begin anew in peace today.”',
+    },
+    {
+      'pt-BR':
+        '“Cuidar da terra, respeitar as criaturas e estender a mão ao próximo enche a alma de descanso verdadeiro.”',
+      en: '“Tending the earth, respecting living creatures, and lending a hand to your neighbor fills the soul with true rest.”',
+    },
+    {
+      'pt-BR':
+        '“Não temas o terror da noite nem as sombras que rondam o vale; um coração sereno encontra abrigo seguro.”',
+      en: '“Fear not the terror of night nor the shadows prowling the valley; a peaceful heart finds safe shelter.”',
+    },
+  ];
+  const verse = sermons[counter % sermons.length];
+
+  if (mode === 'pulpit') {
+    return {
+      pulpit: {
+        id: 'pulpit',
+        speakerId: 'livia',
+        speakerNameOverride: { 'pt-BR': 'Púlpito da Igreja Evangélica', en: 'Evangelical Church Pulpit' },
+        expression: 'happy',
+        text: verse,
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR': 'Refletir em gratidão sobre a mensagem',
+              en: 'Reflect in gratitude on the message',
+            },
+            customActionId: 'evangelical_pulpit_bless',
+            nextNodeId: 'pulpit_done',
+          },
+          {
+            archetype: 'pragmatic',
+            text: {
+              'pt-BR': 'Apenas observar em silêncio',
+              en: 'Simply observe in silence',
+            },
+            nextNodeId: 'pulpit_quiet',
+          },
+        ],
+      },
+      pulpit_done: {
+        id: 'pulpit_done',
+        speakerId: 'livia',
+        speakerNameOverride: { 'pt-BR': 'Igreja Evangélica', en: 'Evangelical Church' },
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Uma serenidade calorosa envolve o seu coração. Você se sente renovado para o dia.',
+          en: 'A warm serenity wraps around your heart. You feel renewed for the day.',
+        },
+        nextNodeId: null,
+      },
+      pulpit_quiet: {
+        id: 'pulpit_quiet',
+        speakerId: 'livia',
+        speakerNameOverride: { 'pt-BR': 'Igreja Evangélica', en: 'Evangelical Church' },
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'O salão de madeira permanece tranquilo e acolhedor.',
+          en: 'The wooden sanctuary remains quiet and welcoming.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    pew: {
+      id: 'pew',
+      speakerId: 'livia',
+      speakerNameOverride: { 'pt-BR': 'Igreja Evangélica', en: 'Evangelical Church' },
+      expression: 'happy',
+      text: {
+        'pt-BR': prayedToday
+          ? `${verse['pt-BR']}\n\nVocê já orou hoje, mas pode permanecer sentado em paz quanto tempo desejar.`
+          : `${verse['pt-BR']}\n\nDeseja fazer uma oração silenciosa e ouvir a mensagem de paz?`,
+        en: prayedToday
+          ? `${verse.en}\n\nYou have already prayed today, yet you are welcome to sit here in peace as long as you wish.`
+          : `${verse.en}\n\nWould you like to offer a quiet prayer and listen to the message of peace?`,
+      },
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Orar e renovar o coração (restaura Energia e traz paz interior)',
+            en: 'Pray and renew your heart (restores Energy and grants inner peace)',
+          },
+          customActionId: 'evangelical_pray',
+          nextNodeId: 'pew_prayed',
+        },
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR': 'Levantar-se do banco',
+            en: 'Stand up from the pew',
+          },
+          nextNodeId: 'pew_stand',
+        },
+      ],
+    },
+    pew_prayed: {
+      id: 'pew_prayed',
+      speakerId: 'livia',
+      speakerNameOverride: { 'pt-BR': 'Igreja Evangélica', en: 'Evangelical Church' },
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Uma paz profunda acalma sua mente e restaura suas forças. As sombras da noite parecem muito mais distantes agora.',
+        en: 'A deep peace calms your mind and restores your strength. The shadows of the night feel far more distant now.',
+      },
+      nextNodeId: null,
+    },
+    pew_stand: {
+      id: 'pew_stand',
+      speakerId: 'livia',
+      speakerNameOverride: { 'pt-BR': 'Igreja Evangélica', en: 'Evangelical Church' },
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Que a paz acompanhe seus passos em Cinzaverde.',
+        en: 'May peace walk beside your steps across Cinzaverde.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
 
 
 

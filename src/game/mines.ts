@@ -55,6 +55,22 @@ export interface MineEnemyEntity {
   lastStompStep: number;
   stunTimer: number;
   telegraphTimer?: number;
+  defense?: number; // 0..0.5 damage reduction fraction
+  shockwaveCooldown?: number;
+  shockwaveChargeTimer?: number;
+  shockwaveChargeMax?: number;
+}
+
+export interface MineShockwaveEntity {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  timer: number;
+  duration: number;
+  damage: number;
+  hitPlayer: boolean;
 }
 
 export interface ActiveMineBomb {
@@ -110,6 +126,7 @@ export interface MineFloorState {
   enemies: MineEnemyEntity[];
   bombs: ActiveMineBomb[];
   projectiles: MistProjectileEntity[];
+  shockwaves: MineShockwaveEntity[];
   drops: MineDropEntity[];
   downLadder: { col: number; row: number; x: number; y: number } | null;
   upLadder: { x: number; y: number; radius: number };
@@ -127,7 +144,9 @@ export interface SwordSwingOutcome {
     kind: MineEnemyKind;
     xp: number;
     dropItem: ItemId;
+    dropQty: number;
     bonusGold: number;
+    bonusFlowerItem?: ItemId;
     x: number;
     y: number;
   }>;
@@ -173,7 +192,11 @@ export class MinesSystem {
   public swingCooldown = 0;
   public swingCooldownMax: number = MINE_CONFIG.SWING_COOLDOWN;
 
+  public static readonly GOLEM_FLOWER_COOLDOWN_SEASONS = 4;
+
   private nextEntityId = 1;
+  private currentSeasonIndex = 0;
+  private lastGolemFlowerDropSeason: number | null = null;
 
   public reset(): void {
     this.hp = MINE_CONFIG.MAX_HP;
@@ -186,6 +209,32 @@ export class MinesSystem {
     this.swingCooldown = 0;
     this.swingCooldownMax = MINE_CONFIG.SWING_COOLDOWN;
     this.nextEntityId = 1;
+    this.currentSeasonIndex = 0;
+    this.lastGolemFlowerDropSeason = null;
+  }
+
+  public setCurrentSeasonIndex(seasonIndex: number): void {
+    this.currentSeasonIndex = Math.max(0, Math.floor(seasonIndex));
+  }
+
+  public getLastGolemFlowerDropSeason(): number | null {
+    return this.lastGolemFlowerDropSeason;
+  }
+
+  public setLastGolemFlowerDropSeason(seasonIndex: number | null): void {
+    this.lastGolemFlowerDropSeason =
+      typeof seasonIndex === 'number' && Number.isFinite(seasonIndex)
+        ? Math.max(0, Math.floor(seasonIndex))
+        : null;
+  }
+
+  /** Mine Golem drops its rare flower item strictly once every 4 in-game seasons */
+  public canDropGolemFlower(): boolean {
+    return (
+      this.lastGolemFlowerDropSeason === null ||
+      this.currentSeasonIndex - this.lastGolemFlowerDropSeason >=
+        MinesSystem.GOLEM_FLOWER_COOLDOWN_SEASONS
+    );
   }
 
   public heal(amount: number): number {
@@ -574,15 +623,22 @@ export class MinesSystem {
         const spec =
           kind === 'golem'
             ? isElite
-              ? { hp: 145, speed: 38, dmg: 20, xp: 110 }
-              : { hp: 105, speed: 34, dmg: 16, xp: 80 }
+              ? { hp: 290, speed: 40, dmg: 24, xp: 185, defense: 0.35 }
+              : { hp: 125, speed: 34, dmg: 16, xp: 85, defense: 0.15 }
             : kind === 'bat'
-            ? { hp: 32 + clamped * 5, speed: 82 + clamped * 4, dmg: 10 + clamped * 2, xp: 36 + clamped * 4 }
+            ? {
+                hp: 32 + clamped * 5,
+                speed: 82 + clamped * 4,
+                dmg: 10 + clamped * 2,
+                xp: 36 + clamped * 4,
+                defense: 0,
+              }
             : {
                 hp: 30 + clamped * 6,
                 speed: 44 + clamped * 3,
                 dmg: 8 + clamped * 2,
                 xp: 26 + clamped * 4,
+                defense: 0,
               };
 
         enemies.push({
@@ -612,6 +668,10 @@ export class MinesSystem {
           isMoving: false,
           lastStompStep: 0,
           stunTimer: 0,
+          defense: spec.defense,
+          shockwaveCooldown: kind === 'golem' && isElite ? 2.6 : undefined,
+          shockwaveChargeTimer: 0,
+          shockwaveChargeMax: 0.85,
         });
       }
     }
@@ -629,6 +689,7 @@ export class MinesSystem {
       enemies,
       bombs: [],
       projectiles: [],
+      shockwaves: [],
       drops: [],
       downLadder: null,
       upLadder: { x: 13 * T + 16, y: 4 * T + 16, radius: 36 },
@@ -684,7 +745,8 @@ export class MinesSystem {
       const dist = Math.hypot(e.x - cx, e.y - cy);
       if (dist <= range) {
         const isCrit = Math.random() < critChance;
-        const dmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
+        const rawDmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
+        const dmg = this.applyEnemyDefense(e, rawDmg);
         e.hp -= dmg;
         e.hitFlash = 0.24;
         e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
@@ -692,12 +754,13 @@ export class MinesSystem {
         hitCount += 1;
         if (isCrit) critCount += 1;
 
-        // Knockback away from player
+        // Knockback away from player (heavy armor resists knockback on Elite Golem)
+        const kbMult = e.kind === 'golem' && e.isElite ? 0.35 : 1;
         const dx = e.x - px;
         const dy = e.y - py;
         const mag = Math.max(1, Math.hypot(dx, dy));
-        e.vx = (dx / mag) * 185;
-        e.vy = (dy / mag) * 185;
+        e.vx = (dx / mag) * 185 * kbMult;
+        e.vy = (dy / mag) * 185 * kbMult;
 
         if (e.hp <= 0) {
           this.floorState.enemies.splice(i, 1);
@@ -708,7 +771,9 @@ export class MinesSystem {
             kind: e.kind,
             xp: e.xpReward,
             dropItem: drop.dropItem,
+            dropQty: drop.dropQty,
             bonusGold: drop.bonusGold,
+            bonusFlowerItem: drop.bonusFlowerItem,
             x: e.x,
             y: e.y,
           });
@@ -764,18 +829,19 @@ export class MinesSystem {
       if (Math.hypot(e.x - cx, e.y - cy) <= range) {
         // Arcane Pickaxe (Lv.4+) deals double damage to Crystal Slimes!
         const arcaneBonus = toolKind === 'pickaxe' && toolLevel >= 5 && e.kind === 'slime' ? 2 : 1;
-        const dmg = baseDmg * arcaneBonus;
+        const dmg = this.applyEnemyDefense(e, baseDmg * arcaneBonus);
         e.hp -= dmg;
         e.hitFlash = 0.26;
         e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
         e.telegraphTimer = 0;
         hitCount += 1;
 
+        const kbMult = e.kind === 'golem' && e.isElite ? 0.35 : 1;
         const dx = e.x - px;
         const dy = e.y - py;
         const mag = Math.max(1, Math.hypot(dx, dy));
-        e.vx = (dx / mag) * 200;
-        e.vy = (dy / mag) * 200;
+        e.vx = (dx / mag) * 200 * kbMult;
+        e.vy = (dy / mag) * 200 * kbMult;
 
         if (e.hp <= 0) {
           this.floorState.enemies.splice(i, 1);
@@ -786,7 +852,9 @@ export class MinesSystem {
             kind: e.kind,
             xp: e.xpReward,
             dropItem: drop.dropItem,
+            dropQty: drop.dropQty,
             bonusGold: drop.bonusGold,
+            bonusFlowerItem: drop.bonusFlowerItem,
             x: e.x,
             y: e.y,
           });
@@ -856,21 +924,25 @@ export class MinesSystem {
       if (e.invulnTimer > 0) continue;
       if (Math.hypot(e.x - cx, e.y - cy) <= range) {
         const isCrit = Math.random() < critChance;
-        const dmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
+        // War Hammer pierces half of armor defense and interrupts Golem shockwave charge!
+        const rawDmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
+        const dmg = this.applyEnemyDefense(e, rawDmg, 0.5);
         e.hp -= dmg;
         e.hitFlash = 0.26;
         e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
         e.telegraphTimer = 0;
+        e.shockwaveChargeTimer = 0;
         e.stunTimer = Math.max(e.stunTimer, e.kind === 'golem' || e.kind === 'skeleton' ? 1.5 : 0.9);
         hitCount += 1;
         stunnedCount += 1;
         if (isCrit) critCount += 1;
 
+        const kbMult = e.kind === 'golem' && e.isElite ? 0.45 : 1;
         const dx = e.x - px;
         const dy = e.y - py;
         const mag = Math.max(1, Math.hypot(dx, dy));
-        e.vx = (dx / mag) * 215;
-        e.vy = (dy / mag) * 215;
+        e.vx = (dx / mag) * 215 * kbMult;
+        e.vy = (dy / mag) * 215 * kbMult;
 
         if (e.hp <= 0) {
           this.floorState.enemies.splice(i, 1);
@@ -881,7 +953,9 @@ export class MinesSystem {
             kind: e.kind,
             xp: e.xpReward,
             dropItem: drop.dropItem,
+            dropQty: drop.dropQty,
             bonusGold: drop.bonusGold,
+            bonusFlowerItem: drop.bonusFlowerItem,
             x: e.x,
             y: e.y,
           });
@@ -1000,7 +1074,30 @@ export class MinesSystem {
     });
   }
 
-  private getEnemyDrop(kind: MineEnemyKind): { dropItem: ItemId; bonusGold: number } {
+  private applyEnemyDefense(enemy: MineEnemyEntity, rawDamage: number, armorPierce = 0): number {
+    const def = Math.max(0, Math.min(0.6, (enemy.defense ?? 0) * (1 - armorPierce)));
+    return Math.max(2, Math.round(rawDamage * (1 - def)));
+  }
+
+  private getEnemyDrop(
+    kind: MineEnemyKind
+  ): { dropItem: ItemId; dropQty: number; bonusGold: number; bonusFlowerItem?: ItemId } {
+    // Mine Golem drops a rare flower (Lótus da Névoa) strictly once every 4 seasons!
+    let bonusFlowerItem: ItemId | undefined;
+    if (kind === 'golem' && this.canDropGolemFlower()) {
+      this.lastGolemFlowerDropSeason = this.currentSeasonIndex;
+      bonusFlowerItem = 'flower_mist_lotus';
+    }
+
+    if (kind === 'golem' && this.currentFloor >= 5) {
+      // Floor 5 Elite Golem: 8% rare Ancient Sun Relic; 92% 2-3 Mist Crystals or Iron Ore!
+      if (Math.random() < 0.08) {
+        return { dropItem: 'relic_sol_antigo', dropQty: 1, bonusGold: 110, bonusFlowerItem };
+      }
+      const oreItem: ItemId = Math.random() < 0.55 ? 'emerald_crystal' : 'iron_ore';
+      const qty = 2 + Math.floor(Math.random() * 2); // 2..3
+      return { dropItem: oreItem, dropQty: qty, bonusGold: 95, bonusFlowerItem };
+    }
     const dropItem: ItemId =
       kind === 'slime'
         ? this.currentFloor >= 4
@@ -1009,9 +1106,7 @@ export class MinesSystem {
           ? 'iron_ore'
           : 'copper_ore'
         : kind === 'golem'
-        ? this.currentFloor >= 5
-          ? 'relic_sol_antigo'
-          : 'emerald_crystal'
+        ? 'emerald_crystal'
         : kind === 'skeleton'
         ? 'ancient_bone'
         : 'shadow_wing';
@@ -1021,7 +1116,7 @@ export class MinesSystem {
         : kind === 'skeleton'
         ? 30 + this.currentFloor * 5
         : 16 + this.currentFloor * 5;
-    return { dropItem, bonusGold };
+    return { dropItem, dropQty: 1, bonusGold, bonusFlowerItem };
   }
 
   private resolveRockBreakDrops(
@@ -1054,9 +1149,9 @@ export class MinesSystem {
       foundCard11 = true;
       dropItem = 'emerald_crystal';
       dropQty = 2;
-    } else if (this.currentFloor >= 5 && Math.random() < 0.24) {
-      // Floor 5 Ancient Relics!
-      dropItem = Math.random() < 0.55 ? 'relic_fossil_bruma' : 'relic_sol_antigo';
+    } else if (this.currentFloor >= 5 && Math.random() < 0.04) {
+      // Rare Floor 5 Ancient Relics (4% rock chance)
+      dropItem = Math.random() < 0.65 ? 'relic_fossil_bruma' : 'relic_sol_antigo';
       dropQty = 1;
     } else if (rock.kind === 'copper') {
       dropItem = 'copper_ore';
@@ -1195,8 +1290,15 @@ export class MinesSystem {
       foundCard11: boolean;
       miningXp: number;
       combatXp: number;
+      golemFlowerItem?: ItemId;
     }>;
-    projectileHits: Array<{ x: number; y: number; defeated: boolean; xp: number }>;
+    projectileHits: Array<{
+      x: number;
+      y: number;
+      defeated: boolean;
+      xp: number;
+      golemFlowerItem?: ItemId;
+    }>;
     collectedDrops: Array<{ itemId: ItemId | null; qty: number; gold: number; x: number; y: number }>;
   } {
     if (this.swingCooldown > 0) this.swingCooldown = Math.max(0, this.swingCooldown - dt);
@@ -1244,8 +1346,15 @@ export class MinesSystem {
       foundCard11: boolean;
       miningXp: number;
       combatXp: number;
+      golemFlowerItem?: ItemId;
     }> = [];
-    const projectileHits: Array<{ x: number; y: number; defeated: boolean; xp: number }> = [];
+    const projectileHits: Array<{
+      x: number;
+      y: number;
+      defeated: boolean;
+      xp: number;
+      golemFlowerItem?: ItemId;
+    }> = [];
     const collectedDrops: Array<{
       itemId: ItemId | null;
       qty: number;
@@ -1266,6 +1375,7 @@ export class MinesSystem {
         let foundCard11 = false;
         let miningXp = 0;
         let combatXp = 0;
+        let golemFlowerItem: ItemId | undefined;
 
         // Destroy rocks within 3x3 blast radius
         for (let ri = this.floorState.rocks.length - 1; ri >= 0; ri--) {
@@ -1286,9 +1396,10 @@ export class MinesSystem {
           const e = this.floorState.enemies[ei];
           const d = Math.hypot(e.x - b.x, e.y - b.y);
           if (d <= b.radius + 14) {
-            e.hp -= 65;
+            e.hp -= this.applyEnemyDefense(e, 65, 0.35);
             e.hitFlash = 0.28;
             e.stunTimer = Math.max(e.stunTimer, 0.8);
+            e.shockwaveChargeTimer = 0;
             const mag = Math.max(1, d);
             e.vx = ((e.x - b.x) / mag) * 240;
             e.vy = ((e.y - b.y) / mag) * 240;
@@ -1299,7 +1410,11 @@ export class MinesSystem {
               if (this.checkAndUnlockFloorExit()) revealedLadder = true;
               combatXp += e.xpReward;
               const drop = this.getEnemyDrop(e.kind);
-              this.spawnDrop(e.x, e.y, drop.dropItem, 1, drop.bonusGold);
+              this.spawnDrop(e.x, e.y, drop.dropItem, drop.dropQty, drop.bonusGold);
+              if (drop.bonusFlowerItem) {
+                this.spawnDrop(e.x, e.y - 8, drop.bonusFlowerItem, 1, 0);
+                golemFlowerItem = drop.bonusFlowerItem;
+              }
             }
           }
         }
@@ -1312,6 +1427,7 @@ export class MinesSystem {
           foundCard11,
           miningXp,
           combatXp,
+          golemFlowerItem,
         });
       }
     }
@@ -1331,7 +1447,7 @@ export class MinesSystem {
         const e = this.floorState.enemies[ei];
         if (e.invulnTimer <= 0 && Math.hypot(e.x - p.x, e.y - p.y) <= 24) {
           const bonusMult = p.kind === 'forest_arrow' && e.kind === 'bat' ? 1.3 : 1;
-          e.hp -= Math.round(p.damage * bonusMult);
+          e.hp -= this.applyEnemyDefense(e, Math.round(p.damage * bonusMult));
           e.hitFlash = 0.24;
           e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
           const mag = Math.max(1, Math.hypot(p.vx, p.vy));
@@ -1344,8 +1460,17 @@ export class MinesSystem {
             if (e.kind === 'golem') this.floorState.golemsDefeatedCount += 1;
             this.checkAndUnlockFloorExit();
             const drop = this.getEnemyDrop(e.kind);
-            this.spawnDrop(e.x, e.y, drop.dropItem, 1, drop.bonusGold);
-            projectileHits.push({ x: e.x, y: e.y, defeated: true, xp: e.xpReward });
+            this.spawnDrop(e.x, e.y, drop.dropItem, drop.dropQty, drop.bonusGold);
+            if (drop.bonusFlowerItem) {
+              this.spawnDrop(e.x, e.y - 8, drop.bonusFlowerItem, 1, 0);
+            }
+            projectileHits.push({
+              x: e.x,
+              y: e.y,
+              defeated: true,
+              xp: e.xpReward,
+              golemFlowerItem: drop.bonusFlowerItem,
+            });
           } else {
             projectileHits.push({ x: e.x, y: e.y, defeated: false, xp: 0 });
           }
@@ -1423,7 +1548,40 @@ export class MinesSystem {
             moveY = (dy / dist + perpY * sway) * e.speed;
           }
         } else if (e.kind === 'golem') {
-          if (dist < 280) {
+          if (e.isElite) {
+            if ((e.shockwaveCooldown ?? 0) > 0) {
+              e.shockwaveCooldown = Math.max(0, (e.shockwaveCooldown ?? 0) - dt);
+            }
+            if ((e.shockwaveChargeTimer ?? 0) > 0) {
+              // Planted feet telegraphing Seismic Shockwave!
+              e.shockwaveChargeTimer = Math.max(0, (e.shockwaveChargeTimer ?? 0) - dt);
+              if (e.shockwaveChargeTimer <= 0) {
+                this.floorState.shockwaves.push({
+                  id: this.nextEntityId++,
+                  x: e.x,
+                  y: e.y + 4,
+                  radius: 14,
+                  maxRadius: 118,
+                  timer: 0.45,
+                  duration: 0.45,
+                  damage: 28,
+                  hitPlayer: false,
+                });
+                e.shockwaveCooldown = 4.6;
+                cameraShake = Math.max(cameraShake, 8.2);
+                stompPoints.push({ x: e.x, y: e.y + 6 });
+              }
+            } else if ((e.shockwaveCooldown ?? 0) <= 0 && dist < 175) {
+              // Begin 0.85s telegraphed shockwave charge!
+              e.shockwaveChargeMax = 0.85;
+              e.shockwaveChargeTimer = 0.85;
+              cameraShake = Math.max(cameraShake, 2.2);
+            } else if (dist < 300) {
+              const stride = 0.65 + 0.55 * Math.abs(Math.sin(e.walkTimer));
+              moveX = (dx / dist) * e.speed * stride;
+              moveY = (dy / dist) * e.speed * stride;
+            }
+          } else if (dist < 280) {
             const stride = 0.65 + 0.55 * Math.abs(Math.sin(e.walkTimer));
             moveX = (dx / dist) * e.speed * stride;
             moveY = (dy / dist) * e.speed * stride;
@@ -1490,6 +1648,34 @@ export class MinesSystem {
         }
       } else {
         e.telegraphTimer = Math.max(0, (e.telegraphTimer ?? 0) - dt * 2);
+      }
+    }
+
+    // 5. Tick Floor 5 Elite Golem expanding seismic shockwaves
+    for (let i = this.floorState.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.floorState.shockwaves[i];
+      sw.timer -= dt;
+      const progress = Math.max(0, Math.min(1, 1 - sw.timer / Math.max(0.01, sw.duration)));
+      sw.radius = 14 + (sw.maxRadius - 14) * progress;
+
+      if (!sw.hitPlayer && this.playerInvulnTimer <= 0) {
+        const dx = playerX - sw.x;
+        const dy = playerY - sw.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        if (Math.abs(dist - sw.radius) <= 20 && dist <= sw.maxRadius + 8) {
+          sw.hitPlayer = true;
+          const reducedDamage = Math.max(4, Math.round(sw.damage - equipmentDefense * 0.45));
+          this.hp = Math.max(0, this.hp - reducedDamage);
+          playerDamaged = Math.max(playerDamaged, reducedDamage);
+          playerKnockbackX = (dx / dist) * 42;
+          playerKnockbackY = (dy / dist) * 42;
+          this.playerInvulnTimer = 1.1;
+          cameraShake = Math.max(cameraShake, 7.2);
+        }
+      }
+
+      if (sw.timer <= 0) {
+        this.floorState.shockwaves.splice(i, 1);
       }
     }
 

@@ -56,6 +56,8 @@ export class Player {
   public seatedBenchReturnX = 0;
   public seatedBenchReturnY = 0;
   public seatRestTimer = 0;
+  /** Smooth vertical parabolic arch offset (`-Math.sin(t * Math.PI) * 14`) when crossing curved wooden bridges */
+  public bridgeArcOffsetY = 0;
 
   private lastFootstepCount = 0;
   private waterDropCooldown = 0;
@@ -79,6 +81,7 @@ export class Player {
     this.seatedBenchReturnX = 0;
     this.seatedBenchReturnY = 0;
     this.seatRestTimer = 0;
+    this.bridgeArcOffsetY = 0;
     this.animTime = 0;
     this.animFrame = 0;
     this.walkTimer = 0;
@@ -129,6 +132,14 @@ export class Player {
 
   public setAppearance(next: PlayerAppearance): void {
     this.appearance = { ...next };
+  }
+
+  /**
+   * Immediately cancels any active tool/weapon swing so switching hotbar slots never leaves a sword lingering in hand.
+   */
+  public cancelAction(): void {
+    this.actionTool = null;
+    this.actionTimer = 0;
   }
 
   /**
@@ -262,7 +273,7 @@ export class Player {
       const maxLife = sprinting ? 0.34 + Math.random() * 0.14 : 0.28 + Math.random() * 0.1;
       this.dustParticles.push({
         x: this.x + (Math.random() - 0.5) * 9,
-        y: this.y - 1 + (Math.random() - 0.5) * 2,
+        y: this.y - 1 + this.bridgeArcOffsetY + (Math.random() - 0.5) * 2,
         vx: -moveX * (sprinting ? 18 : 10) + (Math.random() - 0.5) * 14,
         vy: -moveY * 8 - (10 + Math.random() * (sprinting ? 14 : 8)),
         gravity: 46,
@@ -279,7 +290,8 @@ export class Player {
     input: InputState,
     colliders: Rect[],
     speedMultiplier = 1,
-    groundSurface: GroundSurfaceKind = 'grass'
+    groundSurface: GroundSurfaceKind = 'grass',
+    bridgeZones: Rect[] = []
   ): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.05);
 
@@ -414,6 +426,29 @@ export class Player {
       this.animTime = 0;
       this.animFrame = 0;
     }
+
+    // Curved Wooden Bridge Parabolic Arch & Handrail Deck Alignment (`rio_ponte_madeira.png`)
+    let nextBridgeArcY = 0;
+    for (const b of bridgeZones) {
+      if (this.x >= b.x && this.x <= b.x + b.w && this.y >= b.y - 18 && this.y <= b.y + b.h + 18) {
+        const t = Math.max(0, Math.min(1, (this.x - b.x) / Math.max(1, b.w)));
+        nextBridgeArcY = -Math.sin(t * Math.PI) * 14;
+        // Keep player strictly within the wooden bridge plank corridor between the arched handrails
+        if (this.x > b.x + 6 && this.x < b.x + b.w - 6) {
+          const minDeckY = b.y + 12;
+          const maxDeckY = b.y + b.h - 4;
+          if (this.y < minDeckY) {
+            this.y = minDeckY;
+            this.vy = Math.max(0, this.vy);
+          } else if (this.y > maxDeckY) {
+            this.y = maxDeckY;
+            this.vy = Math.min(0, this.vy);
+          }
+        }
+        break;
+      }
+    }
+    this.bridgeArcOffsetY = nextBridgeArcY;
 
     // Update footstep & tool impact particles
     for (let i = this.dustParticles.length - 1; i >= 0; i--) {

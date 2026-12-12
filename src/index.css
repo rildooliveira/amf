@@ -35,6 +35,13 @@
   font-family: 'DM Sans', system-ui, sans-serif;
 }
 
+.font-num,
+.tabular-nums {
+  font-family: 'Inter', 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
 .parchment-frame {
   background-color: rgba(36, 30, 28, 0.94);
   border: 2px solid #D9B45B;

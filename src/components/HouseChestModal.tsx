@@ -118,7 +118,9 @@ export function HouseChestModal({
                       e.stopPropagation();
                       onSelectPane('bag');
                       onSelectBagSlot(slot.index);
-                      if (slot.id) onTransferFromBag(slot.index);
+                      if (slot.id && (slot.kind === 'tool' || (slot.quantity ?? 0) >= 1)) {
+                        onTransferFromBag(slot.index);
+                      }
                     }}
                     className={`relative cursor-pointer aspect-square flex items-center justify-center transition-colors ${
                       isSelected
@@ -126,13 +128,13 @@ export function HouseChestModal({
                         : 'bg-[#241E1C] border border-[#4A3528] hover:border-[#D9B45B]/60'
                     }`}
                   >
-                    {slot.id ? (
+                    {slot.id && (slot.kind === 'tool' || (slot.quantity ?? 0) >= 1) ? (
                       <HotbarItemIcon itemId={slot.id} className="w-6 h-6 pixel-canvas" />
                     ) : (
                       <span className="font-pixel text-[9px] text-[#EFE4CE]/20">·</span>
                     )}
-                    {slot.quantity !== null && (
-                      <span className="absolute bottom-0.5 right-0.5 font-pixel text-[9px] font-bold text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
+                    {slot.quantity !== null && slot.quantity >= 1 && (
+                      <span className="absolute bottom-0.5 right-0.5 font-num text-[10px] font-bold text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
                         {slot.quantity}
                       </span>
                     )}
@@ -176,7 +178,9 @@ export function HouseChestModal({
                       e.stopPropagation();
                       onSelectPane('chest');
                       onSelectChestSlot(slot.index);
-                      if (slot.id) onTransferFromChest(slot.index);
+                      if (slot.id && (slot.kind === 'tool' || (slot.quantity ?? 0) >= 1)) {
+                        onTransferFromChest(slot.index);
+                      }
                     }}
                     className={`relative cursor-pointer aspect-square flex items-center justify-center transition-colors ${
                       isSelected
@@ -184,13 +188,13 @@ export function HouseChestModal({
                         : 'bg-[#241E1C] border border-[#4A3528] hover:border-[#3FE0A0]/60'
                     }`}
                   >
-                    {slot.id ? (
+                    {slot.id && (slot.kind === 'tool' || (slot.quantity ?? 0) >= 1) ? (
                       <HotbarItemIcon itemId={slot.id} className="w-6 h-6 pixel-canvas" />
                     ) : (
                       <span className="font-pixel text-[9px] text-[#EFE4CE]/20">·</span>
                     )}
-                    {slot.quantity !== null && (
-                      <span className="absolute bottom-0.5 right-0.5 font-pixel text-[9px] font-bold text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
+                    {slot.quantity !== null && slot.quantity >= 1 && (
+                      <span className="absolute bottom-0.5 right-0.5 font-num text-[10px] font-bold text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
                         {slot.quantity}
                       </span>
                     )}

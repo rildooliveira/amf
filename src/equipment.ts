@@ -315,27 +315,30 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
       'pt-BR': 'Área 3×3 (9 tiles!) · Tanque 80 · Durab. 260',
       en: '3×3 area (9 tiles!) · Tank 80 · Durab. 260',
     },
-    strikeSummary: { 'pt-BR': '+5 poder · Dano dobrado em Slimes · Durab. 260', en: '+5 power · 2x Slime damage · Durab. 260' },
+    strikeSummary: {
+      'pt-BR': '+5 poder · Machado de Ouro: árvore em 2 golpes, toco em 1 · Durab. 260',
+      en: '+5 power · Gold Axe: fells trees in 2 hits, stumps in 1 · Durab. 260',
+    },
     accentColor: '#F2C94C',
   },
   {
     level: 6,
-    costGold: 1500,
+    costGold: 1800,
     materialId: 'bar_gold',
     materialQty: 2,
     secondaryMaterialId: 'emerald_crystal',
     secondaryMaterialQty: 3,
     maxDurability: 400,
     waterTankCapacity: 110,
-    repairCostGold: 180,
+    repairCostGold: 220,
     names: { 'pt-BR': 'Obsidiana / Cristal da Bruma', en: 'Obsidian / Mist Crystal' },
     areaSummary: {
       'pt-BR': 'Mestre 3×3 · -1 Energia · Tanque 110 · Durab. 400',
       en: 'Master 3×3 · -1 Energy · Tank 110 · Durab. 400',
     },
     strikeSummary: {
-      'pt-BR': 'Lendária: quebra rochas e tocos em 1 golpe · Durab. 400',
-      en: 'Legendary: shatters rocks & stumps in 1 blow · Durab. 400',
+      'pt-BR': 'Lendária: 1 golpe árvore+toco (Obsidiana +35% Madeira em área) · Durab. 400',
+      en: 'Legendary: 1-hit tree+stump (Obsidian +35% AoE Wood) · Durab. 400',
     },
     accentColor: '#3FE0A0',
   },
@@ -361,7 +364,7 @@ export const MASTER_TOOL_META: Record<
       en: 'Tills 3×3 tiles at once (-1 Energy) with 400 Durability!',
     },
     accentColor: '#3FE0A0',
-    costGold: 1500,
+    costGold: 1800,
     materialId: 'bar_gold',
     materialQty: 2,
     secondaryMaterialId: 'emerald_crystal',
@@ -374,7 +377,7 @@ export const MASTER_TOOL_META: Record<
       en: 'Waters 3×3 tiles at once with a huge 110-use tank and 400 Durability!',
     },
     accentColor: '#3FE0A0',
-    costGold: 1500,
+    costGold: 1800,
     materialId: 'bar_gold',
     materialQty: 2,
     secondaryMaterialId: 'emerald_crystal',
@@ -387,7 +390,7 @@ export const MASTER_TOOL_META: Record<
       en: 'Shatters stone, marble, and crystals in 1 strike with 400 Durability!',
     },
     accentColor: '#66E8C6',
-    costGold: 1500,
+    costGold: 1800,
     materialId: 'bar_gold',
     materialQty: 2,
     secondaryMaterialId: 'emerald_crystal',
@@ -396,11 +399,13 @@ export const MASTER_TOOL_META: Record<
   axe: {
     names: { 'pt-BR': 'Machado de Obsidiana', en: 'Obsidian Axe' },
     summary: {
-      'pt-BR': 'Derruba qualquer árvore em 2 golpes e limpa tocos em 1 golpe · 400 Durab.!',
-      en: 'Fells any tree in 2 hits and clears stumps in 1 hit · 400 Durab.!',
+      'pt-BR':
+        'Derruba árvore inteira + toco em 1 único golpe carregado, limpa galhos/detritos em área e concede +35% de Madeira extra · 400 Durab.!',
+      en:
+        'Fells entire tree + stump in 1 charged blow, clears adjacent twigs/debris in AoE, and grants +35% extra Wood · 400 Durab.!',
     },
     accentColor: '#C48BFF',
-    costGold: 1500,
+    costGold: 1800,
     materialId: 'bar_iron',
     materialQty: 3,
     secondaryMaterialId: 'emerald_crystal',
@@ -897,7 +902,10 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
       return 'quarry';
     case 'gym':
     case 'interior_gym':
+    case 'interior_evangelical_church':
       return 'clinic';
+    case 'interior_cult_hall':
+      return 'square';
     case 'beach':
     case 'interior_beach':
       return 'beach';

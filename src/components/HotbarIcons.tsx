@@ -1379,6 +1379,58 @@ export function HotbarItemIcon({
         </svg>
       );
 
+    case 'meat_poultry':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="4" width="6" height="6" fill="#C97B5A" />
+          <rect x="5" y="5" width="4" height="4" fill="#E39D7B" />
+          <rect x="9" y="9" width="3" height="2" fill="#EFE4CE" />
+          <rect x="11" y="10" width="2" height="2" fill="#D8C8AE" />
+        </svg>
+      );
+
+    case 'meat_beef':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="10" height="8" fill="#8C242B" />
+          <rect x="4" y="5" width="8" height="6" fill="#B8333D" />
+          <rect x="5" y="6" width="2" height="2" fill="#EFE4CE" />
+          <rect x="9" y="8" width="2" height="2" fill="#F4C7C3" />
+        </svg>
+      );
+
+    case 'meat_pork':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="5" width="10" height="7" fill="#B8525E" />
+          <rect x="4" y="6" width="8" height="5" fill="#E38B96" />
+          <rect x="5" y="7" width="6" height="1" fill="#F8D8DC" />
+          <rect x="10" y="9" width="2" height="2" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'meat_game':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="9" height="8" fill="#6E2028" />
+          <rect x="4" y="5" width="7" height="6" fill="#9A303B" />
+          <rect x="6" y="6" width="3" height="1" fill="#D9B45B" />
+          <rect x="11" y="7" width="2" height="2" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'food_assado_cacador':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="9" width="12" height="4" fill="#4A3528" />
+          <rect x="3" y="10" width="10" height="2" fill="#D9B45B" />
+          <rect x="4" y="5" width="8" height="5" fill="#7B2D1E" />
+          <rect x="5" y="6" width="6" height="3" fill="#B64A2B" />
+          <rect x="6" y="4" width="2" height="2" fill="#3FE0A0" />
+          <rect x="9" y="4" width="2" height="2" fill="#6EA057" />
+        </svg>
+      );
+
     default:
       return null;
   }
