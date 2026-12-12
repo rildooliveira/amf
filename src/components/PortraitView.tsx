@@ -512,6 +512,21 @@ export function PortraitView({
         veil: true,
         beanie: false,
       },
+      valdir: {
+        bg: '#232836',
+        bgLow: '#363C4E',
+        coat: '#354A66',
+        trim: '#E8C547',
+        accent: '#E8C547',
+        skin: '#DEAC84',
+        skinShade: '#BA8760',
+        hair: '#4B3E36',
+        hairHi: '#75665B',
+        headband: null,
+        glasses: true,
+        veil: false,
+        beanie: false,
+      },
     }[speakerId];
 
     return (

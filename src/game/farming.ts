@@ -195,6 +195,7 @@ export type ItemId =
   | 'meat_pork'
   | 'meat_game'
   | 'food_assado_cacador'
+  | 'valdir_pamphlet'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -1987,6 +1988,18 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     },
     sellPrice: 95,
     energyRestore: 65,
+  },
+  valdir_pamphlet: {
+    id: 'valdir_pamphlet',
+    kind: 'drop',
+    names: { 'pt-BR': 'Panfleto do Valdir', en: "Valdir's Pamphlet" },
+    descriptions: {
+      'pt-BR':
+        'Folheto amarelo dobrado distribuído pelo Irmão Valdir na Praça Central. Use com [X]/[Espaço] para ler teorias hilárias!',
+      en: 'Folded yellow flyer handed out by Brother Valdir in Central Square. Use with [X]/[Space] to read hilarious theories!',
+    },
+    sellPrice: 5,
+    energyRestore: null,
   },
 };
 

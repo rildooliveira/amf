@@ -1209,6 +1209,23 @@ export function HotbarItemIcon({
         </svg>
       );
 
+    case 'valdir_pamphlet':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="2" width="10" height="12" fill="#E8C547" />
+          <rect x="4" y="3" width="8" height="10" fill="#F7DF74" />
+          <rect x="7" y="2" width="1" height="12" fill="#C29B2B" />
+          <rect x="5" y="4" width="2" height="1" fill="#8C2F39" />
+          <rect x="9" y="4" width="3" height="1" fill="#3B2B1E" />
+          <rect x="5" y="6" width="2" height="1" fill="#3B2B1E" />
+          <rect x="9" y="6" width="3" height="1" fill="#3B2B1E" />
+          <rect x="5" y="8" width="2" height="1" fill="#3B2B1E" />
+          <rect x="9" y="8" width="2" height="1" fill="#8C2F39" />
+          <rect x="5" y="10" width="2" height="1" fill="#3B2B1E" />
+          <rect x="9" y="10" width="3" height="1" fill="#3B2B1E" />
+        </svg>
+      );
+
     case 'food_torta_frutas':
       return (
         <svg viewBox="0 0 16 16" className={className} aria-hidden="true">

@@ -352,7 +352,14 @@ export function PauseMenuModal({
           accent: false,
         };
       case 'save':
-        return { label: t.pauseSaveNow, Icon: Save, accent: false };
+        return {
+          label:
+            language === 'pt-BR'
+              ? `Slot ${snapshot.activeSaveSlot} · Salva ao Dormir`
+              : `Slot ${snapshot.activeSaveSlot} · Saves on Sleep`,
+          Icon: Save,
+          accent: false,
+        };
       case 'export':
         return { label: t.pauseExportJson, Icon: Download, accent: false };
       case 'import':
@@ -440,9 +447,11 @@ export function PauseMenuModal({
           />
         ) : (
           <div className="flex flex-col gap-2 overflow-y-auto min-h-0 flex-1 pr-0.5">
-            {/* Last Saved Timestamp */}
-            <div className="bg-[#1D1816] border border-[#4A3528] px-2.5 py-1 flex items-center justify-between font-pixel text-[10px] sm:text-[11px]">
-              <span className="text-[#EFE4CE]/70">{t.pauseLastSaved}</span>
+            {/* Active Save Slot & Last Saved Timestamp (Auto-Saves on Sleep) */}
+            <div className="bg-[#1D1816] border border-[#4A3528] px-2.5 py-1.5 flex items-center justify-between gap-2 font-pixel text-[10px] sm:text-[11px]">
+              <span className="text-[#D9B45B] font-bold">
+                SLOT {snapshot.activeSaveSlot} · {t.pauseLastSaved}
+              </span>
               <span className="text-[#3FE0A0] tabular-nums">{formattedSavedTime}</span>
             </div>
 

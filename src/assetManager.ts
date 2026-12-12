@@ -1686,6 +1686,18 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  npcValdirSheet: {
+    path: '/assets/sprites/npcs/valdir_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  npcValdirBirraSheet: {
+    path: '/assets/sprites/npcs/valdir_birra_celular_sheet.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== Phase 3C: House Upgrade, Cinzaverde Museum, 8-Recipe Cooking & 8-Species Fishing Album =====
   interiorCasaUpgrade: {

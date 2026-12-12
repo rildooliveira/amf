@@ -96,6 +96,11 @@ import {
   buildCultAltarDialogue,
   buildCultMemberWhisperDialogue,
   buildEvangelicalChurchDialogue,
+  buildValdirSquarePamphletDialogue,
+  buildValdirChurchDialogue,
+  buildValdirFourHeartSecretDialogue,
+  VALDIR_SQUARE_BARK_LINES,
+  VALDIR_PAMPHLET_TEXTS,
   isSecretCultNpc,
   SECRET_CULT_NPC_IDS,
   DialogueCallbacks,
@@ -160,7 +165,10 @@ import {
   RelationshipSystem,
 } from '../relationships';
 import {
+  deleteSaveSlot,
   exportSaveToJsonFile,
+  getAllSaveSlotSummaries,
+  getMostRecentOccupiedSlot,
   getSavedGameSummary,
   hasSavedGame,
   loadFromLocalStorage,
@@ -168,6 +176,8 @@ import {
   SAVE_SCHEMA_VERSION,
   SavedGameSummary,
   SaveGameData,
+  SaveSlotId,
+  SaveSlotSummary,
   saveToLocalStorage,
 } from '../saveSystem';
 import {
@@ -450,6 +460,7 @@ export class GameEngine {
     vespera: 0,
     marcos: 0,
     shadow_merchant: 0,
+    valdir: 0,
   };
   private animalFriendship: Record<string, number> = {};
   private claimedNpcStoryMilestones = new Set<string>();
@@ -489,7 +500,9 @@ export class GameEngine {
   private pendingChildArrival = false;
   private craftCountForDex = 0;
 
-  // Stage 08C: Save/Load, Pause Menu, Fishing, Scene 03, Catacombs/Elevator & 12/12 Flower
+  // Stage 08C: 3-Slot Save/Load (auto-save on sleep), Pause Menu, Fishing, Scene 03, Catacombs/Elevator & 12/12 Flower
+  private activeSaveSlot: SaveSlotId = getMostRecentOccupiedSlot('pt-BR') ?? 1;
+  private saveSlots: SaveSlotSummary[] = getAllSaveSlotSummaries('pt-BR');
   private hasSavedGameFlag = hasSavedGame();
   private savedGameSummary: SavedGameSummary | null = getSavedGameSummary('pt-BR');
   private pauseOpen = false;
@@ -539,6 +552,24 @@ export class GameEngine {
   private ambientApparitions: AmbientApparition[] = [];
   private apparitionSpawnTimer = 1.6;
   private nextApparitionId = 1;
+
+  // Irmão Valdir: daily routine (Evangelical Church <-> Central Square), 3x phone-slam tantrum & comical speech bubbles
+  private valdirTantrumRetreatToday = false;
+  private valdirFourHeartUnlocked = false;
+  private valdirPamphletsAccepted = 0;
+  private valdirPamphletReadCounter = 0;
+  private pendingValdirTantrum = false;
+  private valdirTantrum: {
+    active: boolean;
+    phase: 'raise' | 'slam' | 'pause' | 'huff';
+    cycle: number;
+    timer: number;
+  } = { active: false, phase: 'raise', cycle: 0, timer: 0 };
+  private valdirBubbleTimer = 4.0;
+  private valdirBubbleText: string | null = null;
+  private valdirBubbleDuration = 0;
+  private valdirBubbleIdx = 0;
+  private lastValdirRoutineMode = '';
 
   // Stage 3A: Monthly Calendar, 4 Seasonal Festivals, NPC Birthdays & Storm Thunder Timer
   private calendarOpen = false;
@@ -678,7 +709,10 @@ export class GameEngine {
     this.renderer = new Renderer(canvas, this.map, this.assets);
     this.titleFocus = initialLanguage === 'pt-BR' ? 'lang-pt' : 'lang-en';
     this.playerName = getDefaultPlayerName(initialLanguage);
-    this.savedGameSummary = getSavedGameSummary(initialLanguage);
+    this.activeSaveSlot = getMostRecentOccupiedSlot(initialLanguage) ?? 1;
+    this.saveSlots = getAllSaveSlotSummaries(initialLanguage);
+    this.hasSavedGameFlag = this.saveSlots.some((s) => s.occupied);
+    this.savedGameSummary = getSavedGameSummary(initialLanguage, this.activeSaveSlot);
 
     this.i18n.subscribe((nextLang) => {
       if (this.gameState !== 'PLAYING' && isDefaultPlayerName(this.playerName)) {
@@ -859,6 +893,8 @@ export class GameEngine {
           'mercadorSombrasSheet',
           'shadow_merchant'
         );
+      } else if (dialogueSnap.scriptId !== 'citizen_chat' && dialogueSnap.speakerId === 'valdir') {
+        dialoguePortraitUrl = this.extractSheetFacePortrait('npcValdirSheet', 'valdir');
       } else {
         const portraitKey =
           dialogueSnap.scriptId === 'citizen_chat' && this.activeCitizenPortraitOverride
@@ -914,6 +950,7 @@ export class GameEngine {
         vespera: this.assets.getImageUrl('vesperaNeutral'),
         marcos: this.extractSheetFacePortrait('npcMarcosSheet', 'marcos'),
         shadow_merchant: this.extractSheetFacePortrait('mercadorSombrasSheet', 'shadow_merchant'),
+        valdir: this.extractSheetFacePortrait('npcValdirSheet', 'valdir'),
       },
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
@@ -1107,6 +1144,8 @@ export class GameEngine {
       celebrationBanner: this.celebrationBanner ? { ...this.celebrationBanner } : null,
       seenHeartEvents: Array.from(this.seenHeartEvents),
       totalGamerscore: this.achievements.getTotalGamerscore(),
+      activeSaveSlot: this.activeSaveSlot,
+      saveSlots: this.saveSlots.map((s) => ({ ...s })),
     };
   }
 
@@ -1239,6 +1278,7 @@ export class GameEngine {
       achKey,
       statsKey,
       snap.hasSavedGame ? '1' : '0',
+      `slot${snap.activeSaveSlot}:${snap.saveSlots.map((s) => (s.occupied ? `${s.slot}-${s.day}-${s.gold}` : `${s.slot}-e`)).join(',')}`,
       snap.pauseOpen ? '1' : '0',
       snap.pauseSelectedIndex,
       snap.lastSavedAt ?? '',
@@ -1609,6 +1649,15 @@ export class GameEngine {
   }
 
   private handleNpcEnteredDoor(npcId: NpcId, targetInterior: InteriorMapId): void {
+    if (npcId === 'valdir') {
+      const evChurch = this.interiorMaps.get('interior_evangelical_church');
+      if (evChurch) {
+        evChurch.syncValdirInChurch(true);
+      }
+      this.squareMap.syncValdirInSquare(false, false);
+      this.emitSnapshot(true);
+      return;
+    }
     this.enteredBuildingNpcs.add(npcId);
     const interiorMap = this.interiorMaps.get(targetInterior);
     if (interiorMap) {
@@ -1743,8 +1792,11 @@ export class GameEngine {
   }
 
   /** Clicking "Novo Jogo / Play" on the Title Screen opens the Character Creator first */
-  public startGame(): void {
+  public startGame(slot?: SaveSlotId): void {
     if (this.gameState === 'PLAYING' || this.gameState === 'STUDIO_SPLASH') return;
+    if (slot) {
+      this.activeSaveSlot = slot;
+    }
     if (this.gameState === 'TITLE_MENU') {
       this.prologueCompleted = false;
       this.introCutsceneSeen = false;
@@ -1763,6 +1815,32 @@ export class GameEngine {
       return;
     }
     this.confirmCharacterCreation();
+  }
+
+  public selectSaveSlot(slot: SaveSlotId): void {
+    this.activeSaveSlot = slot;
+    this.refreshSaveSlotsCache();
+    this.playTone(460 + slot * 35, 0.05, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public deleteSaveSlotById(slot: SaveSlotId): void {
+    deleteSaveSlot(slot);
+    this.refreshSaveSlotsCache();
+    const lang = this.i18n.getLanguage();
+    this.pushToast(
+      lang === 'pt-BR' ? `Slot ${slot} apagado.` : `Slot ${slot} cleared.`,
+      'warning'
+    );
+    this.playTone(220, 0.09, 0.05);
+    this.emitSnapshot(true);
+  }
+
+  private refreshSaveSlotsCache(): void {
+    const lang = this.i18n.getLanguage();
+    this.saveSlots = getAllSaveSlotSummaries(lang);
+    this.hasSavedGameFlag = this.saveSlots.some((s) => s.occupied);
+    this.savedGameSummary = getSavedGameSummary(lang, this.activeSaveSlot);
   }
 
   public setPlayerName(raw: string): void {
@@ -1962,6 +2040,14 @@ export class GameEngine {
       this.evangelicalPrayedToday = false;
       this.cultPactsSigned.clear();
       this.ambientApparitions = [];
+      this.valdirTantrumRetreatToday = false;
+      this.valdirFourHeartUnlocked = false;
+      this.valdirPamphletsAccepted = 0;
+      this.pendingValdirTantrum = false;
+      this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
+      this.valdirBubbleText = null;
+      this.valdirBubbleDuration = 0;
+      this.lastValdirRoutineMode = '';
       this.completedValleyProjects.clear();
       this.valleyProjectProgress = {};
       this.boatState = {
@@ -2323,6 +2409,24 @@ export class GameEngine {
     } else if (npcId === 'marcos') {
       const nodes = buildMarcosBark(this.barkCounters.marcos++);
       this.dialogue.start('marcos_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'valdir') {
+      if (this.valdirTantrum.active) {
+        return;
+      }
+      const valdirHearts = this.relationships.getHearts('valdir');
+      if (valdirHearts >= 4 && !this.valdirFourHeartUnlocked) {
+        const secretNodes = buildValdirFourHeartSecretDialogue();
+        this.dialogue.start('valdir_4heart_secret', secretNodes, 'secret_1', this.getDialogueCallbacks());
+      } else if (this.currentMap === 'square' && !this.valdirTantrumRetreatToday) {
+        const pamphletNodes = buildValdirSquarePamphletDialogue(this.barkCounters.valdir++);
+        this.dialogue.start('valdir_square_pamphlet', pamphletNodes, 'offer', this.getDialogueCallbacks());
+      } else {
+        const churchNodes = buildValdirChurchDialogue(
+          this.barkCounters.valdir++,
+          this.valdirTantrumRetreatToday
+        );
+        this.dialogue.start('valdir_church_bark', churchNodes, 'bark', this.getDialogueCallbacks());
+      }
     } else if (npcId === 'shadow_merchant') {
       const shadowRel = this.relationships
         .getSnapshot(this.player.appearance.gender)
@@ -5165,6 +5269,12 @@ export class GameEngine {
     this.swampMap.respawnWildlifeDaily();
     this.evangelicalPrayedToday = false;
     this.ambientApparitions = [];
+    this.valdirTantrumRetreatToday = false;
+    this.pendingValdirTantrum = false;
+    this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
+    this.valdirBubbleText = null;
+    this.valdirBubbleDuration = 0;
+    this.lastValdirRoutineMode = '';
     // Reset daily pet care flags & resolve Adult Pet passive morning perks
     this.pendingMorningPetToasts = [];
     const petLang = this.i18n.getLanguage();
@@ -5340,7 +5450,7 @@ export class GameEngine {
     this.faintOverlayMessage = null;
     this.daySummary = null;
     this.sleepFadePhase = 'fading_in';
-    this.saveGameNow(true);
+    this.saveGameNow(false);
     this.playTone(440, 0.08, 0.045);
     setTimeout(() => this.playTone(554.37, 0.11, 0.04), 75);
     this.emitSnapshot(true);
@@ -5417,7 +5527,7 @@ export class GameEngine {
 
     this.daySummary = null;
     this.sleepFadePhase = 'fading_in';
-    this.saveGameNow(true);
+    this.saveGameNow(false);
     this.playTone(523.25, 0.08, 0.05);
     setTimeout(() => this.playTone(659.25, 0.12, 0.045), 75);
     this.emitSnapshot(true);
@@ -5564,6 +5674,8 @@ export class GameEngine {
         evangelicalPrayedToday: this.evangelicalPrayedToday,
         cultPactsSigned: Array.from(this.cultPactsSigned),
         lastGolemFlowerDropSeason: this.mines.getLastGolemFlowerDropSeason(),
+        valdirFourHeartUnlocked: this.valdirFourHeartUnlocked,
+        valdirPamphletsAccepted: this.valdirPamphletsAccepted,
       },
       equipment: { ...this.equipment },
       cosmetics: {
@@ -5581,17 +5693,18 @@ export class GameEngine {
 
   public saveGameNow(silentAutoSave = false): boolean {
     const data = this.buildSaveData();
-    const ok = saveToLocalStorage(data);
+    const ok = saveToLocalStorage(data, this.activeSaveSlot);
     if (ok) {
-      this.hasSavedGameFlag = true;
-      this.savedGameSummary = {
-        playerName: resolveDisplayName(data.playerName ?? this.playerName, data.language),
-        day: data.time.day,
-        season: data.time.season,
-      };
+      this.refreshSaveSlotsCache();
       this.lastSavedAt = data.savedAt;
       if (!silentAutoSave) {
-        this.pushToast(this.i18n.t('saveSuccessToast'), 'reward');
+        const lang = this.i18n.getLanguage();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `💾 Progresso salvo no Slot ${this.activeSaveSlot} ao dormir!`
+            : `💾 Progress saved to Slot ${this.activeSaveSlot} upon sleeping!`,
+          'reward'
+        );
         this.playTone(659.25, 0.07, 0.05);
         setTimeout(() => this.playTone(880, 0.09, 0.045), 65);
       }
@@ -5602,16 +5715,14 @@ export class GameEngine {
 
   public exportSaveJson(): void {
     const data = this.buildSaveData();
-    saveToLocalStorage(data);
-    this.hasSavedGameFlag = true;
-    this.savedGameSummary = {
-      playerName: resolveDisplayName(data.playerName ?? this.playerName, data.language),
-      day: data.time.day,
-      season: data.time.season,
-    };
-    this.lastSavedAt = data.savedAt;
-    exportSaveToJsonFile(data);
-    this.pushToast(this.i18n.t('saveSuccessToast'), 'reward');
+    exportSaveToJsonFile(data, this.activeSaveSlot);
+    const lang = this.i18n.getLanguage();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `Arquivo JSON do Slot ${this.activeSaveSlot} exportado!`
+        : `Slot ${this.activeSaveSlot} JSON backup exported!`,
+      'reward'
+    );
     this.playTone(587.33, 0.07, 0.05);
     this.emitSnapshot(true);
   }
@@ -5623,7 +5734,8 @@ export class GameEngine {
       this.playTone(190, 0.1, 0.055);
       return false;
     }
-    saveToLocalStorage(parsed);
+    saveToLocalStorage(parsed, this.activeSaveSlot);
+    this.refreshSaveSlotsCache();
     this.applySaveData(parsed);
     this.pauseOpen = false;
     this.pushToast(this.i18n.t('loadSuccessToast'), 'reward');
@@ -5632,15 +5744,17 @@ export class GameEngine {
     return true;
   }
 
-  public continueSavedGame(): void {
-    const saved = loadFromLocalStorage();
+  public continueSavedGame(slot?: SaveSlotId): void {
+    const targetSlot = slot ?? this.activeSaveSlot;
+    this.activeSaveSlot = targetSlot;
+    const saved = loadFromLocalStorage(targetSlot);
     if (!saved) {
-      this.hasSavedGameFlag = false;
-      this.savedGameSummary = null;
-      this.startGame();
+      this.refreshSaveSlotsCache();
+      this.startGame(targetSlot);
       return;
     }
     this.applySaveData(saved);
+    this.refreshSaveSlotsCache();
     this.playCardDiscoveryChime();
     this.emitSnapshot(true);
   }
@@ -5976,6 +6090,14 @@ export class GameEngine {
     if (data.settings?.audio) {
       this.audio.setSettings(data.settings.audio);
     }
+    this.valdirFourHeartUnlocked = Boolean(data.progression.valdirFourHeartUnlocked);
+    this.valdirPamphletsAccepted = Math.max(0, data.progression.valdirPamphletsAccepted ?? 0);
+    this.valdirTantrumRetreatToday = false;
+    this.pendingValdirTantrum = false;
+    this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
+    this.valdirBubbleText = null;
+    this.valdirBubbleDuration = 0;
+    this.lastValdirRoutineMode = '';
     this.hasSavedGameFlag = true;
     this.lastSavedAt = data.savedAt ?? null;
     this.refreshStoryAct(true);
@@ -6034,7 +6156,15 @@ export class GameEngine {
       const cur = this.audio.getSettings()[channel];
       this.setAudioVolume(channel, cur > 0 ? 0 : 0.8);
     } else if (chosen === 'save') {
-      this.saveGameNow(false);
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🛏️ O progresso salva automaticamente no Slot ${this.activeSaveSlot} ao dormir no fim do dia!`
+          : `🛏️ Progress saves automatically to Slot ${this.activeSaveSlot} when sleeping at the end of the day!`,
+        'reward'
+      );
+      this.playTone(523.25, 0.06, 0.045);
+      this.emitSnapshot(true);
     } else if (chosen === 'export') {
       this.exportSaveJson();
     } else if (chosen === 'language') {
@@ -7666,6 +7796,66 @@ export class GameEngine {
       this.playTone(587.33, 0.08, 0.05);
       setTimeout(() => this.playTone(880, 0.12, 0.045), 80);
       this.emitSnapshot(true);
+      return;
+    }
+
+    if (actionId === 'valdir_accept_pamphlet') {
+      this.farming.addItemToInventory('valdir_pamphlet', 1);
+      this.relationships.addAffinity('valdir', 15);
+      this.valdirPamphletsAccepted += 1;
+      const valdirEnt = this.map.getValdirEntity();
+      const vx = valdirEnt ? valdirEnt.x : this.player.x;
+      const vy = valdirEnt ? valdirEnt.y - 24 : this.player.y - 24;
+      this.farming.spawnBurst(vx, vy, '#F5CC58', '#3FE0A0', 16);
+      this.farming.spawnFloatingText(vx, vy - 14, '+15 ♥', '#F5CC58');
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '📄 Recebeu Panfleto do Valdir! Selecione na barra e use para ler (+15 Amizade).'
+          : '📄 Received Valdir’s Pamphlet! Select and use it from your hotbar to read (+15 Friendship).',
+        'affinity'
+      );
+      this.playTone(587.33, 0.07, 0.05);
+      setTimeout(() => this.playTone(783.99, 0.09, 0.045), 70);
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (actionId === 'valdir_refuse_pamphlet') {
+      this.pendingValdirTantrum = true;
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (actionId === 'valdir_grant_mystic_card') {
+      if (!this.valdirFourHeartUnlocked) {
+        this.valdirFourHeartUnlocked = true;
+        let nextLockedCardId: number | null = null;
+        for (let cid = 1; cid <= 100; cid++) {
+          if (!this.cards.isUnlocked(cid)) {
+            nextLockedCardId = cid;
+            break;
+          }
+        }
+        if (nextLockedCardId !== null) {
+          this.collectCardPickup(nextLockedCardId, this.player.x, this.player.y - 16);
+          this.pushToast(
+            lang === 'pt-BR'
+              ? `✨ Irmão Valdir lhe entregou uma Carta Mística (#${String(nextLockedCardId).padStart(2, '0')}) escondida em um panfleto antigo!`
+              : `✨ Brother Valdir gifted you a Mystic Card (#${String(nextLockedCardId).padStart(2, '0')}) hidden inside an old pamphlet!`,
+            'reward'
+          );
+        } else {
+          this.farming.addItemToInventory('unlock_scroll', 1);
+          this.farming.gold += 500;
+          this.pushToast(
+            lang === 'pt-BR'
+              ? '✨ Irmão Valdir presenteou você com 1 Pergaminho de Abertura + 500 Ouro!'
+              : '✨ Brother Valdir gifted you 1 Unlock Scroll + 500 Gold!',
+            'reward'
+          );
+        }
+        this.emitSnapshot(true);
+      }
     }
   }
 
@@ -9193,6 +9383,16 @@ export class GameEngine {
     // 0. Farm Warp Totem & Unlock Scroll (bought in Sewers Shadow Market!)
     if (itemId === 'unlock_scroll') {
       this.useUnlockScrollFromSlot(slotIdx);
+      return true;
+    }
+    if (itemId === 'valdir_pamphlet') {
+      const idx = this.valdirPamphletReadCounter++ % VALDIR_PAMPHLET_TEXTS.length;
+      const text = VALDIR_PAMPHLET_TEXTS[idx][lang];
+      this.pushToast(`📄 ${text}`, 'reward');
+      this.farming.spawnBurst(this.player.x, this.player.y - 18, '#F5CC58', '#EFE4CE', 8);
+      this.playTone(520, 0.05, 0.035);
+      setTimeout(() => this.playTone(620, 0.05, 0.03), 50);
+      this.emitSnapshot(true);
       return true;
     }
     if (itemId === 'farm_warp_totem') {
@@ -10765,6 +10965,160 @@ export class GameEngine {
     }
   }
 
+  private syncValdirDailyRoutine(minutes: number): void {
+    const isAfternoonSquare =
+      minutes >= 13 * 60 && minutes < 18 * 60 && !this.valdirTantrumRetreatToday;
+    const mode = this.valdirTantrum.active
+      ? 'tantrum'
+      : isAfternoonSquare
+      ? 'square'
+      : minutes >= 18 * 60 || this.valdirTantrumRetreatToday
+      ? 'retreat_church'
+      : 'morning_church';
+
+    if (this.lastValdirRoutineMode === mode) return;
+    this.lastValdirRoutineMode = mode;
+
+    const evMap = this.interiorMaps.get('interior_evangelical_church');
+    if (mode === 'square') {
+      evMap?.syncValdirInChurch(false);
+      this.squareMap.syncValdirInSquare(true, false);
+    } else if (mode === 'morning_church') {
+      evMap?.syncValdirInChurch(true);
+      this.squareMap.syncValdirInSquare(false, false);
+    } else if (mode === 'retreat_church') {
+      evMap?.syncValdirInChurch(true);
+      if (this.currentMap === 'square') {
+        this.squareMap.syncValdirInSquare(false, true);
+      } else {
+        this.squareMap.syncValdirInSquare(false, false);
+      }
+    }
+  }
+
+  private playValdirPhoneCrackSfx(): void {
+    // Crisp layered crack/shatter impact sound
+    this.playTone(185, 0.08, 0.08);
+    setTimeout(() => this.playTone(110, 0.11, 0.075), 25);
+    setTimeout(() => this.playTone(880, 0.04, 0.045), 15);
+    setTimeout(() => this.playTone(1240, 0.035, 0.035), 40);
+  }
+
+  private updateValdirTantrumAndBubbles(dt: number, worldFrozen: boolean): void {
+    const lang = this.i18n.getLanguage();
+    const valdirEnt = this.currentMap === 'square' ? this.squareMap.getValdirEntity() : null;
+
+    // Kick off the 3x phone-slam tantrum immediately once the refusal dialogue closes
+    if (this.pendingValdirTantrum && !this.dialogue.isActive()) {
+      this.pendingValdirTantrum = false;
+      if (valdirEnt) {
+        this.valdirTantrum = {
+          active: true,
+          phase: 'raise',
+          cycle: 1,
+          timer: 0.42,
+        };
+        this.valdirBubbleText = null;
+        this.valdirBubbleDuration = 0;
+        this.playTone(320, 0.07, 0.05);
+      } else {
+        this.valdirTantrumRetreatToday = true;
+        this.lastValdirRoutineMode = '';
+      }
+    }
+
+    if (this.valdirTantrum.active) {
+      if (!valdirEnt || this.currentMap !== 'square') {
+        this.valdirTantrum.active = false;
+        this.valdirTantrumRetreatToday = true;
+        this.lastValdirRoutineMode = '';
+        return;
+      }
+
+      // Freeze Valdir in place facing front during the 3x phone-slam tantrum
+      valdirEnt.patrolWaitTimer = 0.6;
+      valdirEnt.isMoving = false;
+      valdirEnt.dir = 'down';
+
+      this.valdirTantrum.timer -= dt;
+      if (this.valdirTantrum.timer <= 0) {
+        if (this.valdirTantrum.phase === 'raise') {
+          // Slam phone onto the ground! (Cycle 1, 2, or 3)
+          this.valdirTantrum.phase = 'slam';
+          this.valdirTantrum.timer = 0.36;
+          this.renderer.triggerCameraShake(4.0 + this.valdirTantrum.cycle * 0.7, 0.19);
+          this.farming.spawnBurst(valdirEnt.x, valdirEnt.y + 4, '#F5CC58', '#FF6B35', 14);
+          this.farming.spawnBurst(valdirEnt.x, valdirEnt.y + 6, '#FFF0B8', '#5B587A', 8);
+          this.farming.spawnFloatingText(
+            valdirEnt.x + (this.valdirTantrum.cycle - 2) * 8,
+            valdirEnt.y - 34,
+            'CRACK!',
+            '#FF6B35'
+          );
+          this.playValdirPhoneCrackSfx();
+        } else if (this.valdirTantrum.phase === 'slam') {
+          if (this.valdirTantrum.cycle < 3) {
+            this.valdirTantrum.phase = 'pause';
+            this.valdirTantrum.timer = 0.26;
+          } else {
+            // Finished all 3 slams! Now huff with head steam and mutter before walking back to Church
+            this.valdirTantrum.phase = 'huff';
+            this.valdirTantrum.timer = 1.75;
+            this.valdirBubbleText =
+              lang === 'pt-BR'
+                ? 'Quebrei outro celular! Vou orar na igreja antes que eu perca a cabeça!'
+                : "Broke another phone! I'm going to pray at church before I lose my mind!";
+            this.valdirBubbleDuration = 2.6;
+            this.farming.spawnBurst(valdirEnt.x, valdirEnt.y - 36, '#EFE4CE', '#B8C4D4', 10);
+            this.playTone(230, 0.14, 0.055);
+          }
+        } else if (this.valdirTantrum.phase === 'pause') {
+          this.valdirTantrum.cycle += 1;
+          this.valdirTantrum.phase = 'raise';
+          this.valdirTantrum.timer = 0.4;
+          this.playTone(340 + this.valdirTantrum.cycle * 35, 0.06, 0.045);
+        } else if (this.valdirTantrum.phase === 'huff') {
+          // End tantrum and immediately walk back to Igreja Evangélica for the rest of the day
+          this.valdirTantrum.active = false;
+          this.valdirTantrumRetreatToday = true;
+          this.lastValdirRoutineMode = '';
+          const evMap = this.interiorMaps.get('interior_evangelical_church');
+          evMap?.syncValdirInChurch(true);
+          this.squareMap.syncValdirInSquare(false, true);
+        }
+      }
+      return;
+    }
+
+    // Comical floating speech bubbles while Valdir circulates the Central Square in the afternoon
+    if (this.valdirBubbleDuration > 0) {
+      this.valdirBubbleDuration = Math.max(0, this.valdirBubbleDuration - dt);
+      if (this.valdirBubbleDuration <= 0) {
+        this.valdirBubbleText = null;
+      }
+    }
+
+    if (
+      !worldFrozen &&
+      this.currentMap === 'square' &&
+      valdirEnt &&
+      valdirEnt.routineState !== 'walkingToDoor' &&
+      !this.valdirTantrumRetreatToday
+    ) {
+      this.valdirBubbleTimer -= dt;
+      if (this.valdirBubbleTimer <= 0) {
+        const line =
+          VALDIR_SQUARE_BARK_LINES[this.valdirBubbleIdx++ % VALDIR_SQUARE_BARK_LINES.length];
+        this.valdirBubbleText = line[lang];
+        this.valdirBubbleDuration = 3.6;
+        this.valdirBubbleTimer = 5.8 + Math.random() * 2.4;
+      }
+    } else if (this.currentMap !== 'square') {
+      this.valdirBubbleText = null;
+      this.valdirBubbleDuration = 0;
+    }
+  }
+
   private syncSecretCultLateNightRoutine(minutes: number, day: number): void {
     const isLateWindow = minutes >= 21 * 60 || minutes < 1.5 * 60;
     const chosenId = SECRET_CULT_NPC_IDS[day % SECRET_CULT_NPC_IDS.length];
@@ -11296,7 +11650,11 @@ export class GameEngine {
     const timeSnap = this.timeManager.getSnapshot();
     this.syncTavernEveningRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
     this.syncEvangelicalChurchRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
+    this.syncValdirDailyRoutine(timeSnap.minutes);
     this.syncSecretCultLateNightRoutine(timeSnap.minutes, timeSnap.day);
+    if (this.gameState === 'PLAYING') {
+      this.updateValdirTantrumAndBubbles(dt, worldFrozen);
+    }
     if (this.gameState === 'PLAYING' && !worldFrozen) {
       this.updateAmbientApparitions(dt, timeSnap.minutes, timeSnap.totalDaysElapsed);
     }
@@ -12611,6 +12969,35 @@ export class GameEngine {
         celebrationFireworks: this.celebrationFireworks,
         ambientApparitions: this.ambientApparitions,
         pentagramKeyUnlocked: this.pentagramKeyUnlocked,
+        valdirAnim: (() => {
+          const valdirEnt = this.map.getValdirEntity();
+          if (!valdirEnt) return null;
+          let birraFrame: 0 | 1 | 2 | 3 | null = null;
+          let huffSteam = false;
+          if (this.valdirTantrum.active) {
+            if (this.valdirTantrum.phase === 'raise') birraFrame = 1;
+            else if (this.valdirTantrum.phase === 'slam') birraFrame = 2;
+            else if (this.valdirTantrum.phase === 'pause') birraFrame = 0;
+            else if (this.valdirTantrum.phase === 'huff') {
+              birraFrame = 3;
+              huffSteam = true;
+            }
+          } else if (
+            this.dialogue.isActive() &&
+            this.dialogue.getSnapshot(this.getPlayerIdentityContext())?.scriptId ===
+              'valdir_square_pamphlet'
+          ) {
+            birraFrame = 0;
+          }
+          if (birraFrame === null && !this.valdirBubbleText) return null;
+          return {
+            birraFrame,
+            bubbleText: this.valdirBubbleText,
+            bubbleX: valdirEnt.x,
+            bubbleY: valdirEnt.y,
+            huffSteam,
+          };
+        })(),
       }
     );
 
@@ -12923,31 +13310,61 @@ export class GameEngine {
 
   private updateTitleMenu(input: ReturnType<InputManager['update']>): void {
     const jp = input.justPressed;
+    const activeSlotInfo = this.saveSlots.find((s) => s.slot === this.activeSaveSlot);
+    const activeSlotOccupied = Boolean(activeSlotInfo?.occupied);
+    const activeSlotFocus: TitleFocus = `slot-${this.activeSaveSlot}` as TitleFocus;
 
     if (jp.start) {
-      if (this.hasSavedGameFlag) {
-        this.continueSavedGame();
+      if (activeSlotOccupied) {
+        this.continueSavedGame(this.activeSaveSlot);
       } else {
-        this.startGame();
+        this.startGame(this.activeSaveSlot);
       }
       return;
     }
 
     if (jp.menuLeft) {
-      if (this.titleFocus !== 'lang-pt') {
+      if (this.titleFocus === 'slot-2') {
+        this.titleFocus = 'slot-1';
+        this.selectSaveSlot(1);
+      } else if (this.titleFocus === 'slot-3') {
+        this.titleFocus = 'slot-2';
+        this.selectSaveSlot(2);
+      } else if (this.titleFocus === 'lang-en') {
+        this.titleFocus = 'lang-pt';
+        this.i18n.setLanguage('pt-BR');
+        this.playTone(440, 0.055, 0.045);
+      } else if (this.titleFocus !== 'slot-1' && this.titleFocus !== 'lang-pt') {
         this.titleFocus = 'lang-pt';
         this.i18n.setLanguage('pt-BR');
         this.playTone(440, 0.055, 0.045);
       }
     } else if (jp.menuRight) {
-      if (this.titleFocus !== 'lang-en') {
+      if (this.titleFocus === 'slot-1') {
+        this.titleFocus = 'slot-2';
+        this.selectSaveSlot(2);
+      } else if (this.titleFocus === 'slot-2') {
+        this.titleFocus = 'slot-3';
+        this.selectSaveSlot(3);
+      } else if (this.titleFocus === 'lang-pt') {
+        this.titleFocus = 'lang-en';
+        this.i18n.setLanguage('en');
+        this.playTone(494, 0.055, 0.045);
+      } else if (this.titleFocus !== 'slot-3' && this.titleFocus !== 'lang-en') {
         this.titleFocus = 'lang-en';
         this.i18n.setLanguage('en');
         this.playTone(494, 0.055, 0.045);
       }
     } else if (jp.menuDown) {
       if (this.titleFocus === 'lang-pt' || this.titleFocus === 'lang-en') {
-        this.titleFocus = this.hasSavedGameFlag ? 'continue' : 'play';
+        this.titleFocus = activeSlotFocus;
+        this.playTone(520, 0.055, 0.045);
+      } else if (
+        this.titleFocus === 'slot-1' ||
+        this.titleFocus === 'slot-2' ||
+        this.titleFocus === 'slot-3'
+      ) {
+        this.titleFocus = activeSlotOccupied ? 'continue' : 'play';
         this.playTone(554, 0.055, 0.045);
       } else if (this.titleFocus === 'continue') {
         this.titleFocus = 'play';
@@ -12955,13 +13372,16 @@ export class GameEngine {
       }
     } else if (jp.menuUp) {
       if (this.titleFocus === 'play') {
-        this.titleFocus = this.hasSavedGameFlag
-          ? 'continue'
-          : this.i18n.getLanguage() === 'pt-BR'
-          ? 'lang-pt'
-          : 'lang-en';
+        this.titleFocus = activeSlotOccupied ? 'continue' : activeSlotFocus;
         this.playTone(466, 0.055, 0.045);
       } else if (this.titleFocus === 'continue') {
+        this.titleFocus = activeSlotFocus;
+        this.playTone(466, 0.055, 0.045);
+      } else if (
+        this.titleFocus === 'slot-1' ||
+        this.titleFocus === 'slot-2' ||
+        this.titleFocus === 'slot-3'
+      ) {
         this.titleFocus = this.i18n.getLanguage() === 'pt-BR' ? 'lang-pt' : 'lang-en';
         this.playTone(466, 0.055, 0.045);
       }
@@ -12970,16 +13390,25 @@ export class GameEngine {
     if (jp.confirm) {
       if (this.titleFocus === 'lang-pt') {
         this.i18n.setLanguage('pt-BR');
-        this.titleFocus = this.hasSavedGameFlag ? 'continue' : 'play';
+        this.titleFocus = activeSlotFocus;
         this.playTone(554, 0.06, 0.05);
       } else if (this.titleFocus === 'lang-en') {
         this.i18n.setLanguage('en');
-        this.titleFocus = this.hasSavedGameFlag ? 'continue' : 'play';
+        this.titleFocus = activeSlotFocus;
         this.playTone(554, 0.06, 0.05);
+      } else if (
+        this.titleFocus === 'slot-1' ||
+        this.titleFocus === 'slot-2' ||
+        this.titleFocus === 'slot-3'
+      ) {
+        const chosenSlot = Number(this.titleFocus.slice(-1)) as SaveSlotId;
+        this.selectSaveSlot(chosenSlot);
+        const slotInfo = this.saveSlots.find((s) => s.slot === chosenSlot);
+        this.titleFocus = slotInfo?.occupied ? 'continue' : 'play';
       } else if (this.titleFocus === 'continue') {
-        this.continueSavedGame();
+        this.continueSavedGame(this.activeSaveSlot);
       } else if (this.titleFocus === 'play') {
-        this.startGame();
+        this.startGame(this.activeSaveSlot);
       }
     }
   }

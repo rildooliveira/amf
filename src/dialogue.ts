@@ -973,6 +973,11 @@ export function buildGiftReactionDialogue(
         'Heh... Raro alguém oferecer uma relíquia à altura do mercado oculto. Considere-se um cliente de honra nas sombras, {name}.',
       en: 'Heh... Rare for someone to offer a gift worthy of the hidden market. Consider yourself an honored patron of the shadows, {name}.',
     },
+    valdir: {
+      'pt-BR':
+        'Nossa, {name}!! Isso me acalma a alma na hora... tem cheirinho da casa da minha mãe antes de tudo dar errado na capital. Muito obrigado mesmo!',
+      en: 'Whoa, {name}!! That calms my nerves right away... smells just like my mother’s kitchen before everything fell apart in the big city. Thank you so much!',
+    },
   };
 
   const likeLines: Partial<Record<NpcId, Record<Language, string>>> = {
@@ -1008,6 +1013,10 @@ export function buildGiftReactionDialogue(
       'pt-BR': 'Charme puro, {name}! Um detalhe delicado que combina com meu Ateliê.',
       en: 'Pure charm, {name}! A delicate touch that suits my Atelier.',
     },
+    valdir: {
+      'pt-BR': 'Olha só, que gentileza, {name}! Pelo menos você não está no bolso do Globo!',
+      en: 'Look at that kindness, {name}! At least you are not on Big Globe’s payroll!',
+    },
   };
 
   const neutralLines: Partial<Record<NpcId, Record<Language, string>>> = {
@@ -1042,6 +1051,10 @@ export function buildGiftReactionDialogue(
     valentin: {
       'pt-BR': 'Obrigado pela gentileza, {name}. Toda visita traz novas cores ao meu dia.',
       en: 'Thank you for the kindness, {name}. Every visit brings fresh colors to my day.',
+    },
+    valdir: {
+      'pt-BR': 'Obrigado, {name}! Vou guardar aqui junto com meus panfletos na igreja.',
+      en: 'Thank you, {name}! I will keep this right beside my flyers back at church.',
     },
   };
 
@@ -5084,6 +5097,219 @@ export function buildEvangelicalChurchDialogue(
     },
   };
 }
+
+// =========================================================================
+// BROTHER VALDIR — SQUARE PAMPHLETEER, PHONE TANTRUM & 4-HEART CONFESSION
+// =========================================================================
+
+export const VALDIR_SQUARE_BARK_LINES: readonly Record<Language, string>[] = [
+  { 'pt-BR': 'O horizonte é reto! Acordem!', en: 'The horizon is flat! Wake up!' },
+  { 'pt-BR': 'Salvação hoje! Pegue seu panfleto!', en: 'Salvation today! Take your flyer!' },
+  { 'pt-BR': 'Não confiem nas vacinas do Dr. Matheus!', en: "Don't trust Dr. Matheus's shots!" },
+  { 'pt-BR': 'A Bruma é controle mental!', en: 'The Mist is mind control!' },
+];
+
+export const VALDIR_PAMPHLET_TEXTS: readonly Record<Language, string>[] = [
+  {
+    'pt-BR':
+      '📄 [PANFLETO DO VALDIR #1] "PROVA DEFINITIVA: Se a Terra fosse redonda, a água do Rio de Cinzaverde cairia pelo ralo da Cachoeira! ACORDEM! Culto às 18h na Igreja Evangélica!"',
+    en: '📄 [VALDIR FLYER #1] "DEFINITIVE PROOF: If Earth were round, Cinzaverde River would spill right off the Waterfall! WAKE UP! Evening service at 6 PM at the Evangelical Church!"',
+  },
+  {
+    'pt-BR':
+      '📄 [PANFLETO DO VALDIR #2] "A BRUMA É CONTROLE MENTAL! Por que ninguém lembra onde o Prefeito guarda a chave da Torre? Use chapéu de alumínio e venha orar!"',
+    en: '📄 [VALDIR FLYER #2] "THE MIST IS MIND CONTROL! Why does nobody remember where the Mayor hides the Clock Tower key? Wear tin foil and come pray!"',
+  },
+  {
+    'pt-BR':
+      '📄 [PANFLETO DO VALDIR #3] "ALERTA DA CLÍNICA! Dr. Matheus chama de \'vacina\', mas eu vi ele misturando chá de nabo com luz verde! Salvação hoje, pergunte ao Irmão Valdir!"',
+    en: '📄 [VALDIR FLYER #3] "CLINIC ALERT! Dr. Matheus calls it a \'vaccine\', yet I saw him mixing turnip tea with green light! Salvation today—ask Brother Valdir!"',
+  },
+  {
+    'pt-BR':
+      '📄 [PANFLETO DO VALDIR #4] "OS PÁSSAROS DA PRAÇA SÃO ROBÔS DO GOVERNO! Já reparou que o papagaio da fazenda sabe onde tem tesouro? É antena 5G escondida nas penas!"',
+    en: '📄 [VALDIR FLYER #4] "SQUARE BIRDS ARE GOVERNMENT DRONES! Ever notice how the farm parrot spots hidden treasure? That is a 5G antenna under the feathers!"',
+  },
+];
+
+export function buildValdirSquarePamphletDialogue(counter: number): Record<string, DialogueNode> {
+  const pitches: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        'Ei, {name}! Pare um segundo! Olha para o horizonte do mar — é RETO feito régua! Tome este panfleto sobre a Terra Plana e a salvação antes que a Bruma apague sua memória!',
+      en: 'Hey, {name}! Hold on a second! Look at the ocean horizon—FLAT as a ruler! Take this flyer on Flat Earth and salvation before the Mist wipes your memory!',
+    },
+    {
+      'pt-BR':
+        'Salvação hoje, {name}! Imprimi este folheto urgente denunciando as "vacinas" do Dr. Matheus e os sinais secretos da Bruma. Leve um e abra os olhos!',
+      en: 'Salvation today, {name}! I printed this urgent flyer exposing Dr. Matheus’s "vaccines" and the secret signals inside the Mist. Take one and open your eyes!',
+    },
+    {
+      'pt-BR':
+        'A Bruma é controle mental, {name}! Todo mundo finge que não vê, mas eu estudei três horas no meu celular ontem à noite! Pegue seu panfleto amarelo agora mesmo!',
+      en: 'The Mist is mind control, {name}! Everyone pretends not to see it, yet I researched it for three whole hours on my phone last night! Take your yellow flyer right now!',
+    },
+  ];
+  const pitch = pitches[counter % pitches.length];
+
+  return {
+    offer: {
+      id: 'offer',
+      speakerId: 'valdir',
+      expression: 'neutral',
+      text: pitch,
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Aceitar o panfleto',
+            en: 'Accept the pamphlet',
+          },
+          customActionId: 'valdir_accept_pamphlet',
+          nextNodeId: 'accepted',
+        },
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR': 'Recusar o panfleto',
+            en: 'Refuse the pamphlet',
+          },
+          customActionId: 'valdir_refuse_pamphlet',
+          nextNodeId: 'refused',
+        },
+      ],
+    },
+    accepted: {
+      id: 'accepted',
+      speakerId: 'valdir',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Finalmente alguém que enxerga a verdade!! Guarde esse panfleto com carinho, {name}! Se quiser conversar mais depois, estarei na Igreja Evangélica!',
+        en: 'Finally someone who sees the truth!! Keep that flyer safe, {name}! If you want to talk more later, I will be over at the Evangelical Church!',
+      },
+      nextNodeId: null,
+    },
+    refused: {
+      id: 'refused',
+      speakerId: 'valdir',
+      expression: 'angry',
+      text: {
+        'pt-BR':
+          'CEGO! VOCÊ TAMBÉM ESTÁ MANCOMUNADO COM O GLOBO!! NINGUÉM ESCUTA NESTA CIDADE!!',
+        en: 'BLIND!! YOU ARE IN LEAGUE WITH BIG GLOBE TOO!! NOBODY LISTENS IN THIS TOWN!!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildValdirChurchDialogue(
+  counter: number,
+  afterTantrumToday: boolean
+): Record<string, DialogueNode> {
+  if (afterTantrumToday) {
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: 'valdir',
+        expression: 'worried',
+        text: {
+          'pt-BR':
+            'Uff... desculpa pelo espetáculo lá na praça, {name}. Quebrei outro celular no chão... Vim orar aqui na Igreja Evangélica para esfriar a cabeça.',
+          en: 'Phew... sorry about that scene back on the square, {name}. I smashed another phone on the ground... Came here to the Evangelical Church to pray and cool my head.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+  const lines: Array<Record<Language, string>> = [
+    {
+      'pt-BR':
+        'Bom dia, {name}! Estou dobrando meus maços de panfletos amarelos aqui na igreja. Às 13h vou para a Praça Central despertar o povo!',
+      en: 'Good day, {name}! I am folding my stacks of yellow flyers here at church. At 1:00 PM I head to Central Square to wake folks up!',
+    },
+    {
+      'pt-BR':
+        'Aqui dentro da Igreja Evangélica o sinal da Bruma não pega, {name}! É o único lugar onde consigo orar em paz e planejar os folhetos da semana.',
+      en: 'Inside the Evangelical Church the Mist signal cannot reach us, {name}! It is the only place I can pray in peace and prepare the week’s flyers.',
+    },
+    {
+      'pt-BR':
+        'Terminei a panfletagem por hoje, {name}. Sente-se num banco e faça uma oração comigo — um bom Chá da Bruma ou pão quentinho também fariam maravilhas agora...',
+      en: 'Done handing out flyers for today, {name}. Sit on a pew and say a prayer with me—a warm cup of Mist Tea or fresh bread would work wonders right now too...',
+    },
+  ];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'valdir',
+      expression: 'neutral',
+      text: lines[counter % lines.length],
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildValdirFourHeartSecretDialogue(): Record<string, DialogueNode> {
+  return {
+    secret_1: {
+      id: 'secret_1',
+      speakerId: 'valdir',
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          '{name}... posso baixar a guarda por um minuto? Você é uma das poucas pessoas em Cinzaverde que realmente me escutou sem rir pelas costas.',
+        en: '{name}... can I drop my guard for a minute? You are one of the very few people in Cinzaverde who truly listened without laughing behind my back.',
+      },
+      nextNodeId: 'secret_2',
+    },
+    secret_2: {
+      id: 'secret_2',
+      speakerId: 'valdir',
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          'A verdade é que antes de vir para cá eu perdi meu emprego na cidade grande... fiquei meses trancado sozinho num quarto minúsculo, assistindo vídeos malucos no celular só para sentir que ainda tinha algum propósito.',
+        en: 'The truth is, before moving here I lost my job in the big city... spent months locked alone in a tiny room watching wild videos on my phone just to feel like I still had a purpose.',
+      },
+      nextNodeId: 'secret_3',
+    },
+    secret_3: {
+      id: 'secret_3',
+      speakerId: 'valdir',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Haha... que vergonha confessar, mas já quebrei 14 celulares nessas minhas crises! Obrigado pela paciência e pela amizade, {name}. Quero que fique com algo que encontrei dobrado dentro de um panfleto antigo da praça...',
+        en: 'Haha... embarrassing to admit, but I have already smashed 14 cell phones during those outbursts! Thank you for your patience and friendship, {name}. I want you to have something I found folded inside an old square pamphlet...',
+      },
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Receber a Carta Mística do Valdir',
+            en: "Receive Valdir's Mystic Card",
+          },
+          customActionId: 'valdir_grant_mystic_card',
+          nextNodeId: 'secret_4',
+        },
+      ],
+    },
+    secret_4: {
+      id: 'secret_4',
+      speakerId: 'valdir',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Essa Carta Mística brilha demais para mim — com certeza pertence à sua coleção! Prometo tentar não quebrar o 15º celular hoje... haha!',
+        en: 'That Mystic Card shines way too bright for me—it surely belongs in your collection! I promise to try not to break phone number 15 today... haha!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
 
 
 

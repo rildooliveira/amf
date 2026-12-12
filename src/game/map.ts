@@ -196,7 +196,8 @@ export type PropKind =
   // Morality, Secret Cult & Evangelical Church Props
   | 'portao-pentagrama'
   | 'igreja-evangelica'
-  | 'cult-hooded-figure';
+  | 'cult-hooded-figure'
+  | 'valdir';
 
 export interface WorldArrowEntity {
   id: number;
@@ -264,7 +265,8 @@ export interface NpcEntity {
     | 'npcJoseliaName'
     | 'npcBentoName'
     | 'npcVesperaName'
-    | 'npcMarcosName';
+    | 'npcMarcosName'
+    | 'npcValdirName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -288,7 +290,8 @@ export interface NpcEntity {
     | 'npcJoseliaTitle'
     | 'npcBentoTitle'
     | 'npcVesperaTitle'
-    | 'npcMarcosTitle';
+    | 'npcMarcosTitle'
+    | 'npcValdirTitle';
   x: number;
   y: number;
   homeX: number;
@@ -2825,6 +2828,94 @@ export class GameMap {
       { x: 172, y: 204, radius: 115, color: 'lamp', intensity: 0.34, flickerSpeed: 1.5, phase: 0.8 },
       { x: 468, y: 204, radius: 115, color: 'lamp', intensity: 0.34, flickerSpeed: 1.6, phase: 1.7 }
     );
+
+    // Pre-register Brother Valdir inside Evangelical Church (morning pamphlet prep & evening/post-tantrum prayer)
+    this.addNpcEntity(
+      'npc-valdir-church',
+      'valdir',
+      'valdir',
+      'npcValdirName',
+      'npcValdirTitle',
+      236,
+      160,
+      {
+        patrolSpeed: 14,
+        patrolWaypoints: [
+          { x: 236, y: 160 },
+          { x: 266, y: 162 },
+          { x: 224, y: 166 },
+        ],
+      }
+    );
+  }
+
+  public syncValdirInChurch(present: boolean): void {
+    if (this.id !== 'interior_evangelical_church') return;
+    for (const npc of this.npcs) {
+      if (npc.npcId === 'valdir') {
+        npc.mapId = present ? 'interior_evangelical_church' : 'square';
+        npc.routineState = present ? 'inside' : 'idle';
+      }
+    }
+  }
+
+  public syncValdirInSquare(shouldBeInSquare: boolean, startWalkingAway = false): void {
+    if (this.id !== 'square') return;
+    const T = this.tileSize;
+    const existing = this.npcs.find((n) => n.id === 'npc-valdir-square');
+
+    if (startWalkingAway) {
+      if (!existing || existing.routineState === 'walkingToDoor' || existing.routineState === 'inside') {
+        return;
+      }
+      existing.routineState = 'walkingToDoor';
+      existing.targetInteriorMapId = 'interior_evangelical_church';
+      existing.doorPath = [
+        { x: Math.max(existing.x, 19 * T), y: 15.2 * T },
+        { x: 28 * T, y: 15.2 * T },
+        { x: 35.4 * T, y: 15.2 * T },
+      ];
+      existing.doorPathIndex = 0;
+      existing.patrolWaitTimer = 0;
+      existing.patrolSpeed = 62;
+      if (existing.colliderRef) {
+        const cIdx = this.colliders.indexOf(existing.colliderRef);
+        if (cIdx !== -1) this.colliders.splice(cIdx, 1);
+        existing.colliderRef = undefined;
+      }
+      return;
+    }
+
+    if (shouldBeInSquare) {
+      if (!existing) {
+        // Spawn Valdir circulating near the central plaza gazebo & benches handing out yellow pamphlets!
+        this.addNpcEntity(
+          'npc-valdir-square',
+          'valdir',
+          'valdir',
+          'npcValdirName',
+          'npcValdirTitle',
+          15.2 * T,
+          15.0 * T,
+          {
+            patrolSpeed: 22,
+            interactRadius: 62,
+            patrolWaypoints: [
+              { x: 15.2 * T, y: 15.0 * T },
+              { x: 17.8 * T, y: 15.2 * T },
+              { x: 16.5 * T, y: 16.4 * T },
+              { x: 12.6 * T, y: 15.4 * T },
+            ],
+          }
+        );
+      }
+    } else if (existing && existing.routineState !== 'walkingToDoor') {
+      this.removeNpcByEntityId('npc-valdir-square');
+    }
+  }
+
+  public getValdirEntity(): NpcEntity | null {
+    return this.npcs.find((n) => n.npcId === 'valdir' && n.mapId === this.id) ?? null;
   }
 
   public syncEvangelicalVisitors(showVisitors: boolean): void {

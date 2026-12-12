@@ -16,7 +16,7 @@ import type {
   EquipmentLoadout,
   UnlockedExpansions,
 } from '../equipment';
-import type { SavedGameSummary } from '../saveSystem';
+import type { SavedGameSummary, SaveSlotId, SaveSlotSummary } from '../saveSystem';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 import type { CosmeticsState } from '../cosmeticsRegistry';
 import type { FarmBlueprintId } from '../data/blueprints';
@@ -94,7 +94,14 @@ export type MapId = OutdoorMapId | InteriorMapId;
 export type Language = 'pt-BR' | 'en';
 export type Direction = 'north' | 'south' | 'east' | 'west';
 export type InputMode = 'gamepad' | 'keyboard';
-export type TitleFocus = 'lang-pt' | 'lang-en' | 'continue' | 'play';
+export type TitleFocus =
+  | 'lang-pt'
+  | 'lang-en'
+  | 'slot-1'
+  | 'slot-2'
+  | 'slot-3'
+  | 'continue'
+  | 'play';
 export type PauseOptionId =
   | 'resume'
   | 'achievements'
@@ -515,6 +522,8 @@ export interface GameSnapshot {
   celebrationBanner: CelebrationBannerState | null;
   seenHeartEvents: string[];
   totalGamerscore: number;
+  activeSaveSlot: SaveSlotId;
+  saveSlots: SaveSlotSummary[];
 }
 
 export type ActiveFoodBuffId =

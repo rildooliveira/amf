@@ -198,6 +198,9 @@ export interface SaveGameData {
     cultPactsSigned?: string[];
     /** Continuous season index ((year - 1) * 4 + seasonIdx) of the last Mine Golem flower drop (once every 4 seasons) */
     lastGolemFlowerDropSeason?: number | null;
+    /** Irmão Valdir progression (4-heart Mystic Card secret + pamphlets accepted) */
+    valdirFourHeartUnlocked?: boolean;
+    valdirPamphletsAccepted?: number;
   };
   equipment?: EquipmentLoadout;
   settings?: {
@@ -205,26 +208,83 @@ export interface SaveGameData {
   };
 }
 
+export type SaveSlotId = 1 | 2 | 3;
+export const SAVE_SLOT_IDS: readonly SaveSlotId[] = [1, 2, 3];
+
 export interface SavedGameSummary {
   playerName: string;
   day: number;
   season: SeasonId;
 }
 
-export function hasSavedGame(): boolean {
+export interface SaveSlotSummary {
+  slot: SaveSlotId;
+  occupied: boolean;
+  playerName: string | null;
+  day: number;
+  season: SeasonId;
+  year: number;
+  gold: number;
+  savedAt: string | null;
+}
+
+export function getSaveSlotStorageKey(slot: SaveSlotId): string {
+  return `${SAVE_STORAGE_KEY}_slot_${slot}`;
+}
+
+/**
+ * Seamlessly migrates any legacy single-slot `amf_save_v1` entry into Slot 1
+ * if Slot 1 has not yet been populated.
+ */
+function ensureLegacySlotMigrated(): void {
   try {
-    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as Partial<SaveGameData>;
-    return typeof parsed === 'object' && parsed !== null && typeof parsed.version === 'number';
+    const slot1Key = getSaveSlotStorageKey(1);
+    if (!window.localStorage.getItem(slot1Key)) {
+      const legacyRaw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+      if (legacyRaw && parseSaveJson(legacyRaw)) {
+        window.localStorage.setItem(slot1Key, legacyRaw);
+      }
+    }
+  } catch {
+    // Ignore storage access restrictions
+  }
+}
+
+export function hasSavedGame(slot?: SaveSlotId): boolean {
+  ensureLegacySlotMigrated();
+  try {
+    const slotsToCheck: readonly SaveSlotId[] = slot ? [slot] : SAVE_SLOT_IDS;
+    for (const s of slotsToCheck) {
+      const raw = window.localStorage.getItem(getSaveSlotStorageKey(s));
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as Partial<SaveGameData>;
+      if (typeof parsed === 'object' && parsed !== null && typeof parsed.version === 'number') {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }
 }
 
-export function getSavedGameSummary(fallbackLanguage: Language = 'pt-BR'): SavedGameSummary | null {
-  const saved = loadFromLocalStorage();
-  if (!saved) return null;
+export function getSaveSlotSummary(
+  slot: SaveSlotId,
+  fallbackLanguage: Language = 'pt-BR'
+): SaveSlotSummary {
+  const saved = loadFromLocalStorage(slot);
+  if (!saved) {
+    return {
+      slot,
+      occupied: false,
+      playerName: null,
+      day: 1,
+      season: 'spring',
+      year: 1,
+      gold: 0,
+      savedAt: null,
+    };
+  }
   const lang = saved.language ?? fallbackLanguage;
   const defaultName = lang === 'pt-BR' ? 'Aventureiro' : 'Adventurer';
   const name =
@@ -232,28 +292,77 @@ export function getSavedGameSummary(fallbackLanguage: Language = 'pt-BR'): Saved
       ? saved.playerName.trim()
       : defaultName;
   return {
+    slot,
+    occupied: true,
     playerName: name,
     day: saved.time?.day ?? 1,
     season: saved.time?.season ?? 'spring',
+    year: saved.time?.year ?? 1,
+    gold: Math.max(0, Math.round(saved.economy?.gold ?? 0)),
+    savedAt: saved.savedAt ?? null,
   };
 }
 
-export function saveToLocalStorage(data: SaveGameData): boolean {
+export function getAllSaveSlotSummaries(fallbackLanguage: Language = 'pt-BR'): SaveSlotSummary[] {
+  ensureLegacySlotMigrated();
+  return SAVE_SLOT_IDS.map((slot) => getSaveSlotSummary(slot, fallbackLanguage));
+}
+
+export function getMostRecentOccupiedSlot(fallbackLanguage: Language = 'pt-BR'): SaveSlotId | null {
+  const summaries = getAllSaveSlotSummaries(fallbackLanguage).filter((s) => s.occupied);
+  if (summaries.length === 0) return null;
+  summaries.sort((a, b) => {
+    const ta = a.savedAt ? Date.parse(a.savedAt) : 0;
+    const tb = b.savedAt ? Date.parse(b.savedAt) : 0;
+    return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+  });
+  return summaries[0].slot;
+}
+
+export function getSavedGameSummary(
+  fallbackLanguage: Language = 'pt-BR',
+  slot?: SaveSlotId
+): SavedGameSummary | null {
+  const targetSlot = slot ?? getMostRecentOccupiedSlot(fallbackLanguage) ?? 1;
+  const info = getSaveSlotSummary(targetSlot, fallbackLanguage);
+  if (!info.occupied || !info.playerName) return null;
+  return {
+    playerName: info.playerName,
+    day: info.day,
+    season: info.season,
+  };
+}
+
+export function saveToLocalStorage(data: SaveGameData, slot: SaveSlotId = 1): boolean {
   try {
-    window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data));
+    window.localStorage.setItem(getSaveSlotStorageKey(slot), JSON.stringify(data));
     return true;
   } catch {
     return false;
   }
 }
 
-export function loadFromLocalStorage(): SaveGameData | null {
+export function loadFromLocalStorage(slot: SaveSlotId = 1): SaveGameData | null {
+  ensureLegacySlotMigrated();
   try {
-    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getSaveSlotStorageKey(slot));
     if (!raw) return null;
     return parseSaveJson(raw);
   } catch {
     return null;
+  }
+}
+
+export function deleteSaveSlot(slot: SaveSlotId): boolean {
+  ensureLegacySlotMigrated();
+  try {
+    window.localStorage.removeItem(getSaveSlotStorageKey(slot));
+    if (slot === 1) {
+      window.localStorage.removeItem(SAVE_STORAGE_KEY);
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -276,13 +385,13 @@ export function parseSaveJson(rawText: string): SaveGameData | null {
   }
 }
 
-export function exportSaveToJsonFile(data: SaveGameData): void {
+export function exportSaveToJsonFile(data: SaveGameData, slot: SaveSlotId = 1): void {
   const json = JSON.stringify(data, null, 2);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `aventura_magica_fazenda_save_d${data.time.day}.json`;
+  a.download = `aventura_magica_fazenda_slot${slot}_d${data.time.day}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -1349,6 +1349,97 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
     'Valentin pinta os retratos da vila e encontra na Fazenda e nas festas com Samira inspiração para suas telas mais vibrantes.',
     'Valentin paints village portraits and finds in your Farm and Samira’s gatherings inspiration for his most vibrant canvases.'
   ),
+  valdir: {
+    npcId: 'valdir',
+    secretFavorites: ['food_cha_bruma', 'food_clara_bread', 'food_torta_frutas'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — O Panfleteiro da Praça', en: 'Ch. I — The Square Pamphleteer' },
+        body: {
+          'pt-BR':
+            'Irmão Valdir prepara maços de panfletos amarelos na Igreja Evangélica pela manhã e passa as tardes na Praça Central alertando o vale sobre salvação, Terra Plana e conspirações da Bruma.',
+          en: 'Brother Valdir prepares stacks of yellow flyers at the Evangelical Church in the morning and spends afternoons in Central Square warning the valley about salvation, Flat Earth, and Mist conspiracies.',
+        },
+        connectionTag: { 'pt-BR': 'Igreja Evangélica · Praça Central (13h–18h)', en: 'Evangelical Church · Central Square (13:00–18:00)' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 3,
+        title: { 'pt-BR': 'Cap. II — Pavio Curto & Celulares Quebrados', en: 'Ch. II — Short Fuse & Broken Phones' },
+        body: {
+          'pt-BR':
+            'Sempre que alguém recusa seus folhetos, Valdir explode de raiva e espatifa o celular no chão antes de correr para a Igreja Evangélica buscando acalmar o coração.',
+          en: 'Whenever someone refuses his flyers, Valdir blows his top and smashes his phone on the ground before storming back to the Evangelical Church to calm his heart.',
+        },
+        connectionTag: { 'pt-BR': 'Segredo: Adora Chá da Bruma', en: 'Secret: Loves Mist Tea' },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 5,
+        title: { 'pt-BR': 'Cap. III — Solidão e os 14 Celulares', en: 'Ch. III — Loneliness & 14 Phones' },
+        body: {
+          'pt-BR':
+            'Ao conquistar sua confiança (4+ corações), Valdir revela que perdeu o emprego na cidade grande e se sentiu tão sozinho que buscou respostas em vídeos mirabolantes — confessando já ter quebrado 14 celulares e guardando uma Carta Mística num panfleto antigo!',
+          en: 'Upon earning his trust (4+ hearts), Valdir reveals he lost his big-city job and felt so lonely he spiraled into wild conspiracy videos—confessing to breaking 14 cell phones and keeping a Mystic Card tucked inside an old flyer!',
+        },
+        connectionTag: { 'pt-BR': 'Recompensa 4♥: 1 Carta Mística', en: '4♥ Reward: 1 Mystic Card' },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 9,
+        title: { 'pt-BR': 'Cap. IV — Paz Além das Teorias', en: 'Ch. IV — Peace Beyond Theories' },
+        body: {
+          'pt-BR':
+            'Com uma amizade sincera e xícaras de Chá da Bruma, Valdir finalmente redescobre a calma na comunidade da Igreja Evangélica e até ri dos próprios panfletos.',
+          en: 'With genuine friendship and warm cups of Mist Tea, Valdir finally rediscovers calm within the Evangelical Church community and even laughs at his own flyers.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_valdir_2',
+        npcId: 'valdir',
+        minHearts: 2,
+        title: { 'pt-BR': 'Chá Para os Nervos', en: 'Tea For Frayed Nerves' },
+        description: {
+          'pt-BR': 'Entregue 1 Chá da Bruma ao Irmão Valdir para ajudar a acalmar seus nervos.',
+          en: 'Bring 1 Mist Tea to Brother Valdir to help soothe his frayed nerves.',
+        },
+        requiredItemId: 'food_cha_bruma',
+        requiredQty: 1,
+        rewardGold: 180,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Valdir toma um gole quente e respira fundo pela primeira vez na semana!',
+          en: 'Valdir takes a warm sip and breathes deeply for the first time all week!',
+        },
+      },
+      {
+        id: 'quest_valdir_4',
+        npcId: 'valdir',
+        minHearts: 4,
+        title: { 'pt-BR': 'Lanche de Casa', en: 'Taste of Home' },
+        description: {
+          'pt-BR': 'Traga 1 Torta de Frutas Silvestres que lembre ao Valdir a mesa de família.',
+          en: 'Bring 1 Wild Berry Pie to remind Valdir of warm family meals back home.',
+        },
+        requiredItemId: 'food_torta_frutas',
+        requiredQty: 1,
+        rewardGold: 320,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Os olhos de Valdir se enchem de gratidão: "Isso tem gosto de lar de verdade..."',
+          en: 'Valdir’s eyes well up with gratitude: "This tastes like a real home..."',
+        },
+      },
+    ],
+  },
 };
 
 function createStandardNpcRecord(

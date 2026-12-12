@@ -14,12 +14,14 @@ import {
   Keyboard,
   Moon,
   Pause,
+  Save,
   Scale,
   Shield,
   Sparkles,
   Sun,
   Sword,
   Ticket,
+  Trash2,
   Trophy,
   Zap,
 } from 'lucide-react';
@@ -136,6 +138,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     vespera: null,
     marcos: null,
     shadow_merchant: null,
+    valdir: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -410,6 +413,12 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   celebrationBanner: null,
   seenHeartEvents: [],
   totalGamerscore: 0,
+  activeSaveSlot: 1,
+  saveSlots: [
+    { slot: 1, occupied: false, playerName: null, day: 1, season: 'spring', year: 1, gold: 0, savedAt: null },
+    { slot: 2, occupied: false, playerName: null, day: 1, season: 'spring', year: 1, gold: 0, savedAt: null },
+    { slot: 3, occupied: false, playerName: null, day: 1, season: 'spring', year: 1, gold: 0, savedAt: null },
+  ],
 };
 
 export default function App() {
@@ -418,6 +427,7 @@ export default function App() {
   const engineRef = useRef<GameEngine | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(INITIAL_SNAPSHOT);
   const [titleAchievementsOpen, setTitleAchievementsOpen] = useState(false);
+  const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<1 | 2 | 3 | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -608,7 +618,7 @@ export default function App() {
                   {t.gameSubtitle}
                 </p>
 
-                <div className="parchment-frame w-full max-w-[min(100%,410px)] p-4 sm:p-5 flex flex-col gap-3.5">
+                <div className="parchment-frame w-full max-w-[min(100%,460px)] p-3.5 sm:p-4 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between text-[#D9B45B] font-pixel tracking-wide text-xs sm:text-sm">
                     <span>{t.selectLanguage}</span>
                     <span className="text-[#EFE4CE]/75 font-pixel text-[11px] sm:text-xs">
@@ -616,14 +626,14 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       data-focused={snapshot.titleFocus === 'lang-pt'}
                       aria-pressed={snapshot.language === 'pt-BR'}
                       onMouseEnter={() => engineRef.current?.setTitleFocus('lang-pt')}
-                      onClick={() => engineRef.current?.selectLanguage('pt-BR', 'play')}
-                      className="parchment-button cursor-pointer px-3 py-2.5 min-h-[42px] flex items-center justify-center gap-2 font-pixel text-sm sm:text-base whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#D9B45B]"
+                      onClick={() => engineRef.current?.selectLanguage('pt-BR', `slot-${snapshot.activeSaveSlot}`)}
+                      className="parchment-button cursor-pointer px-3 py-2 min-h-[38px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#D9B45B]"
                     >
                       <span
                         className={`text-xs ${
@@ -641,8 +651,8 @@ export default function App() {
                       data-focused={snapshot.titleFocus === 'lang-en'}
                       aria-pressed={snapshot.language === 'en'}
                       onMouseEnter={() => engineRef.current?.setTitleFocus('lang-en')}
-                      onClick={() => engineRef.current?.selectLanguage('en', 'play')}
-                      className="parchment-button cursor-pointer px-3 py-2.5 min-h-[42px] flex items-center justify-center gap-2 font-pixel text-sm sm:text-base whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#D9B45B]"
+                      onClick={() => engineRef.current?.selectLanguage('en', `slot-${snapshot.activeSaveSlot}`)}
+                      className="parchment-button cursor-pointer px-3 py-2 min-h-[38px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#D9B45B]"
                     >
                       <span
                         className={`text-xs ${
@@ -656,45 +666,178 @@ export default function App() {
                     </button>
                   </div>
 
-                  {snapshot.hasSavedGame && (
-                    <button
-                      type="button"
-                      data-focused={snapshot.titleFocus === 'continue'}
-                      onMouseEnter={() => engineRef.current?.setTitleFocus('continue')}
-                      onClick={() => engineRef.current?.continueSavedGame()}
-                      className="parchment-cta cursor-pointer w-full py-2 px-5 min-h-[46px] flex flex-col items-center justify-center gap-0.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#EFE4CE]"
-                    >
-                      <span className="font-gothic font-bold tracking-wider text-base sm:text-lg leading-tight">
-                        {t.titleContinueButton}
-                      </span>
-                      {snapshot.savedGameSummary && (
-                        <span className="font-pixel text-[10px] sm:text-[11px] text-[#EFE4CE]/90 tracking-wide leading-none">
-                          {snapshot.savedGameSummary.playerName} ·{' '}
-                          {t.seasons[snapshot.savedGameSummary.season]}, {t.dayLabel}{' '}
-                          {snapshot.savedGameSummary.day}
+                  {/* 3 Independent Save Slots (auto-saved at end of day upon sleeping) */}
+                  <div className="flex flex-col gap-1.5 pt-0.5">
+                    <div className="flex items-center justify-between text-[11px] font-pixel">
+                      <span className="inline-flex items-center gap-1.5 text-[#D9B45B]">
+                        <Save className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>
+                          {snapshot.language === 'pt-BR' ? 'Slots de Salvamento (3)' : 'Save Slots (3)'}
                         </span>
-                      )}
-                    </button>
-                  )}
+                      </span>
+                      <span className="text-[#EFE4CE]/65 text-[10px]">
+                        {snapshot.language === 'pt-BR' ? 'Salva ao dormir' : 'Saves on sleep'}
+                      </span>
+                    </div>
 
-                  <button
-                    type="button"
-                    data-focused={snapshot.titleFocus === 'play'}
-                    onMouseEnter={() => engineRef.current?.setTitleFocus('play')}
-                    onClick={() => engineRef.current?.startGame()}
-                    className={`${
-                      snapshot.hasSavedGame ? 'parchment-button' : 'parchment-cta'
-                    } cursor-pointer w-full py-2.5 px-5 min-h-[44px] flex items-center justify-center gap-2.5 font-gothic font-bold tracking-wider text-base sm:text-lg whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#EFE4CE]`}
-                  >
-                    <span>
-                      {snapshot.hasSavedGame ? t.titleNewGameButton : t.playButton}
-                    </span>
-                  </button>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {snapshot.saveSlots.map((slotInfo) => {
+                        const isSelected = snapshot.activeSaveSlot === slotInfo.slot;
+                        const isFocused = snapshot.titleFocus === `slot-${slotInfo.slot}`;
+                        return (
+                          <div
+                            key={slotInfo.slot}
+                            data-focused={isFocused}
+                            onMouseEnter={() => engineRef.current?.setTitleFocus(`slot-${slotInfo.slot}`)}
+                            onClick={() => {
+                              setConfirmDeleteSlot(null);
+                              engineRef.current?.selectSaveSlot(slotInfo.slot);
+                            }}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setConfirmDeleteSlot(null);
+                                engineRef.current?.selectSaveSlot(slotInfo.slot);
+                              }
+                            }}
+                            className={`relative cursor-pointer p-2 text-left border transition-colors flex flex-col justify-between min-h-[64px] ${
+                              isSelected || isFocused
+                                ? 'bg-[#352B23] border-2 border-[#D9B45B] shadow-[inset_0_0_8px_rgba(217,180,91,0.28)]'
+                                : 'bg-[#1D1816]/90 border border-[#4A3528] hover:border-[#D9B45B]/60'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`font-pixel text-[10px] font-bold ${
+                                  isSelected ? 'text-[#D9B45B]' : 'text-[#EFE4CE]/75'
+                                }`}
+                              >
+                                SLOT {slotInfo.slot}
+                              </span>
+                              {slotInfo.occupied && (
+                                <button
+                                  type="button"
+                                  aria-label={
+                                    snapshot.language === 'pt-BR'
+                                      ? `Apagar Slot ${slotInfo.slot}`
+                                      : `Delete Slot ${slotInfo.slot}`
+                                  }
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    engineRef.current?.selectSaveSlot(slotInfo.slot);
+                                    setConfirmDeleteSlot(slotInfo.slot);
+                                  }}
+                                  className="p-0.5 text-[#EFE4CE]/55 hover:text-[#E55B6C] cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            {slotInfo.occupied ? (
+                              <div className="mt-1 flex flex-col gap-0.5 min-w-0">
+                                <span className="font-ui font-bold text-[11px] text-[#EFE4CE] truncate leading-tight">
+                                  {slotInfo.playerName}
+                                </span>
+                                <span className="font-pixel text-[9px] text-[#3FE0A0] leading-tight truncate">
+                                  {t.seasons[slotInfo.season]} · D{slotInfo.day}
+                                </span>
+                                <span className="font-pixel text-[9px] text-[#D9B45B] tabular-nums leading-tight">
+                                  {slotInfo.gold}g
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="mt-2 font-pixel text-[10px] text-[#EFE4CE]/45 italic">
+                                {snapshot.language === 'pt-BR' ? 'Vazio' : 'Empty'}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {confirmDeleteSlot !== null && (
+                      <div className="bg-[#2B1718] border border-[#C94A5A] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-ui">
+                        <span className="text-[#EFE4CE]">
+                          {snapshot.language === 'pt-BR'
+                            ? `Apagar o Slot ${confirmDeleteSlot}?`
+                            : `Erase Slot ${confirmDeleteSlot}?`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              engineRef.current?.deleteSaveSlotById(confirmDeleteSlot);
+                              setConfirmDeleteSlot(null);
+                            }}
+                            className="cursor-pointer px-2 py-0.5 bg-[#9E2A2B] border border-[#E55B6C] text-[#EFE4CE] font-pixel text-[10px]"
+                          >
+                            {snapshot.language === 'pt-BR' ? 'Apagar' : 'Erase'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSlot(null)}
+                            className="cursor-pointer px-2 py-0.5 bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/85 font-pixel text-[10px]"
+                          >
+                            {snapshot.language === 'pt-BR' ? 'Cancelar' : 'Cancel'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {(() => {
+                    const activeSlot =
+                      snapshot.saveSlots.find((s) => s.slot === snapshot.activeSaveSlot) ??
+                      snapshot.saveSlots[0];
+                    const activeOccupied = Boolean(activeSlot?.occupied);
+                    return (
+                      <>
+                        {activeOccupied && (
+                          <button
+                            type="button"
+                            data-focused={snapshot.titleFocus === 'continue'}
+                            onMouseEnter={() => engineRef.current?.setTitleFocus('continue')}
+                            onClick={() => engineRef.current?.continueSavedGame(snapshot.activeSaveSlot)}
+                            className="parchment-cta cursor-pointer w-full py-2 px-5 min-h-[44px] flex flex-col items-center justify-center gap-0.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#EFE4CE]"
+                          >
+                            <span className="font-gothic font-bold tracking-wider text-sm sm:text-base leading-tight">
+                              {t.titleContinueButton} · Slot {snapshot.activeSaveSlot}
+                            </span>
+                            <span className="font-pixel text-[10px] sm:text-[11px] text-[#EFE4CE]/90 tracking-wide leading-none">
+                              {activeSlot.playerName} · {t.seasons[activeSlot.season]}, {t.dayLabel}{' '}
+                              {activeSlot.day}
+                            </span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          data-focused={snapshot.titleFocus === 'play'}
+                          onMouseEnter={() => engineRef.current?.setTitleFocus('play')}
+                          onClick={() => engineRef.current?.startGame(snapshot.activeSaveSlot)}
+                          className={`${
+                            activeOccupied ? 'parchment-button' : 'parchment-cta'
+                          } cursor-pointer w-full py-2 px-5 min-h-[40px] flex items-center justify-center gap-2 font-gothic font-bold tracking-wider text-sm sm:text-base whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#EFE4CE]`}
+                        >
+                          <span>
+                            {activeOccupied
+                              ? snapshot.language === 'pt-BR'
+                                ? `Novo Jogo (Sobrescrever Slot ${snapshot.activeSaveSlot})`
+                                : `New Game (Overwrite Slot ${snapshot.activeSaveSlot})`
+                              : `${t.titleNewGameButton} · Slot ${snapshot.activeSaveSlot}`}
+                          </span>
+                        </button>
+                      </>
+                    );
+                  })()}
 
                   <button
                     type="button"
                     onClick={() => setTitleAchievementsOpen(true)}
-                    className="parchment-button cursor-pointer w-full py-1.5 px-4 min-h-[34px] flex items-center justify-center gap-2 font-pixel text-xs text-[#D9B45B] hover:border-[#D9B45B] whitespace-nowrap shrink-0"
+                    className="parchment-button cursor-pointer w-full py-1.5 px-4 min-h-[32px] flex items-center justify-center gap-2 font-pixel text-xs text-[#D9B45B] hover:border-[#D9B45B] whitespace-nowrap shrink-0"
                   >
                     <Trophy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span className="tabular-nums">
@@ -704,7 +847,7 @@ export default function App() {
                   </button>
                 </div>
 
-                <p className="mt-4 font-pixel text-[#EFE4CE]/90 text-[clamp(0.65rem,1.05vw,0.82rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] tracking-wide">
+                <p className="mt-3 font-pixel text-[#EFE4CE]/90 text-[clamp(0.65rem,1.05vw,0.82rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] tracking-wide">
                   {isXbox ? t.titleHintXbox : t.titleHintKeyboard}
                 </p>
               </section>

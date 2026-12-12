@@ -325,6 +325,8 @@ export interface TranslationDictionary {
   npcVesperaTitle: string;
   npcMarcosName: string;
   npcMarcosTitle: string;
+  npcValdirName: string;
+  npcValdirTitle: string;
   locationCatacombsName: string;
   locationSwampName: string;
   locationWitchCabinName: string;
@@ -934,6 +936,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcVesperaTitle: 'Herbalista do Pântano',
     npcMarcosName: 'Engenheiro Marcos',
     npcMarcosTitle: 'Engenheiro & Construtor de Cinzaverde',
+    npcValdirName: 'Irmão Valdir',
+    npcValdirTitle: 'Panfleteiro da Praça · Igreja Evangélica',
     locationCatacombsName: 'Catacumbas de Cinzaverde',
     locationSwampName: 'Pântano da Bruma',
     locationWitchCabinName: 'Cabana da Bruxa Vespera',
@@ -1537,6 +1541,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcVesperaTitle: 'Swamp Herbalist',
     npcMarcosName: 'Engineer Marcos',
     npcMarcosTitle: 'Cinzaverde Engineer & Builder',
+    npcValdirName: 'Brother Valdir',
+    npcValdirTitle: 'Square Pamphleteer · Evangelical Church',
     locationCatacombsName: 'Cinzaverde Catacombs',
     locationSwampName: 'Mist Swamp',
     locationWitchCabinName: "Witch Vespera's Cabin",

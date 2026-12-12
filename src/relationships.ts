@@ -27,7 +27,8 @@ export type NpcId =
   | 'bento'
   | 'vespera'
   | 'marcos'
-  | 'shadow_merchant';
+  | 'shadow_merchant'
+  | 'valdir';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -476,6 +477,21 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
       en: 'Mysterious hooded dealer operating beneath the Urban Sewer arch. Sells forbidden potions, rare Mist seeds, and occult relics while guarding deep ties to Cinzaverde’s past.',
     },
   },
+  valdir: {
+    id: 'valdir',
+    gender: 'male',
+    romanceEligible: false,
+    names: { 'pt-BR': 'Irmão Valdir', en: 'Brother Valdir' },
+    roles: {
+      'pt-BR': 'Panfleteiro da Praça · Igreja Evangélica',
+      en: 'Square Pamphleteer · Evangelical Church',
+    },
+    bio: {
+      'pt-BR':
+        'Frequentador fervoroso da Igreja Evangélica que passa as tardes na Praça Central distribuindo panfletos amarelos sobre salvação, Terra Plana e teorias da Bruma. Tem pavio curto com recusas, mas esconde um coração solitário que adora Chá da Bruma e pão caseiro.',
+      en: 'Fervent Evangelical Church regular who spends afternoons in Central Square handing out yellow flyers on salvation, Flat Earth, and Mist conspiracies. Short-tempered when refused, yet hides a lonely heart that loves Mist Tea and warm homemade bread.',
+    },
+  },
 };
 
 export function isRomanceCompatible(_playerGender: GenderId, npcId: NpcId): boolean {
@@ -514,6 +530,7 @@ export function evaluateGiftPreference(
     sofia: ['fish_salmao_real', 'fish_cavala_mar', 'crop_wall_strawberry'],
     arthur: ['relic_fossil_bruma', 'crop_ash_fennel', 'food_cha_bruma'],
     valentin: ['flower_rosa_noturna', 'flower_mist_lotus', 'food_royal_mead'],
+    valdir: ['food_cha_bruma', 'food_clara_bread', 'food_torta_frutas'],
   };
   const secretFavs = favoriteMap[npcId];
   if (secretFavs && secretFavs.includes(itemId)) {
@@ -555,6 +572,7 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     vespera: value,
     marcos: value,
     shadow_merchant: value,
+    valdir: value,
   };
 }
 

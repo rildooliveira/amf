@@ -115,6 +115,13 @@ export class Renderer {
   private currentToolLevels: ToolUpgradeLevels | null = null;
   private currentEquippedItemId: ItemId | null = null;
   private currentPentagramKeyUnlocked = false;
+  private currentValdirAnim: {
+    birraFrame: 0 | 1 | 2 | 3 | null;
+    bubbleText: string | null;
+    bubbleX: number;
+    bubbleY: number;
+    huffSteam: boolean;
+  } | null = null;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -1102,6 +1109,14 @@ export class Renderer {
       // Hidden Morality: Atmospheric Night Apparitions & Pentagram Sewer Gate state
       ambientApparitions?: AmbientApparition[];
       pentagramKeyUnlocked?: boolean;
+      // Brother Valdir special animation & comical speech bubble state
+      valdirAnim?: {
+        birraFrame: 0 | 1 | 2 | 3 | null;
+        bubbleText: string | null;
+        bubbleX: number;
+        bubbleY: number;
+        huffSteam: boolean;
+      } | null;
     }
   ): void {
     const ctx = this.ctx;
@@ -1127,6 +1142,7 @@ export class Renderer {
     this.currentEquippedItemId = stage11b2?.equippedItemId ?? null;
     this.currentLanguage = stage11b2?.language ?? 'pt-BR';
     this.currentPentagramKeyUnlocked = stage11b2?.pentagramKeyUnlocked ?? false;
+    this.currentValdirAnim = stage11b2?.valdirAnim ?? null;
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -2032,6 +2048,22 @@ export class Renderer {
         toHdX(nearNpcPrompt.x),
         toHdY(nearNpcPrompt.y - 54 + bob),
         nearNpcPrompt.text
+      );
+    }
+
+    // Brother Valdir periodic comical speech bubbles in Central Square (or tantrum huff mutter)
+    const valdirBubble = stage11b2?.valdirAnim;
+    if (
+      gameState === 'PLAYING' &&
+      valdirBubble?.bubbleText &&
+      (!nearNpcPrompt || Math.hypot(nearNpcPrompt.x - valdirBubble.bubbleX, nearNpcPrompt.y - valdirBubble.bubbleY) > 48)
+    ) {
+      const bob = Math.sin(time * 4.2) * 1.6;
+      this.drawNpcSpeechBalloon(
+        ctx,
+        toHdX(valdirBubble.bubbleX),
+        toHdY(valdirBubble.bubbleY - 58 + bob),
+        valdirBubble.bubbleText
       );
     }
 
@@ -3911,6 +3943,9 @@ export class Renderer {
           prop.x * 0.04,
           npcEntity
         );
+        break;
+      case 'valdir':
+        this.drawValdirSprite(ctx, prop.x, prop.y, time, npcEntity);
         break;
       case 'tumba-catacumba': {
         const tombImg = this.assets.getImage('propTumbaCatacumba');
@@ -14319,6 +14354,94 @@ export class Renderer {
         }
       }
       ctx.restore();
+    }
+  }
+
+  /**
+   * Renders Brother Valdir using valdir_sheet.png (4x4) for normal walking/idle,
+   * and seamlessly switches to valdir_birra_celular_sheet.png (4-frame horizontal strip)
+   * when offering a pamphlet (frame 0) or throwing his 3x phone-slam tantrum (frames 1 -> 2 -> 3)!
+   */
+  private drawValdirSprite(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number,
+    npc?: NpcEntity
+  ): void {
+    const birraFrame = this.currentValdirAnim?.birraFrame ?? null;
+    const birraImg = birraFrame !== null ? this.assets.getImage('npcValdirBirraSheet') : null;
+    if (birraFrame !== null && birraImg && birraImg.naturalWidth > 0) {
+      const drawSize = this.currentRenderIsIndoor ? 74 : 58;
+      const footX = Math.round(x + 18);
+      const footY = Math.round(y + 47);
+
+      // Grounded shadow
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(footX, footY, this.currentRenderIsIndoor ? 15 : 12.5, 4.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const frameW = Math.floor(birraImg.naturalWidth / 4);
+      const frameH = birraImg.naturalHeight;
+      const shakeX =
+        birraFrame === 1
+          ? Math.round(Math.sin(time * 48) * 1.8)
+          : birraFrame === 2
+          ? Math.round(Math.sin(time * 62) * 2.4)
+          : 0;
+      const drawX = Math.round(footX - drawSize * 0.5) + shakeX;
+      const drawY = Math.round(footY - drawSize + 3);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        birraImg,
+        birraFrame * frameW,
+        0,
+        frameW,
+        frameH,
+        drawX,
+        drawY,
+        drawSize,
+        drawSize
+      );
+
+      // Extra cartoon anger steam puffs rising from Valdir's head during Frame 3 (huff)
+      if (birraFrame === 3 || this.currentValdirAnim?.huffSteam) {
+        const puffPhase = (time * 2.4) % 1;
+        const puffAlpha = Math.max(0, 0.78 * (1 - puffPhase));
+        ctx.fillStyle = `rgba(245, 240, 232, ${puffAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(footX - 10, drawY + 6 - puffPhase * 16, 4 + puffPhase * 3, 0, Math.PI * 2);
+        ctx.arc(footX + 10, drawY + 8 - ((puffPhase + 0.5) % 1) * 16, 3.5 + puffPhase * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Standard 4x4 walk/idle spritesheet (valdir_sheet.png)
+    const drewSheet = this.drawNpcSheetSprite(
+      ctx,
+      'npcValdirSheet',
+      'npcValdirSheet',
+      x,
+      y,
+      time,
+      x * 0.04,
+      npc
+    );
+    if (!drewSheet) {
+      // Crisp fallback sprite holding yellow pamphlets
+      const footX = Math.round(x + 18);
+      const footY = Math.round(y + 47);
+      ctx.fillStyle = '#354A66';
+      ctx.fillRect(footX - 8, footY - 26, 16, 20);
+      ctx.fillStyle = '#DEAC84';
+      ctx.fillRect(footX - 6, footY - 38, 12, 12);
+      ctx.fillStyle = '#E8C547';
+      ctx.fillRect(footX + 6, footY - 22, 6, 8);
     }
   }
 }
