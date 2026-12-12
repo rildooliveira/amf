@@ -23,7 +23,9 @@ export type InteriorFloorTheme =
   | 'witch_wood'
   | 'museum_marble'
   | 'engineer_workshop'
-  | 'petshop_wood';
+  | 'petshop_wood'
+  | 'cult_obsidian'
+  | 'evangelical_wood';
 
 export interface BuildingDoorZone {
   id: string;
@@ -91,6 +93,8 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_museum',
   'interior_engineer',
   'interior_petshop',
+  'interior_cult_hall',
+  'interior_evangelical_church',
 ];
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
@@ -166,8 +170,8 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     spawnY: 274,
     exitMatRect: { x: 290, y: 286, w: 60, h: 38 },
     returnMap: 'gym',
-    returnX: 15 * T,
-    returnY: 10.2 * T,
+    returnX: 9 * T,
+    returnY: 9.8 * T,
     wallMain: '#3C3230',
     wallTrim: '#9E2A2B',
     ambientR: 46,
@@ -667,6 +671,58 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientR: 46,
     ambientG: 42,
     ambientB: 32,
+    ambientAlpha: 0.02,
+  },
+  interior_cult_hall: {
+    id: 'interior_cult_hall',
+    names: {
+      'pt-BR': 'Santuário Secreto da Seita',
+      en: 'Secret Cult Sanctuary',
+    },
+    floorTheme: 'cult_obsidian',
+    bgAssetKey: 'interiorSeitaDemonioHd',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 294,
+    exitMatRect: { x: 280, y: 316, w: 80, h: 40 },
+    returnMap: 'sewers',
+    returnX: 21 * T,
+    returnY: 7.4 * T,
+    wallMain: '#1A0D12',
+    wallTrim: '#C92A3E',
+    ambientR: 48,
+    ambientG: 8,
+    ambientB: 16,
+    ambientAlpha: 0.08,
+  },
+  interior_evangelical_church: {
+    id: 'interior_evangelical_church',
+    names: {
+      'pt-BR': 'Igreja Evangélica de Cinzaverde',
+      en: 'Cinzaverde Evangelical Church',
+    },
+    floorTheme: 'evangelical_wood',
+    bgAssetKey: 'interiorIgrejaEvangelicaHd',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 292,
+    exitMatRect: { x: 282, y: 314, w: 76, h: 40 },
+    returnMap: 'gym',
+    returnX: 20.5 * T,
+    returnY: 9.8 * T,
+    wallMain: '#4A3828',
+    wallTrim: '#E8C97A',
+    ambientR: 60,
+    ambientG: 50,
+    ambientB: 34,
     ambientAlpha: 0.02,
   },
 };

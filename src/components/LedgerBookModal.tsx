@@ -731,6 +731,8 @@ export function LedgerBookModal({
                   )
                 : null;
 
+            const isBrokenTool = toolDur !== undefined && toolDur <= 0;
+
             return (
               <button
                 key={idx}
@@ -738,7 +740,11 @@ export function LedgerBookModal({
                 onClick={() => handleSlotClick(idx)}
                 onDoubleClick={() => onEquipItem(idx)}
                 className={`relative cursor-pointer p-2 min-h-[54px] sm:min-h-[64px] flex flex-col items-center justify-center transition-colors ${
-                  isSwapSource
+                  isBrokenTool
+                    ? isFocused
+                      ? 'bg-[#3A1717] border-2 border-[#FF4D4D] shadow-[inset_0_0_10px_rgba(255,77,77,0.45)]'
+                      : 'bg-[#2B1414] border border-[#E85C5C] hover:border-[#FF7070]'
+                    : isSwapSource
                     ? 'bg-[#1D3228] border-2 border-[#3FE0A0] shadow-[inset_0_0_10px_rgba(63,224,160,0.4)]'
                     : isFocused
                     ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
@@ -751,7 +757,7 @@ export function LedgerBookModal({
               >
                 {isInHotbar && (
                   <span
-                    className={`absolute top-1 left-1.5 font-pixel text-[9px] leading-none tabular-nums ${
+                    className={`absolute top-1 left-1.5 font-num text-[9px] leading-none tabular-nums ${
                       isActiveHotbar ? 'text-[#D9B45B] font-bold' : 'text-[#EFE4CE]/55'
                     }`}
                   >
@@ -762,12 +768,12 @@ export function LedgerBookModal({
                 {slot.id &&
                   ITEM_CATALOG[slot.id].energyRestore !== null &&
                   (slot.quantity ?? 0) > 0 && (
-                    <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
+                    <span className="absolute top-1 right-1.5 font-num text-[9px] leading-none text-[#3FE0A0]">
                       +E
                     </span>
                   )}
                 {slot.kind === 'fertilizer' && (slot.quantity ?? 0) > 0 && (
-                  <span className="absolute top-1 right-1.5 font-pixel text-[9px] leading-none text-[#3FE0A0]">
+                  <span className="absolute top-1 right-1.5 font-num text-[9px] leading-none text-[#3FE0A0]">
                     +{slot.id ? ITEM_CATALOG[slot.id].growthBonusDays ?? 1 : 1}
                     {t.daysUnit}
                   </span>
@@ -779,17 +785,31 @@ export function LedgerBookModal({
                 )}
 
                 {slot.id ? (
-                  <HotbarItemIcon
-                    itemId={slot.id}
-                    toolLevel={toolLvl}
-                    className="w-7 h-7 sm:w-8 sm:h-8 pixel-canvas"
-                  />
+                  <div className={isBrokenTool ? 'opacity-55 saturate-50 hue-rotate-[-25deg]' : ''}>
+                    <HotbarItemIcon
+                      itemId={slot.id}
+                      toolLevel={toolLvl}
+                      className="w-7 h-7 sm:w-8 sm:h-8 pixel-canvas"
+                    />
+                  </div>
                 ) : (
                   <span className="font-pixel text-[10px] text-[#EFE4CE]/20">—</span>
                 )}
 
-                {slot.quantity !== null && (
-                  <span className="absolute bottom-1 right-1.5 font-pixel text-[10px] sm:text-[11px] font-bold leading-none text-[#EFE4CE] tabular-nums">
+                {isBrokenTool && (
+                  <span
+                    title={snapshot.language === 'pt-BR' ? 'Quebrada — Repare na Ferraria' : 'Broken — Repair at Forge'}
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  >
+                    <svg viewBox="0 0 24 24" className="w-8 h-8 text-[#FF4D4D] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <path d="M14 2L9 10l5 3-4 9" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M4 4l16 16" strokeLinecap="round" strokeOpacity="0.65" />
+                    </svg>
+                  </span>
+                )}
+
+                {slot.quantity !== null && slot.quantity >= 1 && (
+                  <span className="absolute bottom-1 right-1.5 font-num text-[10px] sm:text-[11px] font-bold leading-none text-[#EFE4CE] tabular-nums">
                     {slot.quantity}
                   </span>
                 )}
@@ -808,9 +828,14 @@ export function LedgerBookModal({
                     <div
                       className="h-full"
                       style={{
-                        width: `${Math.max(0, Math.min(100, durPct))}%`,
-                        backgroundColor:
-                          durPct > 55 ? '#3FE0A0' : durPct > 25 ? '#F2C94C' : '#E85D5D',
+                        width: isBrokenTool ? '100%' : `${Math.max(0, Math.min(100, durPct))}%`,
+                        backgroundColor: isBrokenTool
+                          ? '#FF3B3B'
+                          : durPct > 55
+                          ? '#3FE0A0'
+                          : durPct > 25
+                          ? '#F2C94C'
+                          : '#E85D5D',
                       }}
                     />
                   </div>
@@ -2870,8 +2895,8 @@ export function LedgerBookModal({
                 </h3>
                 <p className="font-pixel text-[10px] text-[#EFE4CE]/75">
                   {lang === 'pt-BR'
-                    ? 'Ganhe na Garra de Esferas (1g) no Fliperama! Decore sua Casa com [X]/[E] ou presenteie qualquer morador (+90 Afinidade)!'
-                    : 'Win from the Capsule Claw (1g) at the Arcade! Place inside your Farmhouse with [X]/[E] or gift any villager (+90 Affinity)!'}
+                    ? 'Ganhe na Garra de Esferas (100g) no Fliperama! Decore sua Casa com [X]/[E] ou presenteie qualquer morador (+90 Afinidade)!'
+                    : 'Win from the Capsule Claw (100g) at the Arcade! Place inside your Farmhouse with [X]/[E] or gift any villager (+90 Affinity)!'}
                 </p>
               </div>
               {snapshot.unlockedPlushieIds.length >= 20 && (

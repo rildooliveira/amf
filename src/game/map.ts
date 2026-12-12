@@ -192,7 +192,11 @@ export type PropKind =
   | 'loja-pets'
   | 'pet-display-dog'
   | 'pet-display-cat'
-  | 'pet-display-parrot';
+  | 'pet-display-parrot'
+  // Morality, Secret Cult & Evangelical Church Props
+  | 'portao-pentagrama'
+  | 'igreja-evangelica'
+  | 'cult-hooded-figure';
 
 export interface WorldArrowEntity {
   id: number;
@@ -475,6 +479,12 @@ export interface WorldAnimalEntity {
   petStage?: 'baby' | 'adult';
   petDaysCared?: number;
   petFriendship?: number;
+  /** Hunting / Morality system combat state */
+  hp: number;
+  maxHp: number;
+  hitFlashTimer: number;
+  invulnTimer: number;
+  hunted: boolean;
 }
 
 export interface HostileCreatureEntity {
@@ -634,6 +644,11 @@ export class GameMap {
   }> = [];
   public sewerEntranceZone: ZonePoint | null = null;
   public shadowMerchantZone: ZonePoint | null = null;
+  public pentagramGateZone: ZonePoint | null = null;
+  public cultAltarZone: ZonePoint | null = null;
+  public cultMemberZones: Array<{ id: string; x: number; y: number; radius: number; lineIndex: number }> = [];
+  public evangelicalPewZones: Array<{ id: string; x: number; y: number; seatX: number; seatY: number; radius: number }> = [];
+  public evangelicalPulpitZone: ZonePoint | null = null;
   public mineEntranceZone: ZonePoint | null = null;
   public engineerBlueprintsZone: ZonePoint | null = null;
   public catacombExitZone: ZonePoint | null = null;
@@ -742,6 +757,10 @@ export class GameMap {
       this.buildEngineerInterior();
     } else if (mapId === 'interior_petshop') {
       this.buildPetShopInterior();
+    } else if (mapId === 'interior_cult_hall') {
+      this.buildCultHallInterior();
+    } else if (mapId === 'interior_evangelical_church') {
+      this.buildEvangelicalChurchInterior();
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -2691,33 +2710,207 @@ export class GameMap {
   }
 
   /**
-   * Phase 3C: Museu de Cinzaverde Interior (public/assets/interiors/interior_museu.jpg)
-   * Features the Curator Counter ([E] Doar ao Museu) and 9 illuminated vitrines.
+   * Phase 3C + HD Upgrade: Museu de Cinzaverde Interior (public/assets/interiors/interior_museu.jpg)
+   * Colliders & illuminated vitrines aligned cleanly to the checkered marble walkways
+   * and the central fossil skeleton centerpiece.
    */
   private buildMuseumInterior(): void {
-    this.setupInteriorShell('interior_museum', { left: 50, right: 590, top: 128, bottom: 312 });
+    this.setupInteriorShell('interior_museum', { left: 48, right: 592, top: 124, bottom: 314 });
 
     this.colliders.push(
-      // Central Curator Reception Counter (north-center)
-      { x: 258, y: 112, w: 124, h: 42 },
-      // Left-wing showcase vitrine pedestals (4 glass displays)
-      { x: 96, y: 150, w: 136, h: 28 },
-      { x: 96, y: 216, w: 136, h: 28 },
-      // Right-wing showcase vitrine pedestals (5 glass displays)
-      { x: 406, y: 150, w: 138, h: 28 },
-      { x: 392, y: 220, w: 168, h: 28 }
+      // North-center Curator Reception Counter
+      { x: 266, y: 108, w: 108, h: 34 },
+      // Central Fossil Skeleton Display Pedestal (walkable marble aisles all around it!)
+      { x: 268, y: 186, w: 104, h: 40 },
+      // Left-wing showcase vitrine pedestals aligned along the west marble corridor
+      { x: 76, y: 144, w: 132, h: 24 },
+      { x: 76, y: 226, w: 132, h: 24 },
+      // Right-wing showcase vitrine pedestals aligned along the east marble corridor
+      { x: 432, y: 144, w: 132, h: 24 },
+      { x: 406, y: 226, w: 162, h: 24 }
     );
 
     // Interactive Museum Donation Counter
-    this.museumCounterZone = { x: 320, y: 172, radius: 74 };
+    this.museumCounterZone = { x: 320, y: 158, radius: 68 };
 
-    // Warm gallery spotlights over the display vitrines & central hall
+    // Warm gallery spotlights over the display vitrines & central fossil skeleton
     this.lights.push(
-      { x: 164, y: 168, radius: 110, color: 'lamp', intensity: 0.38, flickerSpeed: 1.5, phase: 0.2 },
-      { x: 164, y: 230, radius: 105, color: 'lamp', intensity: 0.34, flickerSpeed: 1.7, phase: 1.1 },
-      { x: 320, y: 126, radius: 130, color: 'lamp', intensity: 0.42, flickerSpeed: 1.3, phase: 0.7 },
-      { x: 474, y: 168, radius: 112, color: 'rune', intensity: 0.36, flickerSpeed: 1.8, phase: 1.6 },
-      { x: 474, y: 234, radius: 115, color: 'rune', intensity: 0.36, flickerSpeed: 2.1, phase: 2.4 }
+      { x: 142, y: 156, radius: 108, color: 'lamp', intensity: 0.36, flickerSpeed: 1.5, phase: 0.2 },
+      { x: 142, y: 238, radius: 104, color: 'lamp', intensity: 0.32, flickerSpeed: 1.7, phase: 1.1 },
+      { x: 320, y: 204, radius: 134, color: 'lamp', intensity: 0.42, flickerSpeed: 1.2, phase: 0.7 },
+      { x: 498, y: 156, radius: 110, color: 'rune', intensity: 0.34, flickerSpeed: 1.8, phase: 1.6 },
+      { x: 488, y: 238, radius: 112, color: 'rune', intensity: 0.34, flickerSpeed: 2.1, phase: 2.4 }
+    );
+  }
+
+  /**
+   * Secret Cult Sanctuary Interior (public/assets/interiors/interior_seita_demonio_hd.jpg)
+   * Accessible through the Pentagram Gate in the Sewers once Shadow Merchant friendship is 100%
+   * and hidden morality > 80. Features the giant Demon altar, central crimson pentagram,
+   * and rows of hooded cultists.
+   */
+  private buildCultHallInterior(): void {
+    this.setupInteriorShell('interior_cult_hall', { left: 64, right: 576, top: 138, bottom: 314 });
+
+    this.colliders.push(
+      // Giant Demon Obsidian Altar (north-center)
+      { x: 246, y: 104, w: 148, h: 52 },
+      // Left & Right Hooded Cultist Ritual Rows
+      { x: 88, y: 158, w: 64, h: 104 },
+      { x: 488, y: 158, w: 64, h: 104 }
+    );
+
+    this.cultAltarZone = { x: 320, y: 176, radius: 74 };
+
+    // Hooded cultists flanking the crimson pentagram
+    const cultSpots: Array<{ id: string; x: number; y: number; idx: number }> = [
+      { id: 'cult-left-1', x: 112, y: 176, idx: 0 },
+      { id: 'cult-left-2', x: 112, y: 234, idx: 1 },
+      { id: 'cult-right-1', x: 520, y: 176, idx: 2 },
+      { id: 'cult-right-2', x: 520, y: 234, idx: 3 },
+    ];
+    for (const s of cultSpots) {
+      this.props.push({
+        id: s.id,
+        kind: 'cult-hooded-figure',
+        x: s.x - 16,
+        y: s.y - 34,
+        w: 32,
+        h: 44,
+        sortY: s.y + 6,
+        variant: s.idx,
+      });
+    }
+    this.cultMemberZones = [
+      { id: 'cult-talk-left', x: 162, y: 206, radius: 64, lineIndex: 0 },
+      { id: 'cult-talk-right', x: 478, y: 206, radius: 64, lineIndex: 1 },
+    ];
+
+    this.lights.push(
+      { x: 320, y: 132, radius: 150, color: 'lamp', intensity: 0.56, flickerSpeed: 3.1, phase: 0.2 },
+      { x: 320, y: 230, radius: 120, color: 'lamp', intensity: 0.44, flickerSpeed: 2.4, phase: 1.4 },
+      { x: 118, y: 174, radius: 88, color: 'lamp', intensity: 0.36, flickerSpeed: 3.5, phase: 0.9 },
+      { x: 522, y: 174, radius: 88, color: 'lamp', intensity: 0.36, flickerSpeed: 3.2, phase: 2.1 }
+    );
+  }
+
+  /**
+   * Evangelical Church Interior (public/assets/interiors/interior_igreja_evangelica_hd.jpg)
+   * Warm wooden pews ([E] Sit & Pray / Listen to Message), welcoming pulpit, and visiting townspeople.
+   */
+  private buildEvangelicalChurchInterior(): void {
+    this.setupInteriorShell('interior_evangelical_church', { left: 60, right: 580, top: 126, bottom: 312 });
+
+    this.colliders.push(
+      // Welcoming Wooden Pulpit Platform (north-center)
+      { x: 270, y: 106, w: 100, h: 40 },
+      // Left-side wooden pews (2 rows)
+      { x: 96, y: 176, w: 152, h: 24 },
+      { x: 96, y: 234, w: 152, h: 24 },
+      // Right-side wooden pews (2 rows)
+      { x: 392, y: 176, w: 152, h: 24 },
+      { x: 392, y: 234, w: 152, h: 24 }
+    );
+
+    this.evangelicalPulpitZone = { x: 320, y: 162, radius: 64 };
+    this.evangelicalPewZones = [
+      { id: 'ev-pew-l1', x: 172, y: 204, seatX: 172, seatY: 186, radius: 66 },
+      { id: 'ev-pew-l2', x: 172, y: 262, seatX: 172, seatY: 244, radius: 66 },
+      { id: 'ev-pew-r1', x: 468, y: 204, seatX: 468, seatY: 186, radius: 66 },
+      { id: 'ev-pew-r2', x: 468, y: 262, seatX: 468, seatY: 244, radius: 66 },
+    ];
+
+    this.lights.push(
+      { x: 320, y: 118, radius: 148, color: 'lamp', intensity: 0.44, flickerSpeed: 1.2, phase: 0.1 },
+      { x: 172, y: 204, radius: 115, color: 'lamp', intensity: 0.34, flickerSpeed: 1.5, phase: 0.8 },
+      { x: 468, y: 204, radius: 115, color: 'lamp', intensity: 0.34, flickerSpeed: 1.6, phase: 1.7 }
+    );
+  }
+
+  public syncEvangelicalVisitors(showVisitors: boolean): void {
+    if (this.id !== 'interior_evangelical_church') return;
+    this.citizens = [];
+    if (!showVisitors) return;
+    this.citizens.push(
+      {
+        id: 'ev-visitor-clara',
+        names: { 'pt-BR': 'Dona Clara', en: 'Dona Clara' },
+        sheetKey: 'claraSheet',
+        portraitNpcId: 'clara',
+        tintHex: '#E8C97A',
+        x: 146,
+        y: 190,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [{ x: 146, y: 190 }],
+        patrolIndex: 0,
+        patrolWaitTimer: 99,
+        patrolSpeed: 0,
+        interactRadius: 56,
+        lines: [
+          {
+            'pt-BR': 'É tão bom começar o dia aqui em oração. A paz deste lugar renova toda a vila.',
+            en: 'It feels so good to start the day here in prayer. The peace of this place renews the whole town.',
+          },
+          {
+            'pt-BR': 'Sente-se em um dos bancos e ouça a mensagem, querido. Faz bem para a alma!',
+            en: 'Have a seat on one of the pews and listen to the message, dear. It heals the soul!',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'ev-visitor-rafael',
+        names: { 'pt-BR': 'Rafael Lenha-Forte', en: 'Rafael Strong-Wood' },
+        sheetKey: 'rafaelSheet',
+        portraitNpcId: 'rafael',
+        tintHex: '#8FB89E',
+        x: 444,
+        y: 190,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [{ x: 444, y: 190 }],
+        patrolIndex: 0,
+        patrolWaitTimer: 99,
+        patrolSpeed: 0,
+        interactRadius: 56,
+        lines: [
+          {
+            'pt-BR': 'Ajudei a talhar estes bancos de cedro. Sempre venho nos fins de semana agradecer pelas bênçãos.',
+            en: 'I helped carve these cedar pews. I always come on weekends to give thanks for our blessings.',
+          },
+        ],
+        nextLineIndex: 0,
+      },
+      {
+        id: 'ev-visitor-joselia',
+        names: { 'pt-BR': 'Enfermeira Josélia', en: 'Nurse Josélia' },
+        sheetKey: 'joseliaSheet',
+        portraitNpcId: 'joselia',
+        tintHex: '#9FD8D0',
+        x: 492,
+        y: 248,
+        dir: 'up',
+        isMoving: false,
+        animFrame: 0,
+        animTimer: 0,
+        patrolWaypoints: [{ x: 492, y: 248 }],
+        patrolIndex: 0,
+        patrolWaitTimer: 99,
+        patrolSpeed: 0,
+        interactRadius: 56,
+        lines: [
+          {
+            'pt-BR': 'Cuidar do corpo na clínica é importante, mas a fé aqui na igreja acalma o coração nos dias difíceis.',
+            en: 'Caring for the body at the clinic matters, but faith here at church calms the heart on hard days.',
+          },
+        ],
+        nextLineIndex: 0,
+      }
     );
   }
 
@@ -3888,10 +4081,11 @@ export class GameMap {
   private buildGym(): void {
     const T = this.tileSize;
     this.initBlankGrid(TileType.GrassWild);
-    // Cobblestone road from Square & courtyard plaza in front of the closed Gym facade
+    // Cobblestone road from Square & wide shared promenade linking Academia Ferro & Vigor + Igreja Evangélica
     this.fillRectTiles(0, 9, 10, 3, TileType.Cobblestone);
-    this.fillRectTiles(8, 8, 14, 8, TileType.Cobblestone);
-    this.fillRectTiles(13, 6, 4, 4, TileType.Cobblestone);
+    this.fillRectTiles(5, 8, 20, 7, TileType.Cobblestone);
+    this.fillRectTiles(8, 6, 4, 4, TileType.Cobblestone);
+    this.fillRectTiles(19, 6, 4, 4, TileType.Cobblestone);
 
     // Outer perimeter colliders leaving West exit (rows 9..11) open back to Square
     this.colliders.push(
@@ -3899,15 +4093,15 @@ export class GameMap {
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: 0, w: this.width, h: 3 * T + 12 },
       { x: 0, y: 17 * T, w: this.width, h: 3 * T },
-      { x: 26 * T, y: 0, w: 4 * T, h: this.height },
+      { x: 26 * T + 12, y: 0, w: 4 * T, h: this.height },
       { x: 0, y: 0, w: 3 * T, h: 9 * T - 2 },
       { x: 0, y: 12 * T + 2, w: 3 * T, h: this.height }
     );
     this.westExitZone = { x: 0, y: 9 * T - 4, w: 24, h: 3 * T + 8 };
 
-    // Closed exterior Academia Ferro & Vigor building (gym.png, 192x192)
-    const gymX = 12 * T;
-    const gymY = 3 * T + 10;
+    // 1) Academia Ferro & Vigor (west side of sector, gym.png, 192x192)
+    const gymX = 6 * T;
+    const gymY = 3 * T + 8;
     const gymW = 192;
     const gymH = 192;
     this.props.push({
@@ -3919,9 +4113,7 @@ export class GameMap {
       h: gymH,
       sortY: gymY + gymH - 18,
     });
-    // Solid collision on the building base, keeping the front door path open
     this.colliders.push({ x: gymX + 18, y: gymY + 96, w: gymW - 36, h: 74 });
-    // Clear interactive front door into dedicated Academia Ferro & Vigor interior
     this.gymDoorZone = { x: gymX + gymW * 0.5, y: gymY + gymH - 6, radius: 56 };
     this.doors.push({
       id: 'door-gym',
@@ -3932,34 +4124,69 @@ export class GameMap {
       names: INTERIOR_DEFINITIONS.interior_gym.names,
     });
 
-    // Warm wrought-iron courtyard street lamps flanking the Gym facade
-    this.addIronLamp(10, 9, 0);
-    this.addIronLamp(19, 9, 1);
-    this.addIronLamp(10, 14, 2);
-    this.addIronLamp(19, 14, 3);
-    this.lights.push({
-      x: gymX + gymW * 0.5,
-      y: gymY + gymH - 28,
-      radius: 96,
-      color: 'lamp',
-      intensity: 0.68,
-      flickerSpeed: 2.3,
-      phase: 0.7,
+    // 2) Nova Igreja Evangélica (east side of same sector, assets/buildings/igreja_evangelica.png)
+    const evX = 17 * T;
+    const evY = 2 * T + 24;
+    const evW = 216;
+    const evH = 208;
+    this.props.push({
+      id: 'evangelical-church-building',
+      kind: 'igreja-evangelica',
+      x: evX,
+      y: evY,
+      w: evW,
+      h: evH,
+      sortY: evY + evH - 18,
+    });
+    this.colliders.push({ x: evX + 20, y: evY + 104, w: evW - 40, h: 80 });
+    this.doors.push({
+      id: 'door-evangelical-church',
+      targetMap: 'interior_evangelical_church',
+      x: evX + evW * 0.5,
+      y: evY + evH - 6,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_evangelical_church.names,
     });
 
-    // Organic Mountain Rocks, Dense Bushes & Oaks/Pines sealing Gym Courtyard (ZERO gray stone walls!)
+    // Warm wrought-iron courtyard street lamps flanking both buildings
+    this.addIronLamp(5, 9, 0);
+    this.addIronLamp(14, 9, 1);
+    this.addIronLamp(24, 9, 2);
+    this.addIronLamp(14, 14, 3);
+    this.lights.push(
+      {
+        x: gymX + gymW * 0.5,
+        y: gymY + gymH - 26,
+        radius: 96,
+        color: 'lamp',
+        intensity: 0.68,
+        flickerSpeed: 2.3,
+        phase: 0.7,
+      },
+      {
+        x: evX + evW * 0.5,
+        y: evY + evH - 26,
+        radius: 112,
+        color: 'lamp',
+        intensity: 0.74,
+        flickerSpeed: 1.8,
+        phase: 1.4,
+      }
+    );
+
+    // Organic Mountain Rocks, Dense Bushes & Oaks/Pines sealing the sector cleanly
     this.addGatePost(3, 8);
     this.addGatePost(3, 12);
     for (let c = 2; c <= 26; c += 3) {
       this.addMountainRock(c * T, 2 * T - 4, c % 3, false);
       this.addDenseBush(c * T + 8, 16 * T + 20, c % 2, false);
     }
-    for (const c of [3, 6, 9, 20, 23, 26]) {
+    for (const c of [3, 14, 26]) {
       this.addTree(c * T, 1 * T + 12, c % 3, false, c % 2 === 0 ? 'oak' : 'pine');
     }
     for (const r of [4, 7, 10, 13, 16]) {
-      this.addTree(26 * T + 16, r * T, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
-      this.addDenseBush(25 * T + 14, r * T + 10, r % 2, false);
+      this.addTree(27 * T + 4, r * T, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+      this.addDenseBush(26 * T + 8, r * T + 10, r % 2, false);
     }
     for (const r of [4, 6, 13, 16]) {
       this.addTree(0 * T + 14, r * T, (r + 1) % 3, false, 'pine');
@@ -4857,19 +5084,37 @@ export class GameMap {
     this.colliders.push({ x: merX + 6, y: merY + 26, w: 44, h: 24 });
     this.shadowMerchantZone = { x: merX + 28, y: merY + 56, radius: 74 };
 
-    // Eerie emerald mist lights & warm subterranean wall torches
+    // Secret Iron Pentagram Gate near the Shadow Merchant's stall (assets/props/portao_pentagrama.png)
+    const gateX = 19 * T + 16;
+    const gateY = 3 * T + 24;
+    this.props.push({
+      id: 'sewer-pentagram-gate',
+      kind: 'portao-pentagrama',
+      x: gateX,
+      y: gateY,
+      w: 96,
+      h: 96,
+      sortY: gateY + 84,
+    });
+    this.colliders.push({ x: gateX + 8, y: gateY + 52, w: 80, h: 30 });
+    this.pentagramGateZone = { x: gateX + 48, y: gateY + 96, radius: 68 };
+
+    // Eerie emerald mist lights & warm subterranean wall torches + subtle crimson pentagram glow
     this.lights.push(
       { x: 15 * T, y: 4 * T, radius: 108, color: 'lamp', intensity: 0.68, flickerSpeed: 3.6, phase: 0.1 },
       { x: 8 * T, y: 11.5 * T, radius: 115, color: 'rune', intensity: 0.72, flickerSpeed: 2.1, phase: 0.7 },
       { x: 22 * T, y: 11.5 * T, radius: 115, color: 'rune', intensity: 0.72, flickerSpeed: 2.4, phase: 1.8 },
-      { x: merX + 28, y: merY + 26, radius: 126, color: 'rune', intensity: 0.82, flickerSpeed: 2.7, phase: 1.2 }
+      { x: merX + 28, y: merY + 26, radius: 126, color: 'rune', intensity: 0.82, flickerSpeed: 2.7, phase: 1.2 },
+      { x: gateX + 48, y: gateY + 48, radius: 118, color: 'lamp', intensity: 0.58, flickerSpeed: 2.2, phase: 2.4 }
     );
   }
 
   public respawnWoodsForage(): void {
+    // Clear all unharvested previous-day woods forage before rolling scarce daily spawns
+    this.forageNodes = [];
     if (this.id !== 'woods') return;
     const T = this.tileSize;
-    this.forageNodes = [
+    const pool: ForageNode[] = [
       { id: 'forage-hw-1', itemId: 'hardwood', x: 7 * T + 16, y: 12 * T + 16, collected: false },
       { id: 'forage-hw-2', itemId: 'hardwood', x: 22 * T + 16, y: 6 * T + 16, collected: false },
       { id: 'forage-hw-3', itemId: 'hardwood', x: 24 * T + 10, y: 13 * T + 16, collected: false },
@@ -4883,6 +5128,8 @@ export class GameMap {
       { id: 'forage-rh-3', itemId: 'rare_herb', x: 25 * T + 8, y: 8 * T + 20, collected: false },
       { id: 'forage-rh-4', itemId: 'rare_herb', x: 10 * T + 18, y: 25 * T + 14, collected: false },
     ];
+    const targetCount = 5 + Math.floor(Math.random() * 3); // 5 to 7 scarce daily nodes
+    this.forageNodes = pool.sort(() => Math.random() - 0.5).slice(0, targetCount);
   }
 
   public getNearestForageNode(px: number, py: number): ForageNode | null {
@@ -6187,19 +6434,27 @@ export class GameMap {
   }
 
   public advanceHarvestRegrowthDay(): void {
-    // Regrow swamp mushrooms normally, then dynamically roll 20%–35% scarce daily fruits on trees & bushes
+    // 1. Strictly CLEAR all unharvested wild fruits, apples, pinecones, berries, and mushrooms from yesterday first!
+    const mushroomProps: WorldProp[] = [];
     for (const p of this.props) {
       if (!p.harvestKind || p.stump) continue;
-      if (p.harvestKind === 'swamp_mushroom' && p.harvested) {
-        const left = (p.regrowDaysLeft ?? 1) - 1;
-        if (left <= 0) {
-          p.harvested = false;
-          p.regrowDaysLeft = 0;
-        } else {
-          p.regrowDaysLeft = left;
-        }
+      p.harvested = true;
+      p.regrowDaysLeft = 1;
+      if (p.harvestKind === 'swamp_mushroom') {
+        mushroomProps.push(p);
       }
     }
+    // 2. Roll fresh scarce daily spawns for swamp mushrooms (35%–55%)
+    if (mushroomProps.length > 0) {
+      const mRatio = 0.35 + Math.random() * 0.2;
+      const mTarget = Math.max(1, Math.round(mushroomProps.length * mRatio));
+      const mShuffled = [...mushroomProps].sort(() => Math.random() - 0.5);
+      for (let i = 0; i < mTarget; i++) {
+        mShuffled[i].harvested = false;
+        mShuffled[i].regrowDaysLeft = 0;
+      }
+    }
+    // 3. Roll fresh scarce daily spawns for fruit trees, pinecones, and berry bushes (20%–35%)
     this.rollDailyFruitScarcity();
   }
 
@@ -6255,6 +6510,8 @@ export class GameMap {
    * from curated clearings so flowers never appear in the exact same coordinates every day.
    */
   public respawnDailyFlowers(): void {
+    // Always wipe yesterday's unharvested flowers first so they never accumulate across days
+    this.flowerNodes = [];
     const T = this.tileSize;
     const allSpecies: readonly WildFlowerItemId[] = [
       'flower_dente_ouro',
@@ -6401,6 +6658,21 @@ export class GameMap {
       altProduceItemId: opts?.altProduceItemId,
       pettedToday: false,
       collectedToday: false,
+      hp:
+        species === 'vaca' || species === 'cavalo'
+          ? 70
+          : species === 'porco' || species === 'ovelha' || species === 'cabra' || species === 'cervo'
+          ? 52
+          : 34,
+      maxHp:
+        species === 'vaca' || species === 'cavalo'
+          ? 70
+          : species === 'porco' || species === 'ovelha' || species === 'cabra' || species === 'cervo'
+          ? 52
+          : 34,
+      hitFlashTimer: 0,
+      invulnTimer: 0,
+      hunted: false,
     };
   }
 
@@ -6890,6 +7162,86 @@ export class GameMap {
     return hits;
   }
 
+  public strikeAnimals(
+    px: number,
+    py: number,
+    facing: 'north' | 'south' | 'east' | 'west',
+    range: number,
+    damage: number
+  ): Array<{ animal: WorldAnimalEntity; defeated: boolean; damage: number }> {
+    const fdx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
+    const fdy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
+    const hits: Array<{ animal: WorldAnimalEntity; defeated: boolean; damage: number }> = [];
+
+    for (const a of this.animals) {
+      if (a.hunted || a.mountedHidden || a.invulnTimer > 0) continue;
+      if (a.role === 'pet') continue; // Household adopted pets stay safe from hunting strikes
+      const dx = a.x - px;
+      const dy = a.y - py;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range) continue;
+      const dot = dist > 1 ? (dx * fdx + dy * fdy) / dist : 1;
+      if (dist > 34 && dot < -0.15) continue;
+
+      a.hp = Math.max(0, a.hp - damage);
+      a.hitFlashTimer = 0.24;
+      a.invulnTimer = 0.35;
+      // Flee briefly away from the player
+      const fleeDist = Math.max(1, dist);
+      a.targetX = Math.max(a.bounds.minX, Math.min(a.bounds.maxX, a.x + (dx / fleeDist) * 86));
+      a.targetY = Math.max(a.bounds.minY, Math.min(a.bounds.maxY, a.y + (dy / fleeDist) * 86));
+      a.waitTimer = 0;
+
+      const defeated = a.hp <= 0;
+      if (defeated) {
+        a.hunted = true;
+      }
+      hits.push({ animal: a, defeated, damage });
+    }
+    return hits;
+  }
+
+  public checkWorldArrowAnimalHits(): Array<{ animal: WorldAnimalEntity; defeated: boolean; damage: number }> {
+    const hits: Array<{ animal: WorldAnimalEntity; defeated: boolean; damage: number }> = [];
+    for (let i = this.worldArrows.length - 1; i >= 0; i--) {
+      const arrow = this.worldArrows[i];
+      let hitAny = false;
+      for (const a of this.animals) {
+        if (a.hunted || a.mountedHidden || a.invulnTimer > 0 || a.role === 'pet') continue;
+        if (Math.hypot(a.x - arrow.x, a.y - 10 - arrow.y) <= 26) {
+          a.hp = Math.max(0, a.hp - arrow.damage);
+          a.hitFlashTimer = 0.24;
+          a.invulnTimer = 0.35;
+          a.waitTimer = 0;
+          const defeated = a.hp <= 0;
+          if (defeated) {
+            a.hunted = true;
+          }
+          hits.push({ animal: a, defeated, damage: arrow.damage });
+          hitAny = true;
+          break;
+        }
+      }
+      if (hitAny) {
+        this.worldArrows.splice(i, 1);
+      }
+    }
+    return hits;
+  }
+
+  public respawnWildlifeDaily(): void {
+    for (const a of this.animals) {
+      if (a.role === 'wildlife' && a.hunted) {
+        a.hunted = false;
+        a.hp = a.maxHp;
+        a.x = a.homeX;
+        a.y = a.homeY;
+        a.hitFlashTimer = 0;
+        a.invulnTimer = 0;
+      }
+    }
+  }
+
   public respawnHostilesDaily(): void {
     for (const h of this.hostiles) {
       h.defeated = false;
@@ -7030,8 +7382,10 @@ export class GameMap {
   public updateAnimals(dt: number, frozen = false): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.05);
     for (const a of this.animals) {
-      if (a.mountedHidden) continue;
+      if (a.mountedHidden || a.hunted) continue;
       a.animTime += safeDt;
+      if (a.hitFlashTimer > 0) a.hitFlashTimer = Math.max(0, a.hitFlashTimer - safeDt);
+      if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - safeDt);
       if (frozen) {
         a.isMoving = false;
         a.animFrame = 0;
@@ -7106,7 +7460,7 @@ export class GameMap {
     let best: WorldAnimalEntity | null = null;
     let bestDist = Infinity;
     for (const a of this.animals) {
-      if (a.mountedHidden) continue;
+      if (a.mountedHidden || a.hunted) continue;
       const dist = Math.hypot(px - a.x, py - a.y);
       if (dist <= a.interactRadius && dist < bestDist) {
         best = a;
@@ -7483,6 +7837,31 @@ export class GameMap {
     }
     const pIdx = this.props.indexOf(prop);
     if (pIdx >= 0) this.props.splice(pIdx, 1);
+  }
+
+  /**
+   * Obsidian Axe AoE perk: clears adjacent twigs, small stumps, and leftover tree stumps within radius.
+   */
+  public clearAdjacentDebrisNear(cx: number, cy: number, radius = 78): WorldProp[] {
+    const cleared: WorldProp[] = [];
+    for (let i = this.props.length - 1; i >= 0; i--) {
+      const p = this.props[i];
+      const isTwig = p.kind === 'farm-twig';
+      const isStump = p.kind === 'tree' && Boolean(p.stump);
+      if (!isTwig && !isStump) continue;
+      const px = p.x + p.w * 0.5;
+      const py = p.y + p.h * 0.5;
+      if (Math.hypot(px - cx, py - cy) <= radius) {
+        cleared.push(p);
+        if (p.colliderRef) {
+          const cIdx = this.colliders.indexOf(p.colliderRef);
+          if (cIdx >= 0) this.colliders.splice(cIdx, 1);
+          p.colliderRef = undefined;
+        }
+        this.props.splice(i, 1);
+      }
+    }
+    return cleared;
   }
 
   public breakRockProp(prop: WorldProp): void {
@@ -7989,6 +8368,20 @@ export class GameMap {
     return getInteriorDefinition(this.id);
   }
 
+  /**
+   * Computes smooth parabolic elevation offset (`-Math.sin(t * Math.PI) * 14`) when crossing
+   * a curved wooden river bridge (`rio_ponte_madeira.png`), aligning feet to the arched planks.
+   */
+  public getBridgeArcOffsetY(px: number, py: number): number {
+    for (const b of this.bridgeZones) {
+      if (px >= b.x && px <= b.x + b.w && py >= b.y - 18 && py <= b.y + b.h + 18) {
+        const t = Math.max(0, Math.min(1, (px - b.x) / Math.max(1, b.w)));
+        return -Math.sin(t * Math.PI) * 14;
+      }
+    }
+    return 0;
+  }
+
   public getSurfaceAt(px: number, py: number): 'grass' | 'soil' | 'stone' | 'wood' | 'sand' {
     const def = getInteriorDefinition(this.id);
     if (def) {
@@ -8000,6 +8393,11 @@ export class GameMap {
         return 'stone';
       }
       return 'wood';
+    }
+    for (const b of this.bridgeZones) {
+      if (px >= b.x && px <= b.x + b.w && py >= b.y - 12 && py <= b.y + b.h + 12) {
+        return 'wood';
+      }
     }
     const col = Math.max(0, Math.min(this.cols - 1, Math.floor(px / this.tileSize)));
     const row = Math.max(0, Math.min(this.rows - 1, Math.floor(py / this.tileSize)));

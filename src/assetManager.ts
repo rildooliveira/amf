@@ -1972,6 +1972,32 @@ export const ASSET_MANIFEST = {
     path: '/assets/intro/intro_03_lembrancas_sitio.jpg',
     category: 'xbox_store',
   },
+
+  // ===== Morality Night Apparitions, Secret Demon Cult & Evangelical Church HD Assets =====
+  fantasmaNoturno: {
+    path: '/assets/sprites/ambient/fantasma_noturno.png',
+    category: 'sprites',
+  },
+  demonioVoadorNoturno: {
+    path: '/assets/sprites/ambient/demonio_voador_noturno.png',
+    category: 'sprites',
+  },
+  portaoPentagrama: {
+    path: '/assets/props/portao_pentagrama.png',
+    category: 'props',
+  },
+  interiorSeitaDemonioHd: {
+    path: '/assets/interiors/interior_seita_demonio_hd.jpg',
+    category: 'interiors',
+  },
+  buildingIgrejaEvangelica: {
+    path: '/assets/buildings/igreja_evangelica.png',
+    category: 'buildings',
+  },
+  interiorIgrejaEvangelicaHd: {
+    path: '/assets/interiors/interior_igreja_evangelica_hd.jpg',
+    category: 'interiors',
+  },
 } as const satisfies Record<string, AssetManifestEntry>;
 
 export type AssetKey = keyof typeof ASSET_MANIFEST;

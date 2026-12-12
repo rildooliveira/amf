@@ -189,6 +189,12 @@ export type ItemId =
   | 'gear_winged_boots'
   | 'gear_shadow_emerald_amulet'
   | 'engagement_amulet'
+  // Hunting Meats & Hunter's Roast
+  | 'meat_poultry'
+  | 'meat_beef'
+  | 'meat_pork'
+  | 'meat_game'
+  | 'food_assado_cacador'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -878,7 +884,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Flor luminosa que brota na umidade do vale. Vendável, presenteável e usada na Lareira ou Alquimia.',
       en: 'Luminous blossom thriving in valley mist. Sellable, giftable, and used at the Fireplace or Alchemy Bench.',
     },
-    sellPrice: 35,
+    sellPrice: 10,
     energyRestore: 12,
   },
   flower_dente_ouro: {
@@ -889,7 +895,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Flor silvestre dourada com aroma adocicado. Ótima para chás na Lareira, alquimia e presentes.',
       en: 'Sweet-scented golden wildflower. Wonderful for Fireplace tea, alchemy, and heartfelt gifts.',
     },
-    sellPrice: 30,
+    sellPrice: 8,
     energyRestore: 10,
   },
   flower_lavanda_cinza: {
@@ -900,7 +906,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Ramo aromático de pétalas lilases calmantes. Muito apreciada para chás aromáticos e presentes.',
       en: 'Soothing lilac-petaled sprig prized across Cinzaverde for calming teas and thoughtful gifts.',
     },
-    sellPrice: 45,
+    sellPrice: 11,
     energyRestore: 14,
   },
   flower_rosa_noturna: {
@@ -911,7 +917,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Rosa rara de pétalas aveludadas que exala perfume ao entardecer. Muito valiosa em chás, alquimia e romance.',
       en: 'Rare velvety rose fragrant at twilight. Prized for teas, alchemy, and romantic gifts.',
     },
-    sellPrice: 65,
+    sellPrice: 12,
     energyRestore: 18,
   },
   // ===== Stage 11B-1: 3 Fireplace Home Cooking Dishes =====
@@ -1352,10 +1358,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'forage',
     names: { 'pt-BR': 'Frutas Silvestres', en: 'Wild Berries' },
     descriptions: {
-      'pt-BR': 'Bagas doces colhidas dos arbustos densos do vale. Restaura +18 de Energia ou pode ser vendida e presenteada.',
-      en: 'Sweet berries harvested from dense valley bushes. Restores +18 Energy or can be sold and gifted.',
+      'pt-BR': 'Bagas doces colhidas dos arbustos densos do vale. Restaura +18 de Energia ou pode ser usada em receitas e geleias.',
+      en: 'Sweet berries harvested from dense valley bushes. Restores +18 Energy or can be cooked into pies and jam.',
     },
-    sellPrice: 24,
+    sellPrice: 6,
     energyRestore: 18,
   },
   forage_pinecone: {
@@ -1363,10 +1369,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'forage',
     names: { 'pt-BR': 'Pinha do Vale', en: 'Valley Pinecone' },
     descriptions: {
-      'pt-BR': 'Pinha resinosa colhida de pinheiros carregados. Restaura +12 de Energia com seus pinhões ou rende boas moedas.',
-      en: 'Resinous pinecone gathered from laden pines. Restores +12 Energy from its pine nuts or sells well.',
+      'pt-BR': 'Pinha resinosa colhida de pinheiros carregados. Restaura +12 de Energia ou serve de ingrediente no Bolo de Pinha.',
+      en: 'Resinous pinecone gathered from laden pines. Restores +12 Energy or bakes into Golden Pinecone Cake.',
     },
-    sellPrice: 28,
+    sellPrice: 7,
     energyRestore: 12,
   },
   forage_apple: {
@@ -1374,10 +1380,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'forage',
     names: { 'pt-BR': 'Maçã de Cinzaverde', en: 'Ashgreen Apple' },
     descriptions: {
-      'pt-BR': 'Maçã crocante colhida diretamente das macieiras do vale. Restaura +26 de Energia e é adorada pelos moradores.',
-      en: 'Crisp orchard apple picked fresh from valley apple trees. Restores +26 Energy and makes a beloved gift.',
+      'pt-BR': 'Maçã crocante colhida das macieiras do vale. Restaura +26 de Energia e rende ótimas receitas com mel.',
+      en: 'Crisp orchard apple picked fresh from valley apple trees. Restores +26 Energy and bakes wonderfully with honey.',
     },
-    sellPrice: 36,
+    sellPrice: 9,
     energyRestore: 26,
   },
   tonic_energy_clinic: {
@@ -1407,10 +1413,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'forage',
     names: { 'pt-BR': 'Cogumelo do Pântano', en: 'Swamp Mushroom' },
     descriptions: {
-      'pt-BR': 'Cogumelo bioluminescente colhido no Pântano da Bruma. Muito procurado pela Bruxa Vespera para poções e pistas das 12 Cartas.',
-      en: 'Bioluminescent mushroom foraged in Mist Swamp. Prized by Witch Vespera for potions and 12-Card lore.',
+      'pt-BR': 'Cogumelo bioluminescente colhido no Pântano da Bruma. Muito procurado pela Bruxa Vespera para poções e sopas.',
+      en: 'Bioluminescent mushroom foraged in Mist Swamp. Prized by Witch Vespera for potions and soups.',
     },
-    sellPrice: 48,
+    sellPrice: 10,
     energyRestore: 30,
   },
   potion_swamp_vigor: {
@@ -1451,10 +1457,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'drop',
     names: { 'pt-BR': 'Relíquia do Sol Antigo', en: 'Ancient Sun Relic' },
     descriptions: {
-      'pt-BR': 'Artefato solar dourado escondido nas profundezas da Mina (andares 9–10). Tesouro lendário do vale!',
-      en: 'Golden solar artifact hidden in the deepest Mine chambers (Floors 9–10). Legendary valley treasure!',
+      'pt-BR': 'Artefato solar raríssimo (8% de queda do Golem Elite no Andar 5). Doação valiosa para o Museu de Cinzaverde!',
+      en: 'Ultra-rare solar artifact (8% drop from the Floor 5 Elite Golem). Prized donation for the Cinzaverde Museum!',
     },
-    sellPrice: 650,
+    sellPrice: 350,
     energyRestore: null,
   },
   bar_crystal: {
@@ -1564,7 +1570,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Truta prateada pescada nos rios e na Cachoeira durante a manhã e o dia.',
       en: 'Silvery trout caught in valley rivers and the Waterfall during morning and day.',
     },
-    sellPrice: 75,
+    sellPrice: 18,
     energyRestore: 22,
   },
   fish_carpa_dourada: {
@@ -1575,7 +1581,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Carpa brilhante de escamas douradas pescada nos rios em dias ensolarados.',
       en: 'Gleaming gold-scaled carp caught in valley rivers on sunny days.',
     },
-    sellPrice: 110,
+    sellPrice: 28,
     energyRestore: 25,
   },
   fish_salmao_real: {
@@ -1586,7 +1592,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Salmão vigoroso apreciado em Cinzaverde, mais comum à tarde e no Outono.',
       en: 'Prized vigorous salmon of Cinzaverde, most common in afternoons and Autumn.',
     },
-    sellPrice: 165,
+    sellPrice: 115,
     energyRestore: 34,
   },
   fish_esturjao_antigo: {
@@ -1597,7 +1603,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Espécime fluvial raro e poderoso! Pode ser doado ao Museu de Cinzaverde.',
       en: 'Rare, mighty river specimen! Can be donated to the Cinzaverde Museum.',
     },
-    sellPrice: 320,
+    sellPrice: 260,
     energyRestore: 45,
   },
   fish_bagre_pantano: {
@@ -1608,7 +1614,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Bagre robusto das águas turvas do Pântano da Bruma, ativo na chuva e à tarde.',
       en: 'Stout catfish from the murky waters of Mist Swamp, active in rain and afternoons.',
     },
-    sellPrice: 130,
+    sellPrice: 35,
     energyRestore: 28,
   },
   fish_enguia_luminosa: {
@@ -1619,7 +1625,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Enguia bioluminescente rara do Pântano da Bruma à noite ou sob chuva. Aceita no Museu!',
       en: 'Rare bioluminescent eel from Mist Swamp at night or in rain. Accepted at the Museum!',
     },
-    sellPrice: 285,
+    sellPrice: 220,
     energyRestore: 38,
   },
   fish_cavala_mar: {
@@ -1630,7 +1636,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Peixe ágil de águas abertas pescado no Cais e na Praia durante o dia.',
       en: 'Swift open-water fish caught at the Pier and Beach during daytime.',
     },
-    sellPrice: 95,
+    sellPrice: 24,
     energyRestore: 24,
   },
   fish_peixe_lua_bruma: {
@@ -1641,7 +1647,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Peixe místico raríssimo visto no Mar/Cais à noite ou na bruma. Espécime valioso para o Museu!',
       en: 'Extremely rare mystic fish found at the Sea/Pier at night or in mist. Prized Museum specimen!',
     },
-    sellPrice: 360,
+    sellPrice: 310,
     energyRestore: 48,
   },
   machine_ore_furnace: {
@@ -1926,6 +1932,61 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     },
     sellPrice: 225,
     energyRestore: null,
+  },
+  meat_poultry: {
+    id: 'meat_poultry',
+    kind: 'food',
+    names: { 'pt-BR': 'Carne de Ave', en: 'Poultry Meat' },
+    descriptions: {
+      'pt-BR': 'Carne fresca obtida ao caçar aves. Pode ser cozinhada na cozinha ou vendida.',
+      en: 'Fresh meat obtained by hunting birds. Can be cooked in your kitchen or sold.',
+    },
+    sellPrice: 28,
+    energyRestore: 14,
+  },
+  meat_beef: {
+    id: 'meat_beef',
+    kind: 'food',
+    names: { 'pt-BR': 'Carne Bovina', en: 'Beef' },
+    descriptions: {
+      'pt-BR': 'Corte bovino obtido ao abater gado da fazenda. Utilizável na cozinha ou venda.',
+      en: 'Rich beef cut obtained from slaughtering livestock. Usable in cooking or sold.',
+    },
+    sellPrice: 48,
+    energyRestore: 18,
+  },
+  meat_pork: {
+    id: 'meat_pork',
+    kind: 'food',
+    names: { 'pt-BR': 'Carne Suína', en: 'Pork' },
+    descriptions: {
+      'pt-BR': 'Corte suíno obtido ao abater porcos. Pode ser preparado no fogão ou vendido.',
+      en: 'Fresh pork cut obtained from slaughtering pigs. Can be cooked at the stove or sold.',
+    },
+    sellPrice: 42,
+    energyRestore: 16,
+  },
+  meat_game: {
+    id: 'meat_game',
+    kind: 'food',
+    names: { 'pt-BR': 'Carne de Caça', en: 'Wild Game Meat' },
+    descriptions: {
+      'pt-BR': 'Carne silvestre obtida ao caçar animais do bosque. Muito nutritiva quando assada.',
+      en: 'Wild game meat hunted in the woods. Hearty and nourishing when roasted.',
+    },
+    sellPrice: 36,
+    energyRestore: 15,
+  },
+  food_assado_cacador: {
+    id: 'food_assado_cacador',
+    kind: 'food',
+    names: { 'pt-BR': 'Assado do Caçador', en: "Hunter's Roast" },
+    descriptions: {
+      'pt-BR': 'Carne assada com ervas do vale (+65 Energia, +40 HP e +25% Dano por 3 min).',
+      en: 'Herb-roasted meat platter (+65 Energy, +40 HP, and +25% Damage for 3 min).',
+    },
+    sellPrice: 95,
+    energyRestore: 65,
   },
 };
 
@@ -2443,36 +2504,95 @@ export class FarmingSystem {
     return map.get(this.key(col, row)) ?? null;
   }
 
+  private clearSlot(slot: InventorySlot): void {
+    slot.id = null;
+    slot.kind = null;
+    slot.cropId = undefined;
+    slot.quantity = null;
+  }
+
+  /**
+   * Purges any ghost non-tool slot with quantity <= 0 in both Backpack and House Chest.
+   */
+  public sanitizeAllSlots(): void {
+    for (const slot of this.inventory) {
+      if (slot.id !== null && slot.kind !== 'tool' && (slot.quantity === null || slot.quantity <= 0)) {
+        this.clearSlot(slot);
+      }
+    }
+    for (const slot of this.chest) {
+      if (slot.id !== null && slot.kind !== 'tool' && (slot.quantity === null || slot.quantity <= 0)) {
+        this.clearSlot(slot);
+      }
+    }
+  }
+
+  /**
+   * Removes the first slot matching `itemId` (including permanent tools/weapons when shattered).
+   */
+  public removeItemById(itemId: ItemId): boolean {
+    for (const slot of this.inventory) {
+      if (slot.id === itemId) {
+        this.clearSlot(slot);
+        return true;
+      }
+    }
+    for (const slot of this.chest) {
+      if (slot.id === itemId) {
+        this.clearSlot(slot);
+        return true;
+      }
+    }
+    return false;
+  }
+
   public getHotbarSnapshots(): InventorySlotSnapshot[] {
+    this.sanitizeAllSlots();
     return this.inventory.slice(0, HOTBAR_SIZE).map((s) => ({ ...s }));
   }
 
   public getInventorySnapshots(): InventorySlotSnapshot[] {
+    this.sanitizeAllSlots();
     return this.inventory.map((s) => ({ ...s }));
   }
 
   public getChestSnapshots(): InventorySlotSnapshot[] {
+    this.sanitizeAllSlots();
     return this.chest.map((s) => ({ ...s }));
   }
 
   /**
    * Moves an entire stack (or tool) from the player's Backpack slot into the 36-slot House Chest.
+   * Strictly rejects empty or <= 0 quantity slots to prevent seed/item duplication.
    */
   public transferBagToChest(bagIndex: number): boolean {
+    this.sanitizeAllSlots();
     const src = this.inventory[bagIndex];
     if (!src || !src.id) return false;
     const def = ITEM_CATALOG[src.id];
-    if (!def) return false;
+    if (!def) {
+      this.clearSlot(src);
+      return false;
+    }
+    if (src.kind !== 'tool') {
+      if (src.quantity === null || src.quantity < 1) {
+        this.clearSlot(src);
+        return false;
+      }
+    }
 
     // Stackable items try to merge into an existing chest stack first
     if (src.quantity !== null) {
-      const existing = this.chest.find((s) => s.id === src.id && s.quantity !== null);
+      if (src.quantity < 1) {
+        this.clearSlot(src);
+        return false;
+      }
+      const existing = this.chest.find(
+        (s) => s.id === src.id && s.quantity !== null && s.quantity >= 1
+      );
       if (existing && existing.quantity !== null) {
         existing.quantity += src.quantity;
-        src.id = null;
-        src.kind = null;
-        src.cropId = undefined;
-        src.quantity = null;
+        this.clearSlot(src);
         return true;
       }
     }
@@ -2484,30 +2604,41 @@ export class FarmingSystem {
     empty.cropId = src.cropId;
     empty.quantity = src.quantity;
 
-    src.id = null;
-    src.kind = null;
-    src.cropId = undefined;
-    src.quantity = null;
+    this.clearSlot(src);
     return true;
   }
 
   /**
    * Moves an entire stack (or tool) from the 36-slot House Chest back into the player's Backpack.
+   * Strictly rejects empty or <= 0 quantity slots.
    */
   public transferChestToBag(chestIndex: number): boolean {
+    this.sanitizeAllSlots();
     const src = this.chest[chestIndex];
     if (!src || !src.id) return false;
     const def = ITEM_CATALOG[src.id];
-    if (!def) return false;
+    if (!def) {
+      this.clearSlot(src);
+      return false;
+    }
+    if (src.kind !== 'tool') {
+      if (src.quantity === null || src.quantity < 1) {
+        this.clearSlot(src);
+        return false;
+      }
+    }
 
     if (src.quantity !== null) {
-      const existing = this.inventory.find((s) => s.id === src.id && s.quantity !== null);
+      if (src.quantity < 1) {
+        this.clearSlot(src);
+        return false;
+      }
+      const existing = this.inventory.find(
+        (s) => s.id === src.id && s.quantity !== null && s.quantity >= 1
+      );
       if (existing && existing.quantity !== null) {
         existing.quantity += src.quantity;
-        src.id = null;
-        src.kind = null;
-        src.cropId = undefined;
-        src.quantity = null;
+        this.clearSlot(src);
         return true;
       }
     }
@@ -2519,10 +2650,7 @@ export class FarmingSystem {
     empty.cropId = src.cropId;
     empty.quantity = src.quantity;
 
-    src.id = null;
-    src.kind = null;
-    src.cropId = undefined;
-    src.quantity = null;
+    this.clearSlot(src);
     return true;
   }
 
@@ -3128,7 +3256,7 @@ export class FarmingSystem {
           isRegrowing: false,
           regrowDaysLeft: 0,
         };
-        slot.quantity = (slot.quantity ?? 1) - 1;
+        this.consumeOneFromSlot(this.selectedSlot);
         this.spawnBurst(cx, cy, '#D9B45B', '#EFE4CE', 6);
         return { performed: true, kind: 'plant', outOfEnergy: false, col, row };
       }

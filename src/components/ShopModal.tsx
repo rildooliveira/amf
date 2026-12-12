@@ -370,7 +370,7 @@ export function ShopModal({
           <div className="flex items-center gap-2 shrink-0">
             <div className="bg-[#1D1816] border border-[#D9B45B]/75 px-2.5 py-1 flex items-center gap-1.5 font-pixel text-xs sm:text-sm">
               <Coins className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
-              <span className="text-[#D9B45B] font-bold tabular-nums">{snapshot.gold}</span>
+              <span className="text-[#D9B45B] font-bold font-num tabular-nums">{snapshot.gold}</span>
               <span className="text-[#EFE4CE]/70 text-[10px] sm:text-xs">{t.goldLabel}</span>
             </div>
 
@@ -421,7 +421,7 @@ export function ShopModal({
                   }`}
                 >
                   <Sprout className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>
+                  <span className="font-num tabular-nums">
                     {t.shopTabSell} ({sellableSlots.length})
                   </span>
                 </button>
@@ -503,12 +503,12 @@ export function ShopModal({
                         </div>
                         <div className="font-pixel text-[10px] text-[#EFE4CE]/68 flex items-center gap-2 mt-0.5">
                           {offer.kind === 'item' && itemDef?.kind !== 'tool' && (
-                            <span>
+                            <span className="font-num tabular-nums">
                               {t.shopOwnedLabel}: {ownedQty}
                             </span>
                           )}
                           {itemDef?.energyRestore && (
-                            <span className="text-[#3FE0A0]">+{itemDef.energyRestore} E</span>
+                            <span className="text-[#3FE0A0] font-num tabular-nums">+{itemDef.energyRestore} E</span>
                           )}
                           {offer.itemId && GEAR_STATS_CATALOG[offer.itemId] && (
                             <span className="text-[#3FE0A0]">
@@ -654,7 +654,7 @@ export function ShopModal({
                         {!disabled && (
                           <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
                         )}
-                        <span>{buttonLabel}</span>
+                        <span className="font-num tabular-nums">{buttonLabel}</span>
                       </button>
                     );
                   })()}
@@ -691,7 +691,7 @@ export function ShopModal({
                       }`}
                     >
                       <Wrench className="w-3 h-3" aria-hidden="true" />
-                      <span>
+                      <span className="font-num tabular-nums">
                         {lang === 'pt-BR'
                           ? `Reparar Todas (${totalRepairCost} ${t.goldLabel})`
                           : `Repair All (${totalRepairCost} ${t.goldLabel})`}
@@ -752,7 +752,7 @@ export function ShopModal({
                             {displayName}
                           </div>
                           <div className="font-pixel text-[10px] mt-0.5 flex items-center gap-1.5 truncate">
-                            <span style={{ color: curTier.accentColor }}>
+                            <span className="font-num tabular-nums" style={{ color: curTier.accentColor }}>
                               Nv.{curLevel}/6
                             </span>
                             {nextTier && (
@@ -957,7 +957,7 @@ export function ShopModal({
                           }`}
                         >
                           <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>
+                          <span className="font-num tabular-nums">
                             {lang === 'pt-BR'
                               ? `Reparar na Bigorna (${repairCost} ${t.goldLabel})`
                               : `Repair at Anvil (${repairCost} ${t.goldLabel})`}
@@ -1081,7 +1081,7 @@ export function ShopModal({
                           className="parchment-cta cursor-pointer w-full py-1.5 px-3 min-h-[38px] flex items-center justify-center gap-2 font-pixel text-xs whitespace-nowrap"
                         >
                           <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-                          <span>
+                          <span className="font-num tabular-nums">
                             {t.shopSellOneAction} (+
                             {getSellUnitPrice(focusedSellDef.sellPrice ?? 0, focusedSellDef.kind)})
                           </span>
@@ -1093,7 +1093,7 @@ export function ShopModal({
                           className="parchment-button cursor-pointer w-full py-1.5 px-3 min-h-[38px] flex items-center justify-center gap-2 font-pixel text-xs whitespace-nowrap"
                         >
                           <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="C" />
-                          <span>
+                          <span className="font-num tabular-nums">
                             {t.shopSellAllAction} (+
                             {getSellUnitPrice(focusedSellDef.sellPrice ?? 0, focusedSellDef.kind) *
                               (focusedSellSlot.quantity ?? 0)}

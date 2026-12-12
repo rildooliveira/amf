@@ -172,12 +172,12 @@ export function Achievements1000GPanel({
         <div className="flex items-center justify-between gap-2 font-pixel text-xs">
           <span className="inline-flex items-center gap-1.5 text-[#D9B45B]">
             <Trophy className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
+            <span className="font-num tabular-nums">
               {language === 'pt-BR' ? 'Conquistas Xbox' : 'Xbox Achievements'} (
               {unlockedIds.length}/{ACHIEVEMENTS_CATALOG.length})
             </span>
           </span>
-          <span className="text-[#EFE4CE] font-bold tabular-nums">
+          <span className="text-[#EFE4CE] font-bold font-num tabular-nums">
             <span className="text-[#D9B45B]">{totalG}</span> / {MAX_GAMERSCORE}G
           </span>
         </div>
@@ -426,7 +426,7 @@ export function PauseMenuModal({
             }`}
           >
             <Trophy className="w-3 h-3" aria-hidden="true" />
-            <span className="tabular-nums">
+            <span className="font-num tabular-nums">
               {language === 'pt-BR' ? 'Conquistas' : 'Achievements'} ({snapshot.totalGamerscore}G)
             </span>
           </button>

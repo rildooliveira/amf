@@ -190,6 +190,14 @@ export interface SaveGameData {
     waterfallChestOpened?: boolean;
     seenHeartEvents?: string[];
     daysMarried?: number;
+    /** 100% hidden morality/karma (-100 max goodness to +100 max evil, starts 0) */
+    morality?: number;
+    pentagramKeyUnlocked?: boolean;
+    churchBlessedDay?: number;
+    evangelicalPrayedToday?: boolean;
+    cultPactsSigned?: string[];
+    /** Continuous season index ((year - 1) * 4 + seasonIdx) of the last Mine Golem flower drop (once every 4 seasons) */
+    lastGolemFlowerDropSeason?: number | null;
   };
   equipment?: EquipmentLoadout;
   settings?: {

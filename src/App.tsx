@@ -1531,6 +1531,8 @@ export default function App() {
                             )
                           : null;
 
+                      const isBrokenTool = durCur !== undefined && durCur <= 0;
+
                       return (
                         <button
                           key={idx}
@@ -1538,18 +1540,22 @@ export default function App() {
                           onClick={() => engineRef.current?.selectHotbarSlot(idx)}
                           aria-pressed={isSelected}
                           className={`relative cursor-pointer w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-[#D9B45B] ${
-                            isSelected
+                            isBrokenTool
+                              ? isSelected
+                                ? 'bg-[#3A1717] border-2 border-[#FF4D4D] shadow-[inset_0_0_10px_rgba(255,77,77,0.45)]'
+                                : 'bg-[#2B1414] border border-[#E85C5C] hover:border-[#FF7070]'
+                              : isSelected
                               ? 'bg-[#352B25] border-2 border-[#D9B45B] shadow-[inset_0_0_8px_rgba(217,180,91,0.32)]'
                               : 'bg-[#241E1C] border border-[#4A3528] hover:border-[#D9B45B]/60'
                           } ${isDepleted ? 'opacity-45' : ''}`}
                         >
-                          <span className="absolute top-0.5 left-1 font-pixel text-[9px] sm:text-[10px] leading-none text-[#EFE4CE]/65 tabular-nums">
+                          <span className="absolute top-0.5 left-1 font-num text-[9px] sm:text-[10px] leading-none text-[#EFE4CE]/65 tabular-nums">
                             {idx + 1}
                           </span>
 
-                          {slotToolLevel && slotToolLevel > 1 && (
+                          {slotToolLevel && slotToolLevel > 1 && !isBrokenTool && (
                             <span
-                              className={`absolute top-0.5 right-1 font-pixel text-[8px] leading-none font-bold ${
+                              className={`absolute top-0.5 right-1 font-num text-[8px] leading-none font-bold ${
                                 slotToolLevel >= 6
                                   ? 'text-[#3FE0A0]'
                                   : slotToolLevel >= 5
@@ -1562,13 +1568,27 @@ export default function App() {
                           )}
 
                           {slot.id ? (
-                            <HotbarItemIcon itemId={slot.id} toolLevel={slotToolLevel} />
+                            <div className={isBrokenTool ? 'opacity-55 saturate-50 hue-rotate-[-25deg]' : ''}>
+                              <HotbarItemIcon itemId={slot.id} toolLevel={slotToolLevel} />
+                            </div>
                           ) : (
                             <span className="font-pixel text-[10px] text-[#EFE4CE]/20">—</span>
                           )}
 
-                          {qty !== null && (
-                            <span className="absolute bottom-0.5 right-1 font-pixel text-[9px] sm:text-[11px] font-semibold leading-none text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
+                          {isBrokenTool && (
+                            <span
+                              title={snapshot.language === 'pt-BR' ? 'Quebrada — Repare na Ferraria' : 'Broken — Repair at Forge'}
+                              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                            >
+                              <svg viewBox="0 0 24 24" className="w-7 h-7 text-[#FF4D4D] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" fill="none" stroke="currentColor" strokeWidth="2.2">
+                                <path d="M14 2L9 10l5 3-4 9" strokeLinecap="round" strokeLinejoin="round" />
+                                <path d="M4 4l16 16" strokeLinecap="round" strokeOpacity="0.65" />
+                              </svg>
+                            </span>
+                          )}
+
+                          {qty !== null && qty >= 1 && (
+                            <span className="absolute bottom-0.5 right-1 font-num text-[10px] sm:text-[11px] font-bold leading-none text-[#EFE4CE] drop-shadow-[0_1px_1px_#1B2A38] tabular-nums">
                               {qty}
                             </span>
                           )}
@@ -1589,8 +1609,8 @@ export default function App() {
                               <div
                                 className="h-full"
                                 style={{
-                                  width: `${Math.round(durRatio * 100)}%`,
-                                  backgroundColor: durColor,
+                                  width: isBrokenTool ? '100%' : `${Math.round(durRatio * 100)}%`,
+                                  backgroundColor: isBrokenTool ? '#FF3B3B' : durColor,
                                 }}
                               />
                             </div>

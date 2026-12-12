@@ -33,6 +33,12 @@ export const COOKABLE_BERRY_IDS: readonly ItemId[] = [
   'forage_wild_berries',
   'crop_wall_strawberry',
 ];
+export const COOKABLE_MEAT_IDS: readonly ItemId[] = [
+  'meat_poultry',
+  'meat_beef',
+  'meat_pork',
+  'meat_game',
+];
 
 export interface FireplaceIngredientRequirement {
   /** Allowed item IDs that satisfy this ingredient slot (e.g. any wild flower or any fish) */
@@ -50,7 +56,8 @@ export interface FireplaceRecipeDef {
     | 'peixe_grelhado'
     | 'cha_bruma'
     | 'queijo_artesanal'
-    | 'hidromel_real';
+    | 'hidromel_real'
+    | 'assado_cacador';
   outputItemId: ItemId;
   energyRestore: number;
   hpRestore?: number;
@@ -322,6 +329,39 @@ export const FIREPLACE_RECIPES: readonly FireplaceRecipeDef[] = [
         acceptedIds: [...COOKABLE_BERRY_IDS, 'forage_apple', 'forage_pinecone'],
         quantity: 1,
         label: { 'pt-BR': 'Fruta ou Pinha', en: 'Fruit or Pinecone' },
+      },
+    ],
+  },
+  {
+    id: 'assado_cacador',
+    outputItemId: 'food_assado_cacador',
+    energyRestore: 65,
+    hpRestore: 40,
+    buffId: 'damage',
+    buffValuePct: 25,
+    buffDurationSec: 180,
+    buffLabel: {
+      'pt-BR': '+25% Dano Combate/Mineração (3 min)',
+      en: '+25% Combat & Mining Damage (3 min)',
+    },
+    names: {
+      'pt-BR': 'Assado do Caçador',
+      en: "Hunter's Roast",
+    },
+    descriptions: {
+      'pt-BR': 'Prato robusto de carne assada com ervas aromáticas do vale.',
+      en: 'Hearty roasted meat dish seasoned with aromatic valley herbs.',
+    },
+    ingredients: [
+      {
+        acceptedIds: COOKABLE_MEAT_IDS,
+        quantity: 1,
+        label: { 'pt-BR': 'Qualquer Carne', en: 'Any Meat' },
+      },
+      {
+        acceptedIds: ['crop_ash_fennel', 'rare_herb', 'crop_mist_turnip'],
+        quantity: 1,
+        label: { 'pt-BR': 'Erva ou Nabo', en: 'Herb or Turnip' },
       },
     ],
   },

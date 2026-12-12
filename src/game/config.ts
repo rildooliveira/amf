@@ -60,7 +60,9 @@ export type InteriorMapId =
   | 'interior_witch'
   | 'interior_museum'
   | 'interior_engineer'
-  | 'interior_petshop';
+  | 'interior_petshop'
+  | 'interior_cult_hall'
+  | 'interior_evangelical_church';
 export type ActiveMinigameId =
   | 'tavern_darts'
   | 'tavern_pool'
@@ -130,6 +132,20 @@ export interface BoatSnapshot {
   facing: Direction;
   visitedWaterfall: boolean;
   visitedSea: boolean;
+}
+
+export interface AmbientApparition {
+  id: number;
+  kind: 'ghost' | 'demon';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  alpha: number;
+  life: number;
+  maxLife: number;
+  phase: number;
+  scale: number;
 }
 
 export interface CelebrationBannerState {

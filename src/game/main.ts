@@ -90,6 +90,14 @@ import {
   buildWaterfallDateDialogue,
   buildWeddingScene,
   buildHeartEventDialogue,
+  buildSecretCultClueDialogue,
+  buildShadowMerchantPentagramKeyDialogue,
+  buildPentagramGateLockedDialogue,
+  buildCultAltarDialogue,
+  buildCultMemberWhisperDialogue,
+  buildEvangelicalChurchDialogue,
+  isSecretCultNpc,
+  SECRET_CULT_NPC_IDS,
   DialogueCallbacks,
   DialogueManager,
   getPortraitAssetKey,
@@ -145,6 +153,7 @@ import {
 } from '../equipment';
 import {
   evaluateGiftPreference,
+  FRIENDSHIP_FULL_POINTS,
   NPC_CATALOG,
   NpcId,
   RELATIONSHIP_CONFIG,
@@ -171,7 +180,7 @@ import {
   sanitizePlayerName,
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
-import { TimeManager } from '../time';
+import { SEASONS_ORDER, TimeManager } from '../time';
 import { AchievementId, AchievementsSystem } from './achievements';
 import {
   FarmAutomationSystem,
@@ -201,6 +210,7 @@ import {
   ActiveFoodBuffState,
   ActiveMinigameId,
   ALL_UPGRADABLE_TOOL_IDS,
+  AmbientApparition,
   BoatSnapshot,
   BuildingLevels,
   BuildingUpgradeId,
@@ -515,6 +525,21 @@ export class GameEngine {
   private stagecoachBonusDoneToday = false;
   private lastTavernEveningState: boolean | null = null;
 
+  // Hidden Morality / Karma System (-100 max goodness .. +100 max evil; NEVER shown numerically on HUD)
+  private morality = 0;
+  private pentagramKeyUnlocked = false;
+  private churchBlessedDay = -1;
+  private evangelicalPrayedToday = false;
+  private cultPactsSigned = new Set<string>();
+  private cultWhisperCounter = 0;
+  private evangelicalSermonCounter = 0;
+  private secretCultSlipCounter = 0;
+  private lastEvangelicalVisitorsState: boolean | null = null;
+  private lastLateNightCultistKey: string | null = null;
+  private ambientApparitions: AmbientApparition[] = [];
+  private apparitionSpawnTimer = 1.6;
+  private nextApparitionId = 1;
+
   // Stage 3A: Monthly Calendar, 4 Seasonal Festivals, NPC Birthdays & Storm Thunder Timer
   private calendarOpen = false;
   private completedFestivalKeys = new Set<string>();
@@ -724,7 +749,16 @@ export class GameEngine {
               ? this.i18n.t('reputationBenefactor')
               : this.i18n.t('reputationTycoon');
           this.pushToast(`+${applied} ${label}`, kind);
+          if (kind === 'benefactor') {
+            this.adjustMorality(-6);
+          }
         }
+      },
+      onMoralityChange: (delta) => {
+        this.adjustMorality(delta);
+      },
+      onCustomAction: (actionId) => {
+        this.handleDialogueCustomAction(actionId);
       },
       onReward: (reward) => {
         const added = this.farming.addItemToInventory(reward.itemId, reward.quantity);
@@ -1922,6 +1956,12 @@ export class GameEngine {
       this.museumClaimedMilestones.clear();
       this.secretCookingRecipeUnlocked = false;
       this.nurseryCuddledToday = false;
+      this.morality = 0;
+      this.pentagramKeyUnlocked = false;
+      this.churchBlessedDay = -1;
+      this.evangelicalPrayedToday = false;
+      this.cultPactsSigned.clear();
+      this.ambientApparitions = [];
       this.completedValleyProjects.clear();
       this.valleyProjectProgress = {};
       this.boatState = {
@@ -2199,6 +2239,39 @@ export class GameEngine {
       return;
     }
 
+    // Secret Cult NPCs (Lucas, Bartolomeu, Arthur — NEVER Dr. Matheus, Mateus, or Nurse Josélia!)
+    // They NEVER confess; only subtle clues when spotted near the sewer late at night or snapping impatiently
+    if (isSecretCultNpc(npcId) && (npcId !== 'bartolomeu' || this.scene02Completed)) {
+      const nearSewerLate =
+        this.currentMap === 'square' &&
+        (timeSnap.minutes >= 21 * 60 || timeSnap.minutes < 2 * 60) &&
+        this.map.sewerEntranceZone &&
+        Math.hypot(this.player.x - this.map.sewerEntranceZone.x, this.player.y - this.map.sewerEntranceZone.y) <= 180;
+      if (nearSewerLate) {
+        const clueNodes = buildSecretCultClueDialogue(
+          npcId,
+          'late_night_sewer',
+          this.secretCultSlipCounter++
+        );
+        this.dialogue.start(`${npcId}_cult_clue`, clueNodes, 'clue', this.getDialogueCallbacks());
+        this.playTone(330, 0.06, 0.04);
+        this.emitSnapshot(true);
+        return;
+      }
+      if (this.barkCounters[npcId] % 3 === 1) {
+        this.barkCounters[npcId]++;
+        const slipNodes = buildSecretCultClueDialogue(
+          npcId,
+          'impatient_slip',
+          this.secretCultSlipCounter++
+        );
+        this.dialogue.start(`${npcId}_cult_slip`, slipNodes, 'slip', this.getDialogueCallbacks());
+        this.playTone(350, 0.06, 0.04);
+        this.emitSnapshot(true);
+        return;
+      }
+    }
+
     if (npcId === 'gideon') {
       if (!this.prologueCompleted) {
         this.startPrologueScene01();
@@ -2251,8 +2324,17 @@ export class GameEngine {
       const nodes = buildMarcosBark(this.barkCounters.marcos++);
       this.dialogue.start('marcos_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else if (npcId === 'shadow_merchant') {
-      const nodes = buildShadowMerchantBark(this.barkCounters.shadow_merchant++);
-      this.dialogue.start('shadow_merchant_bark', nodes, 'bark', this.getDialogueCallbacks());
+      const shadowRel = this.relationships
+        .getSnapshot(this.player.appearance.gender)
+        .npcs.find((n) => n.id === 'shadow_merchant');
+      const hasMaxShadowFriend = (shadowRel?.points ?? 0) >= FRIENDSHIP_FULL_POINTS;
+      if (!this.pentagramKeyUnlocked && hasMaxShadowFriend && this.morality > 80) {
+        const keyNodes = buildShadowMerchantPentagramKeyDialogue();
+        this.dialogue.start('shadow_merchant_pentagram_key', keyNodes, 'key_1', this.getDialogueCallbacks());
+      } else {
+        const nodes = buildShadowMerchantBark(this.barkCounters.shadow_merchant++);
+        this.dialogue.start('shadow_merchant_bark', nodes, 'bark', this.getDialogueCallbacks());
+      }
     } else {
       const nodes = buildRomanceNpcBark(npcId as RomanceNpcId, {
         barkCounter: this.barkCounters[npcId]++,
@@ -2762,6 +2844,8 @@ export class GameEngine {
     this.relationships.markGiftedToday(npcId);
     const callbacks = this.getDialogueCallbacks();
     callbacks.onAffinityChange(npcId, finalAffinityDelta);
+    // Giving gifts increases hidden Goodness (reduces Maldade)
+    this.adjustMorality(tier === 'love' ? -6 : -4);
 
     if (isSecretFavorite) {
       const existing = this.discoveredNpcFavorites[npcId] ?? [];
@@ -3125,6 +3209,34 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
+  private isToolBroken(toolId: UpgradableToolId): boolean {
+    const cur = this.toolDurability[toolId] ?? getToolMaxDurability(this.toolLevels[toolId]);
+    return cur <= 0;
+  }
+
+  private playToolBreakSfx(): void {
+    this.playTone(150, 0.09, 0.075);
+    setTimeout(() => this.playTone(95, 0.14, 0.08), 55);
+    setTimeout(() => this.playTone(68, 0.16, 0.065), 120);
+  }
+
+  private notifyBrokenTool(toolId: UpgradableToolId): void {
+    const lang = this.i18n.getLanguage();
+    const name = getToolDisplayName(
+      toolId,
+      this.toolLevels[toolId],
+      lang,
+      ITEM_CATALOG[toolId].names[lang]
+    );
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `💥 ${name} está quebrada! Repare na Ferraria da Helena antes de usar.`
+        : `💥 ${name} is broken! Repair it at Helena's Forge before using.`,
+      'warning'
+    );
+    this.playTone(135, 0.11, 0.06);
+  }
+
   private consumeToolDurability(toolId: UpgradableToolId, amount = 1): boolean {
     const cur = this.toolDurability[toolId] ?? getToolMaxDurability(this.toolLevels[toolId]);
     const next = Math.max(0, cur - amount);
@@ -3137,12 +3249,32 @@ export class GameEngine {
         lang,
         ITEM_CATALOG[toolId].names[lang]
       );
-      this.pushToast(
-        lang === 'pt-BR'
-          ? `⚠️ ${name} desgastada! Repare na Bigorna da Ferraria da Helena.`
-          : `⚠️ ${name} is worn out! Repair it at Helena's Forge Anvil.`,
-        'warning'
-      );
+      this.playToolBreakSfx();
+      this.renderer.triggerCameraShake(3.2, 0.18);
+      this.farming.spawnBurst(this.player.x, this.player.y - 12, '#FF4D4D', '#F2C94C', 14);
+
+      // Basic wooden weapon (Level 1 Sword) shatters completely upon breaking!
+      if (toolId === 'rusty_sword' && this.toolLevels.rusty_sword <= 1) {
+        this.farming.removeItemById('rusty_sword');
+        if (this.equipment.weapon === 'rusty_sword') {
+          this.equipment.weapon = null;
+        }
+        this.toolDurability.rusty_sword = getToolMaxDurability(1);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `💥 Sua ${name} quebrou e se despedaçou!`
+            : `💥 Your ${name} broke and shattered!`,
+          'warning'
+        );
+      } else {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `💥 Sua ${name} quebrou! Repare na Bigorna da Ferraria da Helena.`
+            : `💥 Your ${name} broke! Repair it at Helena's Forge Anvil.`,
+          'warning'
+        );
+      }
+      this.emitSnapshot(true);
     }
     return next === 0;
   }
@@ -3575,6 +3707,10 @@ export class GameEngine {
           };
         }
         const itemName = ITEM_CATALOG[offer.itemId].names[lang];
+        // Buying forbidden contraband from the Shadow Merchant silently raises hidden Maldade (+8)
+        if (this.activeShopId === 'sewer') {
+          this.adjustMorality(8);
+        }
         this.pushToast(`${this.i18n.t('shopBoughtToast')} ${itemName}`, 'reward');
         this.audio.playCoins();
         this.emitSnapshot(true);
@@ -4466,6 +4602,8 @@ export class GameEngine {
     const clamped = ((index % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
     if (this.farming.selectedSlot === clamped) return;
     this.farming.selectSlot(clamped);
+    this.player.cancelAction();
+    this.mines.activeSlash = null;
     this.playTone(460 + clamped * 24, 0.045, 0.035);
     this.emitSnapshot();
   }
@@ -4818,6 +4956,8 @@ export class GameEngine {
 
     const swapped = this.farming.equipOrSwapToActiveHotbar(index);
     if (swapped) {
+      this.player.cancelAction();
+      this.mines.activeSlash = null;
       this.playTone(523.25, 0.055, 0.045);
       this.emitSnapshot();
     }
@@ -5019,6 +5159,12 @@ export class GameEngine {
     this.swampMap.resetAnimalsDaily();
     this.catacombsMap.respawnHostilesDaily();
     this.swampMap.respawnHostilesDaily();
+    this.woodsMap.respawnWildlifeDaily();
+    this.churchMap.respawnWildlifeDaily();
+    this.beachMap.respawnWildlifeDaily();
+    this.swampMap.respawnWildlifeDaily();
+    this.evangelicalPrayedToday = false;
+    this.ambientApparitions = [];
     // Reset daily pet care flags & resolve Adult Pet passive morning perks
     this.pendingMorningPetToasts = [];
     const petLang = this.i18n.getLanguage();
@@ -5146,6 +5292,7 @@ export class GameEngine {
     this.graveyardMap.advanceHarvestRegrowthDay();
     this.waterfallMap.advanceHarvestRegrowthDay();
     this.swampMap.advanceHarvestRegrowthDay();
+    this.quarryMap.advanceHarvestRegrowthDay();
     if (newWeather === 'fog') {
       this.swampMap.bloomFogSwampMushrooms();
     }
@@ -5411,6 +5558,12 @@ export class GameEngine {
         waterfallChestOpened: this.waterfallChestOpened,
         seenHeartEvents: Array.from(this.seenHeartEvents),
         daysMarried: this.daysMarried,
+        morality: this.morality,
+        pentagramKeyUnlocked: this.pentagramKeyUnlocked,
+        churchBlessedDay: this.churchBlessedDay,
+        evangelicalPrayedToday: this.evangelicalPrayedToday,
+        cultPactsSigned: Array.from(this.cultPactsSigned),
+        lastGolemFlowerDropSeason: this.mines.getLastGolemFlowerDropSeason(),
       },
       equipment: { ...this.equipment },
       cosmetics: {
@@ -5616,6 +5769,20 @@ export class GameEngine {
       typeof data.progression.totalHarvestsSold === 'number'
         ? data.progression.totalHarvestsSold
         : 0;
+    this.morality =
+      typeof data.progression.morality === 'number'
+        ? Math.max(-100, Math.min(100, data.progression.morality))
+        : 0;
+    this.pentagramKeyUnlocked = Boolean(data.progression.pentagramKeyUnlocked);
+    this.churchBlessedDay =
+      typeof data.progression.churchBlessedDay === 'number'
+        ? data.progression.churchBlessedDay
+        : -1;
+    this.evangelicalPrayedToday = Boolean(data.progression.evangelicalPrayedToday);
+    this.cultPactsSigned = new Set(data.progression.cultPactsSigned ?? []);
+    this.mines.setLastGolemFlowerDropSeason(data.progression.lastGolemFlowerDropSeason ?? null);
+    this.mines.setCurrentSeasonIndex(this.getCurrentSeasonIndex());
+    this.ambientApparitions = [];
     this.activeCutsceneMode = null;
     this.seenStoryActDialogues.clear();
     this.shippingBoxOpen = false;
@@ -6404,6 +6571,8 @@ export class GameEngine {
 
     this.farming.consumeItemsById(itemId, 1);
     this.museumDonatedIds.add(itemId);
+    // Donating to the Cinzaverde Museum increases hidden Goodness (-8)
+    this.adjustMorality(-8);
     const itemName = ITEM_CATALOG[itemId].names[lang];
     const total = this.museumDonatedIds.size;
     this.pushToast(
@@ -6512,24 +6681,40 @@ export class GameEngine {
   }
 
   public transferBagToChest(bagIndex = this.chestBagSelectedIndex): void {
-    const hadItem = Boolean(this.farming.inventory[bagIndex]?.id);
+    const slot = this.farming.inventory[bagIndex];
+    const hasValidItem = Boolean(
+      slot && slot.id && (slot.kind === 'tool' || (slot.quantity !== null && slot.quantity >= 1))
+    );
+    if (!hasValidItem) {
+      this.farming.sanitizeAllSlots();
+      this.emitSnapshot(true);
+      return;
+    }
     const moved = this.farming.transferBagToChest(bagIndex);
     if (moved) {
       this.playTone(587.33, 0.055, 0.045);
       this.emitSnapshot(true);
-    } else if (hadItem) {
+    } else {
       this.pushToast(this.i18n.t('houseChestFullToast'), 'warning');
       this.playTone(210, 0.08, 0.05);
     }
   }
 
   public transferChestToBag(chestIndex = this.chestBoxSelectedIndex): void {
-    const hadItem = Boolean(this.farming.chest[chestIndex]?.id);
+    const slot = this.farming.chest[chestIndex];
+    const hasValidItem = Boolean(
+      slot && slot.id && (slot.kind === 'tool' || (slot.quantity !== null && slot.quantity >= 1))
+    );
+    if (!hasValidItem) {
+      this.farming.sanitizeAllSlots();
+      this.emitSnapshot(true);
+      return;
+    }
     const moved = this.farming.transferChestToBag(chestIndex);
     if (moved) {
       this.playTone(659.25, 0.055, 0.045);
       this.emitSnapshot(true);
-    } else if (hadItem) {
+    } else {
       this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
       this.playTone(210, 0.08, 0.05);
     }
@@ -7015,6 +7200,8 @@ export class GameEngine {
       animal.pettedToday = true;
       this.totalAnimalProductsCollected += yieldQty;
       this.totalAnimalsPetted += 1;
+      // Caring kindly for livestock improves hidden Goodness (-3)
+      this.adjustMorality(-3);
       const itemName = ITEM_CATALOG[produceId].names[lang];
       this.farming.spawnBurst(animal.x, animal.y - 16, '#D9B45B', '#3FE0A0', 12);
       this.farming.spawnFloatingText(animal.x, animal.y - 34, `♥ +${yieldQty} ${itemName}`, '#D9B45B');
@@ -7130,12 +7317,41 @@ export class GameEngine {
       return true;
     }
 
-    if (this.map.hostiles.length === 0) return false;
-    if (this.currentMap !== 'catacombs' && this.currentMap !== 'swamp') return false;
+    const hasHostilesHere =
+      this.map.hostiles.length > 0 &&
+      (this.currentMap === 'catacombs' || this.currentMap === 'swamp');
+    const hasHuntableAnimalsHere = this.map.animals.some(
+      (a) => !a.hunted && !a.mountedHidden && a.role !== 'pet'
+    );
+    if (!hasHostilesHere && !hasHuntableAnimalsHere) return false;
+
     const isHeavyTool = equipped.id === 'axe' || equipped.id === 'iron_pickaxe';
     const isHeldCombatItem = activeWeapon !== null || isHeavyTool;
     // Strictly require a weapon or heavy combat tool (Axe/Pickaxe) in the active hand — NEVER spawn a ghost sword!
     if (!isHeldCombatItem) return false;
+    // On the farm, only intercept heavy tools (Axe/Pickaxe) if a huntable animal is actually in strike range,
+    // so chopping trees / breaking rocks still works cleanly when no animal is nearby!
+    if (
+      this.currentMap === 'farm' &&
+      isHeavyTool &&
+      !this.map.animals.some(
+        (a) =>
+          !a.hunted &&
+          !a.mountedHidden &&
+          a.role !== 'pet' &&
+          Math.hypot(a.x - this.player.x, a.y - this.player.y) <= 72
+      )
+    ) {
+      return false;
+    }
+    // Block attack completely if active tool/weapon has 0 durability!
+    if (
+      (equipped.id === 'rusty_sword' || equipped.id === 'axe' || equipped.id === 'iron_pickaxe') &&
+      this.isToolBroken(equipped.id)
+    ) {
+      this.notifyBrokenTool(equipped.id);
+      return true;
+    }
     if (this.attackCooldown > 0) return true;
 
     const isDagger = activeWeapon === 'gear_shadow_blade';
@@ -7193,23 +7409,28 @@ export class GameEngine {
         style: isDagger ? 'dagger' : isSolar ? 'solar' : activeWeapon === 'gear_war_hammer' ? 'hammer' : 'sword',
       };
     }
-    const hits = this.map.strikeHostiles(
-      this.player.x,
-      this.player.y,
-      this.player.facing,
-      range,
-      totalDamage
-    );
-    if (hits.length > 0) {
+    const hits = hasHostilesHere
+      ? this.map.strikeHostiles(this.player.x, this.player.y, this.player.facing, range, totalDamage)
+      : [];
+    const animalHits = hasHuntableAnimalsHere
+      ? this.map.strikeAnimals(this.player.x, this.player.y, this.player.facing, range, totalDamage)
+      : [];
+
+    const totalHitCount = hits.length + animalHits.length;
+    if (totalHitCount > 0) {
       if (equipped.id === 'axe' || equipped.id === 'iron_pickaxe' || equipped.id === 'rusty_sword') {
         this.consumeToolDurability(equipped.id, 1);
       } else {
         this.consumeToolDurability('rusty_sword', 1);
       }
     }
-    this.audio.playSword(hits.length > 0, isCrit || isSolar);
+    this.audio.playSword(totalHitCount > 0, isCrit || isSolar);
 
-    if (hits.length === 0) {
+    if (animalHits.length > 0) {
+      this.processAnimalHuntingHits(animalHits, isCrit);
+    }
+
+    if (totalHitCount === 0) {
       return activeWeapon !== null;
     }
 
@@ -7258,6 +7479,194 @@ export class GameEngine {
     }
     this.emitSnapshot(true);
     return true;
+  }
+
+  private adjustMorality(delta: number): void {
+    this.morality = Math.max(-100, Math.min(100, Math.round(this.morality + delta)));
+  }
+
+  private processAnimalHuntingHits(
+    animalHits: Array<{ animal: WorldAnimalEntity; defeated: boolean; damage: number }>,
+    isCrit = false
+  ): void {
+    const lang = this.i18n.getLanguage();
+    for (const hit of animalHits) {
+      const a = hit.animal;
+      this.farming.spawnBurst(a.x, a.y - 12, '#C83E4D', '#EFE4CE', hit.defeated ? 16 : 8);
+      this.farming.spawnFloatingText(
+        a.x,
+        a.y - 32,
+        isCrit ? `CRIT -${hit.damage}!` : `-${hit.damage}`,
+        '#FF8A8A'
+      );
+      if (!hit.defeated) continue;
+
+      let meatId: ItemId = 'meat_game';
+      let evilDelta = 15;
+      if (a.species === 'galinha' || a.species === 'pato' || a.species === 'corvo' || a.species === 'gaivota') {
+        meatId = 'meat_poultry';
+        evilDelta = 12;
+      } else if (a.species === 'vaca' || a.species === 'cabra' || a.species === 'ovelha') {
+        meatId = 'meat_beef';
+        evilDelta = 18;
+      } else if (a.species === 'porco') {
+        meatId = 'meat_pork';
+        evilDelta = 16;
+      } else {
+        meatId = 'meat_game';
+        evilDelta = 15;
+      }
+
+      // Strong hidden Maldade increase (+12 to +18 per hunted animal; NEVER shown numerically!)
+      this.adjustMorality(evilDelta);
+
+      // Remove slaughtered farm livestock from ownedFarmAnimals so loss is persistent
+      if (this.currentMap === 'farm' && (a.role === 'livestock' || a.role === 'mount')) {
+        const adoptedMap: Partial<Record<WorldAnimalEntity['species'], 'chicken' | 'duck' | 'cow' | 'goat' | 'sheep' | 'pig' | 'horse'>> = {
+          galinha: 'chicken',
+          pato: 'duck',
+          vaca: 'cow',
+          cabra: 'goat',
+          ovelha: 'sheep',
+          porco: 'pig',
+          cavalo: 'horse',
+        };
+        const key = adoptedMap[a.species];
+        if (key) {
+          const idx = this.adoptedAnimals.indexOf(key);
+          if (idx >= 0) {
+            this.adoptedAnimals.splice(idx, 1);
+          }
+        }
+      }
+
+      const qty = meatId === 'meat_beef' || meatId === 'meat_pork' ? 2 : 1;
+      const added = this.farming.addItemToInventory(meatId, qty);
+      const meatName = ITEM_CATALOG[meatId].names[lang];
+      this.farming.spawnFloatingText(a.x, a.y - 46, `+${qty} ${meatName}`, '#E38B96');
+      this.pushToast(
+        added
+          ? `+${qty} ${meatName}`
+          : this.i18n.t('inventoryFullToast'),
+        added ? 'reward' : 'warning'
+      );
+    }
+    this.emitSnapshot(true);
+  }
+
+  private handleDialogueCustomAction(actionId: string): void {
+    const lang = this.i18n.getLanguage();
+    if (actionId === 'grant_pentagram_key') {
+      if (!this.pentagramKeyUnlocked) {
+        this.pentagramKeyUnlocked = true;
+        this.farming.spawnBurst(this.player.x, this.player.y - 18, '#C92A3E', '#2A0E18', 22);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '🗝️ Você recebeu a Chave do Pentagrama! O portão selado nos Esgotos agora pode ser aberto.'
+            : '🗝️ You received the Pentagram Key! The sealed gate in the Sewers can now be opened.',
+          'reward'
+        );
+        this.playCardDiscoveryChime();
+        this.emitSnapshot(true);
+      }
+      return;
+    }
+
+    if (actionId === 'cult_pact_gold') {
+      if (!this.cultPactsSigned.has('pact_gold')) {
+        this.cultPactsSigned.add('pact_gold');
+        this.farming.gold += 1200;
+        this.farming.dailyGoldEarned += 1200;
+        this.farming.spawnBurst(this.player.x, this.player.y - 18, '#C92A3E', '#D9B45B', 24);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '🔥 Pacto da Ganância selado! +1.200 Ouro.'
+            : '🔥 Pact of Greed sealed! +1,200 Gold.',
+          'reward'
+        );
+        this.audio.playCoins();
+        this.emitSnapshot(true);
+      }
+      return;
+    }
+
+    if (actionId === 'cult_pact_harvest') {
+      if (!this.cultPactsSigned.has('pact_harvest')) {
+        this.cultPactsSigned.add('pact_harvest');
+        for (const plot of this.farming.plots.values()) {
+          if (plot.crop) {
+            plot.crop.stage = 4;
+            plot.crop.daysGrown = 99;
+          }
+        }
+        this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 40);
+        this.farming.spawnBurst(this.player.x, this.player.y - 18, '#C92A3E', '#3FE0A0', 24);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '🩸 Pacto da Colheita Carmesim selado! Todas as plantações amadureceram instantaneamente.'
+            : '🩸 Pact of Crimson Harvest sealed! All farm crops matured instantly.',
+          'reward'
+        );
+        this.playCardDiscoveryChime();
+        this.emitSnapshot(true);
+      }
+      return;
+    }
+
+    if (actionId === 'cult_pact_shadow') {
+      if (!this.cultPactsSigned.has('pact_shadow')) {
+        this.cultPactsSigned.add('pact_shadow');
+        this.applyFoodBuff('damage', 35, 360, false);
+        this.applyFoodBuff('speed', 20, 360, false);
+        this.farming.spawnBurst(this.player.x, this.player.y - 18, '#9B5DE5', '#C92A3E', 24);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '🌑 Pacto da Fúria Abissal selado! +35% Dano e +20% Velocidade.'
+            : '🌑 Pact of Abyssal Fury sealed! +35% Damage & +20% Speed.',
+          'reward'
+        );
+        this.playCardDiscoveryChime();
+        this.emitSnapshot(true);
+      }
+      return;
+    }
+
+    if (actionId === 'evangelical_pray') {
+      const todayIdx = this.timeManager.getSnapshot().totalDaysElapsed;
+      this.churchBlessedDay = todayIdx;
+      this.ambientApparitions = [];
+      if (!this.evangelicalPrayedToday) {
+        this.evangelicalPrayedToday = true;
+        // Drastically reduces hidden Maldade and increases Bondade!
+        this.adjustMorality(-22);
+        this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 45);
+        this.characterStats.addAttribute('faith', 1);
+      } else {
+        this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 12);
+      }
+      this.farming.spawnBurst(this.player.x, this.player.y - 20, '#FFF0B8', '#D9B45B', 22);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '✨ Oração concluída! Energia restaurada e paz interior renovada.'
+          : '✨ Prayer complete! Energy restored and inner peace renewed.',
+        'benefactor'
+      );
+      this.playCardDiscoveryChime();
+      this.emitSnapshot(true);
+      return;
+    }
+
+    if (actionId === 'evangelical_pulpit_bless') {
+      const todayIdx = this.timeManager.getSnapshot().totalDaysElapsed;
+      this.churchBlessedDay = todayIdx;
+      this.ambientApparitions = [];
+      this.adjustMorality(-8);
+      this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 18);
+      this.farming.spawnBurst(this.player.x, this.player.y - 20, '#FFF0B8', '#3FE0A0', 16);
+      this.playTone(587.33, 0.08, 0.05);
+      setTimeout(() => this.playTone(880, 0.12, 0.045), 80);
+      this.emitSnapshot(true);
+    }
   }
 
   private interactWithCitizen(citizen: TownCitizenEntity): void {
@@ -7309,6 +7718,10 @@ export class GameEngine {
     const eqAttackBonus = eqBonuses.attack + swordTierBonus;
     const equippedHotbarId = this.farming.getEquippedSlot().id;
     if (!this.isHeldWeaponItemId(equippedHotbarId)) return;
+    if (equippedHotbarId === 'rusty_sword' && this.isToolBroken('rusty_sword')) {
+      this.notifyBrokenTool('rusty_sword');
+      return;
+    }
     const activeWeapon = equippedHotbarId;
 
     // 1. Forest Bow (Arco do Bosque): ranged emerald arrow (+30% damage vs Bats)
@@ -7363,6 +7776,7 @@ export class GameEngine {
     const slashStyle: 'sword' | 'dagger' | 'solar' = isDagger ? 'dagger' : isSolar ? 'solar' : 'sword';
     const extraSolarAttack = isSolar ? 18 : 0;
 
+    this.mines.setCurrentSeasonIndex(this.getCurrentSeasonIndex());
     const outcome = isHammer
       ? this.mines.performWarHammerSwing(
           this.player.x,
@@ -7414,7 +7828,8 @@ export class GameEngine {
     const lang = this.i18n.getLanguage();
     for (const enemy of outcome.defeated) {
       // Spawn magnetic floor drops so the Magnet Ring visually pulls enemy loot too!
-      this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, 1, 0);
+      const qty = Math.max(1, enemy.dropQty ?? 1);
+      this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, qty, 0);
       this.mines.spawnDrop(enemy.x + 6, enemy.y, null, 0, enemy.bonusGold);
       this.grantSkillXp('combat', enemy.xp);
       const dropName = ITEM_CATALOG[enemy.dropItem].names[lang];
@@ -7422,11 +7837,35 @@ export class GameEngine {
       this.farming.spawnFloatingText(
         enemy.x,
         enemy.y - 16,
-        `+${dropName} · +${enemy.bonusGold}g`,
+        `+${qty > 1 ? `${qty}× ` : ''}${dropName} · +${enemy.bonusGold}g`,
         '#D9B45B'
       );
+      if (enemy.bonusFlowerItem) {
+        this.mines.spawnDrop(enemy.x, enemy.y - 8, enemy.bonusFlowerItem, 1, 0);
+        this.notifyGolemFlowerDrop(enemy.x, enemy.y, enemy.bonusFlowerItem);
+      }
     }
     this.emitSnapshot(true);
+  }
+
+  private getCurrentSeasonIndex(): number {
+    const snap = this.timeManager.getSnapshot();
+    const sIdx = Math.max(0, SEASONS_ORDER.indexOf(snap.season));
+    return Math.max(0, (snap.year - 1) * SEASONS_ORDER.length + sIdx);
+  }
+
+  private notifyGolemFlowerDrop(x: number, y: number, flowerId: ItemId): void {
+    const lang = this.i18n.getLanguage();
+    const flowerName = ITEM_CATALOG[flowerId].names[lang];
+    this.farming.spawnBurst(x, y - 10, '#E892D6', '#FFF0B8', 20);
+    this.farming.spawnFloatingText(x, y - 30, `🌸 +1 ${flowerName}`, '#E892D6');
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `🌸 O Golem das Minas soltou uma flor rara: ${flowerName}! (1× a cada 4 estações)`
+        : `🌸 The Mine Golem dropped a rare flower: ${flowerName}! (Once every 4 seasons)`,
+      'reward'
+    );
+    this.playCardDiscoveryChime();
   }
 
   private performMinePickaxeStrike(explicitX?: number, explicitY?: number): void {
@@ -7443,6 +7882,10 @@ export class GameEngine {
     const pickLevel = this.toolLevels.iron_pickaxe;
     const equippedId = this.farming.getEquippedSlot().id;
     const toolKind: 'iron_pickaxe' | 'axe' = equippedId === 'axe' ? 'axe' : 'iron_pickaxe';
+    if (this.isToolBroken(toolKind)) {
+      this.notifyBrokenTool(toolKind);
+      return;
+    }
     const toolLevel = toolKind === 'axe' ? this.toolLevels.axe : pickLevel;
 
     // Stage 3B/3C: Allow Pickaxe & Axe to directly strike Mine enemies (+25% Grilled Fish damage buff!)
@@ -7450,6 +7893,7 @@ export class GameEngine {
     const boostedStrength = Math.round(
       this.characterStats.attributes.strength * dmgFoodMult + (dmgFoodMult > 1 ? 3 : 0)
     );
+    this.mines.setCurrentSeasonIndex(this.getCurrentSeasonIndex());
     const combatHit = this.mines.strikeEnemiesWithTool(
       this.player.x,
       this.player.y,
@@ -7468,7 +7912,8 @@ export class GameEngine {
       const lang = this.i18n.getLanguage();
       this.farming.spawnBurst(targetX, targetY, '#3FE0A0', '#A6FFE0', 10);
       for (const enemy of combatHit.defeated) {
-        this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, 1, 0);
+        const qty = Math.max(1, enemy.dropQty ?? 1);
+        this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, qty, 0);
         this.mines.spawnDrop(enemy.x + 6, enemy.y, null, 0, enemy.bonusGold);
         this.grantSkillXp('mining', enemy.xp);
         this.grantSkillXp('combat', Math.round(enemy.xp * 0.6));
@@ -7477,9 +7922,13 @@ export class GameEngine {
         this.farming.spawnFloatingText(
           enemy.x,
           enemy.y - 16,
-          `+${dropName} · +${enemy.bonusGold}g`,
+          `+${qty > 1 ? `${qty}× ` : ''}${dropName} · +${enemy.bonusGold}g`,
           '#3FE0A0'
         );
+        if (enemy.bonusFlowerItem) {
+          this.mines.spawnDrop(enemy.x, enemy.y - 8, enemy.bonusFlowerItem, 1, 0);
+          this.notifyGolemFlowerDrop(enemy.x, enemy.y, enemy.bonusFlowerItem);
+        }
       }
       this.emitSnapshot(true);
       return;
@@ -7948,6 +8397,12 @@ export class GameEngine {
     }
     const nearAnimalClick = this.map.getNearestAnimal(this.player.x, this.player.y);
     if (nearAnimalClick && Math.hypot(worldX - nearAnimalClick.x, worldY - (nearAnimalClick.y - 16)) <= 44) {
+      const heldId = this.farming.getEquippedSlot().id;
+      if (this.isHeldWeaponItemId(heldId) && nearAnimalClick.role !== 'pet') {
+        if (this.tryAttackWorldHostiles()) {
+          return;
+        }
+      }
       this.interactWithAnimal(nearAnimalClick);
       return;
     }
@@ -7979,6 +8434,9 @@ export class GameEngine {
       return;
     }
 
+    if (this.currentMap === 'farm' && this.tryAttackWorldHostiles()) {
+      return;
+    }
     if (this.currentMap === 'farm' && this.tryChopOrMineOutdoor(worldX, worldY)) {
       return;
     }
@@ -8038,9 +8496,15 @@ export class GameEngine {
         this.playTone(210, 0.08, 0.045);
         return true;
       }
+      if (this.isToolBroken('axe')) {
+        this.notifyBrokenTool('axe');
+        return true;
+      }
 
       if (this.attackCooldown > 0) return true;
       const axeLevel = this.toolLevels.axe;
+      const isObsidianAxe = axeLevel >= 6;
+      const isGoldAxe = axeLevel === 5;
       const axeBaseEnergy = Math.max(1, 4 - Math.floor((axeLevel - 1) / 2));
       const energyCost = Math.max(
         1,
@@ -8056,9 +8520,10 @@ export class GameEngine {
 
       const trunkX = tree.x + 22;
       const trunkY = tree.sortY - 12;
+      const woodName = ITEM_CATALOG.wood.names[lang];
 
       if (tree.stump) {
-        // Stump removal: 2 hits with basic Axe, instant 1-hit with Lv.4+ Axe!
+        // Stump removal: Gold Axe (Lv.5) & Obsidian Axe (Lv.6) clear stumps in 1 hit!
         const stumpDmg = axeLevel >= 4 ? 99 : 1 + Math.floor((axeLevel - 1) * 0.5);
         const nextHp = (tree.hp ?? 2) - stumpDmg;
         tree.hp = nextHp;
@@ -8066,14 +8531,34 @@ export class GameEngine {
         this.farming.energy = Math.max(0, this.farming.energy - energyCost);
         this.player.triggerAction('axe', trunkX, trunkY);
         this.renderer.triggerCameraShake(nextHp <= 0 ? 1.8 : 0.9, 0.1);
-        this.farming.spawnBurst(trunkX, trunkY + 4, '#755640', '#D9B45B', nextHp <= 0 ? 10 : 6);
+        this.farming.spawnBurst(
+          trunkX,
+          trunkY + 4,
+          isObsidianAxe ? '#C48BFF' : '#755640',
+          '#D9B45B',
+          nextHp <= 0 ? 12 : 6
+        );
         this.audio.playHoe();
 
         if (nextHp <= 0) {
           this.map.removeTreeStumpProp(tree);
-          const woodName = ITEM_CATALOG.wood.names[lang];
-          if (this.farming.addItemToInventory('wood', 1)) {
-            this.farming.spawnFloatingText(trunkX, trunkY - 14, `+1 ${woodName}`, '#D9B45B');
+          let woodGain = isObsidianAxe ? Math.max(2, Math.round(1 * 1.35)) : 1;
+          if (isObsidianAxe) {
+            const extraDebris = this.map.clearAdjacentDebrisNear(trunkX, trunkY, 78);
+            if (extraDebris.length > 0) {
+              woodGain += Math.round(extraDebris.length * 2 * 1.35);
+              for (const d of extraDebris) {
+                this.farming.spawnBurst(d.x + d.w * 0.5, d.y + d.h * 0.5, '#C48BFF', '#D9B45B', 9);
+              }
+            }
+          }
+          if (this.farming.addItemToInventory('wood', woodGain)) {
+            this.farming.spawnFloatingText(
+              trunkX,
+              trunkY - 14,
+              `+${woodGain} ${woodName}`,
+              isObsidianAxe ? '#C48BFF' : '#D9B45B'
+            );
           }
           this.grantSkillXp('botany', 6);
         }
@@ -8081,18 +8566,36 @@ export class GameEngine {
         return true;
       }
 
+      // Differentiated Axe Tiers:
+      // - Obsidian Axe (Lv.6): 1 single charged blow fells ENTIRE tree + stump, clears adjacent debris in AoE, and grants +35% extra Wood!
+      // - Gold Axe (Lv.5): fells trees in strictly 2 hits (leaving stump cleared in 1 hit).
       const str = this.characterStats.attributes.strength;
-      const hitsRequired = str >= 6 ? 2 : str >= 3 ? 3 : 4;
+      const hitsRequired = isGoldAxe ? 2 : str >= 6 ? 2 : str >= 3 ? 3 : 4;
       const currentHp = Math.min(tree.hp ?? hitsRequired, hitsRequired);
-      const treeDmg = axeLevel >= 4 ? Math.ceil(hitsRequired / 2) : 1 + Math.floor((axeLevel - 1) * 0.5);
+      const treeDmg = isObsidianAxe
+        ? 99
+        : isGoldAxe
+        ? 1
+        : axeLevel >= 4
+        ? Math.ceil(hitsRequired / 2)
+        : 1 + Math.floor((axeLevel - 1) * 0.5);
       const nextHp = currentHp - treeDmg;
       tree.hp = nextHp;
       tree.shakeTimer = 0.28;
 
       this.farming.energy = Math.max(0, this.farming.energy - energyCost);
       this.player.triggerAction('axe', trunkX, trunkY);
-      this.renderer.triggerCameraShake(nextHp <= 0 ? 2.4 : 1.1, 0.12);
-      this.farming.spawnBurst(trunkX, trunkY, '#755640', '#3E6B48', nextHp <= 0 ? 16 : 8);
+      this.renderer.triggerCameraShake(
+        nextHp <= 0 ? (isObsidianAxe ? 3.8 : 2.4) : 1.1,
+        isObsidianAxe ? 0.16 : 0.12
+      );
+      this.farming.spawnBurst(
+        trunkX,
+        trunkY,
+        isObsidianAxe ? '#C48BFF' : '#755640',
+        isObsidianAxe ? '#3FE0A0' : '#3E6B48',
+        nextHp <= 0 ? (isObsidianAxe ? 22 : 16) : 8
+      );
       this.audio.playHoe();
 
       if (nextHp <= 0) {
@@ -8103,11 +8606,33 @@ export class GameEngine {
             ? 'forage_apple'
             : null;
         tree.harvested = true;
-        this.map.fellTreeProp(tree);
-        const added = this.farming.addItemToInventory('wood', 3);
-        const woodName = ITEM_CATALOG.wood.names[lang];
+        let woodGain = 3;
+        if (isObsidianAxe) {
+          // Obsidian Axe fells entire tree + stump in ONE charged blow + AoE adjacent debris + +35% Wood!
+          this.map.removeTreeStumpProp(tree);
+          woodGain = Math.round(4 * 1.35); // tree(3) + stump(1) * 1.35 = 5 Wood!
+          const extraDebris = this.map.clearAdjacentDebrisNear(trunkX, trunkY, 82);
+          const cutGrass = this.map.cutTallGrassNear(trunkX, trunkY, 72);
+          if (extraDebris.length > 0) {
+            woodGain += Math.round(extraDebris.length * 2 * 1.35);
+            for (const d of extraDebris) {
+              this.farming.spawnBurst(d.x + d.w * 0.5, d.y + d.h * 0.5, '#C48BFF', '#D9B45B', 10);
+            }
+          }
+          if (cutGrass.length > 0) {
+            this.farming.addItemToInventory('hay_bundle', Math.min(3, cutGrass.length));
+          }
+        } else {
+          this.map.fellTreeProp(tree);
+        }
+        const added = this.farming.addItemToInventory('wood', woodGain);
         if (added) {
-          this.farming.spawnFloatingText(trunkX, trunkY - 18, `+3 ${woodName}`, '#D9B45B');
+          this.farming.spawnFloatingText(
+            trunkX,
+            trunkY - 18,
+            isObsidianAxe ? `+${woodGain} ${woodName} (+35%!)` : `+${woodGain} ${woodName}`,
+            isObsidianAxe ? '#C48BFF' : '#D9B45B'
+          );
         } else {
           this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
         }
@@ -8119,7 +8644,7 @@ export class GameEngine {
             '#F5CC58'
           );
         }
-        this.grantSkillXp('botany', 15);
+        this.grantSkillXp('botany', isObsidianAxe ? 22 : 15);
       }
 
       this.emitSnapshot(true);
@@ -8140,7 +8665,12 @@ export class GameEngine {
         this.playTone(210, 0.08, 0.045);
         return true;
       }
+      if (this.isToolBroken('axe')) {
+        this.notifyBrokenTool('axe');
+        return true;
+      }
       const axeLevel = this.toolLevels.axe;
+      const isObsidianAxe = axeLevel >= 6;
       const energyCost = Math.max(
         1,
         Math.round(Math.max(1, 3 - Math.floor((axeLevel - 1) / 2)) * this.characterStats.getToolEnergyMultiplier())
@@ -8149,6 +8679,7 @@ export class GameEngine {
         this.triggerEnergyWarning();
         return true;
       }
+      this.consumeToolDurability('axe', 1);
       const twigDmg = axeLevel >= 4 ? 99 : 1 + Math.floor((axeLevel - 1) * 0.5);
       const nextHp = (twig.hp ?? 2) - twigDmg;
       twig.hp = nextHp;
@@ -8158,13 +8689,34 @@ export class GameEngine {
       this.farming.energy = Math.max(0, this.farming.energy - energyCost);
       this.player.triggerAction('axe', tx, ty);
       this.renderer.triggerCameraShake(nextHp <= 0 ? 1.8 : 0.9, 0.1);
-      this.farming.spawnBurst(tx, ty, '#755640', '#D9B45B', nextHp <= 0 ? 12 : 6);
+      this.farming.spawnBurst(
+        tx,
+        ty,
+        isObsidianAxe ? '#C48BFF' : '#755640',
+        '#D9B45B',
+        nextHp <= 0 ? 12 : 6
+      );
       this.audio.playHoe();
       if (nextHp <= 0) {
         this.map.breakFarmTwigProp(twig);
+        let woodGain = isObsidianAxe ? Math.round(2 * 1.35) : 2;
+        if (isObsidianAxe) {
+          const extraDebris = this.map.clearAdjacentDebrisNear(tx, ty, 78);
+          if (extraDebris.length > 0) {
+            woodGain += Math.round(extraDebris.length * 2 * 1.35);
+            for (const d of extraDebris) {
+              this.farming.spawnBurst(d.x + d.w * 0.5, d.y + d.h * 0.5, '#C48BFF', '#D9B45B', 8);
+            }
+          }
+        }
         const woodName = ITEM_CATALOG.wood.names[lang];
-        if (this.farming.addItemToInventory('wood', 2)) {
-          this.farming.spawnFloatingText(tx, ty - 14, `+2 ${woodName}`, '#D9B45B');
+        if (this.farming.addItemToInventory('wood', woodGain)) {
+          this.farming.spawnFloatingText(
+            tx,
+            ty - 14,
+            `+${woodGain} ${woodName}`,
+            isObsidianAxe ? '#C48BFF' : '#D9B45B'
+          );
         } else {
           this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
         }
@@ -8176,6 +8728,10 @@ export class GameEngine {
 
     // 1c. Allow Axe to also clear tall grass weeds on Farm/Woods (drops Hay or wild seed)
     if (equipped.id === 'axe') {
+      if (this.isToolBroken('axe')) {
+        this.notifyBrokenTool('axe');
+        return true;
+      }
       const offset = {
         north: { x: 0, y: -24 },
         south: { x: 0, y: 20 },
@@ -8184,7 +8740,7 @@ export class GameEngine {
       }[this.player.facing];
       const wx = explicitX ?? this.player.x + offset.x;
       const wy = explicitY ?? this.player.y + offset.y;
-      const cutWeeds = this.map.cutTallGrassNear(wx, wy, 36);
+      const cutWeeds = this.map.cutTallGrassNear(wx, wy, this.toolLevels.axe >= 6 ? 64 : 36);
       if (cutWeeds.length > 0) {
         this.player.triggerAction('axe', wx, wy);
         this.audio.playHoe();
@@ -8228,6 +8784,10 @@ export class GameEngine {
       if (equipped.id !== 'iron_pickaxe') {
         this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
         this.playTone(210, 0.08, 0.045);
+        return true;
+      }
+      if (this.isToolBroken('iron_pickaxe')) {
+        this.notifyBrokenTool('iron_pickaxe');
         return true;
       }
 
@@ -8339,6 +8899,20 @@ export class GameEngine {
   }
 
   private performUseItemOn(col: number, row: number): void {
+    const equippedCheck = this.farming.getEquippedSlot();
+    if (
+      equippedCheck.id &&
+      (equippedCheck.id === 'hoe' ||
+        equippedCheck.id === 'watering_can' ||
+        equippedCheck.id === 'axe' ||
+        equippedCheck.id === 'iron_pickaxe' ||
+        equippedCheck.id === 'scythe' ||
+        equippedCheck.id === 'rusty_sword') &&
+      this.isToolBroken(equippedCheck.id)
+    ) {
+      this.notifyBrokenTool(equippedCheck.id);
+      return;
+    }
     const inGreenhouse = this.currentMap === 'interior_greenhouse';
     const res = this.farming.useEquippedOnTile(
       col,
@@ -8513,6 +9087,10 @@ export class GameEngine {
   private fireChargedFarmTool(): void {
     const equipped = this.farming.getEquippedSlot();
     if (equipped.id !== 'hoe' && equipped.id !== 'watering_can') return;
+    if (this.isToolBroken(equipped.id)) {
+      this.notifyBrokenTool(equipped.id);
+      return;
+    }
     const inGreenhouse = this.currentMap === 'interior_greenhouse';
     const level = this.toolLevels[equipped.id];
     const ahead = this.farming.getTargetTileAhead(
@@ -10109,7 +10687,186 @@ export class GameEngine {
       this.interactShadowMerchant();
       return true;
     }
+    if (checkZone(this.map.pentagramGateZone)) {
+      this.interactPentagramGate();
+      return true;
+    }
+    if (checkZone(this.map.cultAltarZone)) {
+      const nodes = buildCultAltarDialogue(Array.from(this.cultPactsSigned));
+      this.dialogue.start('cult_altar', nodes, 'altar_open', this.getDialogueCallbacks());
+      this.playTone(146.83, 0.14, 0.06);
+      this.emitSnapshot(true);
+      return true;
+    }
+    for (const cm of this.map.cultMemberZones) {
+      if (checkZone(cm)) {
+        const nodes = buildCultMemberWhisperDialogue(this.cultWhisperCounter++);
+        this.dialogue.start('cult_whisper', nodes, 'whisper', this.getDialogueCallbacks());
+        this.playTone(196, 0.08, 0.045);
+        this.emitSnapshot(true);
+        return true;
+      }
+    }
+    if (checkZone(this.map.evangelicalPulpitZone)) {
+      const nodes = buildEvangelicalChurchDialogue(
+        'pulpit',
+        this.evangelicalPrayedToday,
+        this.evangelicalSermonCounter++
+      );
+      this.dialogue.start('evangelical_pulpit', nodes, 'pulpit', this.getDialogueCallbacks());
+      this.playTone(523.25, 0.08, 0.045);
+      this.emitSnapshot(true);
+      return true;
+    }
+    for (const pew of this.map.evangelicalPewZones) {
+      if (checkZone(pew)) {
+        this.player.sitOnBench(pew.id, pew.seatX, pew.seatY, this.player.x, this.player.y);
+        this.player.facing = 'north';
+        const nodes = buildEvangelicalChurchDialogue(
+          'pew',
+          this.evangelicalPrayedToday,
+          this.evangelicalSermonCounter++
+        );
+        this.dialogue.start('evangelical_pew', nodes, 'pew', this.getDialogueCallbacks());
+        this.playTone(523.25, 0.08, 0.045);
+        this.emitSnapshot(true);
+        return true;
+      }
+    }
     return false;
+  }
+
+  private interactPentagramGate(): void {
+    const shadowRel = this.relationships
+      .getSnapshot(this.player.appearance.gender)
+      .npcs.find((n) => n.id === 'shadow_merchant');
+    const meetsCriteria = (shadowRel?.points ?? 0) >= FRIENDSHIP_FULL_POINTS && this.morality > 80;
+    if (this.pentagramKeyUnlocked) {
+      const def = getInteriorDefinition('interior_cult_hall');
+      if (def) {
+        this.audio.playDoorOpen();
+        this.beginMapTransition(def.id, def.spawnX, def.spawnY, 'north', 7.5, false);
+      }
+      return;
+    }
+    const nodes = buildPentagramGateLockedDialogue(meetsCriteria);
+    this.dialogue.start('pentagram_gate_locked', nodes, 'locked', this.getDialogueCallbacks());
+    this.playTone(155, 0.12, 0.05);
+    this.emitSnapshot(true);
+  }
+
+  private syncEvangelicalChurchRoutine(minutes: number, weekdayIndex: number): void {
+    const isMorningOrWeekend = (minutes >= 7 * 60 && minutes <= 12 * 60) || weekdayIndex === 5 || weekdayIndex === 6;
+    if (this.lastEvangelicalVisitorsState === isMorningOrWeekend) return;
+    this.lastEvangelicalVisitorsState = isMorningOrWeekend;
+    const evMap = this.interiorMaps.get('interior_evangelical_church');
+    if (evMap) {
+      evMap.syncEvangelicalVisitors(isMorningOrWeekend);
+    }
+  }
+
+  private syncSecretCultLateNightRoutine(minutes: number, day: number): void {
+    const isLateWindow = minutes >= 21 * 60 || minutes < 1.5 * 60;
+    const chosenId = SECRET_CULT_NPC_IDS[day % SECRET_CULT_NPC_IDS.length];
+    const key = isLateWindow ? `late_${chosenId}` : 'day';
+    if (this.lastLateNightCultistKey === key) return;
+    this.lastLateNightCultistKey = key;
+
+    // Remove any previous temporary late-night sewer infiltrator entity from squareMap
+    this.squareMap.npcs = this.squareMap.npcs.filter((n) => !n.id.startsWith('secret-cult-night-'));
+    if (!isLateWindow || !this.squareMap.sewerEntranceZone) return;
+
+    // Place tonight's secret cultist quietly pacing alone near the sewer manhole on Cinzaverde Square!
+    const sz = this.squareMap.sewerEntranceZone;
+    const nameKeyMap: Partial<Record<NpcId, NpcEntity['nameKey']>> = {
+      lucas: 'npcLucasName',
+      bartolomeu: 'npcBartolomeuName',
+      arthur: 'npcArthurName',
+    };
+    const titleKeyMap: Partial<Record<NpcId, NpcEntity['titleKey']>> = {
+      lucas: 'npcLucasTitle',
+      bartolomeu: 'npcBartolomeuTitle',
+      arthur: 'npcArthurTitle',
+    };
+    const sx = sz.x + 28;
+    const sy = sz.y + 16;
+    this.squareMap.npcs.push({
+      id: `secret-cult-night-${chosenId}`,
+      npcId: chosenId,
+      mapId: 'square',
+      nameKey: nameKeyMap[chosenId] ?? 'npcLucasName',
+      titleKey: titleKeyMap[chosenId] ?? 'npcLucasTitle',
+      x: sx,
+      y: sy,
+      homeX: sx,
+      homeY: sy,
+      interactRadius: 56,
+      dir: 'down',
+      isMoving: false,
+      animFrame: 0,
+      animTimer: 0,
+      patrolWaypoints: [
+        { x: sx, y: sy },
+        { x: sz.x - 24, y: sy + 18 },
+        { x: sz.x + 12, y: sy + 36 },
+      ],
+      patrolIndex: 0,
+      patrolWaitTimer: 1.5,
+      patrolSpeed: 22,
+      phaseOffset: 0,
+      lookAroundTimer: 0,
+      walkTimer: 0,
+      facingLeft: false,
+    });
+  }
+
+  private updateAmbientApparitions(dt: number, minutes: number, totalDaysElapsed: number): void {
+    const isNightWindow = minutes >= 20 * 60 || minutes < 5 * 60;
+    const isEligibleMap =
+      !isInteriorMap(this.currentMap) &&
+      this.currentMap !== 'mines' &&
+      this.currentMap !== 'catacombs' &&
+      this.currentMap !== 'sewers';
+    const wardedByChurch = this.churchBlessedDay === totalDaysElapsed;
+    const allowGhosts = isNightWindow && isEligibleMap && !wardedByChurch && this.morality > 30;
+    const allowDemons = isNightWindow && isEligibleMap && !wardedByChurch && this.morality > 75;
+
+    // Update existing apparitions smoothly
+    for (let i = this.ambientApparitions.length - 1; i >= 0; i--) {
+      const ap = this.ambientApparitions[i];
+      ap.life += dt;
+      ap.x += ap.vx * dt;
+      ap.y += ap.vy * dt + Math.sin(ap.life * 2.1 + ap.phase) * (ap.kind === 'demon' ? 14 : 9) * dt;
+      if (ap.life >= ap.maxLife || !isEligibleMap || wardedByChurch) {
+        this.ambientApparitions.splice(i, 1);
+      }
+    }
+
+    if (!allowGhosts) return;
+
+    this.apparitionSpawnTimer -= dt;
+    const maxCount = allowDemons ? 6 : 3;
+    if (this.apparitionSpawnTimer <= 0 && this.ambientApparitions.length < maxCount) {
+      this.apparitionSpawnTimer = allowDemons ? 2.4 + Math.random() * 2.2 : 3.8 + Math.random() * 3.0;
+      const spawnDemon = allowDemons && Math.random() < 0.45;
+      const fromLeft = Math.random() < 0.5;
+      const baseX = this.player.x + (fromLeft ? -290 : 290);
+      const baseY = this.player.y + (spawnDemon ? -95 + Math.random() * 75 : -45 + Math.random() * 110);
+      const speed = spawnDemon ? 46 + Math.random() * 22 : 24 + Math.random() * 14;
+      this.ambientApparitions.push({
+        id: this.nextApparitionId++,
+        kind: spawnDemon ? 'demon' : 'ghost',
+        x: baseX,
+        y: baseY,
+        vx: fromLeft ? speed : -speed,
+        vy: (Math.random() - 0.5) * 6,
+        alpha: spawnDemon ? 0.62 + Math.random() * 0.18 : 0.45 + Math.random() * 0.2,
+        life: 0,
+        maxLife: spawnDemon ? 10.5 : 13.5,
+        phase: Math.random() * Math.PI * 2,
+        scale: spawnDemon ? 0.92 + Math.random() * 0.24 : 0.85 + Math.random() * 0.25,
+      });
+    }
   }
 
   private syncTavernEveningRoutine(minutes: number, weekdayIndex: number): void {
@@ -10474,6 +11231,11 @@ export class GameEngine {
     }
     if (this.map.worldArrows.length > 0 && !worldFrozen) {
       const arrowHits = this.map.updateWorldArrows(dt);
+      const animalArrowHits = this.map.checkWorldArrowAnimalHits();
+      if (animalArrowHits.length > 0) {
+        this.audio.playSword(true, false);
+        this.processAnimalHuntingHits(animalArrowHits, false);
+      }
       if (arrowHits.length > 0) {
         const lang = this.i18n.getLanguage();
         for (const hit of arrowHits) {
@@ -10533,6 +11295,11 @@ export class GameEngine {
 
     const timeSnap = this.timeManager.getSnapshot();
     this.syncTavernEveningRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
+    this.syncEvangelicalChurchRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
+    this.syncSecretCultLateNightRoutine(timeSnap.minutes, timeSnap.day);
+    if (this.gameState === 'PLAYING' && !worldFrozen) {
+      this.updateAmbientApparitions(dt, timeSnap.minutes, timeSnap.totalDaysElapsed);
+    }
     this.audio.setTheme(this.resolveAdaptiveMusicTheme(timeSnap.phase));
     const isSheltered =
       isInteriorMap(this.currentMap) ||
@@ -11333,6 +12100,46 @@ export class GameEngine {
             y: this.map.shadowMerchantZone.y - 38,
             text: `${keyBtn} ${lang === 'pt-BR' ? 'Mercador das Sombras' : 'Shadow Merchant'}`,
           };
+        } else if (inZone(this.map.pentagramGateZone) && this.map.pentagramGateZone) {
+          worldPrompt = {
+            x: this.map.pentagramGateZone.x,
+            y: this.map.pentagramGateZone.y - 46,
+            text: `${keyBtn} ${
+              this.pentagramKeyUnlocked
+                ? lang === 'pt-BR'
+                  ? 'Abrir Portão do Pentagrama'
+                  : 'Enter Pentagram Gate'
+                : lang === 'pt-BR'
+                ? 'Inspecionar Portão Selado'
+                : 'Inspect Sealed Gate'
+            }`,
+          };
+        } else if (inZone(this.map.cultAltarZone) && this.map.cultAltarZone) {
+          worldPrompt = {
+            x: this.map.cultAltarZone.x,
+            y: this.map.cultAltarZone.y - 44,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Altar do Pentagrama (Pactos)' : 'Pentagram Altar (Pacts)'}`,
+          };
+        } else if (this.map.cultMemberZones.some((cm) => inZone(cm))) {
+          const cm = this.map.cultMemberZones.find((z) => inZone(z))!;
+          worldPrompt = {
+            x: cm.x,
+            y: cm.y - 38,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Falar com Encapuzado' : 'Speak with Hooded Cultist'}`,
+          };
+        } else if (inZone(this.map.evangelicalPulpitZone) && this.map.evangelicalPulpitZone) {
+          worldPrompt = {
+            x: this.map.evangelicalPulpitZone.x,
+            y: this.map.evangelicalPulpitZone.y - 42,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Ouvir Mensagem no Púlpito' : 'Listen to Pulpit Message'}`,
+          };
+        } else if (this.map.evangelicalPewZones.some((p) => inZone(p))) {
+          const pew = this.map.evangelicalPewZones.find((p) => inZone(p))!;
+          worldPrompt = {
+            x: pew.x,
+            y: pew.y - 32,
+            text: `${keyBtn} ${lang === 'pt-BR' ? 'Sentar e Orar / Ouvir Mensagem' : 'Sit & Pray / Listen to Message'}`,
+          };
         } else {
           const nearTomb = this.map.tombstoneZones.find((t) => inZone(t)) ?? null;
           if (nearTomb) {
@@ -11802,6 +12609,8 @@ export class GameEngine {
         completedValleyProjects: Array.from(this.completedValleyProjects),
         waterfallChestOpened: this.waterfallChestOpened,
         celebrationFireworks: this.celebrationFireworks,
+        ambientApparitions: this.ambientApparitions,
+        pentagramKeyUnlocked: this.pentagramKeyUnlocked,
       }
     );
 
@@ -12464,6 +13273,8 @@ export class GameEngine {
     } else if (this.radialOpen) {
       this.radialOpen = false;
       this.farming.selectSlot(this.radialHoveredIndex);
+      this.player.cancelAction();
+      this.mines.activeSlash = null;
       this.playTone(587.33, 0.055, 0.045);
     }
 
@@ -12510,9 +13321,13 @@ export class GameEngine {
       this.selectHotbarSlot(jp.selectSlotIndex);
     } else if (jp.hotbarPrev) {
       this.farming.cycleSlot(-1);
+      this.player.cancelAction();
+      this.mines.activeSlash = null;
       this.playTone(460 + this.farming.selectedSlot * 24, 0.04, 0.032);
     } else if (jp.hotbarNext) {
       this.farming.cycleSlot(1);
+      this.player.cancelAction();
+      this.mines.activeSlash = null;
       this.playTone(460 + this.farming.selectedSlot * 24, 0.04, 0.032);
     }
 
@@ -12545,7 +13360,8 @@ export class GameEngine {
         stewMult *
         coffeeMult *
         foodSpeedMult,
-      this.map.getSurfaceAt(this.player.x, this.player.y)
+      this.map.getSurfaceAt(this.player.x, this.player.y),
+      this.map.bridgeZones
     );
 
     // 5a-bench. Gentle +2 Energy/sec recovery while resting on any park/chapel/waterfall bench
@@ -12735,6 +13551,7 @@ export class GameEngine {
 
     // 5c. Real-time Mines Enemies, Bombs, Mist Staff Projectiles, Magnetic Drops & Contact Damage
     if (this.currentMap === 'mines') {
+      this.mines.setCurrentSeasonIndex(this.getCurrentSeasonIndex());
       const magnetRadius = this.equipment.amulet === 'gear_magnet_ring' ? 190 : 42;
       const foodDefenseBoost = Math.round(this.getFoodBuffPct('defense') * 0.45);
       const mineTick = this.mines.update(
@@ -12773,12 +13590,18 @@ export class GameEngine {
           this.pushToast(this.i18n.t('minesCard11Toast'), 'reward');
           this.collectCardPickup(11, blast.x, blast.y);
         }
+        if (blast.golemFlowerItem) {
+          this.notifyGolemFlowerDrop(blast.x, blast.y, blast.golemFlowerItem);
+        }
       }
       for (const ph of mineTick.projectileHits) {
         this.farming.spawnBurst(ph.x, ph.y, '#3FE0A0', '#A6FFE0', ph.defeated ? 14 : 7);
         this.audio.playSword(true, ph.defeated);
         if (ph.defeated) {
           this.grantSkillXp('combat', ph.xp);
+        }
+        if (ph.golemFlowerItem) {
+          this.notifyGolemFlowerDrop(ph.x, ph.y, ph.golemFlowerItem);
         }
       }
       if (mineTick.collectedDrops.length > 0) {
@@ -12927,6 +13750,9 @@ export class GameEngine {
           this.playTone(210, 0.08, 0.045);
         }
       } else if (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') {
+        if (this.currentMap === 'farm' && this.tryAttackWorldHostiles()) {
+          return;
+        }
         if (this.tryUseStage11B2Tool()) {
           return;
         }

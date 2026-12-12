@@ -16,6 +16,7 @@ import { TimeSnapshot } from '../time';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
 import {
+  AmbientApparition,
   BoatSnapshot,
   BuildingLevels,
   CraftingStationSnapshot,
@@ -113,6 +114,7 @@ export class Renderer {
   private currentCosmetics: CosmeticsState | null = null;
   private currentToolLevels: ToolUpgradeLevels | null = null;
   private currentEquippedItemId: ItemId | null = null;
+  private currentPentagramKeyUnlocked = false;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -554,6 +556,30 @@ export class Renderer {
         g.fillRect(x, y + 31, 32, 1);
         g.fillStyle = '#928373';
         g.fillRect(x + 4, y + 3, 14, 2);
+        break;
+      }
+      case 'cult_obsidian': {
+        g.fillStyle = (c + r) % 2 === 0 ? '#18131A' : '#1E1721';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#110D13';
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillRect(x + 31, y, 1, 32);
+        if (seed > 0.8) {
+          g.fillStyle = 'rgba(184, 38, 52, 0.16)';
+          g.fillRect(x + 10, y + 12, 8, 2);
+        }
+        break;
+      }
+      case 'evangelical_wood': {
+        g.fillStyle = '#9E744A';
+        g.fillRect(x, y, 32, 32);
+        g.fillStyle = '#845E39';
+        g.fillRect(x, y + 7, 32, 1);
+        g.fillRect(x, y + 15, 32, 1);
+        g.fillRect(x, y + 23, 32, 1);
+        g.fillRect(x, y + 31, 32, 1);
+        g.fillStyle = '#B58B5E';
+        g.fillRect(x + 4, y + 2, 16, 2);
         break;
       }
       case 'tailor_plum':
@@ -1073,6 +1099,9 @@ export class Renderer {
       completedValleyProjects?: ValleyProjectId[];
       waterfallChestOpened?: boolean;
       celebrationFireworks?: Array<{ x: number; y: number; color: string; life: number; maxLife: number; size: number }>;
+      // Hidden Morality: Atmospheric Night Apparitions & Pentagram Sewer Gate state
+      ambientApparitions?: AmbientApparition[];
+      pentagramKeyUnlocked?: boolean;
     }
   ): void {
     const ctx = this.ctx;
@@ -1097,6 +1126,7 @@ export class Renderer {
     this.currentToolLevels = stage11b2?.toolLevels ?? null;
     this.currentEquippedItemId = stage11b2?.equippedItemId ?? null;
     this.currentLanguage = stage11b2?.language ?? 'pt-BR';
+    this.currentPentagramKeyUnlocked = stage11b2?.pentagramKeyUnlocked ?? false;
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -1127,13 +1157,48 @@ export class Renderer {
       : activeInteriorDef
       ? this.assets.getImage(activeInteriorDef.bgAssetKey)
       : null;
-    if (interiorBgImg) {
+    if (interiorBgImg && interiorBgImg.naturalWidth > 0) {
       const isHdPhotoInterior =
         isUpgradedHouse ||
+        map.id === 'interior_museum' ||
+        map.id === 'interior_cult_hall' ||
+        map.id === 'interior_evangelical_church' ||
         map.id === 'interior_engineer' ||
         map.id === 'interior_petshop';
-      ctx.imageSmoothingEnabled = isHdPhotoInterior;
-      ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+      if (isHdPhotoInterior) {
+        // Aspect-ratio-preserving cover crop at full HD sharpness (zero blur or stretching)
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        const imgAspect = interiorBgImg.naturalWidth / Math.max(1, interiorBgImg.naturalHeight);
+        const targetAspect = SCREEN.WIDTH / SCREEN.HEIGHT;
+        let sx = 0;
+        let sy = 0;
+        let sw = interiorBgImg.naturalWidth;
+        let sh = interiorBgImg.naturalHeight;
+        if (imgAspect > targetAspect + 0.01) {
+          sw = Math.round(interiorBgImg.naturalHeight * targetAspect);
+          sx = Math.round((interiorBgImg.naturalWidth - sw) * 0.5);
+        } else if (imgAspect < targetAspect - 0.01) {
+          sh = Math.round(interiorBgImg.naturalWidth / targetAspect);
+          sy = Math.round((interiorBgImg.naturalHeight - sh) * 0.5);
+        }
+        ctx.drawImage(
+          interiorBgImg,
+          sx,
+          sy,
+          sw,
+          sh,
+          -this.camX,
+          -this.camY,
+          SCREEN.WIDTH,
+          SCREEN.HEIGHT
+        );
+        ctx.restore();
+      } else {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+      }
       ctx.imageSmoothingEnabled = false;
     } else if (isUpgradedHouse) {
       ctx.save();
@@ -1149,6 +1214,16 @@ export class Renderer {
       ctx.save();
       ctx.translate(-this.camX, -this.camY);
       this.drawMuseumInteriorFallback(ctx, time, (stage11b2?.museumDonatedIds?.length ?? 0) >= 9);
+      ctx.restore();
+    } else if (map.id === 'interior_cult_hall') {
+      ctx.save();
+      ctx.translate(-this.camX, -this.camY);
+      this.drawCultHallInteriorFallback(ctx, time);
+      ctx.restore();
+    } else if (map.id === 'interior_evangelical_church') {
+      ctx.save();
+      ctx.translate(-this.camX, -this.camY);
+      this.drawEvangelicalChurchInteriorFallback(ctx, time);
       ctx.restore();
     } else if (map.id === 'sewers') {
       const sewerBg = this.assets.getImage('interiorEsgotoHd');
@@ -1534,7 +1609,7 @@ export class Renderer {
 
     // All 13 Live Animals (Farm Pets, Mountable Horse, 6 Corral Livestock & Wildlife)
     for (const animal of map.animals) {
-      if (animal.mountedHidden) continue;
+      if (animal.mountedHidden || animal.hunted) continue;
       if (
         animal.x < this.camX - 64 ||
         animal.x > this.camX + this.viewW + 64 ||
@@ -1639,6 +1714,26 @@ export class Renderer {
         renderItems.push({
           sortY: drop.y + 6,
           draw: () => this.drawMineDrop(ctx, drop, time),
+        });
+      }
+      for (const sw of mineFloorState.shockwaves) {
+        renderItems.push({
+          sortY: sw.y - 40,
+          draw: () => {
+            const alpha = Math.max(0.1, Math.min(0.92, sw.timer / Math.max(0.01, sw.duration)));
+            ctx.save();
+            ctx.strokeStyle = `rgba(255, 118, 56, ${alpha})`;
+            ctx.lineWidth = 6 * alpha + 2;
+            ctx.beginPath();
+            ctx.ellipse(sw.x, sw.y, sw.radius, sw.radius * 0.66, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 224, 130, ${alpha * 0.9})`;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(sw.x, sw.y, Math.max(4, sw.radius - 6), Math.max(3, (sw.radius - 6) * 0.66), 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          },
         });
       }
     }
@@ -1895,6 +1990,11 @@ export class Renderer {
       // 10b. Card #02 passive visual: subtle emerald shimmer drifting across misty nights
       if (cards.isUnlocked(2) && timeSnap.nightCardWindow) {
         this.drawNocturnalCard02Shimmer(ctx, map, time);
+      }
+      // 10c. Hidden Morality: Atmospheric Night Apparitions (ghosts & flying demons, non-colliding, no HP)
+      const apparitions = stage11b2?.ambientApparitions;
+      if (apparitions && apparitions.length > 0) {
+        this.drawAmbientApparitions(ctx, apparitions, time);
       }
     }
 
@@ -3225,6 +3325,15 @@ export class Renderer {
         break;
       case 'gym-building':
         this.drawGymBuilding(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'igreja-evangelica':
+        this.drawIgrejaEvangelicaBuilding(ctx, prop.x, prop.y, prop.w, prop.h, time);
+        break;
+      case 'portao-pentagrama':
+        this.drawPortaoPentagrama(ctx, prop.x, prop.y, prop.w, prop.h, time, this.currentPentagramKeyUnlocked);
+        break;
+      case 'cult-hooded-figure':
+        this.drawCultHoodedFigure(ctx, prop.x, prop.y, prop.w, prop.h, time + (prop.variant ?? 0));
         break;
       case 'gym-weights':
         this.drawGymWeights(ctx, prop.x, prop.y);
@@ -7603,8 +7712,9 @@ export class Renderer {
     lanternActive: boolean
   ): void {
     const lunge = player.getActionLunge();
+    const bridgeArcY = player.isSeatedOnBench ? 0 : player.bridgeArcOffsetY ?? 0;
     const footX = Math.round(player.x + lunge.x);
-    const footY = Math.round(player.y - 1 + lunge.y);
+    const footY = Math.round(player.y - 1 + lunge.y + bridgeArcY);
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
@@ -7626,6 +7736,8 @@ export class Renderer {
     // When swinging north, draw tool slightly behind the protagonist for natural depth
     if (facingNorthAction) {
       this.drawPlayerActionTool(ctx, player, footX, footY);
+    } else if (player.facing === 'north' && !(player.actionTool && player.actionTimer > 0)) {
+      this.drawHeldHotbarItemIdle(ctx, player, footX, footY);
     }
 
     const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
@@ -7882,6 +7994,16 @@ export class Renderer {
     const drawHatPng = (assetKey: AssetKey, size = 26, yShift = -6) => {
       const hatImg = this.assets.getImage(assetKey);
       if (hatImg && hatImg.naturalWidth > 0) {
+        const dir = player.facing;
+        const flipX = dir === 'west' ? -1 : 1;
+        const dirOffsetX = dir === 'west' ? -1.5 : dir === 'east' ? 1.5 : 0;
+        const dirOffsetY = dir === 'north' ? -1 : dir === 'south' ? 0.5 : 0;
+        const cx = Math.round(footX + dirOffsetX);
+        const cy = Math.round(headOffsetY + yShift + dirOffsetY + size * 0.5);
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (flipX === -1) ctx.scale(-1, 1);
+        if (dir === 'north') ctx.filter = 'brightness(0.88)';
         AssetManager.drawCrisp(
           ctx,
           hatImg,
@@ -7889,11 +8011,12 @@ export class Renderer {
           0,
           hatImg.naturalWidth,
           hatImg.naturalHeight,
-          Math.round(footX - size * 0.5),
-          Math.round(headOffsetY + yShift),
+          Math.round(-size * 0.5),
+          Math.round(-size * 0.5),
           size,
           size
         );
+        ctx.restore();
         return true;
       }
       return false;
@@ -8064,49 +8187,6 @@ export class Renderer {
           ctx.fillRect(footX + 2, footY - 5, 4, 4);
         }
       }
-      if (eq.weapon && !(player.actionTool && player.actionTimer > 0)) {
-        const weaponPngMap: Partial<Record<string, AssetKey>> = {
-          rusty_sword: 'weaponEspadaMadeira',
-          gear_forest_bow: 'weaponArcoBosque',
-          gear_shadow_blade: 'weaponAdagaSombras',
-          gear_solar_sword: 'weaponEspadaSolarMitica',
-          gear_sword_mist: 'gearSwordMist',
-          gear_mist_staff: 'gearCajadoBruma',
-          gear_war_hammer: 'gearMarteloGuerra',
-          gear_sword_iron: 'uiSword',
-        };
-        const wKey = weaponPngMap[eq.weapon];
-        const wImg = wKey ? this.assets.getImage(wKey) : null;
-        const sideOffset = player.facing === 'west' ? -13 : 9;
-        if (wImg && wImg.naturalWidth > 0) {
-          const wSize = this.currentRenderIsIndoor ? 22 : 18;
-          AssetManager.drawCrisp(
-            ctx,
-            wImg,
-            0,
-            0,
-            wImg.naturalWidth,
-            wImg.naturalHeight,
-            Math.round(footX + sideOffset - wSize * 0.35),
-            Math.round(torsoY - 5),
-            wSize,
-            wSize
-          );
-        } else {
-          const wColor =
-            eq.weapon === 'gear_shadow_blade'
-              ? '#9B5DE5'
-              : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff'
-              ? '#3FE0A0'
-              : eq.weapon === 'gear_sword_iron'
-              ? '#CBD8E6'
-              : '#D9A760';
-          ctx.fillStyle = wColor;
-          ctx.fillRect(footX + sideOffset - 1, torsoY - 5, 2.5, 13);
-          ctx.fillStyle = '#D9B45B';
-          ctx.fillRect(footX + sideOffset - 3, torsoY + 6, 6.5, 2);
-        }
-      }
       if (eq.helmet && accDef?.accessoryKind !== 'straw_hat' && accDef?.accessoryKind !== 'witch_hat') {
         const drawnPngHat =
           eq.helmet === 'gear_straw_hat'
@@ -8117,16 +8197,22 @@ export class Renderer {
             ? drawHatPng('gearHelmetIron', this.currentRenderIsIndoor ? 28 : 22, this.currentRenderIsIndoor ? -8 : -6)
             : false;
         if (!drawnPngHat) {
+          const hOffX = player.facing === 'west' ? -1.5 : player.facing === 'east' ? 1.5 : 0;
           ctx.fillStyle = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
           ctx.beginPath();
-          ctx.arc(footX, headY + 4, 7.5, Math.PI, 0);
+          ctx.arc(footX + hOffX, headY + 4, 7.5, Math.PI, 0);
           ctx.closePath();
           ctx.fill();
           ctx.fillStyle = '#D9B45B';
-          ctx.fillRect(footX - 7, headY + 3, 14, 1.8);
+          ctx.fillRect(footX + hOffX - 7, headY + 3, 14, 1.8);
         }
       }
       ctx.restore();
+    }
+
+    // Draw ONLY the currently selected active hotbar weapon/tool in hand (never a lingering sword from eq.weapon!)
+    if (player.facing !== 'north' && !(player.actionTool && player.actionTimer > 0)) {
+      this.drawHeldHotbarItemIdle(ctx, player, footX, footY);
     }
 
     // Compact circular Attack Cooldown Arc above shoulder while recovering from a swing
@@ -8164,6 +8250,134 @@ export class Renderer {
   }
 
   /**
+   * Draws ONLY the active hotbar weapon/tool held in the player's hand while idle/walking,
+   * aligned strictly to the character's 4 facing directions (south, north, east, west).
+   */
+  private drawHeldHotbarItemIdle(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    footX: number,
+    footY: number
+  ): void {
+    const item = this.currentEquippedItemId;
+    if (!item || player.isSeatedOnBench) return;
+    const lvMap = this.currentToolLevels;
+
+    let key: AssetKey | null = null;
+    let filter = 'none';
+    if (item === 'rusty_sword') {
+      key = (lvMap?.rusty_sword ?? 1) <= 1 ? 'weaponEspadaMadeira' : 'uiSword';
+    } else if (item === 'gear_forest_bow') {
+      key = 'weaponArcoBosque';
+    } else if (item === 'gear_shadow_blade') {
+      key = 'weaponAdagaSombras';
+    } else if (item === 'gear_solar_sword') {
+      key = 'weaponEspadaSolarMitica';
+    } else if (item === 'gear_sword_mist') {
+      key = 'gearSwordMist';
+    } else if (item === 'gear_mist_staff') {
+      key = 'gearCajadoBruma';
+    } else if (item === 'gear_war_hammer') {
+      key = 'gearMarteloGuerra';
+    } else if (item === 'gear_sword_iron') {
+      key = 'uiSword';
+    } else if (item === 'hoe') {
+      const lv = lvMap?.hoe ?? 1;
+      key = lv <= 1 ? 'toolEnxadaMadeira' : 'toolEnxadaFerro';
+      filter =
+        lv === 2 ? 'saturate(0.35) brightness(0.92)'
+        : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+        : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(115deg) saturate(2.0) brightness(1.12)'
+        : 'none';
+    } else if (item === 'axe') {
+      const lv = lvMap?.axe ?? 1;
+      key = lv <= 1 ? 'toolMachadoMadeira' : 'toolMachadoFerro';
+      filter =
+        lv === 2 ? 'saturate(0.35) brightness(0.92)'
+        : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+        : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(235deg) saturate(1.5) brightness(0.84) contrast(1.25)'
+        : 'none';
+    } else if (item === 'iron_pickaxe') {
+      const lv = lvMap?.iron_pickaxe ?? 1;
+      key = lv <= 1 ? 'toolPicaretaMadeira' : 'toolPicaretaFerro';
+      filter =
+        lv === 2 ? 'saturate(0.35) brightness(0.92)'
+        : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+        : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(115deg) saturate(2.1) brightness(1.14)'
+        : 'none';
+    } else if (item === 'watering_can') {
+      const lv = lvMap?.watering_can ?? 1;
+      key = lv <= 1 ? 'toolRegadorMadeira' : 'toolRegadorCobre';
+      filter =
+        lv === 2 ? 'saturate(0.3) brightness(0.94)'
+        : lv === 4 ? 'saturate(0.25) brightness(1.12)'
+        : lv === 5 ? 'sepia(0.85) hue-rotate(12deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(100deg) saturate(2.0) brightness(1.08)'
+        : 'none';
+    } else if (item === 'fishing_rod_basic' || item === 'fishing_rod_fiber') {
+      key = 'uiFishingRod';
+    }
+
+    if (!key) return;
+    const img = this.assets.getImage(key);
+    if (!img || img.naturalWidth <= 0) return;
+
+    const dir = player.facing;
+    const wSize = this.currentRenderIsIndoor ? 21 : 17;
+    const torsoY = footY - (this.currentRenderIsIndoor ? 26 : 19);
+    const bob = player.isMoving ? Math.sin(player.walkTimer * 2) * 1.1 : 0;
+
+    let hx = footX + 9;
+    let hy = torsoY + bob;
+    let flipX = 1;
+    let rot = 0.12;
+    if (dir === 'west') {
+      hx = footX - 10;
+      hy = torsoY + bob;
+      flipX = -1;
+      rot = 0.14;
+    } else if (dir === 'east') {
+      hx = footX + 10;
+      hy = torsoY + bob;
+      flipX = 1;
+      rot = 0.14;
+    } else if (dir === 'north') {
+      hx = footX + 7;
+      hy = torsoY - 5 + bob;
+      flipX = 1;
+      rot = -0.18;
+    } else {
+      // south
+      hx = footX + 9;
+      hy = torsoY + 1 + bob;
+      flipX = 1;
+      rot = 0.22;
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(hx), Math.round(hy));
+    if (flipX === -1) ctx.scale(-1, 1);
+    ctx.rotate(rot);
+    if (filter !== 'none') ctx.filter = filter;
+    AssetManager.drawCrisp(
+      ctx,
+      img,
+      0,
+      0,
+      img.naturalWidth,
+      img.naturalHeight,
+      Math.round(-wSize * 0.5),
+      Math.round(-wSize * 0.5),
+      wSize,
+      wSize
+    );
+    ctx.restore();
+  }
+
+  /**
    * Renders the real PNG icon of the equipped tool/weapon attached to the protagonist's hand,
    * swinging through a fluid directional rotation arc with themed visual trails.
    */
@@ -8175,6 +8389,14 @@ export class Renderer {
   ): void {
     const tool = player.actionTool;
     if (!tool || player.actionTimer <= 0) return;
+
+    // Ensure the swinging tool matches the currently active hotbar item (never render stale weapon after switching slots!)
+    const activeHand = this.currentEquippedItemId;
+    if (tool === 'hoe' && activeHand !== 'hoe') return;
+    if (tool === 'axe' && activeHand !== 'axe') return;
+    if (tool === 'iron_pickaxe' && activeHand !== 'iron_pickaxe') return;
+    if (tool === 'watering_can' && activeHand !== 'watering_can') return;
+    if (tool === 'fishing_rod' && activeHand !== 'fishing_rod_basic' && activeHand !== 'fishing_rod_fiber') return;
 
     const lvMap = this.currentToolLevels;
     let resolvedKey: AssetKey = 'uiSword';
@@ -9720,6 +9942,27 @@ export class Renderer {
       }
     }
 
+    // Floor 5 Elite Golem telegraphed seismic shockwave warning ring
+    if (isGolem && (enemy.shockwaveChargeTimer ?? 0) > 0) {
+      const maxT = Math.max(0.1, enemy.shockwaveChargeMax ?? 0.85);
+      const chargePct = 1 - Math.max(0, (enemy.shockwaveChargeTimer ?? 0) / maxT);
+      const pulse = 0.55 + Math.sin(time * 26) * 0.3;
+      const warnR = 118;
+      ctx.save();
+      ctx.fillStyle = `rgba(232, 72, 48, ${0.12 + chargePct * 0.22})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, footY, warnR * chargePct, warnR * 0.66 * chargePct, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 168, 72, ${pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.ellipse(cx, footY, warnR, warnR * 0.66, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Reactive elliptical ground shadow anchored at enemy feet
     ctx.fillStyle = 'rgba(15, 22, 32, 0.52)';
     ctx.beginPath();
@@ -10157,6 +10400,40 @@ export class Renderer {
 
     ctx.fillStyle = 'rgba(15, 22, 32, 0.45)';
     ctx.fillRect(cx - 4, Math.round(drop.y + 3), 8, 2);
+
+    if (drop.itemId && drop.itemId.startsWith('flower_')) {
+      const aura = ctx.createRadialGradient(cx, cy, 1, cx, cy, 12);
+      aura.addColorStop(0, 'rgba(232, 168, 245, 0.55)');
+      aura.addColorStop(1, 'rgba(232, 168, 245, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      const flowerImg = this.assets.getImage('flowerLirioBruma');
+      if (flowerImg && flowerImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          flowerImg,
+          0,
+          0,
+          flowerImg.naturalWidth,
+          flowerImg.naturalHeight,
+          cx - 7,
+          cy - 7,
+          14,
+          14
+        );
+      } else {
+        ctx.fillStyle = '#E892D6';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFF0B8';
+        ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+      }
+      return;
+    }
 
     const color =
       drop.gold > 0
@@ -12284,6 +12561,25 @@ export class Renderer {
       ctx.fillRect(footX - 3, iy - 1, 6, 2);
       ctx.fillRect(footX - 1, iy + 1, 2, 1);
     }
+
+    // Brief crimson hit flash when struck while hunting
+    if (animal.hitFlashTimer > 0) {
+      const flashAlpha = Math.min(0.62, animal.hitFlashTimer * 3.1);
+      ctx.save();
+      ctx.fillStyle = `rgba(218, 48, 62, ${flashAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(
+        footX,
+        footY - animal.size * 0.42,
+        Math.max(10, animal.size * 0.42),
+        Math.max(8, animal.size * 0.36),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   /**
@@ -13012,6 +13308,27 @@ export class Renderer {
     ctx.fillStyle = '#EFE4CE';
     ctx.fillRect(302, 120, 36, 14);
 
+    // Central Fossil Skeleton Pedestal (matches interactive/collision footprint { x: 268, y: 186, w: 104, h: 40 })
+    ctx.fillStyle = '#26232E';
+    ctx.fillRect(268, 188, 104, 38);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(269, 189, 102, 36);
+    ctx.fillStyle = '#3C2A32';
+    ctx.fillRect(274, 193, 92, 26);
+    // Stylized prehistoric fossil spine & ribs
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(284, 204, 72, 4);
+    for (let rx = 290; rx <= 346; rx += 9) {
+      ctx.fillRect(rx, 196, 3, 18);
+    }
+    ctx.fillStyle = '#DDD0B5';
+    ctx.beginPath();
+    ctx.ellipse(358, 203, 9, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#26232E';
+    ctx.fillRect(360, 201, 3, 3);
+
     // Hanging historical banners on gallery back wall
     const bannerXs = [108, 198, 434, 520];
     for (const bx of bannerXs) {
@@ -13040,6 +13357,10 @@ export class Renderer {
     donatedIds: string[]
   ): void {
     const donatedSet = new Set(donatedIds);
+    const hasHdMuseumBg = Boolean(
+      this.assets.getImage('interiorMuseu') &&
+        (this.assets.getImage('interiorMuseu')?.naturalWidth ?? 0) > 0
+    );
     const museumAssetMap: Record<string, AssetKey> = {
       relic_fossil_bruma: 'relicFossilBruma',
       relic_sol_antigo: 'relicSolAntigo',
@@ -13057,27 +13378,53 @@ export class Renderer {
       const cx = exhibit.pedestalX;
       const cy = exhibit.pedestalY;
       const isDonated = donatedSet.has(exhibit.itemId);
-
-      // Mahogany & brass vitrine pedestal base
-      ctx.fillStyle = '#241E1C';
-      ctx.fillRect(cx - 20, cy - 4, 40, 22);
-      ctx.strokeStyle = isDonated ? '#D9B45B' : '#4A4352';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(cx - 20, cy - 4, 40, 22);
-
-      // Illuminated velvet cushion
-      ctx.fillStyle = isDonated ? '#5C1F2B' : '#2C2933';
-      ctx.fillRect(cx - 16, cy - 10, 32, 10);
-
-      // Glass display dome
       const pulse = 0.22 + 0.1 * Math.sin(time * 2.5 + i * 0.7);
-      ctx.fillStyle = isDonated
-        ? `rgba(217, 180, 91, ${pulse.toFixed(2)})`
-        : 'rgba(130, 150, 175, 0.12)';
-      ctx.fillRect(cx - 17, cy - 34, 34, 28);
-      ctx.strokeStyle = isDonated ? 'rgba(239, 228, 206, 0.7)' : 'rgba(130, 150, 175, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(cx - 17, cy - 34, 34, 28);
+
+      if (hasHdMuseumBg) {
+        // Sleek illuminated vitrine overlay aligned cleanly over HD marble gallery
+        ctx.fillStyle = isDonated
+          ? 'rgba(28, 22, 20, 0.56)'
+          : 'rgba(24, 24, 32, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 4, 18, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isDonated
+          ? `rgba(217, 180, 91, ${(0.55 + pulse * 0.5).toFixed(2)})`
+          : 'rgba(180, 195, 215, 0.28)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 4, 17, 6.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Subtle glass shimmer dome
+        ctx.fillStyle = isDonated
+          ? `rgba(217, 180, 91, ${(pulse * 0.52).toFixed(2)})`
+          : 'rgba(150, 175, 205, 0.08)';
+        ctx.fillRect(cx - 15, cy - 32, 30, 32);
+        ctx.strokeStyle = isDonated ? 'rgba(239, 228, 206, 0.55)' : 'rgba(160, 180, 205, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - 15, cy - 32, 30, 32);
+      } else {
+        // Mahogany & brass vitrine pedestal base
+        ctx.fillStyle = '#241E1C';
+        ctx.fillRect(cx - 20, cy - 4, 40, 22);
+        ctx.strokeStyle = isDonated ? '#D9B45B' : '#4A4352';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cx - 20, cy - 4, 40, 22);
+
+        // Illuminated velvet cushion
+        ctx.fillStyle = isDonated ? '#5C1F2B' : '#2C2933';
+        ctx.fillRect(cx - 16, cy - 10, 32, 10);
+
+        // Glass display dome
+        ctx.fillStyle = isDonated
+          ? `rgba(217, 180, 91, ${pulse.toFixed(2)})`
+          : 'rgba(130, 150, 175, 0.12)';
+        ctx.fillRect(cx - 17, cy - 34, 34, 28);
+        ctx.strokeStyle = isDonated ? 'rgba(239, 228, 206, 0.7)' : 'rgba(130, 150, 175, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - 17, cy - 34, 34, 28);
+      }
 
       if (isDonated) {
         // Spotlight glow
@@ -13429,6 +13776,550 @@ export class Renderer {
     }
 
     ctx.restore();
+  }
+
+  /** Evangelical Church Exterior Building beside the Gym */
+  private drawIgrejaEvangelicaBuilding(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const img = this.assets.getImage('buildingIgrejaEvangelica');
+    ctx.save();
+    // Soft grounded shadow
+    ctx.fillStyle = 'rgba(18, 24, 34, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.48, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (img && img.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      let drawW = w;
+      let drawH = drawW / aspect;
+      if (drawH > h + 28) {
+        drawH = h + 28;
+        drawW = drawH * aspect;
+      }
+      const dx = Math.round(x + (w - drawW) * 0.5);
+      const dy = Math.round(y + h - drawH + 4);
+      ctx.drawImage(img, dx, dy, Math.round(drawW), Math.round(drawH));
+      ctx.imageSmoothingEnabled = false;
+      ctx.restore();
+      return;
+    }
+
+    // Crisp warm procedural Evangelical Church facade fallback
+    const px = Math.round(x);
+    const py = Math.round(y);
+    // Warm cream plastered sanctuary walls
+    ctx.fillStyle = '#EFE6D5';
+    ctx.fillRect(px + 12, py + 48, w - 24, h - 52);
+    ctx.fillStyle = '#D9CBB2';
+    ctx.fillRect(px + 12, py + h - 18, w - 24, 14);
+    ctx.strokeStyle = '#7A634A';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + 12, py + 48, w - 24, h - 52);
+
+    // Steep pitched slate-blue / mahogany gable roof
+    ctx.fillStyle = '#3B485C';
+    ctx.beginPath();
+    ctx.moveTo(px + 4, py + 54);
+    ctx.lineTo(px + w * 0.5, py + 8);
+    ctx.lineTo(px + w - 4, py + 54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#252E3D';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Inner gable trim & warm golden cross atop peak
+    ctx.fillStyle = '#F7F0E2';
+    ctx.beginPath();
+    ctx.moveTo(px + 22, py + 52);
+    ctx.lineTo(px + w * 0.5, py + 22);
+    ctx.lineTo(px + w - 22, py + 52);
+    ctx.closePath();
+    ctx.fill();
+
+    // Simple wooden cross crowning the gable
+    const cx = Math.round(px + w * 0.5);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(cx - 2, py - 10, 4, 22);
+    ctx.fillRect(cx - 8, py - 3, 16, 4);
+
+    // Tall warm sunlit arched sanctuary windows flanking the entrance
+    const glow = 0.72 + 0.14 * Math.sin(time * 2.1);
+    const winXs = [px + 34, px + w - 58];
+    for (const wx of winXs) {
+      ctx.fillStyle = `rgba(255, 222, 138, ${glow.toFixed(2)})`;
+      ctx.fillRect(wx, py + 72, 24, 38);
+      ctx.beginPath();
+      ctx.arc(wx + 12, py + 72, 12, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = '#6B4E34';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(wx, py + 72, 24, 38);
+      ctx.fillStyle = '#6B4E34';
+      ctx.fillRect(wx + 11, py + 60, 2, 50);
+      ctx.fillRect(wx, py + 88, 24, 2);
+    }
+
+    // Welcoming double cedar entrance doors + stone steps
+    const doorX = cx - 20;
+    const doorY = py + h - 54;
+    ctx.fillStyle = '#6E4527';
+    ctx.fillRect(doorX, doorY, 40, 48);
+    ctx.strokeStyle = '#3F2513';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(doorX, doorY, 40, 48);
+    ctx.fillStyle = '#3F2513';
+    ctx.fillRect(cx - 1, doorY, 2, 48);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(cx - 6, doorY + 24, 3, 3);
+    ctx.fillRect(cx + 3, doorY + 24, 3, 3);
+
+    // Entrance steps
+    ctx.fillStyle = '#C9BCA6';
+    ctx.fillRect(cx - 26, py + h - 6, 52, 6);
+    ctx.fillStyle = '#B5A68E';
+    ctx.fillRect(cx - 30, py + h, 60, 5);
+
+    ctx.restore();
+  }
+
+  /** Ancient Iron Pentagram Gate in Sewers (sealed until 100% Shadow Merchant + morality > 80) */
+  private drawPortaoPentagrama(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number,
+    unlocked: boolean
+  ): void {
+    const img = this.assets.getImage('portaoPentagrama');
+    ctx.save();
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.52;
+    const pulse = 0.45 + 0.35 * Math.sin(time * (unlocked ? 3.8 : 1.6));
+
+    // Ambient crimson aura behind the iron bars
+    const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, w * 0.72);
+    aura.addColorStop(
+      0,
+      unlocked
+        ? `rgba(216, 36, 54, ${(0.42 * pulse).toFixed(2)})`
+        : `rgba(130, 24, 36, ${(0.22 * pulse).toFixed(2)})`
+    );
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(x - 16, y - 16, w + 32, h + 32);
+
+    if (img && img.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      let drawW = w;
+      let drawH = drawW / aspect;
+      if (drawH > h + 16) {
+        drawH = h + 16;
+        drawW = drawH * aspect;
+      }
+      ctx.drawImage(
+        img,
+        Math.round(x + (w - drawW) * 0.5),
+        Math.round(y + h - drawH),
+        Math.round(drawW),
+        Math.round(drawH)
+      );
+      ctx.imageSmoothingEnabled = false;
+      if (unlocked) {
+        ctx.strokeStyle = `rgba(235, 64, 78, ${(0.55 + 0.35 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.min(w, h) * 0.24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Gothic wrought-iron gate + ancient sealed pentagram fallback
+    ctx.fillStyle = '#141118';
+    ctx.fillRect(x + 6, y + 8, w - 12, h - 8);
+    ctx.strokeStyle = '#3B3544';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 5, y + 6, w - 10, h - 6);
+
+    // Iron bars
+    ctx.fillStyle = '#2B2633';
+    for (let bx = x + 14; bx < x + w - 10; bx += 10) {
+      ctx.fillRect(bx, y + 8, 3, h - 8);
+    }
+
+    // Glowing pentagram emblem in the center of the iron bars
+    const r = Math.min(w, h) * 0.27;
+    ctx.strokeStyle = unlocked
+      ? `rgba(242, 68, 82, ${(0.72 + 0.25 * pulse).toFixed(2)})`
+      : `rgba(166, 48, 58, ${(0.45 + 0.2 * pulse).toFixed(2)})`;
+    ctx.lineWidth = unlocked ? 2.2 : 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inverted 5-pointed star
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const idx = (i * 2) % 5;
+      const angle = Math.PI * 0.5 + (idx * Math.PI * 2) / 5;
+      const px = cx + Math.cos(angle) * (r - 2);
+      const py = cy + Math.sin(angle) * (r - 2);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Hooded cultists whispering around the obsidian Demon Hall */
+  private drawCultHoodedFigure(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    time: number
+  ): void {
+    const cx = Math.round(x + w * 0.5);
+    const footY = Math.round(y + h);
+    const sway = Math.sin(time * 2.1) * 1.2;
+    ctx.save();
+    // Ground shadow
+    ctx.fillStyle = 'rgba(8, 4, 10, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY - 1, 12, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dark crimson-trimmed robe
+    ctx.fillStyle = '#1B111A';
+    ctx.beginPath();
+    ctx.moveTo(cx - 11, footY - 2);
+    ctx.lineTo(cx - 8 + sway * 0.5, footY - 26);
+    ctx.lineTo(cx + 8 + sway * 0.5, footY - 26);
+    ctx.lineTo(cx + 11, footY - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#7A1E2C';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Pointed ritual hood
+    ctx.fillStyle = '#251522';
+    ctx.beginPath();
+    ctx.arc(cx + sway * 0.4, footY - 30, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#09060A';
+    ctx.beginPath();
+    ctx.ellipse(cx + sway * 0.4, footY - 29, 4.5, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Faint glowing crimson eyes inside hood
+    const eyeGlow = 0.55 + 0.35 * Math.sin(time * 3.1);
+    ctx.fillStyle = `rgba(232, 62, 74, ${eyeGlow.toFixed(2)})`;
+    ctx.fillRect(cx - 2.5 + sway * 0.4, footY - 30, 1.5, 1.5);
+    ctx.fillRect(cx + 1.2 + sway * 0.4, footY - 30, 1.5, 1.5);
+    ctx.restore();
+  }
+
+  /** HD Fallback for the Secret Demon Cult Hall (interior_cult_hall) */
+  private drawCultHallInteriorFallback(ctx: CanvasRenderingContext2D, time: number): void {
+    ctx.fillStyle = '#0C080F';
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+    // Obsidian chamber walls & gothic pillars
+    ctx.fillStyle = '#18111D';
+    ctx.fillRect(48, 28, 544, 108);
+    ctx.fillStyle = '#130D17';
+    ctx.fillRect(48, 136, 544, 194);
+
+    // Floor stone tiles
+    ctx.strokeStyle = 'rgba(62, 34, 48, 0.45)';
+    ctx.lineWidth = 1;
+    for (let gy = 136; gy < 330; gy += 24) {
+      for (let gx = 48; gx < 592; gx += 24) {
+        ctx.strokeRect(gx, gy, 24, 24);
+      }
+    }
+
+    // Glowing floor summoning pentagram in center
+    const pulse = 0.55 + 0.35 * Math.sin(time * 2.6);
+    ctx.save();
+    ctx.strokeStyle = `rgba(196, 36, 52, ${(0.52 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(320, 224, 58, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const idx = (i * 2) % 5;
+      const a = Math.PI * 0.5 + (idx * Math.PI * 2) / 5;
+      const px = 320 + Math.cos(a) * 54;
+      const py = 224 + Math.sin(a) * 54;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Giant Horned Demon Altar at the north end
+    const altarGlow = ctx.createRadialGradient(320, 108, 10, 320, 108, 118);
+    altarGlow.addColorStop(0, `rgba(214, 38, 54, ${(0.34 * pulse).toFixed(2)})`);
+    altarGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = altarGlow;
+    ctx.fillRect(200, 16, 240, 180);
+
+    // Obsidian dais & colossal demon silhouette
+    ctx.fillStyle = '#251824';
+    ctx.fillRect(244, 112, 152, 42);
+    ctx.strokeStyle = '#7A2030';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(244, 112, 152, 42);
+
+    ctx.fillStyle = '#140B14';
+    ctx.beginPath();
+    ctx.ellipse(320, 96, 38, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Sweeping horns
+    ctx.strokeStyle = '#381B24';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(298, 72);
+    ctx.quadraticCurveTo(268, 44, 282, 26);
+    ctx.moveTo(342, 72);
+    ctx.quadraticCurveTo(372, 44, 358, 26);
+    ctx.stroke();
+    // Piercing ember eyes
+    ctx.fillStyle = `rgba(255, 76, 68, ${(0.75 + 0.25 * pulse).toFixed(2)})`;
+    ctx.fillRect(306, 84, 7, 4);
+    ctx.fillRect(327, 84, 7, 4);
+
+    // Flickering crimson braziers along the chamber
+    const braziers = [
+      [112, 128],
+      [528, 128],
+      [112, 276],
+      [528, 276],
+    ];
+    for (const [bx, by] of braziers) {
+      ctx.fillStyle = '#2C222A';
+      ctx.fillRect(bx - 8, by, 16, 12);
+      const fl = 0.65 + 0.3 * Math.sin(time * 7 + bx);
+      ctx.fillStyle = `rgba(240, 92, 54, ${fl.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(bx, by - 4, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Exit arch south
+    ctx.fillStyle = '#3B1822';
+    ctx.fillRect(286, 314, 68, 18);
+  }
+
+  /** HD Fallback for the Evangelical Church Sanctuary (interior_evangelical_church) */
+  private drawEvangelicalChurchInteriorFallback(
+    ctx: CanvasRenderingContext2D,
+    time: number
+  ): void {
+    ctx.fillStyle = '#231914';
+    ctx.fillRect(0, 0, SCREEN.WIDTH, SCREEN.HEIGHT);
+
+    // Warm cream plastered sanctuary walls
+    ctx.fillStyle = '#EDE2CE';
+    ctx.fillRect(48, 28, 544, 100);
+    ctx.fillStyle = '#7E5A3B';
+    ctx.fillRect(48, 114, 544, 14);
+
+    // Warm sunlit arched windows on the back wall
+    const sunPulse = 0.16 + 0.05 * Math.sin(time * 1.4);
+    const winXs = [108, 192, 412, 496];
+    for (const wx of winXs) {
+      ctx.fillStyle = '#FFE9A8';
+      ctx.fillRect(wx, 44, 34, 54);
+      ctx.beginPath();
+      ctx.arc(wx + 17, 44, 17, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = '#7E5A3B';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(wx, 44, 34, 54);
+      // Soft diagonal sunbeam onto cedar floor
+      ctx.fillStyle = `rgba(255, 236, 176, ${sunPulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.moveTo(wx, 98);
+      ctx.lineTo(wx + 34, 98);
+      ctx.lineTo(wx + 62, 224);
+      ctx.lineTo(wx + 14, 224);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Simple warm wooden cross centered on sanctuary wall
+    ctx.fillStyle = '#6B4527';
+    ctx.fillRect(316, 40, 8, 52);
+    ctx.fillRect(302, 54, 36, 8);
+
+    // Polished warm cedar planks floor
+    ctx.fillStyle = '#9E744A';
+    ctx.fillRect(48, 128, 544, 198);
+    ctx.fillStyle = '#845E39';
+    for (let fy = 128; fy < 326; fy += 12) {
+      ctx.fillRect(48, fy, 544, 1);
+    }
+
+    // Central crimson-and-gold welcoming aisle runner
+    ctx.fillStyle = '#7D2E38';
+    ctx.fillRect(284, 134, 72, 190);
+    ctx.strokeStyle = '#D9B45B';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(288, 136, 64, 186);
+
+    // Wooden Pulpit & raised platform north-center
+    ctx.fillStyle = '#754F30';
+    ctx.fillRect(256, 114, 128, 36);
+    ctx.fillStyle = '#58371E';
+    ctx.fillRect(298, 118, 44, 24);
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(308, 122, 24, 10);
+
+    // Rows of wooden pews on left and right aisles
+    const pewRows = [174, 222, 268];
+    for (const py of pewRows) {
+      // Left pew
+      ctx.fillStyle = '#684326';
+      ctx.fillRect(92, py, 162, 20);
+      ctx.fillStyle = '#855A38';
+      ctx.fillRect(92, py - 4, 162, 6);
+      // Right pew
+      ctx.fillStyle = '#684326';
+      ctx.fillRect(386, py, 162, 20);
+      ctx.fillStyle = '#855A38';
+      ctx.fillRect(386, py - 4, 162, 6);
+    }
+
+    // Exit mat south
+    ctx.fillStyle = '#684326';
+    ctx.fillRect(288, 312, 64, 14);
+  }
+
+  /**
+   * Hidden Morality Atmospheric Night Apparitions (20:00+ outdoors):
+   * - Translucent ghosts (alpha 0.45-0.65) when morality > 30
+   * - Small flying demons with subtle wing-beat motion when morality > 75
+   * Purely atmospheric: ZERO collision, ZERO attack, ZERO HP bar.
+   */
+  private drawAmbientApparitions(
+    ctx: CanvasRenderingContext2D,
+    apparitions: AmbientApparition[],
+    time: number
+  ): void {
+    const ghostImg = this.assets.getImage('fantasmaNoturno');
+    const demonImg = this.assets.getImage('demonioVoadorNoturno');
+
+    for (const ap of apparitions) {
+      if (
+        ap.x < this.camX - 80 ||
+        ap.x > this.camX + this.viewW + 80 ||
+        ap.y < this.camY - 80 ||
+        ap.y > this.camY + this.viewH + 80
+      ) {
+        continue;
+      }
+
+      // Smooth fade-in and fade-out envelope so apparitions drift organically
+      const age = ap.maxLife - ap.life;
+      const fadeIn = Math.min(1, age / 1.4);
+      const fadeOut = Math.min(1, ap.life / 1.6);
+      const envelope = Math.max(0, Math.min(fadeIn, fadeOut));
+      if (envelope <= 0.01) continue;
+
+      const floatBob = Math.sin(time * (ap.kind === 'demon' ? 5.6 : 2.2) + ap.phase) * (ap.kind === 'demon' ? 5 : 7);
+      const dx = Math.round(ap.x);
+      const dy = Math.round(ap.y + floatBob);
+      const facingLeft = ap.vx < 0;
+
+      ctx.save();
+      if (ap.kind === 'ghost') {
+        const ghostAlpha = (0.45 + 0.18 * Math.sin(time * 1.9 + ap.phase)) * envelope;
+        ctx.globalAlpha = Math.max(0.02, Math.min(0.65, ghostAlpha));
+        const size = Math.round(44 * ap.scale);
+        if (ghostImg && ghostImg.naturalWidth > 0) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.translate(dx, dy);
+          if (facingLeft) ctx.scale(-1, 1);
+          ctx.drawImage(ghostImg, -size * 0.5, -size * 0.5, size, size);
+        } else {
+          // Spectral translucent wisp fallback
+          const g = ctx.createRadialGradient(dx, dy, 2, dx, dy, size * 0.6);
+          g.addColorStop(0, 'rgba(215, 232, 248, 0.85)');
+          g.addColorStop(0.6, 'rgba(146, 178, 214, 0.35)');
+          g.addColorStop(1, 'rgba(110, 140, 180, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(dx, dy, size * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(235, 244, 255, 0.72)';
+          ctx.beginPath();
+          ctx.ellipse(dx, dy - 2, 10 * ap.scale, 14 * ap.scale, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Hollow ghostly eyes
+          ctx.fillStyle = 'rgba(22, 32, 46, 0.68)';
+          ctx.fillRect(dx - 4, dy - 6, 2.5, 3.5);
+          ctx.fillRect(dx + 1.5, dy - 6, 2.5, 3.5);
+        }
+      } else {
+        // Small flying nocturnal demon (morality > 75) with gentle wing-flap motion
+        const demonAlpha = (0.58 + 0.16 * Math.sin(time * 3.2 + ap.phase)) * envelope;
+        ctx.globalAlpha = Math.max(0.02, Math.min(0.76, demonAlpha));
+        const wingFlap = 1 + 0.14 * Math.sin(time * 11.5 + ap.phase);
+        const size = Math.round(38 * ap.scale);
+        ctx.translate(dx, dy);
+        if (facingLeft) ctx.scale(-1, 1);
+        ctx.scale(1, wingFlap);
+        if (demonImg && demonImg.naturalWidth > 0) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(demonImg, -size * 0.5, -size * 0.5, size, size);
+        } else {
+          // Silhouetted small winged demon fallback
+          const wingAngle = Math.sin(time * 11.5 + ap.phase) * 0.32;
+          ctx.fillStyle = 'rgba(32, 10, 18, 0.9)';
+          // Left & right bat-like wings
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-16, -8 + wingAngle * 14);
+          ctx.lineTo(-12, 4 + wingAngle * 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(16, -8 + wingAngle * 14);
+          ctx.lineTo(12, 4 + wingAngle * 8);
+          ctx.closePath();
+          ctx.fill();
+          // Small horned body & ember eyes
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 6.5, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(242, 62, 72, 0.9)';
+          ctx.fillRect(-3, -3, 2, 2);
+          ctx.fillRect(1, -3, 2, 2);
+        }
+      }
+      ctx.restore();
+    }
   }
 }
 

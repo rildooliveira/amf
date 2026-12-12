@@ -28,6 +28,7 @@ export interface TimeSnapshot {
   tomorrowWeather: WeatherId;
   lanternActive: boolean;
   nightCardWindow: boolean;
+  totalDaysElapsed: number;
 }
 
 function isValidWeather(w: unknown): w is WeatherId {
@@ -299,6 +300,7 @@ export class TimeManager {
       tomorrowWeather: this.tomorrowWeather,
       lanternActive: this.isLanternActive(),
       nightCardWindow: this.isNightCardWindow(),
+      totalDaysElapsed: this.totalDaysElapsed,
     };
   }
 }
