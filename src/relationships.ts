@@ -95,21 +95,25 @@ export const RELATIONSHIP_CONFIG = {
   FAMILY_QUEST_MAX_ENERGY_BONUS: 10,
 } as const;
 
+export const FRIENDSHIP_FULL_POINTS = 500;
+
 /**
- * Romanceable Adult Villager Roster (Phase 3D Heart Scenes at 4, 6 & 8 Hearts).
+ * Exact 7 Deep-Story Romanceable Adult Villagers.
+ * STRICT LOVE BAR RULE: Love Bar stays 100% hidden until Friendship reaches 100% (500 pts / 5 hearts)
+ * AND appears ONLY for these 7 characters.
  * INVIOLABLE RULE: Dr. Matheus ('henrique') & Nurse Josélia ('joselia') NEVER have romance between each other.
  */
-export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = [
+export const DEEP_ROMANCE_NPC_IDS: readonly NpcId[] = [
   'joselia',
+  'henrique',
   'samira',
   'vespera',
   'marcos',
-  'henrique',
+  'clara',
   'valentin',
-  'helena',
-  'sofia',
-  'lucas',
 ];
+
+export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = DEEP_ROMANCE_NPC_IDS;
 
 export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   gideon: {
@@ -145,7 +149,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   clara: {
     id: 'clara',
     gender: 'female',
-    romanceEligible: false,
+    romanceEligible: true,
     names: { 'pt-BR': 'Dona Clara', en: 'Dona Clara' },
     roles: {
       'pt-BR': 'Padeira & Mercadora de Sementes da Praça',
@@ -160,7 +164,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   helena: {
     id: 'helena',
     gender: 'female',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Helena Ferro-Frio', en: 'Helena Cold-Iron' },
     roles: {
       'pt-BR': 'Ferreira & Artífice da Forja Nordeste',
@@ -280,7 +284,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   lucas: {
     id: 'lucas',
     gender: 'male',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Lucas Vento-Sul', en: 'Lucas South-Wind' },
     roles: {
       'pt-BR': 'Mercador · Loja Geral de Itens',
@@ -325,7 +329,7 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   sofia: {
     id: 'sofia',
     gender: 'female',
-    romanceEligible: true,
+    romanceEligible: false,
     names: { 'pt-BR': 'Sofia Maré-Alta', en: 'Sofia High-Tide' },
     roles: {
       'pt-BR': 'Mestra do Cais · Loja da Praia',
@@ -661,12 +665,15 @@ export class RelationshipSystem {
   }
 
   /**
-   * Hidden Love Bar strictly unlocks ONLY on the 6 secret romanceable NPCs
-   * once Friendship reaches 3+ hearts! Never shown before that.
+   * STRICT LOVE BAR RULE:
+   * Love Bar is 100% hidden until Friendship reaches 100% (500 pts / 5 hearts)
+   * AND appears ONLY for the 7 deep-story romanceable NPCs!
    */
   public isLoveUnlocked(npcId: NpcId): boolean {
-    const profile = NPC_CATALOG[npcId];
-    return Boolean(profile?.romanceEligible && this.getHearts(npcId) >= 3);
+    return (
+      DEEP_ROMANCE_NPC_IDS.includes(npcId) &&
+      this.getAffinity(npcId) >= FRIENDSHIP_FULL_POINTS
+    );
   }
 
   public getLovePoints(npcId: NpcId): number {

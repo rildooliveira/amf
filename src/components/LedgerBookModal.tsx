@@ -29,15 +29,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getLoadedAssetUrl } from '../assetManager';
-import {
-  COSMETIC_CATEGORIES,
-  COSMETIC_CATEGORY_LABELS,
-  COSMETIC_ORIGIN_LABELS,
-  COSMETIC_RARITY_META,
-  COSMETICS_CATALOG,
-  CosmeticCategory,
-  getCosmeticById,
-} from '../cosmeticsRegistry';
+import { getCosmeticById } from '../cosmeticsRegistry';
 import { BUILDING_UPGRADE_CATALOG } from '../data/blueprints';
 import { ECONOMY_DATA } from '../data/economy';
 import { NPC_NARRATIVE_CATALOG } from '../data/npcStories';
@@ -60,7 +52,12 @@ import {
 } from '../equipment';
 import { ACHIEVEMENTS_CATALOG } from '../game/achievements';
 import { MACHINE_CRAFT_RECIPES } from '../game/automation';
-import { LEGEND_CARDS_CATALOG } from '../game/cards';
+import {
+  CARD_CHAPTERS,
+  CARD_MILESTONES,
+  getCardsForChapter,
+  LEGEND_CARDS_CATALOG,
+} from '../game/cards';
 import {
   ATTRIBUTE_CATALOG,
   ATTRIBUTE_ORDER,
@@ -77,7 +74,13 @@ import { HOTBAR_SIZE, ITEM_CATALOG, ItemId } from '../game/farming';
 import { FISH_SPECIES } from '../game/fishing';
 import { TranslationDictionary } from '../game/i18n';
 import { formatDialogue, resolveDisplayName } from '../pronouns';
-import { NPC_CATALOG, NpcId, RELATIONSHIP_CONFIG } from '../relationships';
+import {
+  DEEP_ROMANCE_NPC_IDS,
+  FRIENDSHIP_FULL_POINTS,
+  NPC_CATALOG,
+  NpcId,
+  RELATIONSHIP_CONFIG,
+} from '../relationships';
 import { CardArtwork } from './CardArtFallback';
 import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
@@ -105,8 +108,6 @@ interface LedgerBookModalProps {
   onStartFamilyQuest: (npcId: NpcId) => void;
   onCompleteNpcQuest?: (questId: string) => void;
   onCraftMachine: (recipeId: string) => void;
-  onEquipCosmetic?: (category: CosmeticCategory, cosmeticId: string | null) => void;
-  onUnlockCosmetic?: (cosmeticId: string) => void;
 }
 
 /**
@@ -412,12 +413,8 @@ export function LedgerBookModal({
   onStartFamilyQuest,
   onCompleteNpcQuest,
   onCraftMachine,
-  onEquipCosmetic,
-  onUnlockCosmetic,
 }: LedgerBookModalProps) {
-  const [wardrobeCategory, setWardrobeCategory] = useState<CosmeticCategory>('traje');
-  const [wardrobeDir, setWardrobeDir] = useState<number>(0);
-  const [hoveredCosmeticId, setHoveredCosmeticId] = useState<string | null>(null);
+  const [activeCardChapter, setActiveCardChapter] = useState<number>(1);
   const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
   const [confirmClearBag, setConfirmClearBag] = useState<boolean>(false);
@@ -545,16 +542,20 @@ export function LedgerBookModal({
             <button
               type="button"
               role="tab"
-              aria-selected={snapshot.ledgerTab === 'wardrobe'}
-              onClick={() => onSelectTab('wardrobe')}
+              aria-selected={snapshot.ledgerTab === 'characters'}
+              onClick={() => onSelectTab('characters')}
               className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'wardrobe'
+                snapshot.ledgerTab === 'characters'
                   ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
                   : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
               }`}
             >
-              <Shirt className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{lang === 'pt-BR' ? 'Guarda-Roupa' : 'Wardrobe'}</span>
+              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {lang === 'pt-BR' ? 'Personagens' : 'Characters'} (
+                {snapshot.relationships.npcs.filter((n) => n.met).length}/
+                {snapshot.relationships.npcs.length})
+              </span>
             </button>
 
             <button
@@ -585,7 +586,7 @@ export function LedgerBookModal({
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
-                {t.cardsHudLabel} ({snapshot.unlockedCardIds.length}/12)
+                {t.cardsHudLabel} ({snapshot.unlockedCardIds.length}/{LEGEND_CARDS_CATALOG.length})
               </span>
             </button>
 
@@ -828,6 +829,83 @@ export function LedgerBookModal({
           return (
             <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
               <div className="flex flex-col gap-2 min-h-0">
+                {/* COMPACT 6-SLOT EQUIPMENT BAR (CLICK TO UNEQUIP BACK TO BACKPACK) */}
+                <div className="bg-[#1B1614] border border-[#3FE0A0]/45 p-2 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-pixel text-[10px] text-[#3FE0A0] font-bold">
+                      {lang === 'pt-BR'
+                        ? 'Equipamentos (6 Slots · Clique p/ Desequipar)'
+                        : 'Equipment (6 Slots · Click to Unequip)'}
+                    </span>
+                    <span className="font-pixel text-[9px] text-[#EFE4CE]/65">
+                      +{snapshot.equipmentBonuses.attack} {lang === 'pt-BR' ? 'ATQ' : 'ATK'} · +
+                      {snapshot.equipmentBonuses.defense} DEF
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {EQUIP_SLOT_ORDER.map((slotId, eqIdx) => {
+                      const isOutfit = slotId === 'outfit';
+                      const eqItemId = isOutfit ? null : snapshot.equipment[slotId];
+                      const eqDef = eqItemId ? ITEM_CATALOG[eqItemId] : null;
+                      const outfitDef =
+                        OUTFIT_CATALOG[snapshot.playerAppearance.outfitId as OutfitId] ??
+                        OUTFIT_CATALOG.farm_default;
+                      const shortLabels: Record<EquipSlotId, string> = {
+                        helmet: lang === 'pt-BR' ? 'Cap.' : 'Helm',
+                        armor: lang === 'pt-BR' ? 'Arm.' : 'Arm.',
+                        outfit: lang === 'pt-BR' ? 'Traje' : 'Outfit',
+                        boots: lang === 'pt-BR' ? 'Botas' : 'Boots',
+                        weapon: lang === 'pt-BR' ? 'Arma' : 'Wpn',
+                        amulet: lang === 'pt-BR' ? 'Amul.' : 'Amul.',
+                      };
+                      return (
+                        <button
+                          key={slotId}
+                          type="button"
+                          onClick={() => {
+                            onSelectEquipSlot(eqIdx);
+                            onInteractEquipSlot(eqIdx);
+                          }}
+                          title={
+                            isOutfit
+                              ? outfitDef.names[lang]
+                              : eqDef
+                              ? `${eqDef.names[lang]} (${t.equipUnequipAction})`
+                              : shortLabels[slotId]
+                          }
+                          className={`cursor-pointer px-1 py-1.5 flex flex-col items-center justify-center gap-0.5 border transition-colors ${
+                            eqDef || isOutfit
+                              ? 'bg-[#28211C] border-[#D9B45B]/65 hover:border-[#3FE0A0]'
+                              : 'bg-[#161210] border-[#4A3528]/70 hover:border-[#D9B45B]/45'
+                          }`}
+                        >
+                          <span className="font-pixel text-[8px] text-[#D9B45B] leading-none">
+                            {shortLabels[slotId]}
+                          </span>
+                          <div className="w-6 h-6 flex items-center justify-center">
+                            {isOutfit ? (
+                              <div
+                                className="w-5 h-5 border border-[#D9B45B] flex items-center justify-center"
+                                style={{ backgroundColor: outfitDef.swatchCoat }}
+                              >
+                                <Shirt
+                                  className="w-3 h-3"
+                                  style={{ color: outfitDef.swatchTrim }}
+                                  aria-hidden="true"
+                                />
+                              </div>
+                            ) : eqDef ? (
+                              <HotbarItemIcon itemId={eqDef.id} className="w-6 h-6 pixel-canvas" />
+                            ) : (
+                              <span className="font-pixel text-[9px] text-[#EFE4CE]/25">—</span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* QUICK HOTBAR (6 PROTECTED SLOTS) */}
                 <div className="bg-[#1B1614] border border-[#D9B45B]/65 p-2 flex flex-col gap-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1552,127 +1630,220 @@ export function LedgerBookModal({
         {/* ================= TAB 3: WORLD MAP (MAPA DE CINZAVERDE) ================= */}
         {snapshot.ledgerTab === 'map' && <WorldMapView snapshot={snapshot} t={t} />}
 
-        {/* ================= TAB 4: 12-CARD ALBUM (LEGEND OF ALISTAIR VANE) ================= */}
-        {snapshot.ledgerTab === 'cards' && (
-          <div className="grid grid-cols-1 md:grid-cols-[1.25fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
-            <div className="grid grid-cols-4 gap-2 content-start">
-              {LEGEND_CARDS_CATALOG.map((card, idx) => {
-                const unlocked = snapshot.unlockedCardIds.includes(card.id);
-                const focused = snapshot.albumSelectedIndex === idx;
-                const numStr = String(card.id).padStart(2, '0');
+        {/* ================= TAB 4: 100-CARD ALBUM (10 CHAPTERS × 10 CARDS + MILESTONES) ================= */}
+        {snapshot.ledgerTab === 'cards' && (() => {
+          const unlockedTotal = snapshot.unlockedCardIds.length;
+          const chapterDef =
+            CARD_CHAPTERS.find((c) => c.id === activeCardChapter) ?? CARD_CHAPTERS[0];
+          const chapterCards = getCardsForChapter(chapterDef.id);
 
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => onSelectAlbumCard(idx)}
-                    className={`relative cursor-pointer p-2 flex flex-col items-center justify-center gap-1 min-h-[56px] sm:min-h-[68px] transition-colors ${
-                      focused
-                        ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
-                        : unlocked
-                        ? 'bg-[#2C241E] border border-[#D9B45B]/70 hover:border-[#D9B45B]'
-                        : 'bg-[#191513] border border-[#4A3528]/75 hover:border-[#D9B45B]/40'
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-1 left-1.5 font-pixel text-[9px] leading-none tabular-nums ${
-                        unlocked ? 'text-[#D9B45B]' : 'text-[#EFE4CE]/30'
+          return (
+            <div className="flex flex-col gap-2 min-h-0 flex-1 overflow-y-auto pr-0.5">
+              {/* Progressive Milestones Strip (10 / 25 / 50 / 75 / 100 Cards) */}
+              <div className="bg-[#1D1816] border border-[#4A3528] px-2.5 py-2 flex flex-col gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-gothic font-bold text-xs sm:text-sm text-[#D9B45B]">
+                    {lang === 'pt-BR'
+                      ? `Grimório das 100 Cartas Lendárias (${unlockedTotal}/100)`
+                      : `Grimoire of 100 Legend Cards (${unlockedTotal}/100)`}
+                  </span>
+                  <span className="font-pixel text-[10px] text-[#3FE0A0] tabular-nums">
+                    {Math.round((unlockedTotal / LEGEND_CARDS_CATALOG.length) * 100)}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {CARD_MILESTONES.map((ms) => {
+                    const reached = unlockedTotal >= ms.threshold;
+                    return (
+                      <div
+                        key={ms.threshold}
+                        title={ms.rewards[lang]}
+                        className={`px-1.5 py-1 border text-center ${
+                          reached
+                            ? 'bg-[#182E25] border-[#3FE0A0] text-[#3FE0A0]'
+                            : 'bg-[#151110] border-[#4A3528]/80 text-[#EFE4CE]/55'
+                        }`}
+                      >
+                        <div className="font-pixel text-[9px] font-bold leading-none">
+                          {reached ? '✓ ' : ''}
+                          {ms.labels[lang]}
+                        </div>
+                        <div className="font-ui text-[8px] leading-tight truncate mt-0.5">
+                          {ms.rewards[lang]}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 10 Chapter Tabs (Cap. I .. Cap. X) */}
+              <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 shrink-0">
+                {CARD_CHAPTERS.map((ch) => {
+                  const chCards = getCardsForChapter(ch.id);
+                  const chUnlocked = chCards.filter((c) =>
+                    snapshot.unlockedCardIds.includes(c.id)
+                  ).length;
+                  const active = ch.id === activeCardChapter;
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveCardChapter(ch.id);
+                        const firstIdx = LEGEND_CARDS_CATALOG.findIndex((c) => c.chapter === ch.id);
+                        if (firstIdx >= 0) onSelectAlbumCard(firstIdx);
+                      }}
+                      className={`cursor-pointer px-1.5 py-1 border text-center transition-colors ${
+                        active
+                          ? 'bg-[#352B25] border-[#D9B45B] text-[#D9B45B]'
+                          : 'bg-[#181412] border-[#4A3528] text-[#EFE4CE]/70 hover:border-[#D9B45B]/60'
                       }`}
                     >
-                      #{numStr}
+                      <div className="font-pixel text-[9px] font-bold leading-none">
+                        {lang === 'pt-BR' ? `Cap.${ch.id}` : `Ch.${ch.id}`}
+                      </div>
+                      <div className="font-pixel text-[8px] tabular-nums mt-0.5 opacity-80">
+                        {chUnlocked}/10
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Chapter 10-Card Grid + Lore/Hint Inspector */}
+              <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-3 items-stretch min-h-0 flex-1">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="font-gothic font-bold text-xs text-[#D9B45B]">
+                      {chapterDef.titles[lang]}
                     </span>
-
-                    {unlocked ? (
-                      <>
-                        <span className="font-gothic font-bold text-sm sm:text-base leading-none text-[#D9B45B]">
-                          {card.roman}
-                        </span>
-                        <span className="font-pixel text-[9px] sm:text-[10px] leading-tight truncate max-w-full text-[#EFE4CE]">
-                          {card.names[lang]}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Lock className="w-4 h-4 text-[#EFE4CE]/28" aria-hidden="true" />
-                        <span className="font-pixel text-[9px] leading-tight truncate max-w-full text-[#EFE4CE]/35">
-                          {card.region[lang]}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-2">
-              {selectedCardUnlocked ? (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-start gap-3">
-                    <div className="shrink-0">
-                      <CardArtwork
-                        cardId={selectedCard.id}
-                        imageUrl={snapshot.cardSealedUrl}
-                        alt={selectedCard.names[lang]}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-pixel text-[10px] sm:text-[11px] text-[#D9B45B] mb-0.5">
-                        {selectedCard.titles[lang]}
-                      </div>
-                      <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
-                        {selectedCard.names[lang]}
-                      </h3>
-                      <div className="font-pixel text-[10px] text-[#EFE4CE]/65 mt-1">
-                        {t.cardRegionLabel}: {selectedCard.region[lang]}
-                      </div>
-                    </div>
+                    <span className="font-ui text-[10px] text-[#EFE4CE]/65">
+                      {chapterDef.subtitles[lang]}
+                    </span>
                   </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 content-start">
+                    {chapterCards.map((card) => {
+                      const globalIdx = LEGEND_CARDS_CATALOG.findIndex((c) => c.id === card.id);
+                      const unlocked = snapshot.unlockedCardIds.includes(card.id);
+                      const focused = snapshot.albumSelectedIndex === globalIdx;
+                      const numStr = String(card.id).padStart(3, '0');
 
-                  <p className="font-ui text-xs text-[#EFE4CE]/88 leading-relaxed">
-                    {selectedCard.lore[lang]}
-                  </p>
+                      return (
+                        <button
+                          key={card.id}
+                          type="button"
+                          onClick={() => onSelectAlbumCard(globalIdx)}
+                          className={`relative cursor-pointer p-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
+                            focused
+                              ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
+                              : unlocked
+                              ? 'bg-[#2C241E] border border-[#D9B45B]/70 hover:border-[#D9B45B]'
+                              : 'bg-[#191513] border border-[#4A3528]/75 hover:border-[#D9B45B]/40'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-1 left-1.5 font-pixel text-[8px] leading-none tabular-nums ${
+                              unlocked ? 'text-[#D9B45B]' : 'text-[#EFE4CE]/30'
+                            }`}
+                          >
+                            #{numStr}
+                          </span>
 
-                  <div className="pt-2 border-t border-[#4A3528]/80">
-                    <div className="font-pixel text-[10px] text-[#3FE0A0] uppercase tracking-wider">
-                      {t.cardPassiveBonusLabel}
-                    </div>
-                    <p className="font-pixel text-xs text-[#EFE4CE] mt-0.5">
-                      {selectedCard.passiveBonus[lang]}
-                    </p>
+                          {unlocked ? (
+                            <>
+                              <span className="font-gothic font-bold text-xs sm:text-sm leading-none text-[#D9B45B]">
+                                {card.roman}
+                              </span>
+                              <span className="font-pixel text-[8px] sm:text-[9px] leading-tight truncate max-w-full text-[#EFE4CE]">
+                                {card.names[lang]}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3.5 h-3.5 text-[#EFE4CE]/28" aria-hidden="true" />
+                              <span className="font-pixel text-[8px] leading-tight truncate max-w-full text-[#EFE4CE]/35">
+                                {card.region[lang]}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-11 h-14 shrink-0 bg-[#151210] border border-[#4A3528] flex flex-col items-center justify-center gap-1">
-                      <Lock className="w-4 h-4 text-[#EFE4CE]/35" aria-hidden="true" />
-                      <span className="font-gothic text-[10px] text-[#EFE4CE]/35">
-                        {selectedCard.roman}
-                      </span>
-                    </div>
-                    <div>
-                      <div className="font-pixel text-[10px] text-[#D9B45B]/80">
-                        #{String(selectedCard.id).padStart(2, '0')} · {t.cardsUndiscovered}
-                      </div>
-                      <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
-                        {selectedCard.region[lang]}
-                      </h3>
-                    </div>
-                  </div>
 
-                  <div className="pt-2 border-t border-[#4A3528]/80">
-                    <div className="font-pixel text-[10px] text-[#D9B45B] mb-1">
-                      {t.cardHintLabel}
+                <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col justify-between gap-2">
+                  {selectedCardUnlocked ? (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-start gap-3">
+                        <div className="shrink-0">
+                          <CardArtwork
+                            cardId={selectedCard.id}
+                            imageUrl={snapshot.cardSealedUrl}
+                            alt={selectedCard.names[lang]}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-pixel text-[10px] text-[#D9B45B] mb-0.5">
+                            {selectedCard.titles[lang]}
+                          </div>
+                          <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                            {selectedCard.names[lang]}
+                          </h3>
+                          <div className="font-pixel text-[10px] text-[#EFE4CE]/65 mt-1">
+                            {t.cardRegionLabel}: {selectedCard.region[lang]}
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="font-ui text-xs text-[#EFE4CE]/88 leading-relaxed">
+                        {selectedCard.lore[lang]}
+                      </p>
+
+                      <div className="pt-2 border-t border-[#4A3528]/80">
+                        <div className="font-pixel text-[10px] text-[#3FE0A0] uppercase tracking-wider">
+                          {t.cardPassiveBonusLabel}
+                        </div>
+                        <p className="font-pixel text-xs text-[#EFE4CE] mt-0.5">
+                          {selectedCard.passiveBonus[lang]}
+                        </p>
+                      </div>
                     </div>
-                    <p className="font-ui text-xs sm:text-sm text-[#EFE4CE]/80 leading-relaxed italic">
-                      “{selectedCard.hint[lang]}”
-                    </p>
-                  </div>
+                  ) : (
+                    <div className="flex flex-col gap-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-11 h-14 shrink-0 bg-[#151210] border border-[#4A3528] flex flex-col items-center justify-center gap-1">
+                          <Lock className="w-4 h-4 text-[#EFE4CE]/35" aria-hidden="true" />
+                          <span className="font-gothic text-[10px] text-[#EFE4CE]/35">
+                            {selectedCard.roman}
+                          </span>
+                        </div>
+                        <div>
+                          <div className="font-pixel text-[10px] text-[#D9B45B]/80">
+                            #{String(selectedCard.id).padStart(3, '0')} · {t.cardsUndiscovered}
+                          </div>
+                          <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                            {selectedCard.region[lang]}
+                          </h3>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#4A3528]/80">
+                        <div className="font-pixel text-[10px] text-[#D9B45B] mb-1">
+                          {t.cardHintLabel}
+                        </div>
+                        <p className="font-ui text-xs sm:text-sm text-[#EFE4CE]/80 leading-relaxed italic">
+                          “{selectedCard.hint[lang]}”
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ================= TAB 3: RELATIONSHIPS & CIVIC REPUTATION ================= */}
         {snapshot.ledgerTab === 'relationships' && (
@@ -2389,15 +2560,15 @@ export function LedgerBookModal({
             },
             {
               id: 'cards',
-              title: lang === 'pt-BR' ? 'A Lenda das 12 Cartas de Alistair Vane' : "Legend of Alistair Vane's 12 Cards",
+              title: lang === 'pt-BR' ? 'As 100 Cartas Lendárias de Cinzaverde' : 'The 100 Legend Cards of Cinzaverde',
               desc:
                 lang === 'pt-BR'
-                  ? 'Descubra todas as 12 Cartas rúnicas espalhadas pelo vale para despertar a Flor do Pacto Eterno.'
-                  : 'Discover all 12 runic Cards across the valley to awaken the Eternal Pact Flower.',
+                  ? 'Explore todo o vale, pesque espécies raras e conclua missões secretas para reunir as 100 Cartas (marcos em 10, 25, 50, 75 e 100).'
+                  : 'Explore the entire valley, catch rare fish, and finish secret quests to gather all 100 Cards (milestones at 10, 25, 50, 75 & 100).',
               current: cardsDone,
-              target: 12,
+              target: LEGEND_CARDS_CATALOG.length,
               unit: lang === 'pt-BR' ? 'cartas' : 'cards',
-              done: cardsDone >= 12,
+              done: cardsDone >= LEGEND_CARDS_CATALOG.length,
             },
             {
               id: 'catacombs',
@@ -2617,51 +2788,66 @@ export function LedgerBookModal({
                       className={`p-2.5 border flex flex-col justify-between gap-2 ${
                         caught
                           ? 'bg-[#221E1C] border-[#D9B45B]/80'
-                          : 'bg-[#171413] border-[#4A3528]/75'
+                          : 'bg-[#141211] border-[#3B2E26]/75'
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <div
-                          className={`w-11 h-11 shrink-0 border flex items-center justify-center ${
+                          className={`w-12 h-12 shrink-0 border flex items-center justify-center ${
                             caught
                               ? 'bg-[#182631] border-[#3FE0A0]/65'
-                              : 'bg-[#11151A] border-[#363D4A]'
+                              : 'bg-[#0C0E12] border-[#2C313A]'
                           }`}
                         >
                           <HotbarItemIcon
                             itemId={fish.id}
-                            className={`w-8 h-8 pixel-canvas ${
-                              caught ? '' : 'brightness-0 opacity-40'
+                            className={`w-9 h-9 pixel-canvas ${
+                              caught ? '' : 'brightness-0 contrast-200 opacity-50'
                             }`}
                           />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="font-pixel text-[9px] text-[#7FB2C4] truncate">
-                            {fish.biomeLabels[lang]}
+                            {caught ? fish.biomeLabels[lang] : '???'}
                           </div>
                           <h4 className="font-gothic font-bold text-[#EFE4CE] text-xs leading-tight truncate">
                             {caught ? fish.names[lang] : '???'}
                           </h4>
                           <div className="font-ui text-[10px] text-[#EFE4CE]/65 truncate">
-                            {fish.timeHint[lang]}
+                            {caught ? fish.timeHint[lang] : '???'}
                           </div>
                         </div>
                       </div>
+
+                      {caught ? (
+                        <p className="font-ui text-[10px] text-[#EFE4CE]/75 leading-snug">
+                          {ITEM_CATALOG[fish.id]?.descriptions[lang] ?? fish.timeHint[lang]}
+                        </p>
+                      ) : (
+                        <p className="font-ui text-[10px] text-[#EFE4CE]/40 italic leading-snug">
+                          {lang === 'pt-BR'
+                            ? 'Pesque esta espécie pela primeira vez para revelar sua imagem e detalhes.'
+                            : 'Catch this species for the first time to reveal its artwork and details.'}
+                        </p>
+                      )}
 
                       <div className="pt-1.5 border-t border-[#4A3528]/70 flex items-center justify-between font-pixel text-[10px] tabular-nums">
                         {caught ? (
                           <>
                             <span className="text-[#D9B45B]">
-                              {lang === 'pt-BR' ? 'Máx:' : 'Max:'} {record?.maxLengthCm ?? 0} cm
+                              {lang === 'pt-BR' ? 'Recorde:' : 'Record:'} {record?.maxLengthCm ?? 0} cm
                             </span>
                             <span className="text-[#3FE0A0]">
                               ×{record?.caughtCount ?? 0}
                             </span>
                           </>
                         ) : (
-                          <span className="text-[#EFE4CE]/45">
-                            {lang === 'pt-BR' ? 'Ainda não capturado' : 'Not caught yet'}
-                          </span>
+                          <>
+                            <span className="text-[#EFE4CE]/35">
+                              {lang === 'pt-BR' ? 'Recorde: --' : 'Record: --'}
+                            </span>
+                            <span className="text-[#EFE4CE]/35">???</span>
+                          </>
                         )}
                       </div>
                     </div>
@@ -2745,225 +2931,253 @@ export function LedgerBookModal({
           </div>
         )}
 
-        {/* ================= GUARDA-ROUPA / COSMÉTICOS (4 SLOTS + PREVIEW 4 DIREÇÕES) ================= */}
-        {snapshot.ledgerTab === 'wardrobe' && (() => {
-          const itemsInCategory = COSMETICS_CATALOG.filter((c) => c.category === wardrobeCategory);
-          const equippedId = snapshot.cosmetics.equipped[wardrobeCategory];
-          const previewOutfitId =
-            hoveredCosmeticId && getCosmeticById(hoveredCosmeticId)?.category === 'traje'
-              ? hoveredCosmeticId
-              : snapshot.cosmetics.equipped.traje;
-          const previewAccessoryId =
-            hoveredCosmeticId && getCosmeticById(hoveredCosmeticId)?.category === 'acessorio'
-              ? hoveredCosmeticId
-              : snapshot.cosmetics.equipped.acessorio;
-          const dirLabels =
-            lang === 'pt-BR'
-              ? ['Frente', 'Esquerda', 'Direita', 'Costas']
-              : ['Front', 'Left', 'Right', 'Back'];
+        {/* ================= TAB: PERSONAGENS (DESCOBERTA PROGRESSIVA + REGRA ESTRITA AMIZADE → AMOR) ================= */}
+        {snapshot.ledgerTab === 'characters' && (() => {
+          const metNpcs = rel.npcs.filter((n) => n.met);
+          const unmetNpcs = rel.npcs.filter((n) => !n.met);
 
           return (
-            <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto">
-              {/* 4 Independent Cosmetic Category Sub-Tabs */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {COSMETIC_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setWardrobeCategory(cat);
-                      setHoveredCosmeticId(null);
-                    }}
-                    className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs transition-colors ${
-                      wardrobeCategory === cat
-                        ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                        : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-                    }`}
-                  >
-                    {COSMETIC_CATEGORY_LABELS[cat][lang]}
-                  </button>
-                ))}
+            <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
+              <div className="bg-[#1D1816] border border-[#4A3528] px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
+                    {lang === 'pt-BR'
+                      ? `Diário de Personagens (${metNpcs.length}/${rel.npcs.length} conhecidos)`
+                      : `Characters Directory (${metNpcs.length}/${rel.npcs.length} met)`}
+                  </h3>
+                  <p className="font-ui text-[11px] text-[#EFE4CE]/75">
+                    {lang === 'pt-BR'
+                      ? 'Converse com os moradores para revelar retratos, histórias e presentes favoritos. A amizade cresce com conversas e presentes.'
+                      : 'Speak with villagers to reveal portraits, stories, and favorite gifts. Build friendship through daily chats and gifts.'}
+                  </p>
+                </div>
+                <span className="font-pixel text-[10px] text-[#3FE0A0] tabular-nums shrink-0">
+                  {Math.round((metNpcs.length / Math.max(1, rel.npcs.length)) * 100)}%
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1">
-                {/* Left: Cosmetics List with Rarity, Origin, Unlock & Equip */}
-                <div className="flex flex-col gap-1.5 overflow-y-auto pr-0.5">
-                  {itemsInCategory.map((item) => {
-                    const unlocked = snapshot.cosmetics.unlockedIds.includes(item.id);
-                    const isEquipped = equippedId === item.id;
-                    const rarityStyle = COSMETIC_RARITY_META[item.rarity];
-                    const canBuyGold =
-                      !unlocked &&
-                      item.origin === 'jogo' &&
-                      item.unlockGold !== undefined &&
-                      snapshot.gold >= item.unlockGold;
+              {metNpcs.length === 0 ? (
+                <div className="bg-[#191513] border border-[#4A3528] p-6 text-center">
+                  <p className="font-ui text-xs sm:text-sm text-[#EFE4CE]/70">
+                    {lang === 'pt-BR'
+                      ? 'Nenhum morador registrado ainda. Converse com alguém pela primeira vez para abrir seu perfil aqui!'
+                      : 'No villagers recorded yet. Speak with someone for the first time to unlock their profile here!'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {metNpcs.map((npc) => {
+                    const def = NPC_CATALOG[npc.id];
+                    const narrative = NPC_NARRATIVE_CATALOG[npc.id];
+                    const discoveredFavs = snapshot.discoveredNpcFavorites[npc.id] ?? [];
+                    const friendshipPct = Math.min(
+                      100,
+                      Math.round((npc.points / FRIENDSHIP_FULL_POINTS) * 100)
+                    );
+                    const friendshipHearts = Math.min(5, Math.floor(npc.points / 100));
+                    // STRICT LOVE BAR RULE: Completely hidden unless Friendship is 100% full
+                    // AND NPC belongs to the exact 7 deep-story romanceable NPCs!
+                    const showLoveBar =
+                      friendshipPct >= 100 &&
+                      DEEP_ROMANCE_NPC_IDS.includes(npc.id) &&
+                      npc.loveUnlocked;
+                    const lovePct = Math.min(
+                      100,
+                      Math.round((npc.lovePoints / RELATIONSHIP_CONFIG.MAX_POINTS) * 100)
+                    );
+                    const unlockedChapters = narrative
+                      ? narrative.chapters.filter(
+                          (ch) =>
+                            ch.stage === 1 ||
+                            (npc.hearts >= ch.minHearts && snapshot.day >= ch.minDay) ||
+                            npc.storyStage >= ch.stage
+                        )
+                      : [];
+                    const latestStory =
+                      unlockedChapters[unlockedChapters.length - 1]?.body[lang] ?? def.bio[lang];
 
                     return (
                       <div
-                        key={item.id}
-                        onMouseEnter={() => setHoveredCosmeticId(item.id)}
-                        onMouseLeave={() => setHoveredCosmeticId(null)}
-                        className={`p-2.5 flex items-center justify-between gap-2.5 transition-colors ${
-                          isEquipped
-                            ? 'bg-[#2C2820] border-2 border-[#3FE0A0]'
-                            : 'bg-[#241E1C] border border-[#4A3528] hover:border-[#D9B45B]/70'
+                        key={npc.id}
+                        className={`bg-[#1D1816] border p-2.5 flex flex-col gap-2 ${
+                          npc.isSpouse
+                            ? 'border-[#D9B45B]'
+                            : showLoveBar
+                            ? 'border-[#D15A7C]'
+                            : 'border-[#4A3528]'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className="w-10 h-10 shrink-0 border flex items-center justify-center bg-[#191513] overflow-hidden"
-                            style={{
-                              backgroundColor: item.iconAssetKey ? '#191513' : item.swatchHex,
-                              borderColor: rarityStyle.border,
-                            }}
-                          >
-                            {item.iconAssetKey && getLoadedAssetUrl(item.iconAssetKey) ? (
-                              <img
-                                src={getLoadedAssetUrl(item.iconAssetKey)!}
-                                alt={item.names[lang]}
-                                className="w-8 h-8 object-contain pixel-canvas"
-                              />
-                            ) : (
-                              <div
-                                className="w-3.5 h-3.5 border border-[#1B2A38]/50"
-                                style={{ backgroundColor: item.weaponGlowHex ?? rarityStyle.color }}
-                              />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-gothic font-bold text-xs sm:text-sm text-[#EFE4CE] truncate">
-                                {item.names[lang]}
-                              </span>
-                              <span
-                                className="px-1.5 py-0.5 font-pixel text-[8px] border bg-[#191513]"
-                                style={{
-                                  color: rarityStyle.color,
-                                  borderColor: rarityStyle.border,
-                                }}
-                              >
-                                {rarityStyle.labels[lang]}
-                              </span>
-                              <span className="px-1.5 py-0.5 bg-[#191513] border border-[#4A3528] font-pixel text-[8px] text-[#EFE4CE]/70">
-                                {COSMETIC_ORIGIN_LABELS[item.origin][lang]}
-                              </span>
+                        <div className="flex items-start gap-2.5">
+                          <PortraitView
+                            speakerId={npc.id}
+                            expression={npc.points >= 200 ? 'happy' : 'neutral'}
+                            imageUrl={snapshot.npcPortraitUrls[npc.id]}
+                            alt={def.names[lang]}
+                            sizeClass="w-14 h-14 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <h4 className="font-gothic font-bold text-sm text-[#EFE4CE] truncate">
+                                {def.names[lang]}
+                              </h4>
+                              {npc.isSpouse ? (
+                                <span className="px-1.5 py-0.5 bg-[#3B2E1E] border border-[#D9B45B] font-pixel text-[8px] text-[#D9B45B] shrink-0">
+                                  {t.romanceSpouseBadge}
+                                </span>
+                              ) : npc.isDating ? (
+                                <span className="px-1.5 py-0.5 bg-[#3A2124] border border-[#D15A7C] font-pixel text-[8px] text-[#F7A8BE] shrink-0">
+                                  {t.romanceDatingBadge}
+                                </span>
+                              ) : null}
                             </div>
-                            <p className="font-ui text-[10px] sm:text-[11px] text-[#EFE4CE]/75 mt-0.5 line-clamp-2">
-                              {item.descriptions[lang]}
+                            <div className="font-pixel text-[9px] text-[#D9B45B]/85 truncate mt-0.5">
+                              {def.roles[lang]}
+                            </div>
+                            <p className="font-ui text-[10px] text-[#EFE4CE]/80 leading-snug mt-1 line-clamp-3">
+                              {latestStory}
                             </p>
                           </div>
                         </div>
 
-                        <div className="shrink-0">
-                          {unlocked ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onEquipCosmetic?.(
-                                  item.category,
-                                  isEquipped && item.category !== 'traje' ? null : item.id
-                                )
-                              }
-                              className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] whitespace-nowrap ${
-                                isEquipped
-                                  ? 'bg-[#173025] border border-[#3FE0A0] text-[#3FE0A0]'
-                                  : 'parchment-button text-[#EFE4CE] hover:text-[#D9B45B]'
-                              }`}
-                            >
-                              {isEquipped
-                                ? item.category === 'traje'
-                                  ? lang === 'pt-BR'
-                                    ? 'Equipado'
-                                    : 'Equipped'
-                                  : lang === 'pt-BR'
-                                  ? 'Remover'
-                                  : 'Remove'
-                                : lang === 'pt-BR'
-                                ? 'Equipar'
-                                : 'Equip'}
-                            </button>
-                          ) : item.origin === 'jogo' && item.unlockGold !== undefined ? (
-                            <button
-                              type="button"
-                              disabled={!canBuyGold}
-                              onClick={() => onUnlockCosmetic?.(item.id)}
-                              className={`px-2.5 py-1.5 font-pixel text-[10px] whitespace-nowrap ${
-                                canBuyGold
-                                  ? 'parchment-cta cursor-pointer'
-                                  : 'bg-[#1A1614] border border-[#4A3528] text-[#E87A7A]/75 cursor-not-allowed'
-                              }`}
-                            >
-                              {item.unlockGold} {t.goldLabel}
-                            </button>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#251A2E] border border-[#C084FC]/60 font-pixel text-[9px] text-[#E9D5FF] whitespace-nowrap">
-                              <Lock className="w-3 h-3" aria-hidden="true" />
-                              <span>{lang === 'pt-BR' ? 'Loja Especial' : 'Special Store'}</span>
+                        {/* Friendship Bar (0% - 100% / 5 Hearts) */}
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between font-pixel text-[9px]">
+                            <span className="text-[#E8A849]">
+                              {lang === 'pt-BR' ? 'Amizade' : 'Friendship'} · {friendshipPct}%
                             </span>
-                          )}
+                            <div className="flex items-center gap-0.5">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Heart
+                                  key={i}
+                                  className={`w-3 h-3 ${
+                                    i < friendshipHearts
+                                      ? 'text-[#E8A849] fill-[#E8A849]'
+                                      : 'text-[#4A3528] fill-[#15110F]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                              ))}
+                            </div>
+                          </div>
+                          <div className="w-full h-1.5 bg-[#120F0E] border border-[#4A3528] overflow-hidden">
+                            <div
+                              className="h-full bg-[#E8A849]"
+                              style={{ width: `${friendshipPct}%` }}
+                            />
+                          </div>
                         </div>
+
+                        {/* STRICT LOVE BAR: Rendered ONLY when Friendship == 100% AND NPC is one of the 7 deep-story romanceable NPCs */}
+                        {showLoveBar && (
+                          <div className="bg-[#2A1720] border border-[#D15A7C]/80 px-2 py-1.5 flex flex-col gap-1">
+                            <div className="flex items-center justify-between font-pixel text-[9px]">
+                              <span className="text-[#FF9EC0]">
+                                {lang === 'pt-BR' ? 'Amor / Romance' : 'Love / Romance'} · {lovePct}%
+                              </span>
+                              <span className="text-[#F7A8BE] tabular-nums">
+                                {npc.loveHearts}/10 ♥
+                              </span>
+                            </div>
+                            <div className="w-full h-1.5 bg-[#180C12] border border-[#6E2C42] overflow-hidden">
+                              <div
+                                className="h-full bg-[#F05A89]"
+                                style={{ width: `${lovePct}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Discovered Favorite Gifts (??? until discovered) */}
+                        {narrative && (
+                          <div className="flex flex-wrap items-center gap-1 font-pixel text-[9px] pt-1 border-t border-[#4A3528]/65">
+                            <span className="text-[#EFE4CE]/60">
+                              {lang === 'pt-BR' ? 'Presentes Favoritos:' : 'Favorite Gifts:'}
+                            </span>
+                            {narrative.secretFavorites.map((favId, fIdx) => {
+                              const revealed = discoveredFavs.includes(favId);
+                              const favDef = ITEM_CATALOG[favId];
+                              return (
+                                <span
+                                  key={`${favId}_${fIdx}`}
+                                  className={`px-1.5 py-0.5 border ${
+                                    revealed
+                                      ? 'bg-[#1D3228] border-[#3FE0A0]/70 text-[#3FE0A0]'
+                                      : 'bg-[#151110] border-[#4A3528] text-[#EFE4CE]/40'
+                                  }`}
+                                >
+                                  {revealed && favDef ? favDef.names[lang] : '???'}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Direct Romance Actions when unlocked */}
+                        {showLoveBar && (npc.canDate || npc.canPropose || npc.canFamilyQuest) && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {npc.canDate && (
+                              <button
+                                type="button"
+                                onClick={() => onAskToDate(npc.id)}
+                                className="cursor-pointer px-2 py-1 bg-[#3D2628] border border-[#D9B45B] font-pixel text-[9px] text-[#EFE4CE]"
+                              >
+                                ♥ {t.romanceAskDateAction}
+                              </button>
+                            )}
+                            {npc.canPropose && (
+                              <button
+                                type="button"
+                                onClick={() => onPropose(npc.id)}
+                                className="parchment-cta cursor-pointer px-2 py-1 font-pixel text-[9px]"
+                              >
+                                ✦ {t.romanceProposeAction}
+                              </button>
+                            )}
+                            {npc.canFamilyQuest && (
+                              <button
+                                type="button"
+                                onClick={() => onStartFamilyQuest(npc.id)}
+                                className="cursor-pointer px-2 py-1 bg-[#1E3328] border border-[#3FE0A0] font-pixel text-[9px] text-[#3FE0A0]"
+                              >
+                                {t.romanceChildAction}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
+              )}
 
-                {/* Right: Live 4-Direction Preview */}
-                <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col items-center justify-between gap-2.5">
-                  <div className="w-full text-center border-b border-[#4A3528] pb-1.5">
-                    <div className="font-gothic font-bold text-[#D9B45B] text-xs sm:text-sm">
-                      {lang === 'pt-BR' ? 'Prévia ao Vivo (4 Direções)' : 'Live Preview (4 Directions)'}
-                    </div>
-                    <div className="font-pixel text-[9px] text-[#EFE4CE]/65 mt-0.5">
-                      {lang === 'pt-BR'
-                        ? 'Passe o mouse para testar qualquer traje ou acessório'
-                        : 'Hover items to preview outfits & accessories live'}
-                    </div>
+              {/* Undiscovered Villagers — Strictly Hidden Silhouettes (??? until first conversation) */}
+              {unmetNpcs.length > 0 && (
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <div className="font-pixel text-[10px] text-[#EFE4CE]/55">
+                    {lang === 'pt-BR'
+                      ? `Moradores Ainda Não Conhecidos (${unmetNpcs.length})`
+                      : `Undiscovered Villagers (${unmetNpcs.length})`}
                   </div>
-
-                  <div className="w-full py-2 bg-[#141A22] border border-[#4A3528] flex flex-col items-center justify-center">
-                    <WardrobePreviewCanvas
-                      snapshot={snapshot}
-                      previewOutfitId={previewOutfitId}
-                      previewAccessoryId={previewAccessoryId}
-                      directionRow={wardrobeDir}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-1 w-full">
-                    {dirLabels.map((lbl, idx) => (
-                      <button
-                        key={lbl}
-                        type="button"
-                        onClick={() => setWardrobeDir(idx)}
-                        className={`cursor-pointer py-1 font-pixel text-[9px] transition-colors ${
-                          wardrobeDir === idx
-                            ? 'bg-[#352B25] border border-[#D9B45B] text-[#D9B45B]'
-                            : 'bg-[#171311] border border-[#4A3528] text-[#EFE4CE]/70 hover:text-[#EFE4CE]'
-                        }`}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5">
+                    {unmetNpcs.map((npc) => (
+                      <div
+                        key={npc.id}
+                        className="bg-[#141110] border border-[#3B2E26]/70 p-2 flex items-center gap-2 opacity-75"
                       >
-                        {lbl}
-                      </button>
+                        <div className="w-8 h-8 shrink-0 bg-[#0D0B0A] border border-[#4A3528]/60 flex items-center justify-center">
+                          <Lock className="w-3.5 h-3.5 text-[#EFE4CE]/30" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-gothic font-bold text-xs text-[#EFE4CE]/45">???</div>
+                          <div className="font-pixel text-[8px] text-[#EFE4CE]/30 truncate">
+                            {lang === 'pt-BR' ? 'Não encontrado' : 'Not met yet'}
+                          </div>
+                        </div>
+                      </div>
                     ))}
                   </div>
-
-                  <div className="w-full pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1 font-pixel text-[9px] text-[#EFE4CE]/80">
-                    {COSMETIC_CATEGORIES.map((cat) => {
-                      const eq = snapshot.cosmetics.equipped[cat];
-                      const eqDef = eq ? getCosmeticById(eq) : null;
-                      return (
-                        <div key={cat} className="flex items-center justify-between gap-2">
-                          <span className="text-[#EFE4CE]/60">
-                            {COSMETIC_CATEGORY_LABELS[cat][lang]}:
-                          </span>
-                          <span className="text-[#3FE0A0] truncate">
-                            {eqDef ? eqDef.names[lang] : lang === 'pt-BR' ? 'Padrão' : 'Default'}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
                 </div>
-              </div>
+              )}
             </div>
           );
         })()}

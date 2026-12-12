@@ -107,7 +107,7 @@ export type PauseOptionId =
 export type LedgerTab =
   | 'inventory'
   | 'crafting'
-  | 'wardrobe'
+  | 'characters'
   | 'character'
   | 'map'
   | 'cards'
@@ -467,6 +467,7 @@ export interface GameSnapshot {
   ownedPets: OwnedPetState[];
   // Phase 3C: House Upgrade, 8-Recipe Cooking Buffs, 8-Species Fishing Album & Cinzaverde Museum
   houseUpgraded: boolean;
+  houseWardrobeOpen: boolean;
   activeFoodBuffs: ActiveFoodBuffState[];
   fishingAlbum: Record<string, FishAlbumEntry>;
   museumModalOpen: boolean;

@@ -49,6 +49,7 @@ import { FishingModal } from './components/FishingModal';
 import { GolemModal, PlacedMachineModal } from './components/GolemAndMachineModal';
 import { HotbarItemIcon } from './components/HotbarIcons';
 import { HouseChestModal } from './components/HouseChestModal';
+import { HouseWardrobeModal } from './components/HouseWardrobeModal';
 import { IntroCutsceneOverlay } from './components/IntroCutsceneOverlay';
 import { LedgerBookModal } from './components/LedgerBookModal';
 import { MuseumModal } from './components/MuseumModal';
@@ -374,6 +375,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   activeFoodBuffs: [],
   fishingAlbum: {},
   museumModalOpen: false,
+  houseWardrobeOpen: false,
   museumDonatedIds: [],
   museumClaimedMilestones: [],
   secretCookingRecipeUnlocked: false,
@@ -423,12 +425,18 @@ export default function App() {
 
     const engine = new GameEngine(canvas, 'pt-BR');
     engineRef.current = engine;
+    const syncViewport = () => {
+      engine.resizeViewport(window.innerWidth, window.innerHeight);
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
     const unsubscribe = engine.subscribe((next) => {
       setSnapshot(next);
     });
     engine.start();
 
     return () => {
+      window.removeEventListener('resize', syncViewport);
       unsubscribe();
       engine.destroy();
       engineRef.current = null;
@@ -552,22 +560,21 @@ export default function App() {
     activePlacedMachine !== null ||
     snapshot.blueprintsModalOpen ||
     snapshot.museumModalOpen ||
+    snapshot.houseWardrobeOpen ||
     snapshot.shippingBoxOpen ||
     snapshot.activeCutsceneMode !== null;
 
   return (
-    <main className="w-screen h-screen bg-[#1B2A38] flex items-center justify-center overflow-hidden">
-      {/* Strict 16:9 Xbox Stage scaled to fill viewport while maintaining exact 16:9 aspect ratio */}
+    <main className="w-screen h-screen bg-[#1B2A38] overflow-hidden">
+      {/* True 100% Monitor Widescreen Viewport — exact 1:1 square pixels, zero stretching */}
       <div
         ref={stageRef}
         onMouseMove={handleStageMouseMove}
-        className="relative overflow-hidden bg-[#1B2A38] shadow-[0_0_48px_rgba(0,0,0,0.65)] w-[min(100vw,calc(100vh*16/9))] h-[min(100vh,calc(100vw*9/16))]"
+        className="relative w-screen h-screen overflow-hidden bg-[#1B2A38]"
       >
-        {/* Full HD 1920x1080 (3x logical 640x360) 16:9 Canvas: crisp pixel-art sprites + razor-sharp HD vector text */}
+        {/* Dynamic Full-Viewport HD/4K Canvas */}
         <canvas
           ref={canvasRef}
-          width={SCREEN.WIDTH * 3}
-          height={SCREEN.HEIGHT * 3}
           onClick={handleCanvasClick}
           className="block w-full h-full cursor-crosshair"
         />
@@ -925,7 +932,7 @@ export default function App() {
                         onClick={() => engineRef.current?.toggleLedger(true, 'cards')}
                         className="cursor-pointer text-[#3FE0A0] hover:text-[#D9B45B] transition-colors tabular-nums shrink-0"
                       >
-                        {t.cardsHudLabel} {snapshot.unlockedCardIds.length}/12
+                        {t.cardsHudLabel} {snapshot.unlockedCardIds.length}/100
                       </button>
 
                       <span className="text-[#D9B45B]/50" aria-hidden="true">
@@ -1773,7 +1780,7 @@ export default function App() {
                         <span>{t.cardsDiscoveredToast}</span>
                       </span>
                       <span className="font-pixel text-xs text-[#D9B45B] tabular-nums">
-                        {snapshot.unlockedCardIds.length} / 12
+                        {snapshot.unlockedCardIds.length} / 100
                       </span>
                     </div>
 
@@ -1837,8 +1844,6 @@ export default function App() {
                     engineRef.current?.completeNpcSecretQuest(questId)
                   }
                   onCraftMachine={(recipeId) => engineRef.current?.craftMachineRecipe(recipeId)}
-                  onEquipCosmetic={(cat, id) => engineRef.current?.equipCosmetic(cat, id)}
-                  onUnlockCosmetic={(id) => engineRef.current?.unlockCosmeticWithGold(id)}
                 />
               )}
 
@@ -1940,6 +1945,16 @@ export default function App() {
                   t={t}
                   onDonateItem={(itemId) => engineRef.current?.donateMuseumItem(itemId)}
                   onClose={() => engineRef.current?.closeMuseumModal()}
+                />
+              )}
+
+              {/* ================= FARMHOUSE WARDROBE FURNITURE MODAL (OWNED ITEMS ONLY) ================= */}
+              {snapshot.houseWardrobeOpen && (
+                <HouseWardrobeModal
+                  snapshot={snapshot}
+                  onEquipOutfit={(outfitId) => engineRef.current?.equipHouseOutfit(outfitId)}
+                  onEquipCosmetic={(cat, id) => engineRef.current?.equipCosmetic(cat, id)}
+                  onClose={() => engineRef.current?.closeHouseWardrobe()}
                 />
               )}
 

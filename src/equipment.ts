@@ -631,6 +631,12 @@ export const DEFAULT_UNLOCKED_EXPANSIONS: UnlockedExpansions = {
 export type WorldMapRegionId =
   | 'farm'
   | 'square'
+  | 'clinic'
+  | 'engineer'
+  | 'petshop'
+  | 'museum'
+  | 'arcade'
+  | 'shipyard'
   | 'church'
   | 'gym'
   | 'woods'
@@ -647,7 +653,7 @@ export type WorldMapRegionId =
 
 export interface WorldMapMarkerDef {
   id: WorldMapRegionId;
-  /** Normalized % coordinates over 16:9 Full HD world_map.jpg (v3.0) */
+  /** Normalized % coordinates over 16:9 Full HD world_map.jpg (v4.0) */
   xPct: number;
   yPct: number;
   lockedExpansionKey?: ExpansionKey;
@@ -656,149 +662,190 @@ export interface WorldMapMarkerDef {
 }
 
 /**
- * Bilingual World Map 3.0 markers accurately aligned to public/assets/ui/world_map.jpg (1920x1080).
+ * Bilingual World Map 4.0 markers accurately aligned to public/assets/ui/world_map.jpg (1920x1080)
+ * covering every Valley landmark, shop district, dungeon, shipyard, and expansion gate.
  */
 export const WORLD_MAP_MARKERS: readonly WorldMapMarkerDef[] = [
   {
+    id: 'waterfall',
+    xPct: 37,
+    yPct: 16,
+    names: { 'pt-BR': 'Cachoeira & Nascente', en: 'Waterfall & River Source' },
+    subtitles: {
+      'pt-BR': 'Nascente do Rio · Pesca Rara, Baú Secreto & Mirante',
+      en: 'River Source · Rare Fishing, Secret Chest & Overlook',
+    },
+  },
+  {
     id: 'sanctuaryGate',
     xPct: 55,
-    yPct: 24,
+    yPct: 15,
     lockedExpansionKey: 'sanctuaryGate',
     names: { 'pt-BR': 'Santuário da Bruma', en: 'Sanctuary of Mist' },
     subtitles: {
-      'pt-BR': 'Selado · 12 Cartas ou Expansão Futura',
-      en: 'Sealed · 12 Cards or Future Expansion',
-    },
-  },
-  {
-    id: 'waterfall',
-    xPct: 40,
-    yPct: 24,
-    names: { 'pt-BR': 'Cachoeira & Nascente', en: 'Waterfall & River Source' },
-    subtitles: {
-      'pt-BR': 'Nascente do Rio · Pesca Rara, Lírios & Mirante',
-      en: 'River Source · Rare Fishing, Lilies & Overlook',
-    },
-  },
-  {
-    id: 'woods',
-    xPct: 32,
-    yPct: 37,
-    names: { 'pt-BR': 'Bosque dos Sussurros', en: 'Whispering Woods' },
-    subtitles: {
-      'pt-BR': 'Árvores Densas, Menires & Dispensário do Dr. Silas',
-      en: "Dense Forest, Menhirs & Dr. Silas's Apothecary",
+      'pt-BR': 'Selado · Cartas Lendárias ou Expansão',
+      en: 'Sealed · Legend Cards or Expansion',
     },
   },
   {
     id: 'church',
-    xPct: 73,
-    yPct: 20,
-    names: { 'pt-BR': 'Igreja de Cinzaverde', en: 'Cinzaverde Church' },
+    xPct: 71,
+    yPct: 17,
+    names: { 'pt-BR': 'Igreja & Catacumbas', en: 'Church & Catacombs' },
     subtitles: {
-      'pt-BR': 'Capela Antiga, Jardins & Biblioteca',
-      en: 'Ancient Chapel, Gardens & Library',
+      'pt-BR': 'Capela Antiga, Cemitério, Cripta & Catacumbas',
+      en: 'Ancient Chapel, Graveyard, Crypt & Catacombs',
     },
   },
   {
-    id: 'graveyard',
-    xPct: 78,
-    yPct: 29,
-    names: { 'pt-BR': 'Cemitério & Cripta', en: "Graveyard & Alistair's Crypt" },
+    id: 'museum',
+    xPct: 65,
+    yPct: 26,
+    names: { 'pt-BR': 'Museu de Cinzaverde', en: 'Cinzaverde Museum' },
     subtitles: {
-      'pt-BR': 'Leste da Igreja · 6 Lápides & Segredos Vane',
-      en: 'East of Church · 6 Restorable Graves & Vane Secrets',
+      'pt-BR': 'Doação de Relíquias, Peixes Raros & Fósseis',
+      en: 'Donate Relics, Rare Fish & Fossils',
+    },
+  },
+  {
+    id: 'mines',
+    xPct: 21,
+    yPct: 25,
+    names: { 'pt-BR': 'Minas (5 Andares)', en: 'Mines (5 Floors)' },
+    subtitles: {
+      'pt-BR': '5 Andares · Cobre, Ferro, Ouro, Cristais & Slimes',
+      en: '5 Floors · Copper, Iron, Gold, Crystals & Slimes',
+    },
+  },
+  {
+    id: 'woods',
+    xPct: 31,
+    yPct: 33,
+    names: { 'pt-BR': 'Bosque dos Sussurros', en: 'Whispering Woods' },
+    subtitles: {
+      'pt-BR': 'Árvores Densas, Menires & Boticário Dr. Silas',
+      en: "Dense Forest, Menhirs & Dr. Silas's Apothecary",
     },
   },
   {
     id: 'quarry',
     xPct: 86,
-    yPct: 37,
+    yPct: 29,
     names: { 'pt-BR': 'Pedreira do Norte', en: 'Northern Quarry' },
     subtitles: {
-      'pt-BR': 'Mineração Pacífica, Lago Alpino & Diligência',
-      en: 'Safe Ore Mining, Alpine Lake & Stagecoach Stop',
+      'pt-BR': 'Mármore, Mineração Pacífica & Lago Alpino',
+      en: 'Marble, Safe Ore Mining & Alpine Lake',
     },
   },
   {
     id: 'farm',
-    xPct: 16,
-    yPct: 55,
+    xPct: 14,
+    yPct: 50,
     names: { 'pt-BR': 'Fazenda Raiz-Funda', en: 'Deep-Root Farm' },
     subtitles: {
-      'pt-BR': 'Sua Casa, Lavouras, Estufa & Animais',
+      'pt-BR': 'Sua Casa Reformável, Lavouras, Estufa & Animais',
       en: 'Your Farmhouse, Crops, Greenhouse & Livestock',
     },
   },
   {
-    id: 'mines',
-    xPct: 24,
-    yPct: 34,
-    names: { 'pt-BR': 'Catacumbas Municipais', en: 'Municipal Catacombs' },
+    id: 'shipyard',
+    xPct: 28,
+    yPct: 64,
+    names: { 'pt-BR': 'Estaleiro do Rio', en: 'River Shipyard' },
     subtitles: {
-      'pt-BR': '10 Andares · Minérios & Combate',
-      en: '10 Floors · Ores & Combat',
+      'pt-BR': 'Barco Navegável (Cachoeira → Fazenda → Mar)',
+      en: 'Navigable Boat (Waterfall → Farm → Sea)',
     },
   },
   {
     id: 'square',
     xPct: 45,
-    yPct: 53,
-    names: { 'pt-BR': 'Praça Central · Clínica · Fliperama', en: 'Central Square · Clinic · Arcade' },
+    yPct: 45,
+    names: { 'pt-BR': 'Praça Central', en: 'Central Square' },
     subtitles: {
-      'pt-BR': 'Prefeitura, Lojas, Salão, Ateliê, Taberna, Clínica & Fliperama',
-      en: 'Town Hall, Shops, Salon, Atelier, Tavern, Clinic & Arcade',
+      'pt-BR': 'Prefeitura, Loja Geral, Forja, Padaria, Alfaiataria & Taberna',
+      en: 'Town Hall, General Store, Forge, Bakery, Tailor & Tavern',
     },
   },
   {
-    id: 'gym',
-    xPct: 58,
-    yPct: 50,
-    names: { 'pt-BR': 'Academia & Clínica Médica', en: 'Gym & Medical Clinic' },
+    id: 'engineer',
+    xPct: 38,
+    yPct: 54,
+    names: { 'pt-BR': 'Oficina do Eng. Marcos', en: "Eng. Marcos's Workshop" },
     subtitles: {
-      'pt-BR': 'Treino com Bruto · Clínica do Dr. Henrique & Josélia',
-      en: 'Training with Bruto · Dr. Henrique & Josélia Clinic',
+      'pt-BR': 'Reforma da Casa, Construções & Projetos do Vale',
+      en: 'House Upgrade, Farm Builds & Valley Projects',
+    },
+  },
+  {
+    id: 'petshop',
+    xPct: 52,
+    yPct: 37,
+    names: { 'pt-BR': 'Loja de Pets', en: 'Pet Shop' },
+    subtitles: {
+      'pt-BR': 'Adoção de Cachorro, Gato & Papagaio',
+      en: 'Adopt Dog, Cat & Parrot Companions',
+    },
+  },
+  {
+    id: 'clinic',
+    xPct: 58,
+    yPct: 46,
+    names: { 'pt-BR': 'Clínica do Dr. Matheus', en: "Dr. Matheus's Clinic" },
+    subtitles: {
+      'pt-BR': 'Dr. Matheus & Enfermeira Josélia · Tônicos & Cura',
+      en: 'Dr. Matheus & Nurse Josélia · Tonics & Healing',
+    },
+  },
+  {
+    id: 'arcade',
+    xPct: 50,
+    yPct: 55,
+    names: { 'pt-BR': 'Fliperama', en: 'Arcade' },
+    subtitles: {
+      'pt-BR': 'Máquina de Garra (20 Pelúcias) & Minigames Retrô',
+      en: 'Claw Machine (20 Plushies) & Retro Minigames',
     },
   },
   {
     id: 'sewers',
-    xPct: 62,
-    yPct: 63,
-    names: { 'pt-BR': 'Saída de Esgoto no Rio', en: 'River Sewer Outfall' },
+    xPct: 64,
+    yPct: 61,
+    names: { 'pt-BR': 'Bueiro dos Esgotos', en: 'Sewer Entrance' },
     subtitles: {
-      'pt-BR': 'Margem Leste do Rio · Mercador das Sombras à Noite',
-      en: 'East River Wall · Nighttime Shadow Merchant',
+      'pt-BR': 'Galerias Subterrâneas & Mercador das Sombras',
+      en: 'Underground Sewers & Shadow Merchant',
     },
   },
   {
     id: 'swamp',
-    xPct: 84,
-    yPct: 68,
-    names: { 'pt-BR': 'Pântano da Bruma · Bruxa Vespera', en: "Mist Swamp · Witch Vespera" },
+    xPct: 82,
+    yPct: 67,
+    names: { 'pt-BR': 'Pântano da Bruma · Bruxa Vespera', en: 'Mist Swamp · Witch Vespera' },
     subtitles: {
-      'pt-BR': 'Rio Esverdeado, Cabana da Bruxa, Cogumelos & Fauna do Brejo',
-      en: "Green River, Witch's Hut, Swamp Mushrooms & Marsh Wildlife",
+      'pt-BR': 'Cabana da Bruxa Vespera, Cogumelos & Fauna do Brejo',
+      en: "Witch Vespera's Cabin, Swamp Mushrooms & Marsh Fauna",
     },
   },
   {
     id: 'beach',
-    xPct: 54,
-    yPct: 82,
-    names: { 'pt-BR': 'Praia, Foz do Rio & Cais', en: 'Beach, River Mouth & Pier' },
+    xPct: 52,
+    yPct: 83,
+    names: { 'pt-BR': 'Cais & Farol', en: 'Pier & Lighthouse' },
     subtitles: {
-      'pt-BR': 'Desembocadura no Mar, Pesca, Cabana da Sofia & Farol',
-      en: "River Meets Sea, Fishing, Sofia's Shack & Lighthouse",
+      'pt-BR': 'Foz do Rio, Pesca Costeira, Loja da Sofia & Farol',
+      en: "River Mouth, Coastal Fishing, Sofia's Shop & Lighthouse",
     },
   },
   {
     id: 'capitalBridge',
     xPct: 88,
-    yPct: 49,
+    yPct: 46,
     lockedExpansionKey: 'capitalBridge',
     names: { 'pt-BR': 'Ponte da Capital', en: 'Capital Bridge' },
     subtitles: {
-      'pt-BR': 'Desabada · Expansão Futura',
-      en: 'Collapsed · Future Expansion',
+      'pt-BR': 'Estrada Leste · Expansão',
+      en: 'Eastern Road · Expansion',
     },
   },
   {
@@ -806,10 +853,10 @@ export const WORLD_MAP_MARKERS: readonly WorldMapMarkerDef[] = [
     xPct: 16,
     yPct: 82,
     lockedExpansionKey: 'mistIsland',
-    names: { 'pt-BR': 'Passagem Sul / Ilha da Neblina', en: 'Southern Pass / Mist Island' },
+    names: { 'pt-BR': 'Ilha da Neblina', en: 'Mist Island' },
     subtitles: {
-      'pt-BR': 'Rota Bloqueada · Expansão Futura',
-      en: 'Blocked Route · Future Expansion',
+      'pt-BR': 'Rota Marítima · Expansão',
+      en: 'Sea Route · Expansion',
     },
   },
 ];
@@ -820,6 +867,16 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'house':
     case 'interior_greenhouse':
       return 'farm';
+    case 'interior_clinic':
+      return 'clinic';
+    case 'interior_engineer':
+      return 'engineer';
+    case 'interior_petshop':
+      return 'petshop';
+    case 'interior_museum':
+      return 'museum';
+    case 'interior_arcade':
+      return 'arcade';
     case 'square':
     case 'interior_bakery':
     case 'interior_townhall':
@@ -830,23 +887,17 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'interior_tavern':
     case 'interior_atelier':
     case 'interior_salon':
-    case 'interior_arcade':
-    case 'interior_clinic':
-    case 'interior_engineer':
-    case 'interior_petshop':
       return 'square';
     case 'church':
     case 'interior_church':
-    case 'interior_museum':
-      return 'church';
     case 'graveyard':
     case 'catacombs':
-      return 'graveyard';
+      return 'church';
     case 'quarry':
       return 'quarry';
     case 'gym':
     case 'interior_gym':
-      return 'gym';
+      return 'clinic';
     case 'beach':
     case 'interior_beach':
       return 'beach';

@@ -13,7 +13,7 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   watering_can: 'uiWateringCan',
   axe: 'uiAxe',
   iron_pickaxe: 'uiPickaxe',
-  rusty_sword: 'uiSword',
+  rusty_sword: 'weaponEspadaMadeira',
   fishing_rod_basic: 'uiFishingRod',
   fishing_rod_fiber: 'uiFishingRod',
   food_clara_bread: 'uiClaraBread',

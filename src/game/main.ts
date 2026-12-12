@@ -23,6 +23,7 @@ import {
   BuildingDoorZone,
   getInteriorDefinition,
   isInteriorMap,
+  isInteriorOpenAt,
   isValidMapId,
 } from '../interiors';
 import {
@@ -179,7 +180,12 @@ import {
   MossGolemTask,
   PlaceableMachineKind,
 } from './automation';
-import { CardCollectionSystem, LEGEND_CARDS_CATALOG } from './cards';
+import {
+  CARD_MILESTONES,
+  CardCollectionSystem,
+  getCardMilestoneBonuses,
+  LEGEND_CARDS_CATALOG,
+} from './cards';
 import {
   ATTRIBUTE_CATALOG,
   CharacterStatsSystem,
@@ -276,7 +282,7 @@ const LEDGER_TABS_ORDER: LedgerTab[] = [
   'inventory',
   'crafting',
   'character',
-  'wardrobe',
+  'characters',
   'map',
   'cards',
   'fishing',
@@ -531,6 +537,7 @@ export class GameEngine {
   private foodEnergyRegenAccum = 0;
   private fishingAlbum: Record<string, FishAlbumEntry> = {};
   private museumModalOpen = false;
+  private houseWardrobeOpen = false;
   private museumDonatedIds = new Set<string>();
   private museumClaimedMilestones = new Set<number>();
   private secretCookingRecipeUnlocked = false;
@@ -1029,6 +1036,7 @@ export class GameEngine {
         Object.entries(this.fishingAlbum).map(([k, v]) => [k, { ...v }])
       ),
       museumModalOpen: this.museumModalOpen,
+      houseWardrobeOpen: this.houseWardrobeOpen,
       museumDonatedIds: Array.from(this.museumDonatedIds),
       museumClaimedMilestones: Array.from(this.museumClaimedMilestones),
       secretCookingRecipeUnlocked: this.secretCookingRecipeUnlocked,
@@ -1272,6 +1280,7 @@ export class GameEngine {
         .map((f) => `${f.fishId}:${f.caughtCount}:${f.maxLengthCm}`)
         .join(','),
       snap.museumModalOpen ? '1' : '0',
+      snap.houseWardrobeOpen ? '1' : '0',
       snap.museumDonatedIds.join(','),
       snap.secretCookingRecipeUnlocked ? '1' : '0',
       Math.round(snap.attackCooldownRatio * 20),
@@ -1304,7 +1313,17 @@ export class GameEngine {
   }
 
   private getEquipmentBonuses(): ComputedEquipmentBonuses {
-    return computeEquipmentBonuses(this.equipment, this.player.appearance.outfitId);
+    const base = computeEquipmentBonuses(this.equipment, this.player.appearance.outfitId);
+    const cardBonuses = getCardMilestoneBonuses(this.cards.getCount().unlocked);
+    const combatMult = 1 + cardBonuses.combatPct / 100;
+    return {
+      attack: Math.round(base.attack * combatMult),
+      defense: Math.round(base.defense * combatMult),
+      maxHpBonus: base.maxHpBonus,
+      speedBonusPct: base.speedBonusPct + cardBonuses.speedBonusPct,
+      charismaBonus: base.charismaBonus,
+      luckWisdomBonus: base.luckWisdomBonus + Math.floor(cardBonuses.luckBonusPct / 5),
+    };
   }
 
   private syncEquipmentStats(): void {
@@ -1362,6 +1381,7 @@ export class GameEngine {
       this.activePlacedMachineId !== null ||
       this.blueprintsModalOpen ||
       this.museumModalOpen ||
+      this.houseWardrobeOpen ||
       this.shippingBoxOpen ||
       this.sleepPromptOpen ||
       this.cardLoreModalId !== null ||
@@ -1490,6 +1510,13 @@ export class GameEngine {
   private enterBuildingDoor(door: BuildingDoorZone): void {
     const def = getInteriorDefinition(door.targetMap);
     if (!def) return;
+    const lang = this.i18n.getLanguage();
+    const hoursStatus = isInteriorOpenAt(def.id, this.timeManager.getMinutes(), lang);
+    if (!hoursStatus.open) {
+      this.pushToast(`${def.names[lang]}: ${hoursStatus.closedText}`, 'warning');
+      this.playTone(180, 0.11, 0.055);
+      return;
+    }
     if (this.player.isMountedOnHorse) {
       this.dismountHorse(true);
       this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
@@ -1863,6 +1890,7 @@ export class GameEngine {
     this.activePlacedMachineId = null;
     this.blueprintsModalOpen = false;
     this.museumModalOpen = false;
+    this.houseWardrobeOpen = false;
     this.shippingBoxOpen = false;
     if (!this.prologueCompleted) {
       this.automation.reset();
@@ -2853,11 +2881,19 @@ export class GameEngine {
         this.farming.addItemToChestOrInventory(quest.rewardItemId, 1);
       }
       this.characterStats.addAttribute('charisma', 2);
+      const questBonusCard = this.cards.getRandomUndiscoveredCard();
+      if (questBonusCard) {
+        this.cards.unlockCard(questBonusCard.id);
+      }
       this.playCardDiscoveryChime();
       this.pushToast(
         lang === 'pt-BR'
-          ? `📜 Missão Secreta concluída: ${quest.title['pt-BR']}! (+${quest.rewardGold}g · +40 Amizade)`
-          : `📜 Secret Quest completed: ${quest.title.en}! (+${quest.rewardGold}g · +40 Friendship)`,
+          ? `📜 Missão Secreta concluída: ${quest.title['pt-BR']}! (+${quest.rewardGold}g · +40 Amizade${
+              questBonusCard ? ` · Carta #${String(questBonusCard.id).padStart(3, '0')}!` : ''
+            })`
+          : `📜 Secret Quest completed: ${quest.title.en}! (+${quest.rewardGold}g · +40 Friendship${
+              questBonusCard ? ` · Card #${String(questBonusCard.id).padStart(3, '0')}!` : ''
+            })`,
         'reward'
       );
       this.emitSnapshot(true);
@@ -3163,8 +3199,10 @@ export class GameEngine {
   }
 
   public shipInventorySlot(slotIndex: number, quantity: number): void {
+    const cardSellMult = 1 + getCardMilestoneBonuses(this.cards.getCount().unlocked).sellBonusPct / 100;
     const bonusMult =
       (this.cards.isUnlocked(2) ? 1.2 : 1) *
+      cardSellMult *
       ((this.buildingLevels.house ?? 1) >= 3 ? 1.15 : 1) *
       ((this.buildingLevels.village_shops ?? 1) >= 3 ? 1.15 : 1) *
       (this.completedValleyProjects.has('mist_seal_lighthouse') ? 1.2 : 1);
@@ -3518,6 +3556,24 @@ export class GameEngine {
     if (offer.kind === 'item' && offer.itemId) {
       const res = this.farming.buyShopItem(offer.itemId, finalPrice);
       if (res.bought) {
+        const gearToCosmeticMap: Partial<Record<ItemId, string>> = {
+          gear_gothic_coat: 'traje_casaco_nobre_gotico',
+          gear_crystal_armor: 'traje_armadura_cristal_bruma',
+          gear_royal_gala: 'traje_real_gala',
+          gear_witch_hat: 'acessorio_chapeu_bruxo',
+          gear_winged_boots: 'acessorio_botas_aladas',
+          gear_shadow_emerald_amulet: 'acessorio_amuleto_esmeralda_sombras',
+          gear_shadow_blade: 'arma_adaga_sombras',
+          gear_forest_bow: 'arma_arco_bosque',
+          gear_solar_sword: 'arma_solar_antigo',
+        };
+        const unlockedCosmeticId = gearToCosmeticMap[offer.itemId];
+        if (unlockedCosmeticId && !this.cosmetics.unlockedIds.includes(unlockedCosmeticId)) {
+          this.cosmetics = {
+            ...this.cosmetics,
+            unlockedIds: [...this.cosmetics.unlockedIds, unlockedCosmeticId],
+          };
+        }
         const itemName = ITEM_CATALOG[offer.itemId].names[lang];
         this.pushToast(`${this.i18n.t('shopBoughtToast')} ${itemName}`, 'reward');
         this.audio.playCoins();
@@ -5511,6 +5567,7 @@ export class GameEngine {
       : [];
     this.foodEnergyRegenAccum = 0;
     this.museumModalOpen = false;
+    this.houseWardrobeOpen = false;
     this.nurseryCuddledToday = false;
     this.pendingClinicFaint = false;
     this.faintOverlayMessage = null;
@@ -6131,36 +6188,47 @@ export class GameEngine {
       this.equipCosmetic(def.category, cosmeticId);
       return;
     }
-    if (def.origin !== 'jogo' || !def.unlockGold || def.unlockGold <= 0) {
-      this.pushToast(
-        lang === 'pt-BR'
-          ? 'Item exclusivo da Loja Especial (futuras temporadas).'
-          : 'Exclusive Special Store item (future seasons).',
-        'affinity'
-      );
-      this.playTone(320, 0.08, 0.04);
-      return;
-    }
-    if (this.farming.gold < def.unlockGold) {
-      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
-      this.playTone(190, 0.1, 0.055);
-      return;
-    }
-    this.farming.gold -= def.unlockGold;
-    this.cosmetics = {
-      unlockedIds: [...this.cosmetics.unlockedIds, cosmeticId],
-      equipped: {
-        ...this.cosmetics.equipped,
-        [def.category]: cosmeticId,
-      },
-    };
-    this.playCardDiscoveryChime();
     this.pushToast(
       lang === 'pt-BR'
-        ? `Desbloqueado e equipado: ${def.names['pt-BR']}!`
-        : `Unlocked & equipped: ${def.names.en}!`,
-      'reward'
+        ? 'Roupas e itens novos são adquiridos apenas nas lojas da vila (Alfaiataria, Ateliê, Forja ou Mercador das Sombras).'
+        : 'New outfits and items are purchased only at town shops (Tailor, Atelier, Forge, or Shadow Merchant).',
+      'warning'
     );
+    this.playTone(220, 0.08, 0.045);
+  }
+
+  private isNearHouseWardrobe(): boolean {
+    const w = this.map.wardrobeZone;
+    if (!w) return false;
+    return Math.hypot(this.player.x - w.x, this.player.y - w.y) <= w.radius;
+  }
+
+  public openHouseWardrobe(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.houseWardrobeOpen = true;
+    this.radialOpen = false;
+    this.npcActionMenu = null;
+    this.audio.playUiClick(1.0);
+    this.emitSnapshot(true);
+  }
+
+  public closeHouseWardrobe(): void {
+    if (!this.houseWardrobeOpen) return;
+    this.houseWardrobeOpen = false;
+    this.audio.playUiClick(0.85);
+    this.emitSnapshot(true);
+  }
+
+  public equipHouseOutfit(outfitId: OutfitId): void {
+    if (!this.ownedOutfitIds.includes(outfitId)) return;
+    const lang = this.i18n.getLanguage();
+    this.player.setAppearance({
+      ...this.player.appearance,
+      outfitId,
+    });
+    const outfitName = OUTFIT_CATALOG[outfitId]?.names[lang] ?? outfitId;
+    this.pushToast(`${this.i18n.t('shopOutfitEquippedToast')}: ${outfitName}`, 'reward');
+    this.audio.playUiClick(1.1);
     this.emitSnapshot(true);
   }
 
@@ -7018,19 +7086,28 @@ export class GameEngine {
     return true;
   }
 
+  public resizeViewport(cssW: number, cssH: number): void {
+    this.renderer.resizeViewport(cssW, cssH);
+  }
+
+  private isHeldWeaponItemId(id: ItemId | null): boolean {
+    return (
+      id === 'rusty_sword' ||
+      id === 'gear_sword_iron' ||
+      id === 'gear_sword_mist' ||
+      id === 'gear_war_hammer' ||
+      id === 'gear_mist_staff' ||
+      id === 'gear_shadow_blade' ||
+      id === 'gear_forest_bow' ||
+      id === 'gear_solar_sword'
+    );
+  }
+
   private tryAttackWorldHostiles(): boolean {
     const equipped = this.farming.getEquippedSlot();
-    const activeWeapon =
-      equipped.id === 'gear_forest_bow' ||
-      equipped.id === 'gear_shadow_blade' ||
-      equipped.id === 'gear_solar_sword' ||
-      equipped.id === 'gear_war_hammer' ||
-      equipped.id === 'gear_mist_staff' ||
-      equipped.id === 'rusty_sword'
-        ? equipped.id
-        : this.equipment.weapon;
+    const activeWeapon = this.isHeldWeaponItemId(equipped.id) ? equipped.id : null;
 
-    // Forest Bow (Arco do Bosque): fires emerald arrows in facing direction on any outdoor/dungeon map!
+    // Forest Bow (Arco do Bosque): fires emerald arrows in facing direction ONLY when actually selected in hand!
     if (activeWeapon === 'gear_forest_bow' && !isInteriorMap(this.currentMap)) {
       if (this.attackCooldown > 0) return true;
       this.attackCooldownMax = 0.55;
@@ -7055,23 +7132,12 @@ export class GameEngine {
 
     if (this.map.hostiles.length === 0) return false;
     if (this.currentMap !== 'catacombs' && this.currentMap !== 'swamp') return false;
-    const aliveNearby = this.map.hostiles.some(
-      (h) => !h.defeated && Math.hypot(h.x - this.player.x, h.y - this.player.y) <= 84
-    );
-    const isWeaponItem =
-      equipped.id === 'rusty_sword' ||
-      equipped.id === 'gear_war_hammer' ||
-      equipped.id === 'gear_mist_staff' ||
-      equipped.id === 'gear_shadow_blade' ||
-      equipped.id === 'gear_forest_bow' ||
-      equipped.id === 'gear_solar_sword' ||
-      equipped.id === 'iron_pickaxe' ||
-      equipped.id === 'axe' ||
-      this.equipment.weapon !== null;
-    if (!aliveNearby && !isWeaponItem) return false;
+    const isHeavyTool = equipped.id === 'axe' || equipped.id === 'iron_pickaxe';
+    const isHeldCombatItem = activeWeapon !== null || isHeavyTool;
+    // Strictly require a weapon or heavy combat tool (Axe/Pickaxe) in the active hand — NEVER spawn a ghost sword!
+    if (!isHeldCombatItem) return false;
     if (this.attackCooldown > 0) return true;
 
-    const isHeavyTool = equipped.id === 'axe' || equipped.id === 'iron_pickaxe';
     const isDagger = activeWeapon === 'gear_shadow_blade';
     const isSolar = activeWeapon === 'gear_solar_sword';
     const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
@@ -7144,7 +7210,7 @@ export class GameEngine {
     this.audio.playSword(hits.length > 0, isCrit || isSolar);
 
     if (hits.length === 0) {
-      return isWeaponItem && aliveNearby;
+      return activeWeapon !== null;
     }
 
     const lang = this.i18n.getLanguage();
@@ -7242,14 +7308,8 @@ export class GameEngine {
     const swordTierBonus = (this.toolLevels.rusty_sword - 1) * 4;
     const eqAttackBonus = eqBonuses.attack + swordTierBonus;
     const equippedHotbarId = this.farming.getEquippedSlot().id;
-    const activeWeapon =
-      equippedHotbarId === 'gear_war_hammer' ||
-      equippedHotbarId === 'gear_mist_staff' ||
-      equippedHotbarId === 'gear_shadow_blade' ||
-      equippedHotbarId === 'gear_forest_bow' ||
-      equippedHotbarId === 'gear_solar_sword'
-        ? equippedHotbarId
-        : this.equipment.weapon;
+    if (!this.isHeldWeaponItemId(equippedHotbarId)) return;
+    const activeWeapon = equippedHotbarId;
 
     // 1. Forest Bow (Arco do Bosque): ranged emerald arrow (+30% damage vs Bats)
     if (activeWeapon === 'gear_forest_bow') {
@@ -7512,8 +7572,8 @@ export class GameEngine {
   public handleCanvasClick(normX: number, normY: number): void {
     if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking() || this.radialOpen) return;
 
-    const canvasX = normX * SCREEN.WIDTH;
-    const canvasY = normY * SCREEN.HEIGHT;
+    const canvasX = normX * this.renderer.viewW;
+    const canvasY = normY * this.renderer.viewH;
     const worldX = canvasX + this.renderer.camX;
     const worldY = canvasY + this.renderer.camY;
     const isNightWindow = this.timeManager.isNightCardWindow();
@@ -7531,8 +7591,13 @@ export class GameEngine {
       return;
     }
 
-    // 2. Clicking nearby NPC in the SAME environment/room
-    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
+    // 2. Clicking nearby NPC in the SAME environment/room (respecting 20:00 night curfew)
+    const nearNpc = this.map.getNearestNpc(
+      this.player.x,
+      this.player.y,
+      this.currentMap,
+      this.timeManager.getMinutes()
+    );
     if (nearNpc && Math.hypot(worldX - nearNpc.x, worldY - (nearNpc.y - 22)) <= 36) {
       this.interactWithNpc(nearNpc);
       return;
@@ -7592,6 +7657,13 @@ export class GameEngine {
     const nearChest = this.map.getNearestChestZone(this.player.x, this.player.y);
     if (nearChest && Math.hypot(worldX - nearChest.x, worldY - nearChest.y) <= 48) {
       this.openHouseChest();
+      return;
+    }
+
+    // 3f2. Clicking Farmhouse Wardrobe Furniture -> House Wardrobe Modal (owned outfits only)
+    const wardrobe = this.map.wardrobeZone;
+    if (wardrobe && this.isNearHouseWardrobe() && Math.hypot(worldX - wardrobe.x, worldY - wardrobe.y) <= 56) {
+      this.openHouseWardrobe();
       return;
     }
 
@@ -7834,21 +7906,11 @@ export class GameEngine {
         this.tryUseStage11B2Tool();
         return;
       }
-      if (
-        equipped.id === 'rusty_sword' ||
-        equipped.id === 'gear_war_hammer' ||
-        equipped.id === 'gear_mist_staff' ||
-        equipped.id === 'gear_shadow_blade' ||
-        equipped.id === 'gear_forest_bow' ||
-        equipped.id === 'gear_solar_sword' ||
-        (equipped.id !== 'iron_pickaxe' &&
-          !(equipped.id && isEdibleItem(equipped.kind)) &&
-          this.equipment.weapon !== null)
-      ) {
+      if (this.isHeldWeaponItemId(equipped.id)) {
         this.performMineSwordAttack();
         return;
       }
-      if (equipped.id === 'iron_pickaxe') {
+      if (equipped.id === 'iron_pickaxe' || equipped.id === 'axe') {
         this.performMinePickaxeStrike(worldX, worldY);
         return;
       }
@@ -7889,7 +7951,11 @@ export class GameEngine {
       this.interactWithAnimal(nearAnimalClick);
       return;
     }
-    const nearCitizenClick = this.map.getNearestCitizen(this.player.x, this.player.y);
+    const nearCitizenClick = this.map.getNearestCitizen(
+      this.player.x,
+      this.player.y,
+      this.timeManager.getMinutes()
+    );
     if (nearCitizenClick && Math.hypot(worldX - nearCitizenClick.x, worldY - (nearCitizenClick.y - 22)) <= 36) {
       this.interactWithCitizen(nearCitizenClick);
       return;
@@ -8981,8 +9047,13 @@ export class GameEngine {
       return;
     }
 
-    // 2. Talk / Gift / Shop / Church / Romance nearby NPC (strictly same map/room)
-    const nearNpc = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
+    // 2. Talk / Gift / Shop / Church / Romance nearby NPC (strictly same map/room & night curfew)
+    const nearNpc = this.map.getNearestNpc(
+      this.player.x,
+      this.player.y,
+      this.currentMap,
+      this.timeManager.getMinutes()
+    );
     if (nearNpc) {
       this.interactWithNpc(nearNpc);
       return;
@@ -9042,6 +9113,12 @@ export class GameEngine {
     // 3f. Farmhouse Storage Chest (36 Slots)
     if (this.map.getNearestChestZone(this.player.x, this.player.y)) {
       this.openHouseChest();
+      return;
+    }
+
+    // 3f2. Farmhouse Wardrobe Furniture (owned clothes/cosmetics only)
+    if (this.isNearHouseWardrobe()) {
+      this.openHouseWardrobe();
       return;
     }
 
@@ -9300,7 +9377,11 @@ export class GameEngine {
       this.interactWithAnimal(nearAnimal);
       return;
     }
-    const nearCitizen = this.map.getNearestCitizen(this.player.x, this.player.y);
+    const nearCitizen = this.map.getNearestCitizen(
+      this.player.x,
+      this.player.y,
+      this.timeManager.getMinutes()
+    );
     if (nearCitizen) {
       this.interactWithCitizen(nearCitizen);
       return;
@@ -9332,7 +9413,7 @@ export class GameEngine {
       const nearBench = this.map.getNearestBench(this.player.x, this.player.y);
       if (nearBench) {
         const seatX = nearBench.x + nearBench.w * 0.5;
-        const seatY = nearBench.y + nearBench.h * 0.54;
+        const seatY = nearBench.y + nearBench.h * 0.72;
         const standPos = this.map.findSafeWalkableSpawn(seatX, nearBench.y + nearBench.h + 14, false);
         this.player.sitOnBench(nearBench.id, seatX, seatY, standPos.x, standPos.y);
         this.benchEnergyAccum = 0;
@@ -10042,6 +10123,8 @@ export class GameEngine {
   }
 
   private collectCardPickup(cardId: number, x: number, y: number): void {
+    const prevCount = this.cards.getCount().unlocked;
+    const prevBonuses = getCardMilestoneBonuses(prevCount);
     const unlocked = this.cards.unlockCard(cardId);
     if (!unlocked) return;
 
@@ -10051,7 +10134,24 @@ export class GameEngine {
 
     this.cardLoreModalId = unlocked.id;
     this.albumSelectedIndex = unlocked.id - 1;
-    if (this.cards.getCount().unlocked >= 12) {
+    const newCount = this.cards.getCount().unlocked;
+    const nextBonuses = getCardMilestoneBonuses(newCount);
+    const energyDelta = Math.max(0, nextBonuses.maxEnergyBonus - prevBonuses.maxEnergyBonus);
+    if (energyDelta > 0) {
+      this.farming.maxEnergy += energyDelta;
+      this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + energyDelta);
+    }
+    const hitMilestone = CARD_MILESTONES.find((m) => m.threshold === newCount);
+    if (hitMilestone) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🃏 Marco das Cartas (${newCount}/100): ${hitMilestone.rewards['pt-BR']}!`
+          : `🃏 Card Milestone (${newCount}/100): ${hitMilestone.rewards.en}!`,
+        'reward'
+      );
+    }
+    if (newCount >= 12) {
       this.evaluateAllAchievements();
       if (!this.eternalPactUnlocked) {
         this.eternalPactUnlocked = true;
@@ -10252,6 +10352,10 @@ export class GameEngine {
     } else if (this.museumModalOpen) {
       if (input.justPressed.cancel || input.justPressed.start) {
         this.closeMuseumModal();
+      }
+    } else if (this.houseWardrobeOpen) {
+      if (input.justPressed.cancel || input.justPressed.start) {
+        this.closeHouseWardrobe();
       }
     } else if (this.shippingBoxOpen) {
       if (input.justPressed.cancel || input.justPressed.start) {
@@ -10702,6 +10806,19 @@ export class GameEngine {
             ? this.i18n.t('houseChestPromptXbox')
             : this.i18n.t('houseChestPromptKeyboard'),
         };
+      } else if (this.map.wardrobeZone && this.isNearHouseWardrobe()) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.wardrobeZone.x,
+          y: this.map.wardrobeZone.y - 42,
+          text: isXbox
+            ? lang === 'pt-BR'
+              ? '[A] Abrir Guarda-Roupa'
+              : '[A] Open Wardrobe'
+            : lang === 'pt-BR'
+            ? '[E] Abrir Guarda-Roupa'
+            : '[E] Open Wardrobe',
+        };
       } else if ((this.map.kitchenStoveZone || this.map.fireplaceZone) && this.isNearFireplace()) {
         const cookZone = (this.map.kitchenStoveZone ?? this.map.fireplaceZone)!;
         const lang = this.i18n.getLanguage();
@@ -10826,13 +10943,21 @@ export class GameEngine {
             : this.i18n.t('shippingBoxPromptKeyboard'),
         };
       } else if (nearDoor) {
+        const lang = this.i18n.getLanguage();
+        const hoursStatus = isInteriorOpenAt(
+          nearDoor.targetMap,
+          this.timeManager.getMinutes(),
+          lang
+        );
         const prefix = isXbox
           ? this.i18n.t('enterDoorPrefixXbox')
           : this.i18n.t('enterDoorPrefixKeyboard');
         worldPrompt = {
           x: nearDoor.x,
           y: nearDoor.y - 44,
-          text: `${prefix} ${nearDoor.names[this.i18n.getLanguage()]}`,
+          text: hoursStatus.open
+            ? `${prefix} ${nearDoor.names[lang]}`
+            : `🔒 ${nearDoor.names[lang]} · ${hoursStatus.closedText}`,
         };
       } else if (this.isNearInteriorExitMat() && this.map.exitMatZone) {
         worldPrompt = {
@@ -11234,7 +11359,11 @@ export class GameEngine {
         const nearHarvestProp = this.map.getNearestHarvestableProp(this.player.x, this.player.y);
         const nearFlower = this.map.getNearestFlowerNode(this.player.x, this.player.y);
         const nearAnimal = this.map.getNearestAnimal(this.player.x, this.player.y);
-        const nearCitizen = this.map.getNearestCitizen(this.player.x, this.player.y);
+        const nearCitizen = this.map.getNearestCitizen(
+          this.player.x,
+          this.player.y,
+          this.timeManager.getMinutes()
+        );
         const nearBench = !this.player.isMountedOnHorse
           ? this.map.getNearestBench(this.player.x, this.player.y)
           : null;
@@ -11254,6 +11383,10 @@ export class GameEngine {
               ? lang === 'pt-BR'
                 ? 'Colher Pinhas'
                 : 'Gather Pinecones'
+              : nearHarvestProp.harvestKind === 'swamp_mushroom'
+              ? lang === 'pt-BR'
+                ? 'Colher Cogumelo do Pântano'
+                : 'Gather Swamp Mushroom'
               : lang === 'pt-BR'
               ? 'Colher Maçãs'
               : 'Pick Apples';
@@ -11965,6 +12098,12 @@ export class GameEngine {
       if (res.isCard10Catch) {
         this.pushToast(this.i18n.t('fishingCard10Toast'), 'reward');
         this.collectCardPickup(10, this.player.x, this.player.y);
+      } else if ((spec.rare || spec.difficulty >= 0.68) && Math.random() < 0.35) {
+        const fishChapter = this.currentMap === 'swamp' ? 9 : this.currentMap === 'beach' ? 10 : 4;
+        const bonusCard = this.cards.getRandomUndiscoveredCard(fishChapter);
+        if (bonusCard) {
+          this.collectCardPickup(bonusCard.id, this.player.x, this.player.y);
+        }
       }
     } else {
       this.pushToast(this.i18n.t('fishingEscapedToast'), 'warning');
@@ -12694,7 +12833,12 @@ export class GameEngine {
       }
     }
 
-    const nearest = this.map.getNearestNpc(this.player.x, this.player.y, this.currentMap);
+    const nearest = this.map.getNearestNpc(
+      this.player.x,
+      this.player.y,
+      this.currentMap,
+      this.timeManager.getMinutes()
+    );
     this.nearNpcId = nearest ? nearest.id : null;
 
     // 5d. Hold-to-charge Upgraded Hoe & Watering Can (Lv 2-5) on Farm & Glass Greenhouse
@@ -12762,17 +12906,7 @@ export class GameEngine {
           this.tryUseStage11B2Tool();
           return;
         }
-        if (
-          equipped.id === 'rusty_sword' ||
-          equipped.id === 'gear_war_hammer' ||
-          equipped.id === 'gear_mist_staff' ||
-          equipped.id === 'gear_shadow_blade' ||
-          equipped.id === 'gear_forest_bow' ||
-          equipped.id === 'gear_solar_sword' ||
-          (equipped.id !== 'iron_pickaxe' &&
-            !(equipped.id && isEdibleItem(equipped.kind)) &&
-            this.equipment.weapon !== null)
-        ) {
+        if (this.isHeldWeaponItemId(equipped.id)) {
           this.performMineSwordAttack();
           return;
         }
