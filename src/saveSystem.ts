@@ -22,7 +22,14 @@ import type {
 } from './game/config';
 import type { PlushieItemId } from './data/plushies';
 import type { EquipmentLoadout, UnlockedExpansions } from './equipment';
-import type { BackpackTier, CropId, FertilizerType, ItemId } from './game/farming';
+import type {
+  BackpackTier,
+  CropId,
+  FarmWeedState,
+  FertilizerType,
+  ItemId,
+  PlantedTreeState,
+} from './game/farming';
 import type { FamilyMode, FamilyStatus, NpcId } from './relationships';
 import type { SavedMossGolem, SavedPlacedMachine } from './game/automation';
 import type { SeasonId, WeatherId } from './time';
@@ -111,6 +118,9 @@ export interface SaveGameData {
   sprinklers?: PlacedSprinkler[];
   greenhousePlots?: SavedFarmPlot[];
   greenhouseSprinklers?: PlacedSprinkler[];
+  plantedTrees?: PlantedTreeState[];
+  farmWeeds?: FarmWeedState[];
+  felledTreesByMap?: Record<string, { felled: string[]; stumps: string[] }>;
   craftingStations: SavedCraftingStation[];
   placedMachines?: SavedPlacedMachine[];
   mossGolems?: SavedMossGolem[];
@@ -118,6 +128,7 @@ export interface SaveGameData {
   beehiveDays?: number;
   toolLevels?: ToolUpgradeLevels;
   toolDurability?: ToolDurabilityMap;
+  gearDurability?: Record<string, number>;
   cosmetics?: CosmeticsState;
   builtBlueprints?: FarmBlueprintId[];
   buildingLevels?: BuildingLevels;
@@ -366,6 +377,100 @@ export function deleteSaveSlot(slot: SaveSlotId): boolean {
   }
 }
 
+const LEGACY_FISH_MIGRATION: Record<string, ItemId> = {
+  fish_needle: 'fish_truta_cachoeira',
+  fish_catfish: 'fish_bagre_pantano',
+  fish_ghost_salmon: 'fish_peixe_lua_bruma',
+};
+
+const LEGACY_ITEM_MIGRATION: Record<string, ItemId> = {
+  ...LEGACY_FISH_MIGRATION,
+  sprinkler_basic: 'machine_auto_sprinkler',
+  sprinkler_quality: 'machine_auto_sprinkler',
+  sprinkler_mist: 'machine_auto_sprinkler',
+};
+
+function migrateLegacyItemId(id: string | null | undefined): ItemId | null {
+  if (!id) return null;
+  return (LEGACY_ITEM_MIGRATION[id] ?? id) as ItemId;
+}
+
+function migrateLegacySlots(
+  slots: InventorySlotSnapshot[] | undefined
+): InventorySlotSnapshot[] | undefined {
+  if (!Array.isArray(slots)) return slots;
+  return slots.map((slot) => {
+    if (!slot || !slot.id) return slot;
+    const mapped = migrateLegacyItemId(slot.id);
+    if (!mapped || mapped === slot.id) return slot;
+    return { ...slot, id: mapped };
+  });
+}
+
+function migrateLegacySaveData(data: SaveGameData): SaveGameData {
+  // 1. Migrate legacy prototype fish & sprinkler items in inventory and chest
+  if (data.economy) {
+    if (Array.isArray(data.economy.inventorySlots)) {
+      data.economy.inventorySlots = migrateLegacySlots(data.economy.inventorySlots) ?? [];
+    }
+    if (Array.isArray(data.economy.chestSlots)) {
+      data.economy.chestSlots = migrateLegacySlots(data.economy.chestSlots);
+    }
+  }
+
+  // 2. Migrate any in-flight crafting station outputs referencing legacy sprinklers
+  if (Array.isArray(data.craftingStations)) {
+    data.craftingStations = data.craftingStations.map((st) => {
+      if (!st || !st.outputItemId) return st;
+      const mapped = migrateLegacyItemId(st.outputItemId);
+      if (!mapped || mapped === st.outputItemId) return st;
+      return { ...st, outputItemId: mapped };
+    });
+  }
+
+  // 3. Migrate legacy fish album entries into the canonical 8-Fish Album species
+  if (data.progression?.fishingAlbum && typeof data.progression.fishingAlbum === 'object') {
+    const migratedAlbum: Record<string, FishAlbumEntry> = {};
+    for (const [rawKey, entry] of Object.entries(data.progression.fishingAlbum)) {
+      if (!entry) continue;
+      const targetId = LEGACY_FISH_MIGRATION[rawKey] ?? rawKey;
+      const existing = migratedAlbum[targetId];
+      if (existing) {
+        migratedAlbum[targetId] = {
+          fishId: targetId,
+          caughtCount: (existing.caughtCount ?? 0) + (entry.caughtCount ?? 0),
+          maxLengthCm: Math.max(existing.maxLengthCm ?? 0, entry.maxLengthCm ?? 0),
+        };
+      } else {
+        migratedAlbum[targetId] = {
+          fishId: targetId,
+          caughtCount: entry.caughtCount ?? 0,
+          maxLengthCm: entry.maxLengthCm ?? 0,
+        };
+      }
+    }
+    data.progression.fishingAlbum = migratedAlbum;
+  }
+
+  // 4. Migrate any discovered NPC favorites referencing legacy fish/sprinklers
+  if (
+    data.progression?.discoveredNpcFavorites &&
+    typeof data.progression.discoveredNpcFavorites === 'object'
+  ) {
+    for (const [npcId, favs] of Object.entries(data.progression.discoveredNpcFavorites)) {
+      if (!Array.isArray(favs)) continue;
+      const deduped = new Set<ItemId>();
+      for (const rawId of favs) {
+        const mapped = migrateLegacyItemId(rawId);
+        if (mapped) deduped.add(mapped);
+      }
+      data.progression.discoveredNpcFavorites[npcId] = Array.from(deduped);
+    }
+  }
+
+  return data;
+}
+
 export function parseSaveJson(rawText: string): SaveGameData | null {
   try {
     const parsed = JSON.parse(rawText) as Partial<SaveGameData>;
@@ -379,7 +484,7 @@ export function parseSaveJson(rawText: string): SaveGameData | null {
     ) {
       return null;
     }
-    return parsed as SaveGameData;
+    return migrateLegacySaveData(parsed as SaveGameData);
   } catch {
     return null;
   }

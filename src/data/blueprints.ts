@@ -408,6 +408,90 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
       },
     ],
   },
+  {
+    id: 'clock_tower',
+    names: { 'pt-BR': 'Torre do Relógio da Praça', en: 'Central Square Clock Tower' },
+    category: 'village',
+    tiers: [
+      {
+        level: 2,
+        names: {
+          'pt-BR': 'Reforma Nv. 2 — Torre Imperial Dourada',
+          en: 'Lv. 2 Upgrade — Gilded Imperial Clock Tower',
+        },
+        descriptions: {
+          'pt-BR': 'O Engenheiro Marcos restaura toda a alvenaria, vitrais e engrenagens douradas da Torre do Relógio da Praça Central.',
+          en: 'Engineer Marcos restores the stonework, stained glass, and gilded clockwork of the Central Square Clock Tower.',
+        },
+        benefitLabels: {
+          'pt-BR': 'Visual HD Reformado na Praça · +10% Ouro em recompensas cívicas e +1 Selo Cívico na inauguração',
+          en: 'Reformed HD Square Visual · +10% Civic rewards & +1 Civic Seal on completion',
+        },
+        costGold: 2200,
+        materials: [
+          { itemId: 'stone', quantity: 60 },
+          { itemId: 'marble_block', quantity: 8 },
+          { itemId: 'gold_ore', quantity: 6 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'bandstand',
+    names: { 'pt-BR': 'Palco Central & Coreto da Praça', en: 'Central Bandstand & Gazebo' },
+    category: 'village',
+    tiers: [
+      {
+        level: 2,
+        names: {
+          'pt-BR': 'Reforma Nv. 2 — Palco Nobre & Coreto HD',
+          en: 'Lv. 2 Upgrade — Grand Bandstand & Gazebo',
+        },
+        descriptions: {
+          'pt-BR': 'Reconstrói o Coreto central em um Palco Nobre com cúpula ornamentada, lanternas festivas e acústica para os festivais de Cinzaverde.',
+          en: 'Rebuilds the central Gazebo into a Grand Bandstand with ornate dome, festive lanterns, and festival acoustics.',
+        },
+        benefitLabels: {
+          'pt-BR': 'Visual HD Reformado na Praça · +20% ganho de Amizade com moradores na Praça Central',
+          en: 'Reformed HD Square Visual · +20% Friendship gain with villagers in Central Square',
+        },
+        costGold: 1900,
+        materials: [
+          { itemId: 'wood', quantity: 80 },
+          { itemId: 'marble_block', quantity: 6 },
+          { itemId: 'copper_ore', quantity: 8 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'civic_buildings',
+    names: { 'pt-BR': 'Prédios Públicos (Prefeitura, Clínica & Museu)', en: 'Civic Buildings (Town Hall, Clinic & Museum)' },
+    category: 'village',
+    tiers: [
+      {
+        level: 2,
+        names: {
+          'pt-BR': 'Reforma Nv. 2 — Fachadas Nobres & Iluminação',
+          en: 'Lv. 2 Upgrade — Noble Facades & Lanterns',
+        },
+        descriptions: {
+          'pt-BR': 'Renova as fachadas e arcos de pedra da Prefeitura, Clínica Médica, Academia, Igrejas e Museu de Cinzaverde.',
+          en: 'Renovates the facades and stone arches of Town Hall, Medical Clinic, Gym, Churches, and the Cinzaverde Museum.',
+        },
+        benefitLabels: {
+          'pt-BR': 'Brilho arquitetônico na cidade · +15% desconto em serviços da Clínica e +1 Selo Cívico',
+          en: 'Civic architectural glow · 15% off Clinic services & +1 Civic Seal',
+        },
+        costGold: 2800,
+        materials: [
+          { itemId: 'wood', quantity: 75 },
+          { itemId: 'stone', quantity: 75 },
+          { itemId: 'marble_block', quantity: 10 },
+        ],
+      },
+    ],
+  },
 ];
 
 export function getNextBuildingUpgradeTier(

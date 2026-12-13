@@ -95,7 +95,34 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_petshop',
   'interior_cult_hall',
   'interior_evangelical_church',
+  'interior_casa_alencar',
+  'interior_casa_nogueira',
+  'interior_casa_vasconcelos',
+  'interior_casa_ferraz',
+  'interior_casa_moreira',
+  'interior_casa_fernandes',
 ];
+
+export type FamilyInteriorMapId =
+  | 'interior_casa_alencar'
+  | 'interior_casa_nogueira'
+  | 'interior_casa_vasconcelos'
+  | 'interior_casa_ferraz'
+  | 'interior_casa_moreira'
+  | 'interior_casa_fernandes';
+
+export const FAMILY_INTERIOR_IDS: readonly FamilyInteriorMapId[] = [
+  'interior_casa_alencar',
+  'interior_casa_nogueira',
+  'interior_casa_vasconcelos',
+  'interior_casa_ferraz',
+  'interior_casa_moreira',
+  'interior_casa_fernandes',
+];
+
+export function isFamilyInterior(mapId: MapId): mapId is FamilyInteriorMapId {
+  return (FAMILY_INTERIOR_IDS as readonly string[]).includes(mapId);
+}
 
 export const ALL_VALID_MAP_IDS: readonly MapId[] = [
   'farm',
@@ -725,43 +752,520 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientB: 34,
     ambientAlpha: 0.02,
   },
+  interior_casa_alencar: {
+    id: 'interior_casa_alencar',
+    names: {
+      'pt-BR': 'Casa da Família Alencar',
+      en: 'Alencar Family Home',
+    },
+    floorTheme: 'house_wood',
+    bgAssetKey: 'interiorCasaFamilia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 383,
+    spawnY: 284,
+    exitMatRect: { x: 356, y: 298, w: 54, h: 42 },
+    returnMap: 'church',
+    returnX: 7 * T,
+    returnY: 23.1 * T,
+    wallMain: '#3D2B22',
+    wallTrim: '#D9B45B',
+    ambientR: 54,
+    ambientG: 38,
+    ambientB: 26,
+    ambientAlpha: 0.03,
+  },
+  interior_casa_nogueira: {
+    id: 'interior_casa_nogueira',
+    names: {
+      'pt-BR': 'Casa da Família Nogueira',
+      en: 'Nogueira Family Home',
+    },
+    floorTheme: 'house_wood',
+    bgAssetKey: 'interiorCasaFamilia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 383,
+    spawnY: 284,
+    exitMatRect: { x: 356, y: 298, w: 54, h: 42 },
+    returnMap: 'gym',
+    returnX: 20.5 * T,
+    returnY: 16.5 * T,
+    wallMain: '#3D2B22',
+    wallTrim: '#E8C97A',
+    ambientR: 56,
+    ambientG: 42,
+    ambientB: 28,
+    ambientAlpha: 0.03,
+  },
+  interior_casa_vasconcelos: {
+    id: 'interior_casa_vasconcelos',
+    names: {
+      'pt-BR': 'Casa da Família Vasconcelos',
+      en: 'Vasconcelos Family Home',
+    },
+    floorTheme: 'house_wood',
+    bgAssetKey: 'interiorCasaFamilia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 383,
+    spawnY: 284,
+    exitMatRect: { x: 356, y: 298, w: 54, h: 42 },
+    returnMap: 'square',
+    returnX: 22.5 * T,
+    returnY: 30.1 * T,
+    wallMain: '#322634',
+    wallTrim: '#C9B070',
+    ambientR: 46,
+    ambientG: 34,
+    ambientB: 48,
+    ambientAlpha: 0.04,
+  },
+  interior_casa_ferraz: {
+    id: 'interior_casa_ferraz',
+    names: {
+      'pt-BR': 'Casa da Família Ferraz',
+      en: 'Ferraz Family Home',
+    },
+    floorTheme: 'house_wood',
+    bgAssetKey: 'interiorCasaFamilia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 383,
+    spawnY: 284,
+    exitMatRect: { x: 356, y: 298, w: 54, h: 42 },
+    returnMap: 'church',
+    returnX: 41.7 * T,
+    returnY: 9.6 * T,
+    wallMain: '#3E2F26',
+    wallTrim: '#A67246',
+    ambientR: 52,
+    ambientG: 38,
+    ambientB: 26,
+    ambientAlpha: 0.03,
+  },
+  interior_casa_moreira: {
+    id: 'interior_casa_moreira',
+    names: {
+      'pt-BR': 'Casa da Família Moreira',
+      en: 'Moreira Family Home',
+    },
+    floorTheme: 'house_wood',
+    bgAssetKey: 'interiorCasaFamilia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 383,
+    spawnY: 284,
+    exitMatRect: { x: 356, y: 298, w: 54, h: 42 },
+    returnMap: 'beach',
+    returnX: 23.5 * T,
+    returnY: 9.8 * T,
+    wallMain: '#283D4C',
+    wallTrim: '#3FE0A0',
+    ambientR: 38,
+    ambientG: 48,
+    ambientB: 54,
+    ambientAlpha: 0.03,
+  },
+  interior_casa_fernandes: {
+    id: 'interior_casa_fernandes',
+    names: {
+      'pt-BR': 'Casa da Família Fernandes',
+      en: 'Fernandes Family Home',
+    },
+    floorTheme: 'house_wood',
+    bgAssetKey: 'interiorCasaFamilia',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 383,
+    spawnY: 284,
+    exitMatRect: { x: 356, y: 298, w: 54, h: 42 },
+    returnMap: 'square',
+    returnX: 9.5 * T,
+    returnY: 30.1 * T,
+    wallMain: '#3D2B22',
+    wallTrim: '#3FE0A0',
+    ambientR: 52,
+    ambientG: 42,
+    ambientB: 30,
+    ambientAlpha: 0.03,
+  },
 };
 
-export const INTERIOR_OPENING_HOURS: Partial<
-  Record<InteriorMapId, { openHour: number; closeHour: number }>
-> = {
-  interior_general: { openHour: 8, closeHour: 19 },
-  interior_helena: { openHour: 8, closeHour: 19 },
-  interior_engineer: { openHour: 8, closeHour: 19 },
-  interior_petshop: { openHour: 8, closeHour: 19 },
-  interior_tailor: { openHour: 8, closeHour: 19 },
-  interior_furniture: { openHour: 8, closeHour: 19 },
-  interior_atelier: { openHour: 8, closeHour: 19 },
-  interior_salon: { openHour: 8, closeHour: 19 },
-  interior_bakery: { openHour: 8, closeHour: 19 },
-  interior_townhall: { openHour: 8, closeHour: 19 },
-  interior_museum: { openHour: 8, closeHour: 19 },
-  interior_beach: { openHour: 8, closeHour: 19 },
-  interior_clinic: { openHour: 8, closeHour: 20 },
-  interior_arcade: { openHour: 12, closeHour: 23 },
-  interior_tavern: { openHour: 12, closeHour: 23 },
+export interface TimeWindowMinutes {
+  openMin: number;
+  closeMin: number;
+}
+
+export interface InteriorScheduleDef {
+  /** Legacy hour summary retained for backwards compatibility */
+  openHour: number;
+  closeHour: number;
+  /** Per-weekday opening windows (0=Mon/Seg .. 6=Sun/Dom); null = closed that weekday */
+  windowsByDay: Record<number, TimeWindowMinutes | null>;
+  /** When true, closes during storms (e.g., Cabana da Praia) */
+  closedInStorm?: boolean;
+  /** Localized official schedule signage shown on locked doors & tooltips */
+  scheduleLabel: Record<Language, string>;
+}
+
+const ALL_DAYS_WINDOW = (openMin: number, closeMin: number): Record<number, TimeWindowMinutes> => ({
+  0: { openMin, closeMin },
+  1: { openMin, closeMin },
+  2: { openMin, closeMin },
+  3: { openMin, closeMin },
+  4: { openMin, closeMin },
+  5: { openMin, closeMin },
+  6: { openMin, closeMin },
+});
+
+const DAYS_WINDOW = (
+  openDays: readonly number[],
+  openMin: number,
+  closeMin: number
+): Record<number, TimeWindowMinutes | null> => {
+  const rec: Record<number, TimeWindowMinutes | null> = {};
+  for (let d = 0; d < 7; d++) {
+    rec[d] = openDays.includes(d) ? { openMin, closeMin } : null;
+  }
+  return rec;
+};
+
+/**
+ * Official Table of Operating Days & Hours for all establishments in Cinzaverde.
+ * weekdayIndex: 0=Mon(Seg), 1=Tue(Ter), 2=Wed(Qua), 3=Thu(Qui), 4=Fri(Sex), 5=Sat(Sáb), 6=Sun(Dom).
+ */
+export const INTERIOR_OPENING_HOURS: Partial<Record<InteriorMapId, InteriorScheduleDef>> = {
+  // Padaria da Dona Clara: Ter–Dom, 06:00–18:00 (Fecha Seg)
+  interior_bakery: {
+    openHour: 6,
+    closeHour: 18,
+    windowsByDay: DAYS_WINDOW([1, 2, 3, 4, 5, 6], 6 * 60, 18 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Ter–Dom, 06:00–18:00 (Fecha Seg)',
+      en: 'Tue–Sun, 06:00–18:00 (Closed Mon)',
+    },
+  },
+  // Loja Geral Vento-Sul: Seg–Sáb, 08:00–19:00 (Fecha Dom)
+  interior_general: {
+    openHour: 8,
+    closeHour: 19,
+    windowsByDay: DAYS_WINDOW([0, 1, 2, 3, 4, 5], 8 * 60, 19 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Seg–Sáb, 08:00–19:00 (Fecha Dom)',
+      en: 'Mon–Sat, 08:00–19:00 (Closed Sun)',
+    },
+  },
+  // Forja & Armaria Ferro-Frio: Seg–Sex 08:00–17:00 | Sáb 08:00–13:00 (Fecha Dom)
+  interior_helena: {
+    openHour: 8,
+    closeHour: 17,
+    windowsByDay: {
+      0: { openMin: 8 * 60, closeMin: 17 * 60 },
+      1: { openMin: 8 * 60, closeMin: 17 * 60 },
+      2: { openMin: 8 * 60, closeMin: 17 * 60 },
+      3: { openMin: 8 * 60, closeMin: 17 * 60 },
+      4: { openMin: 8 * 60, closeMin: 17 * 60 },
+      5: { openMin: 8 * 60, closeMin: 13 * 60 },
+      6: null,
+    },
+    scheduleLabel: {
+      'pt-BR': 'Seg–Sex 08:00–17:00 | Sáb 08:00–13:00 (Fecha Dom)',
+      en: 'Mon–Fri 08:00–17:00 | Sat 08:00–13:00 (Closed Sun)',
+    },
+  },
+  // Marcenaria Lenha-Forte: Ter–Sáb, 09:00–18:00 (Fecha Dom/Seg)
+  interior_furniture: {
+    openHour: 9,
+    closeHour: 18,
+    windowsByDay: DAYS_WINDOW([1, 2, 3, 4, 5], 9 * 60, 18 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Ter–Sáb, 09:00–18:00 (Fecha Dom/Seg)',
+      en: 'Tue–Sat, 09:00–18:00 (Closed Sun/Mon)',
+    },
+  },
+  // Alfaiataria Agulha-Dourada: Ter–Sáb, 09:00–18:00 (Fecha Dom/Seg)
+  interior_tailor: {
+    openHour: 9,
+    closeHour: 18,
+    windowsByDay: DAYS_WINDOW([1, 2, 3, 4, 5], 9 * 60, 18 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Ter–Sáb, 09:00–18:00 (Fecha Dom/Seg)',
+      en: 'Tue–Sat, 09:00–18:00 (Closed Sun/Mon)',
+    },
+  },
+  // Ateliê Pincel & Seda: Qua–Dom, 10:00–19:00 (Fecha Seg/Ter)
+  interior_atelier: {
+    openHour: 10,
+    closeHour: 19,
+    windowsByDay: DAYS_WINDOW([2, 3, 4, 5, 6], 10 * 60, 19 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Qua–Dom, 10:00–19:00 (Fecha Seg/Ter)',
+      en: 'Wed–Sun, 10:00–19:00 (Closed Mon/Tue)',
+    },
+  },
+  // Salão Brilho da Bruma: Ter–Sáb, 10:00–20:00 (Fecha Dom/Seg)
+  interior_salon: {
+    openHour: 10,
+    closeHour: 20,
+    windowsByDay: DAYS_WINDOW([1, 2, 3, 4, 5], 10 * 60, 20 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Ter–Sáb, 10:00–20:00 (Fecha Dom/Seg)',
+      en: 'Tue–Sat, 10:00–20:00 (Closed Sun/Mon)',
+    },
+  },
+  // Taberna de Cinzaverde: Todos os dias, 12:00–23:30
+  interior_tavern: {
+    openHour: 12,
+    closeHour: 23.5,
+    windowsByDay: ALL_DAYS_WINDOW(12 * 60, 23 * 60 + 30),
+    scheduleLabel: {
+      'pt-BR': 'Todos os dias, 12:00–23:30',
+      en: 'Daily, 12:00–23:30',
+    },
+  },
+  // Fliperama Pixel & Vapor: Todos os dias, 11:00–22:00
+  interior_arcade: {
+    openHour: 11,
+    closeHour: 22,
+    windowsByDay: ALL_DAYS_WINDOW(11 * 60, 22 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Todos os dias, 11:00–22:00',
+      en: 'Daily, 11:00–22:00',
+    },
+  },
+  // Academia Ferro & Vigor: Seg–Sáb, 06:30–20:00 (Fecha Dom)
+  interior_gym: {
+    openHour: 6.5,
+    closeHour: 20,
+    windowsByDay: DAYS_WINDOW([0, 1, 2, 3, 4, 5], 6 * 60 + 30, 20 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Seg–Sáb, 06:30–20:00 (Fecha Dom)',
+      en: 'Mon–Sat, 06:30–20:00 (Closed Sun)',
+    },
+  },
+  // Clínica Médica: Seg–Sáb 08:00–18:00 | Dom 08:00–12:00
+  interior_clinic: {
+    openHour: 8,
+    closeHour: 18,
+    windowsByDay: {
+      0: { openMin: 8 * 60, closeMin: 18 * 60 },
+      1: { openMin: 8 * 60, closeMin: 18 * 60 },
+      2: { openMin: 8 * 60, closeMin: 18 * 60 },
+      3: { openMin: 8 * 60, closeMin: 18 * 60 },
+      4: { openMin: 8 * 60, closeMin: 18 * 60 },
+      5: { openMin: 8 * 60, closeMin: 18 * 60 },
+      6: { openMin: 8 * 60, closeMin: 12 * 60 },
+    },
+    scheduleLabel: {
+      'pt-BR': 'Seg–Sáb 08:00–18:00 | Dom 08:00–12:00',
+      en: 'Mon–Sat 08:00–18:00 | Sun 08:00–12:00',
+    },
+  },
+  // Prefeitura: Seg–Sex, 08:00–17:00 (Fecha Sáb/Dom)
+  interior_townhall: {
+    openHour: 8,
+    closeHour: 17,
+    windowsByDay: DAYS_WINDOW([0, 1, 2, 3, 4], 8 * 60, 17 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Seg–Sex, 08:00–17:00 (Fecha Sáb/Dom)',
+      en: 'Mon–Fri, 08:00–17:00 (Closed Sat/Sun)',
+    },
+  },
+  // Oficina do Engenheiro Marcos: Seg–Sáb, 08:00–17:30 (Fecha Dom)
+  interior_engineer: {
+    openHour: 8,
+    closeHour: 17.5,
+    windowsByDay: DAYS_WINDOW([0, 1, 2, 3, 4, 5], 8 * 60, 17 * 60 + 30),
+    scheduleLabel: {
+      'pt-BR': 'Seg–Sáb, 08:00–17:30 (Fecha Dom)',
+      en: 'Mon–Sat, 08:00–17:30 (Closed Sun)',
+    },
+  },
+  // Museu de Cinzaverde: Ter–Dom, 09:00–17:00 (Fecha Seg)
+  interior_museum: {
+    openHour: 9,
+    closeHour: 17,
+    windowsByDay: DAYS_WINDOW([1, 2, 3, 4, 5, 6], 9 * 60, 17 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Ter–Dom, 09:00–17:00 (Fecha Seg)',
+      en: 'Tue–Sun, 09:00–17:00 (Closed Mon)',
+    },
+  },
+  // Loja de Pets: Ter–Sáb, 09:00–18:00 (Fecha Dom/Seg)
+  interior_petshop: {
+    openHour: 9,
+    closeHour: 18,
+    windowsByDay: DAYS_WINDOW([1, 2, 3, 4, 5], 9 * 60, 18 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Ter–Sáb, 09:00–18:00 (Fecha Dom/Seg)',
+      en: 'Tue–Sat, 09:00–18:00 (Closed Sun/Mon)',
+    },
+  },
+  // Cabana da Praia: Todos os dias, 07:00–17:00 (Fecha em tempestade)
+  interior_beach: {
+    openHour: 7,
+    closeHour: 17,
+    windowsByDay: ALL_DAYS_WINDOW(7 * 60, 17 * 60),
+    closedInStorm: true,
+    scheduleLabel: {
+      'pt-BR': 'Todos os dias, 07:00–17:00 (Fecha em tempestade)',
+      en: 'Daily, 07:00–17:00 (Closed in storm)',
+    },
+  },
+  // Dispensário do Dr. Silas: Qua–Dom, 09:00–18:00 (Fecha Seg/Ter)
+  interior_silas: {
+    openHour: 9,
+    closeHour: 18,
+    windowsByDay: DAYS_WINDOW([2, 3, 4, 5, 6], 9 * 60, 18 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Qua–Dom, 09:00–18:00 (Fecha Seg/Ter)',
+      en: 'Wed–Sun, 09:00–18:00 (Closed Mon/Tue)',
+    },
+  },
+  // Cabana da Bruxa Vespera: Qui–Ter, 10:00–22:00 (Fecha Quarta)
+  interior_witch: {
+    openHour: 10,
+    closeHour: 22,
+    windowsByDay: DAYS_WINDOW([0, 1, 3, 4, 5, 6], 10 * 60, 22 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Qui–Ter, 10:00–22:00 (Fecha Qua)',
+      en: 'Thu–Tue, 10:00–22:00 (Closed Wed)',
+    },
+  },
+  // Igreja de Cinzaverde (Católica): Todos os dias, 07:00–19:00 (Missa Dom 09:00)
+  interior_church: {
+    openHour: 7,
+    closeHour: 19,
+    windowsByDay: ALL_DAYS_WINDOW(7 * 60, 19 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Todos os dias, 07:00–19:00 (Missa Dom 09:00)',
+      en: 'Daily, 07:00–19:00 (Sun Mass 09:00)',
+    },
+  },
+  // Igreja Evangélica: Todos os dias, 08:00–21:00 (Cultos Qua/Dom 18:30)
+  interior_evangelical_church: {
+    openHour: 8,
+    closeHour: 21,
+    windowsByDay: ALL_DAYS_WINDOW(8 * 60, 21 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Todos os dias, 08:00–21:00 (Cultos Qua/Dom 18:30)',
+      en: 'Daily, 08:00–21:00 (Services Wed/Sun 18:30)',
+    },
+  },
+  // 6 Casas Residenciais das Famílias: horário de visitação diário 08:00–21:00 (+ mínimo 2 corações com 1 morador)
+  interior_casa_alencar: {
+    openHour: 8,
+    closeHour: 21,
+    windowsByDay: ALL_DAYS_WINDOW(8 * 60, 21 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Visitas: Todos os dias, 08:00–21:00 (2♥)',
+      en: 'Visiting: Daily, 08:00–21:00 (2♥)',
+    },
+  },
+  interior_casa_nogueira: {
+    openHour: 8,
+    closeHour: 21,
+    windowsByDay: ALL_DAYS_WINDOW(8 * 60, 21 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Visitas: Todos os dias, 08:00–21:00 (2♥)',
+      en: 'Visiting: Daily, 08:00–21:00 (2♥)',
+    },
+  },
+  interior_casa_vasconcelos: {
+    openHour: 8,
+    closeHour: 21,
+    windowsByDay: ALL_DAYS_WINDOW(8 * 60, 21 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Visitas: Todos os dias, 08:00–21:00 (2♥)',
+      en: 'Visiting: Daily, 08:00–21:00 (2♥)',
+    },
+  },
+  interior_casa_ferraz: {
+    openHour: 8,
+    closeHour: 21,
+    windowsByDay: ALL_DAYS_WINDOW(8 * 60, 21 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Visitas: Todos os dias, 08:00–21:00 (2♥)',
+      en: 'Visiting: Daily, 08:00–21:00 (2♥)',
+    },
+  },
+  interior_casa_moreira: {
+    openHour: 8,
+    closeHour: 21,
+    windowsByDay: ALL_DAYS_WINDOW(8 * 60, 21 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Visitas: Todos os dias, 08:00–21:00 (2♥)',
+      en: 'Visiting: Daily, 08:00–21:00 (2♥)',
+    },
+  },
+  interior_casa_fernandes: {
+    openHour: 8,
+    closeHour: 21,
+    windowsByDay: ALL_DAYS_WINDOW(8 * 60, 21 * 60),
+    scheduleLabel: {
+      'pt-BR': 'Visitas: Todos os dias, 08:00–21:00 (2♥)',
+      en: 'Visiting: Daily, 08:00–21:00 (2♥)',
+    },
+  },
 };
 
 export function isInteriorOpenAt(
   mapId: InteriorMapId,
   minutes: number,
-  lang: Language = 'pt-BR'
+  lang: Language = 'pt-BR',
+  weekdayIndex = 0,
+  weather: 'sunny' | 'rain' | 'storm' | 'fog' = 'sunny'
 ): { open: boolean; hoursLabel: string; closedText: string } {
   const schedule = INTERIOR_OPENING_HOURS[mapId];
   if (!schedule) {
     return { open: true, hoursLabel: '', closedText: '' };
   }
-  const openMin = schedule.openHour * 60;
-  const closeMin = schedule.closeHour * 60;
-  const open = minutes >= openMin && minutes < closeMin;
-  const openStr = `${String(schedule.openHour).padStart(2, '0')}:00`;
-  const closeStr = `${String(schedule.closeHour).padStart(2, '0')}:00`;
-  const hoursLabel = lang === 'pt-BR' ? `${openStr} às ${closeStr}` : `${openStr}–${closeStr}`;
+
+  const hoursLabel = schedule.scheduleLabel[lang];
+  if (schedule.closedInStorm && weather === 'storm') {
+    return {
+      open: false,
+      hoursLabel,
+      closedText:
+        lang === 'pt-BR'
+          ? `Fechado por tempestade — Funcionamento: ${hoursLabel}`
+          : `Closed due to storm — Open: ${hoursLabel}`,
+    };
+  }
+
+  const normalizedDay = ((weekdayIndex % 7) + 7) % 7;
+  const dayWindow = schedule.windowsByDay[normalizedDay] ?? null;
+  if (!dayWindow) {
+    return {
+      open: false,
+      hoursLabel,
+      closedText:
+        lang === 'pt-BR'
+          ? `Fechado hoje — Funcionamento: ${hoursLabel}`
+          : `Closed today — Open: ${hoursLabel}`,
+    };
+  }
+
+  const open = minutes >= dayWindow.openMin && minutes < dayWindow.closeMin;
   const closedText =
     lang === 'pt-BR'
       ? `Fechado — Funcionamento: ${hoursLabel}`
@@ -769,10 +1273,24 @@ export function isInteriorOpenAt(
   return { open, hoursLabel, closedText };
 }
 
+/**
+ * Official schedule for the clandestine Shadow Merchant in the Sewers:
+ * Daily 20:00–02:00.
+ */
+export function isShadowMerchantOpenAt(minutes: number): boolean {
+  return minutes >= 20 * 60 || minutes < 2 * 60;
+}
+
 export function getInteriorDefinition(mapId: MapId): InteriorDefinition | null {
   if (!isInteriorMap(mapId)) return null;
   const def = INTERIOR_DEFINITIONS[mapId];
-  return def ? { ...def, openingHours: INTERIOR_OPENING_HOURS[mapId] } : null;
+  const sched = INTERIOR_OPENING_HOURS[mapId];
+  return def
+    ? {
+        ...def,
+        openingHours: sched ? { openHour: sched.openHour, closeHour: sched.closeHour } : undefined,
+      }
+    : null;
 }
 
 export function getInteriorExitMatRect(def: InteriorDefinition): Rect {

@@ -28,18 +28,43 @@ export type NpcId =
   | 'vespera'
   | 'marcos'
   | 'shadow_merchant'
-  | 'valdir';
+  | 'valdir'
+  | 'otavio_alencar'
+  | 'cecilia_alencar'
+  | 'marina_alencar'
+  | 'pastor_jonas'
+  | 'ester_nogueira'
+  | 'gabriel_nogueira'
+  | 'vitor_vasconcelos'
+  | 'monica_vasconcelos'
+  | 'isabela_vasconcelos'
+  | 'pedrinho_vasconcelos'
+  | 'tereza_ferraz'
+  | 'caua_ferraz'
+  | 'bia_ferraz'
+  | 'raimundo_moreira'
+  | 'lucia_moreira'
+  | 'taina_moreira'
+  | 'rildo_fernandes'
+  | 'samuel_fernandes'
+  | 'matheus_henrique';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
 export type GiftReactionTier = 'love' | 'like' | 'neutral';
 export type FamilyStatus = 'none' | 'in_progress' | 'completed';
 export type FamilyMode = 'pregnancy' | 'adoption';
+export type ChurchAffiliation = 'catholic' | 'evangelical' | 'none';
+export type CharacterAgeGroup = 'adult' | 'teen' | 'child';
 
 export interface NpcProfileDefinition {
   id: NpcId;
   gender: 'male' | 'female' | 'none';
   romanceEligible: boolean;
+  /** Strict religious exclusivity: Catholics never enter the Evangelical Church, Evangelicals never enter the Catholic Church. */
+  churchAffiliation: ChurchAffiliation;
+  /** Uniform sprite scale group: 'adult' (1.00), 'teen' (0.85), 'child' (0.70). */
+  ageGroup: CharacterAgeGroup;
   names: Record<Language, string>;
   roles: Record<Language, string>;
   bio: Record<Language, string>;
@@ -99,19 +124,24 @@ export const RELATIONSHIP_CONFIG = {
 export const FRIENDSHIP_FULL_POINTS = 500;
 
 /**
- * Exact 7 Deep-Story Romanceable Adult Villagers.
+ * Exact 11 Deep-Story Romanceable Adult Villagers (6 original + 5 residential expansion).
  * STRICT LOVE BAR RULE: Love Bar stays 100% hidden until Friendship reaches 100% (500 pts / 5 hearts)
- * AND appears ONLY for these 7 characters.
- * INVIOLABLE RULE: Dr. Matheus ('henrique') & Nurse Josélia ('joselia') NEVER have romance between each other.
+ * AND appears ONLY for these 11 characters.
+ * INVIOLABLE RULE: Nurse Josélia Fernandes ('joselia') is happily married to Rildo Fernandes
+ * (mother of Samuel and Matheus Henrique), is NOT romanceable, and NEVER has romance with Dr. Matheus ('henrique').
  */
 export const DEEP_ROMANCE_NPC_IDS: readonly NpcId[] = [
-  'joselia',
   'henrique',
   'samira',
   'vespera',
   'marcos',
   'clara',
   'valentin',
+  'marina_alencar',
+  'gabriel_nogueira',
+  'isabela_vasconcelos',
+  'caua_ferraz',
+  'taina_moreira',
 ];
 
 export const ROMANCEABLE_NPC_IDS: readonly NpcId[] = DEEP_ROMANCE_NPC_IDS;
@@ -121,6 +151,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'gideon',
     gender: 'none',
     romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Gideão', en: 'Gideon' },
     roles: {
       'pt-BR': 'Inventariante & Guardião do Portão Leste',
@@ -136,6 +168,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'bartolomeu',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Prefeito Bartolomeu', en: 'Mayor Bartolomeu' },
     roles: {
       'pt-BR': 'Prefeito de Cinzaverde & Guardião dos Tributos',
@@ -151,6 +185,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'clara',
     gender: 'female',
     romanceEligible: true,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Dona Clara', en: 'Dona Clara' },
     roles: {
       'pt-BR': 'Padeira & Mercadora de Sementes da Praça',
@@ -166,6 +202,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'helena',
     gender: 'female',
     romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Helena Ferro-Frio', en: 'Helena Cold-Iron' },
     roles: {
       'pt-BR': 'Ferreira & Artífice da Forja Nordeste',
@@ -181,6 +219,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'silas',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Dr. Silas Orvalho', en: 'Dr. Silas Dew' },
     roles: {
       'pt-BR': 'Boticário & Alquimista da Orla Norte',
@@ -196,6 +236,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'livia',
     gender: 'female',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Irmã Lívia', en: 'Sister Livia' },
     roles: {
       'pt-BR': 'Guardiã da Capela & Cronista do Coreto',
@@ -211,6 +253,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'camila',
     gender: 'female',
     romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Camila Ritmo', en: 'Camila Rhythm' },
     roles: {
       'pt-BR': 'Instrutora de Postura & Carisma · Academia Ferro & Vigor',
@@ -226,6 +270,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'mateus',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Mateus das Docas', en: 'Mateus of the Docks' },
     roles: {
       'pt-BR': 'Carpinteiro Naval · Praça da Praia & Cais',
@@ -241,6 +287,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'tenorio',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Padre Tenório', en: 'Father Tenório' },
     roles: {
       'pt-BR': 'Pároco da Capela Antiga · Praça da Igreja',
@@ -256,6 +304,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'maria_helena',
     gender: 'female',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Beata Maria Helena', en: 'Devout Maria Helena' },
     roles: {
       'pt-BR': 'Zeladora dos Lírios · Praça da Igreja',
@@ -271,6 +321,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'bruto',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Mestre Bruto Valente', en: 'Master Bruto Valente' },
     roles: {
       'pt-BR': 'Treinador de Força · Academia Ferro & Vigor',
@@ -286,6 +338,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'lucas',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Lucas Vento-Sul', en: 'Lucas South-Wind' },
     roles: {
       'pt-BR': 'Mercador · Loja Geral de Itens',
@@ -301,6 +355,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'rafael',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Rafael Lenha-Forte', en: 'Rafael Strong-Wood' },
     roles: {
       'pt-BR': 'Marceneiro · Loja de Decoração & Móveis',
@@ -316,6 +372,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'beatriz',
     gender: 'female',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Beatriz Agulha-Dourada', en: 'Beatriz Golden-Needle' },
     roles: {
       'pt-BR': 'Estilista · Loja de Roupas & Alfaiataria',
@@ -331,6 +389,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'sofia',
     gender: 'female',
     romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Sofia Maré-Alta', en: 'Sofia High-Tide' },
     roles: {
       'pt-BR': 'Mestra do Cais · Loja da Praia',
@@ -346,6 +406,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'arthur',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Arthur Sombrio', en: 'Arthur Shadowbrook' },
     roles: {
       'pt-BR': 'Cronista & Arquivista · Praça da Igreja',
@@ -361,6 +423,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'valentin',
     gender: 'male',
     romanceEligible: true,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Valentin Pincel-Fino', en: 'Valentin Fine-Brush' },
     roles: {
       'pt-BR': 'Mestre Retratista & Estilista · Ateliê Pincel & Seda',
@@ -376,6 +440,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'samira',
     gender: 'none',
     romanceEligible: true,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Samira Brilho-da-Bruma', en: 'Samira Mist-Glow' },
     roles: {
       'pt-BR': 'Cabeleireira & Dona do Salão Brilho da Bruma',
@@ -391,6 +457,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'henrique',
     gender: 'male',
     romanceEligible: true,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Dr. Matheus', en: 'Dr. Matheus' },
     roles: {
       'pt-BR': 'Médico Pesquisador · Clínica Médica de Cinzaverde',
@@ -405,22 +473,26 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
   joselia: {
     id: 'joselia',
     gender: 'female',
-    romanceEligible: true,
-    names: { 'pt-BR': 'Enfermeira Josélia', en: 'Nurse Josélia' },
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Enfermeira Josélia Fernandes', en: 'Nurse Josélia Fernandes' },
     roles: {
-      'pt-BR': 'Enfermeira Chefe · Clínica Médica de Cinzaverde',
-      en: 'Head Nurse · Cinzaverde Medical Clinic',
+      'pt-BR': 'Enfermeira Chefe · Clínica Médica & Família Fernandes',
+      en: 'Head Nurse · Medical Clinic & Fernandes Family',
     },
     bio: {
       'pt-BR':
-        'Atenciosa, bem-humorada e de sorriso contagiante, Josélia mantém a Clínica sempre organizada e cuida dos pacientes com chá quentinho e carinho. Adora flores, frutas silvestres e pelúcias.',
-      en: 'Caring, witty, and bright-smiling, Josélia keeps the Clinic spotless and nurses patients back to strength with warm tea and kindness. Loves flowers, wild berries, and plushies.',
+        'Atenciosa, bem-humorada e felizmente casada com Rildo Fernandes — mãe orgulhosa de Samuel (13) e Matheus Henrique (7). Mantém a Clínica sempre impecável ao lado do Dr. Matheus em uma parceria 100% profissional e de amizade.',
+      en: 'Caring, witty, and happily married to Rildo Fernandes—proud mother of Samuel (13) and Matheus Henrique (7). Keeps the Clinic spotless beside Dr. Matheus in a strictly professional partnership and friendship.',
     },
   },
   bento: {
     id: 'bento',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Sr. Bento Relojoeiro', en: 'Mr. Bento the Clockmaker' },
     roles: {
       'pt-BR': 'Relojoeiro & Memória Viva da Praça Central',
@@ -436,6 +508,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'vespera',
     gender: 'female',
     romanceEligible: true,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Bruxa Vespera', en: 'Witch Vespera' },
     roles: {
       'pt-BR': 'Herbalista Mística · Cabana do Pântano da Bruma',
@@ -451,6 +525,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'marcos',
     gender: 'male',
     romanceEligible: true,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Engenheiro Marcos', en: 'Engineer Marcos' },
     roles: {
       'pt-BR': 'Engenheiro & Construtor · Oficina de Cinzaverde',
@@ -466,6 +542,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'shadow_merchant',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Mercador das Sombras', en: 'Shadow Merchant' },
     roles: {
       'pt-BR': 'Comerciante Clandestino · Esgotos Urbanos',
@@ -481,6 +559,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     id: 'valdir',
     gender: 'male',
     romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
     names: { 'pt-BR': 'Irmão Valdir', en: 'Brother Valdir' },
     roles: {
       'pt-BR': 'Panfleteiro da Praça · Igreja Evangélica',
@@ -492,7 +572,571 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
       en: 'Fervent Evangelical Church regular who spends afternoons in Central Square handing out yellow flyers on salvation, Flat Earth, and Mist conspiracies. Short-tempered when refused, yet hides a lonely heart that loves Mist Tea and warm homemade bread.',
     },
   },
+  // ===== Família 1: Alencar (Católica · Bairro Residencial Norte) =====
+  otavio_alencar: {
+    id: 'otavio_alencar',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Seu Otávio Alencar', en: 'Mr. Otávio Alencar' },
+    roles: {
+      'pt-BR': 'Marceneiro Aposentado · Família Alencar',
+      en: 'Retired Carpenter · Alencar Family',
+    },
+    bio: {
+      'pt-BR':
+        'Velho amigo de seu avô Alistair Vane e carpinteiro aposentado. Guarda histórias preciosas sobre os primeiros anos de Cinzaverde e adora madeira nobre e pão quentinho.',
+      en: 'Old friend of your grandfather Alistair Vane and retired carpenter. Guards cherished memories of Cinzaverde’s early days and loves fine timber and warm bread.',
+    },
+  },
+  cecilia_alencar: {
+    id: 'cecilia_alencar',
+    gender: 'female',
+    romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Dona Cecília Alencar', en: 'Mrs. Cecília Alencar' },
+    roles: {
+      'pt-BR': 'Bordadeira & Doceira · Família Alencar',
+      en: 'Embroiderer & Jam Maker · Alencar Family',
+    },
+    bio: {
+      'pt-BR':
+        'Esposa dedicada de Seu Otávio e mãe de Marina. Prepara compotas perfumadas na cozinha da Família Alencar e borda toalhas para a Capela Católica.',
+      en: 'Devoted wife of Otávio and mother of Marina. Simmers fragrant fruit preserves in the Alencar kitchen and embroiders linens for the Catholic Chapel.',
+    },
+  },
+  marina_alencar: {
+    id: 'marina_alencar',
+    gender: 'female',
+    romanceEligible: true,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Marina Alencar', en: 'Marina Alencar' },
+    roles: {
+      'pt-BR': 'Botânica & Fotógrafa da Bruma · Família Alencar',
+      en: 'Mist Botanist & Photographer · Alencar Family',
+    },
+    bio: {
+      'pt-BR':
+        'Filha de Otávio e Cecília. Explora os campos de Cinzaverde com sua câmera analógica e cadernos botânicos, catalogando flores raras que só abrem sob a Bruma.',
+      en: 'Daughter of Otávio and Cecília. Roams Cinzaverde’s meadows with her analog camera and botanical journals, documenting rare blossoms that only bloom under the Mist.',
+    },
+  },
+  // ===== Família 2: Nogueira (Evangélica · Alameda das Lanternas) =====
+  pastor_jonas: {
+    id: 'pastor_jonas',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Pastor Jonas Nogueira', en: 'Pastor Jonas Nogueira' },
+    roles: {
+      'pt-BR': 'Líder da Igreja Evangélica · Família Nogueira',
+      en: 'Evangelical Church Pastor · Nogueira Family',
+    },
+    bio: {
+      'pt-BR':
+        'Líder sereno e acolhedor da Igreja Evangélica de Cinzaverde. Um contraponto calmo e sábio às teorias agitadas do Irmão Valdir, sempre pronto para ouvir qualquer morador.',
+      en: 'Serene, welcoming leader of Cinzaverde’s Evangelical Church. A calm, wise counterpoint to Brother Valdir’s wild theories, always ready to listen to anyone in need.',
+    },
+  },
+  ester_nogueira: {
+    id: 'ester_nogueira',
+    gender: 'female',
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Ester Nogueira', en: 'Ester Nogueira' },
+    roles: {
+      'pt-BR': 'Professora de Cinzaverde · Família Nogueira',
+      en: 'Town Schoolteacher · Nogueira Family',
+    },
+    bio: {
+      'pt-BR':
+        'Esposa do Pastor Jonas e professora das crianças do vale. Incentiva Pedrinho, Bia e Matheus Henrique a lerem sobre ciências, natureza e história.',
+      en: 'Wife of Pastor Jonas and teacher to the valley’s children. Inspires Pedrinho, Bia, and Matheus Henrique to love reading, nature, and science.',
+    },
+  },
+  gabriel_nogueira: {
+    id: 'gabriel_nogueira',
+    gender: 'male',
+    romanceEligible: true,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Gabriel Nogueira', en: 'Gabriel Nogueira' },
+    roles: {
+      'pt-BR': 'Músico Acústico & Luthier · Família Nogueira',
+      en: 'Acoustic Musician & Luthier · Nogueira Family',
+    },
+    bio: {
+      'pt-BR':
+        'Filho de Pastor Jonas e Ester. Conserta violões artesanais na Alameda das Lanternas e compõe melodias suaves inspiradas na brisa noturna de Cinzaverde.',
+      en: 'Son of Pastor Jonas and Ester. Crafts and repairs acoustic guitars along Lantern Lane and composes gentle melodies inspired by Cinzaverde’s evening breeze.',
+    },
+  },
+  // ===== Família 3: Vasconcelos (Católica · Largo do Relógio) =====
+  vitor_vasconcelos: {
+    id: 'vitor_vasconcelos',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Vitor Vasconcelos', en: 'Vitor Vasconcelos' },
+    roles: {
+      'pt-BR': 'Contador Municipal · Família Vasconcelos',
+      en: 'Municipal Accountant · Vasconcelos Family',
+    },
+    bio: {
+      'pt-BR':
+        'Contador reservado do Largo do Relógio, sempre impecável nos livros fiscais. Às vezes perde a paciência de repente — e há quem jure vê-lo rondando os bueiros tarde da noite.',
+      en: 'Reserved municipal accountant from Clock Square, always meticulous with ledgers. Occasionally snaps with sudden impatience—and some swear they have spotted him near the sewer grates late at night.',
+    },
+  },
+  monica_vasconcelos: {
+    id: 'monica_vasconcelos',
+    gender: 'female',
+    romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Mônica Vasconcelos', en: 'Mônica Vasconcelos' },
+    roles: {
+      'pt-BR': 'Colecionadora de Antiguidades · Família Vasconcelos',
+      en: 'Antiques Collector · Vasconcelos Family',
+    },
+    bio: {
+      'pt-BR':
+        'Esposa de Vitor e mãe de Isabela e Pedrinho. Cataloga relíquias e porcelanas antigas de Cinzaverde, sonhando em ver o Museu da vila repleto de peças restauradas.',
+      en: 'Wife of Vitor and mother of Isabela and Pedrinho. Catalogs vintage Cinzaverde relics and porcelain, dreaming of seeing the town Museum overflowing with restored treasures.',
+    },
+  },
+  isabela_vasconcelos: {
+    id: 'isabela_vasconcelos',
+    gender: 'female',
+    romanceEligible: true,
+    churchAffiliation: 'catholic',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Isabela Vasconcelos', en: 'Isabela Vasconcelos' },
+    roles: {
+      'pt-BR': 'Escritora de Romances Góticos · Família Vasconcelos',
+      en: 'Gothic Romance Novelist · Vasconcelos Family',
+    },
+    bio: {
+      'pt-BR':
+        'Filha mais velha dos Vasconcelos. Escreve romances góticos à luz de velas no Largo do Relógio e guarda manuscritos secretos sobre as lendas da Bruma em seu quarto.',
+      en: 'Eldest daughter of the Vasconcelos family. Pens gothic novels by candlelight in Clock Square and keeps secret manuscripts about Mist legends locked inside her bedroom.',
+    },
+  },
+  pedrinho_vasconcelos: {
+    id: 'pedrinho_vasconcelos',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'catholic',
+    ageGroup: 'child',
+    names: { 'pt-BR': 'Pedrinho Vasconcelos', en: 'Pedrinho Vasconcelos' },
+    roles: {
+      'pt-BR': 'Garoto Curioso (8 anos) · Família Vasconcelos',
+      en: 'Curious Boy (8 yrs) · Vasconcelos Family',
+    },
+    bio: {
+      'pt-BR':
+        'Irmão caçula de Isabela, cheio de energia e imaginação. Passa as tardes brincando perto da fonte da Praça Central e adora maçãs frescas e pelúcias do fliperama.',
+      en: 'Isabela’s energetic 8-year-old brother with a boundless imagination. Spends sunny afternoons playing by Central Square’s fountain and loves crisp apples and arcade plushies.',
+    },
+  },
+  // ===== Família 4: Ferraz (Sem vínculo religioso fixo · Estrada da Pedreira) =====
+  tereza_ferraz: {
+    id: 'tereza_ferraz',
+    gender: 'female',
+    romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Dona Tereza Ferraz', en: 'Mrs. Tereza Ferraz' },
+    roles: {
+      'pt-BR': 'Geóloga Veterana da Pedreira · Família Ferraz',
+      en: 'Veteran Quarry Geologist · Ferraz Family',
+    },
+    bio: {
+      'pt-BR':
+        'Matriarca destemida da Estrada da Pedreira e mãe de Cauã e Bia. Conhece cada veio de mármore e cristal do norte e ensinou os filhos a respeitarem as rochas e florestas.',
+      en: 'Fearless matriarch of Quarry Road and mother of Cauã and Bia. Knows every northern marble and crystal vein by heart and raised her children to respect stone and forest alike.',
+    },
+  },
+  caua_ferraz: {
+    id: 'caua_ferraz',
+    gender: 'male',
+    romanceEligible: true,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Cauã Ferraz', en: 'Cauã Ferraz' },
+    roles: {
+      'pt-BR': 'Guia de Trilhas & Protetor da Fauna · Família Ferraz',
+      en: 'Trail Guide & Wildlife Protector · Ferraz Family',
+    },
+    bio: {
+      'pt-BR':
+        'Filho mais velho de Dona Tereza. Mapeia trilhas ocultas entre a Pedreira e a Cachoeira, protege os animais silvestres do vale e guarda mapas raros em seu quarto.',
+      en: 'Eldest son of Dona Tereza. Charts hidden trails between the Quarry and Waterfall, watches over the valley’s wildlife, and keeps hand-drawn rare maps in his room.',
+    },
+  },
+  bia_ferraz: {
+    id: 'bia_ferraz',
+    gender: 'female',
+    romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'child',
+    names: { 'pt-BR': 'Bia Ferraz', en: 'Bia Ferraz' },
+    roles: {
+      'pt-BR': 'Amiga dos Animais (7 anos) · Família Ferraz',
+      en: 'Animal Friend (7 yrs) · Ferraz Family',
+    },
+    bio: {
+      'pt-BR':
+        'Irmã caçula de Cauã, com 7 anos. Faz coroas de flores silvestres, conversa com os coelhos e o cão caramelo da vila e sonha em ter uma fazenda cheia de bichinhos.',
+      en: 'Cauã’s 7-year-old little sister. Weaves wildflower crowns, chats with rabbits and the village caramel dog, and dreams of tending a farm full of friendly animals.',
+    },
+  },
+  // ===== Família 5: Moreira (Evangélica · Vila do Cais / Praia) =====
+  raimundo_moreira: {
+    id: 'raimundo_moreira',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Seu Raimundo Moreira', en: 'Mr. Raimundo Moreira' },
+    roles: {
+      'pt-BR': 'Pescador Veterano do Cais · Família Moreira',
+      en: 'Veteran Pier Fisherman · Moreira Family',
+    },
+    bio: {
+      'pt-BR':
+        'Lenda viva do mar de Cinzaverde e pai de Tainá. Conhece as correntes da Ilha da Bruma como a palma da mão e nunca perde o culto na Igreja Evangélica com a esposa Lúcia.',
+      en: 'Living legend of Cinzaverde’s coast and father of Tainá. Reads the Mist Island tides like an open book and never misses Evangelical Church service with his wife Lúcia.',
+    },
+  },
+  lucia_moreira: {
+    id: 'lucia_moreira',
+    gender: 'female',
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Dona Lúcia Moreira', en: 'Mrs. Lúcia Moreira' },
+    roles: {
+      'pt-BR': 'Artesã de Cerâmica & Redes · Família Moreira',
+      en: 'Ceramics & Net Artisan · Moreira Family',
+    },
+    bio: {
+      'pt-BR':
+        'Esposa de Seu Raimundo e mãe de Tainá. Modela vasos de cerâmica salgada e tece redes de pesca na varanda da Vila do Cais com alegria contagiante.',
+      en: 'Wife of Raimundo and mother of Tainá. Shapes coastal ceramic bowls and weaves sturdy fishing nets on the Pier Village porch with infectious warmth.',
+    },
+  },
+  taina_moreira: {
+    id: 'taina_moreira',
+    gender: 'female',
+    romanceEligible: true,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Tainá Moreira', en: 'Tainá Moreira' },
+    roles: {
+      'pt-BR': 'Bióloga Marinha · Família Moreira',
+      en: 'Marine Biologist · Moreira Family',
+    },
+    bio: {
+      'pt-BR':
+        'Filha de Raimundo e Lúcia. Estuda os peixes luminescentes da foz do rio e da Ilha da Bruma, mantendo um pequeno laboratório marinho cheio de anotações em seu quarto.',
+      en: 'Daughter of Raimundo and Lúcia. Studies luminescent fish along the river mouth and Mist Island, keeping a bright marine research nook inside her bedroom.',
+    },
+  },
+  // ===== Família 6: Fernandes (Evangélica · Rua da Clínica / Praça Residencial) =====
+  rildo_fernandes: {
+    id: 'rildo_fernandes',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Rildo Fernandes', en: 'Rildo Fernandes' },
+    roles: {
+      'pt-BR': 'Professor de Informática EAD · Família Fernandes',
+      en: 'Remote IT Teacher · Fernandes Family',
+    },
+    bio: {
+      'pt-BR':
+        'Esposo apaixonado da Enfermeira Josélia Fernandes e pai dedicado de Samuel (13) e Matheus Henrique (7). Leciona informática à distância para uma escola da Capital em seu escritório caseiro e passeia pela Praça no fim da tarde.',
+      en: 'Loving husband of Nurse Josélia Fernandes and devoted father of Samuel (13) and Matheus Henrique (7). Teaches online IT classes for a Capital school from his home study and strolls Central Square in the late afternoon.',
+    },
+  },
+  samuel_fernandes: {
+    id: 'samuel_fernandes',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'teen',
+    names: { 'pt-BR': 'Samuel Fernandes', en: 'Samuel Fernandes' },
+    roles: {
+      'pt-BR': 'Adolescente Gamer (13 anos) · Família Fernandes',
+      en: 'Teen Gamer (13 yrs) · Fernandes Family',
+    },
+    bio: {
+      'pt-BR':
+        'Filho mais velho de Rildo e da Enfermeira Josélia Fernandes. Apaixonado por fliperamas, recordes e pelúcias da garra mecânica, bate ponto toda tarde no Pixel & Vapor!',
+      en: 'Eldest son of Rildo and Nurse Josélia Fernandes. Crazy about retro arcades, high scores, and claw-machine plushies—spends every afternoon inside Pixel & Steam Arcade!',
+    },
+  },
+  matheus_henrique: {
+    id: 'matheus_henrique',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'evangelical',
+    ageGroup: 'child',
+    names: { 'pt-BR': 'Matheus Henrique Fernandes', en: 'Matheus Henrique Fernandes' },
+    roles: {
+      'pt-BR': 'Futuro Doutor (7 anos) · Família Fernandes',
+      en: 'Future Doctor (7 yrs) · Fernandes Family',
+    },
+    bio: {
+      'pt-BR':
+        'Filho caçula de Rildo e da Enfermeira Josélia Fernandes. Aos 7 anos já sonha em ser médico como a mãe e o tio Dr. Matheus — vive falando de estetoscópios, curativos e saúde!',
+      en: 'Youngest son of Rildo and Nurse Josélia Fernandes. At age 7 he already dreams of becoming a doctor like his mom and Dr. Matheus—always talking about stethoscopes, bandages, and checkups!',
+    },
+  },
 };
+
+export interface FamilyBedroomMeta {
+  id: 'left' | 'right';
+  ownerNpcId: NpcId;
+  requiredHearts: number;
+  roomTitle: Record<Language, string>;
+  objectName: Record<Language, string>;
+  diaryExcerpt: Record<Language, string>;
+}
+
+export interface FamilyHouseMeta {
+  interiorId:
+    | 'interior_casa_alencar'
+    | 'interior_casa_nogueira'
+    | 'interior_casa_vasconcelos'
+    | 'interior_casa_ferraz'
+    | 'interior_casa_moreira'
+    | 'interior_casa_fernandes';
+  familyName: Record<Language, string>;
+  requiredEntryHearts: number;
+  residentIds: readonly NpcId[];
+  bedrooms: readonly [FamilyBedroomMeta, FamilyBedroomMeta];
+}
+
+export const FAMILY_HOUSES_METADATA: Record<FamilyHouseMeta['interiorId'], FamilyHouseMeta> = {
+  interior_casa_alencar: {
+    interiorId: 'interior_casa_alencar',
+    familyName: { 'pt-BR': 'Família Alencar', en: 'Alencar Family' },
+    requiredEntryHearts: 2,
+    residentIds: ['otavio_alencar', 'cecilia_alencar', 'marina_alencar'],
+    bedrooms: [
+      {
+        id: 'left',
+        ownerNpcId: 'otavio_alencar',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto de Otávio & Cecília', en: "Otávio & Cecília's Bedroom" },
+        objectName: { 'pt-BR': 'Caixa de Cartas de Alistair Vane', en: "Alistair Vane's Letter Box" },
+        diaryExcerpt: {
+          'pt-BR':
+            'Uma carta amarelada de Alistair Vane para Seu Otávio: "Se um dia meu neto(a) assumir Raiz-Funda, mostre a ele que a madeira boa aguenta qualquer inverno — e que a Bruma só vence quem caminha sozinho."',
+          en: 'A yellowed letter from Alistair Vane to Otávio: "If my grandchild ever takes over Deep-Root Farm, remind them sturdy oak endures every winter—and the Mist only defeats those who walk alone."',
+        },
+      },
+      {
+        id: 'right',
+        ownerNpcId: 'marina_alencar',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto & Estúdio de Marina Alencar', en: "Marina Alencar's Studio Bedroom" },
+        objectName: { 'pt-BR': 'Diário Fotográfico da Flora da Bruma', en: 'Mist Flora Photo Diary' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Álbum de fotografias reveladas à mão por Marina: lírios prateados desabrochando ao amanhecer, anotações sobre o solo mágico de Raiz-Funda e uma foto discreta da sua fazenda sob a luz dourada com a legenda "O lugar mais vivo do vale".',
+          en: 'Marina’s hand-developed photo album: silver lilies blooming at dawn, notes on Deep-Root Farm’s living soil, and a candid sunlit photo of your farmhouse captioned "The most alive place in the valley."',
+        },
+      },
+    ],
+  },
+  interior_casa_nogueira: {
+    interiorId: 'interior_casa_nogueira',
+    familyName: { 'pt-BR': 'Família Nogueira', en: 'Nogueira Family' },
+    requiredEntryHearts: 2,
+    residentIds: ['pastor_jonas', 'ester_nogueira', 'gabriel_nogueira'],
+    bedrooms: [
+      {
+        id: 'left',
+        ownerNpcId: 'pastor_jonas',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto de Jonas & Ester', en: "Jonas & Ester's Bedroom" },
+        objectName: { 'pt-BR': 'Caderno de Sermões & Aulas da Vila', en: 'Village Sermons & Lesson Notebook' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Anotações de Pastor Jonas e Ester lado a lado: sermões sobre acolher o próximo sem medo da Bruma e desenhos coloridos das crianças de Cinzaverde agradecendo pelas aulas na escola.',
+          en: 'Notes by Pastor Jonas and Ester side by side: gentle sermons on welcoming neighbors without fearing the Mist, tucked beside colorful drawings from Cinzaverde’s schoolchildren.',
+        },
+      },
+      {
+        id: 'right',
+        ownerNpcId: 'gabriel_nogueira',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto Musical de Gabriel Nogueira', en: "Gabriel Nogueira's Music Room" },
+        objectName: { 'pt-BR': 'Caderno de Composições Acústicas', en: 'Acoustic Songwriting Notebook' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Partituras e cifras escritas à mão por Gabriel: "Balada das Lanternas de Cinzaverde" e uma melodia inédita dedicada a "quem trouxe de volta o som das colheitas e da esperança para este vale".',
+          en: 'Handwritten chord charts and lyrics by Gabriel: "Ballad of Ashgreen Lanterns" and an unfinished song dedicated to "the one who brought the music of harvests and hope back to this valley."',
+        },
+      },
+    ],
+  },
+  interior_casa_vasconcelos: {
+    interiorId: 'interior_casa_vasconcelos',
+    familyName: { 'pt-BR': 'Família Vasconcelos', en: 'Vasconcelos Family' },
+    requiredEntryHearts: 2,
+    residentIds: ['vitor_vasconcelos', 'monica_vasconcelos', 'isabela_vasconcelos', 'pedrinho_vasconcelos'],
+    bedrooms: [
+      {
+        id: 'left',
+        ownerNpcId: 'vitor_vasconcelos',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto de Vitor & Mônica', en: "Vitor & Mônica's Bedroom" },
+        objectName: { 'pt-BR': 'Livro-Caixa Trancado & Catálogo Antigo', en: 'Locked Ledger & Antiques Catalog' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Entre o catálogo impecável de porcelanas da Mônica, há uma folha solta rabiscada por Vitor com horários estranhos: "Bueiro da Praça — 22h30 — Não deixar Bartolomeu nem Lucas atrasarem a entrega."',
+          en: 'Tucked inside Mônica’s spotless antiques catalog sits a loose note in Vitor’s handwriting with odd timestamps: "Square Manhole — 22:30 — Do not let Bartolomeu or Lucas delay the offering."',
+        },
+      },
+      {
+        id: 'right',
+        ownerNpcId: 'isabela_vasconcelos',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto Literário de Isabela Vasconcelos', en: "Isabela Vasconcelos's Writing Room" },
+        objectName: { 'pt-BR': 'Manuscritos Secretos da Bruma', en: 'Secret Gothic Manuscripts' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Páginas manuscritas com tinta violeta do próximo romance gótico de Isabela: "Sob os Lampiões de Cinzaverde" — cujo protagonista corajoso se parece suspeitamente com você cuidando da fazenda sob o luar.',
+          en: 'Violet-ink pages from Isabela’s upcoming gothic novel, "Beneath Ashgreen’s Lanterns"—whose courageous hero looks suspiciously like you tending the farm under moonlight.',
+        },
+      },
+    ],
+  },
+  interior_casa_ferraz: {
+    interiorId: 'interior_casa_ferraz',
+    familyName: { 'pt-BR': 'Família Ferraz', en: 'Ferraz Family' },
+    requiredEntryHearts: 2,
+    residentIds: ['tereza_ferraz', 'caua_ferraz', 'bia_ferraz'],
+    bedrooms: [
+      {
+        id: 'left',
+        ownerNpcId: 'tereza_ferraz',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto de Dona Tereza & Bia', en: "Dona Tereza & Bia's Bedroom" },
+        objectName: { 'pt-BR': 'Coleção de Minerais & Coroas de Flores', en: 'Mineral Specimens & Flower Crowns' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Amostras raras de mármore cintilante da Pedreira Norte repousam ao lado dos desenhos de Bia sobre coelhos, corujas e "o cão caramelo mais legal do mundo".',
+          en: 'Rare sparkling North Quarry marble specimens rest beside Bia’s crayon drawings of rabbits, owls, and "the coolest caramel dog in the whole world."',
+        },
+      },
+      {
+        id: 'right',
+        ownerNpcId: 'caua_ferraz',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto de Expedições de Cauã Ferraz', en: "Cauã Ferraz's Expedition Room" },
+        objectName: { 'pt-BR': 'Mapas Raros das Trilhas do Vale', en: 'Rare Valley Trail Maps' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Mapas detalhados a nanquim feitos por Cauã marcando nascentes secretas da Cachoeira, rotas de cervos e notas gentis sobre proteger a fauna de Cinzaverde junto com quem realmente ama a terra.',
+          en: 'Detailed ink maps drawn by Cauã charting hidden Waterfall springs, deer migration paths, and heartfelt notes about protecting Cinzaverde’s wildlife with someone who truly loves the land.',
+        },
+      },
+    ],
+  },
+  interior_casa_moreira: {
+    interiorId: 'interior_casa_moreira',
+    familyName: { 'pt-BR': 'Família Moreira', en: 'Moreira Family' },
+    requiredEntryHearts: 2,
+    residentIds: ['raimundo_moreira', 'lucia_moreira', 'taina_moreira'],
+    bedrooms: [
+      {
+        id: 'left',
+        ownerNpcId: 'raimundo_moreira',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto de Raimundo & Lúcia', en: "Raimundo & Lúcia's Bedroom" },
+        objectName: { 'pt-BR': 'Diário de Marés & Cerâmicas da Praia', en: 'Tide Logbook & Coastal Ceramics' },
+        diaryExcerpt: {
+          'pt-BR':
+            'O antigo diário de bordo de Seu Raimundo registra marés de quarenta anos e o dia em que os barcos viram luzes esmeralda dançando ao redor da Ilha da Bruma — guardado sobre uma bandeja de cerâmica pintada por Dona Lúcia.',
+          en: 'Raimundo’s weathered captain’s log records forty years of tides and the night emerald lights danced around Mist Island—resting atop a hand-painted ceramic tray made by Dona Lúcia.',
+        },
+      },
+      {
+        id: 'right',
+        ownerNpcId: 'taina_moreira',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto-Laboratório de Tainá Moreira', en: "Tainá Moreira's Marine Lab Bedroom" },
+        objectName: { 'pt-BR': 'Caderno de Biologia Marinha da Ilha', en: 'Mist Island Marine Biology Log' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Anotações científicas de Tainá com esboços de peixes bioluminescentes da foz do rio, frascos de sal marinho e um lembrete na margem: "Convidar você para observar a maré luminosa no cais ao pôr do sol!"',
+          en: 'Tainá’s research journal filled with sketches of bioluminescent river-mouth fish, sea-salt vials, and a margin note: "Invite you to watch the glowing tide from the pier at sunset!"',
+        },
+      },
+    ],
+  },
+  interior_casa_fernandes: {
+    interiorId: 'interior_casa_fernandes',
+    familyName: { 'pt-BR': 'Família Fernandes', en: 'Fernandes Family' },
+    requiredEntryHearts: 2,
+    residentIds: ['rildo_fernandes', 'joselia', 'samuel_fernandes', 'matheus_henrique'],
+    bedrooms: [
+      {
+        id: 'left',
+        ownerNpcId: 'rildo_fernandes',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto & Escritório de Rildo e Josélia', en: "Rildo & Josélia's Room & Study" },
+        objectName: { 'pt-BR': 'Estação EAD do Rildo & Álbum da Família', en: "Rildo's Remote Desk & Family Album" },
+        diaryExcerpt: {
+          'pt-BR':
+            'Na escrivaninha de aulas de informática à distância do Rildo repousa um porta-retrato radiante do casamento dele com a Enfermeira Josélia Fernandes, rodeado pelas fotos de infância do Samuel e do pequeno Matheus Henrique com um estetoscópio de brinquedo!',
+          en: 'On Rildo’s remote IT teaching desk sits a glowing wedding photo of him and Nurse Josélia Fernandes, surrounded by childhood snapshots of Samuel and little Matheus Henrique holding a toy stethoscope!',
+        },
+      },
+      {
+        id: 'right',
+        ownerNpcId: 'samuel_fernandes',
+        requiredHearts: 4,
+        roomTitle: { 'pt-BR': 'Quarto de Samuel & Matheus Henrique', en: "Samuel & Matheus Henrique's Bedroom" },
+        objectName: { 'pt-BR': 'Caderno de Recordes & Kit de Futuro Doutor', en: 'Arcade High-Score Log & Junior Doctor Kit' },
+        diaryExcerpt: {
+          'pt-BR':
+            'Metade do quarto exibe troféus de recordes do Fliperama Pixel & Vapor e pôsteres retrô do Samuel; a outra metade guarda o caderno de "Receitas de Saúde" e curativos coloridos do pequeno Matheus Henrique!',
+          en: 'Half the bedroom showcases Samuel’s Pixel & Steam Arcade high-score logs and retro posters; the other half neatly holds little Matheus Henrique’s "Health Checkup Notebook" and colorful bandages!',
+        },
+      },
+    ],
+  },
+};
+
+/**
+ * Strict Exclusive Religious Rule:
+ * - Catholic villagers NEVER enter the Evangelical Church.
+ * - Evangelical villagers NEVER enter the Catholic Church.
+ * - Secret Demon Cult membership has NO religious restriction (any villager may secretly belong).
+ */
+export function canNpcEnterChurch(
+  npcId: NpcId,
+  churchMap: 'interior_church' | 'interior_evangelical_church'
+): boolean {
+  const affiliation = NPC_CATALOG[npcId]?.churchAffiliation ?? 'none';
+  if (churchMap === 'interior_church') {
+    return affiliation === 'catholic';
+  }
+  return affiliation === 'evangelical';
+}
 
 export function isRomanceCompatible(_playerGender: GenderId, npcId: NpcId): boolean {
   const profile = NPC_CATALOG[npcId];
@@ -531,6 +1175,25 @@ export function evaluateGiftPreference(
     arthur: ['relic_fossil_bruma', 'crop_ash_fennel', 'food_cha_bruma'],
     valentin: ['flower_rosa_noturna', 'flower_mist_lotus', 'food_royal_mead'],
     valdir: ['food_cha_bruma', 'food_clara_bread', 'food_torta_frutas'],
+    otavio_alencar: ['wood', 'food_clara_bread', 'food_bolo_pinha'],
+    cecilia_alencar: ['food_strawberry_jam', 'crop_wall_strawberry', 'flower_lavanda_cinza'],
+    marina_alencar: ['flower_lirio_bruma', 'flower_mist_lotus', 'honey_mist'],
+    pastor_jonas: ['food_clara_bread', 'food_cha_bruma', 'forage_apple'],
+    ester_nogueira: ['food_torta_frutas', 'flower_lavanda_cinza', 'honey_wild'],
+    gabriel_nogueira: ['wood', 'food_mist_coffee', 'food_bolo_pinha'],
+    vitor_vasconcelos: ['proc_artisan_cheese', 'food_mist_coffee', 'clandestine_relic'],
+    monica_vasconcelos: ['relic_fossil_bruma', 'marble_block', 'flower_rosa_noturna'],
+    isabela_vasconcelos: ['flower_rosa_noturna', 'food_cha_bruma', 'forage_swamp_mushroom'],
+    pedrinho_vasconcelos: ['forage_apple', 'food_maca_mel', 'food_torta_frutas'],
+    tereza_ferraz: ['marble_block', 'emerald_crystal', 'coal'],
+    caua_ferraz: ['forage_pinecone', 'forage_wild_berries', 'food_peixe_grelhado'],
+    bia_ferraz: ['flower_lirio_bruma', 'forage_wild_berries', 'honey_wild'],
+    raimundo_moreira: ['fish_cavala_mar', 'fish_salmao_real', 'food_peixe_grelhado'],
+    lucia_moreira: ['flower_lavanda_cinza', 'food_torta_frutas', 'proc_golden_flour'],
+    taina_moreira: ['fish_salmao_real', 'flower_mist_lotus', 'food_sopa_cogumelos'],
+    rildo_fernandes: ['food_mist_coffee', 'food_clara_bread', 'proc_artisan_cheese'],
+    samuel_fernandes: ['food_maca_mel', 'food_torta_frutas', 'crop_wall_strawberry'],
+    matheus_henrique: ['forage_apple', 'food_maca_mel', 'flower_lavanda_cinza'],
   };
   const secretFavs = favoriteMap[npcId];
   if (secretFavs && secretFavs.includes(itemId)) {
@@ -573,6 +1236,25 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     marcos: value,
     shadow_merchant: value,
     valdir: value,
+    otavio_alencar: value,
+    cecilia_alencar: value,
+    marina_alencar: value,
+    pastor_jonas: value,
+    ester_nogueira: value,
+    gabriel_nogueira: value,
+    vitor_vasconcelos: value,
+    monica_vasconcelos: value,
+    isabela_vasconcelos: value,
+    pedrinho_vasconcelos: value,
+    tereza_ferraz: value,
+    caua_ferraz: value,
+    bia_ferraz: value,
+    raimundo_moreira: value,
+    lucia_moreira: value,
+    taina_moreira: value,
+    rildo_fernandes: value,
+    samuel_fernandes: value,
+    matheus_henrique: value,
   };
 }
 
@@ -964,11 +1646,14 @@ export class RelationshipSystem {
         0,
         Math.min(RELATIONSHIP_CONFIG.MAX_POINTS, Math.round(restoredLove))
       );
-      if (n.isDating) this.datingNpcIds.add(n.id);
+      if (n.isDating && DEEP_ROMANCE_NPC_IDS.includes(n.id)) {
+        this.datingNpcIds.add(n.id);
+      }
     }
     this.benefactor = Math.max(0, Math.round(data.benefactor ?? 0));
     this.tycoon = Math.max(0, Math.round(data.tycoon ?? 0));
-    this.spouseId = data.spouseId ?? null;
+    this.spouseId =
+      data.spouseId && DEEP_ROMANCE_NPC_IDS.includes(data.spouseId) ? data.spouseId : null;
     this.cribInstalled = Boolean(data.cribInstalled);
     this.hasChild = Boolean(data.hasChild);
     this.familyStatus = data.familyStatus ?? (this.hasChild ? 'completed' : 'none');

@@ -562,9 +562,134 @@ export function isEquippableGear(itemId: ItemId | null): boolean {
   return getGearDef(itemId) !== null;
 }
 
+export interface UniversalDurabilitySpec {
+  maxDurability: number;
+  materialId: ItemId;
+  materialQty: number;
+  baseRepairGold: number;
+  isObsidianLabel?: boolean;
+}
+
+/**
+ * Universal durability specs & original forge repair materials for every usable tool, weapon, and active gear item.
+ */
+export const UNIVERSAL_DURABILITY_CATALOG: Partial<Record<ItemId, UniversalDurabilitySpec>> = {
+  // Utility Tools
+  fishing_rod_basic: { maxDurability: 50, materialId: 'wood', materialQty: 2, baseRepairGold: 20 },
+  fishing_rod_fiber: { maxDurability: 110, materialId: 'bar_copper', materialQty: 1, baseRepairGold: 45 },
+  milk_pail: { maxDurability: 70, materialId: 'bar_iron', materialQty: 1, baseRepairGold: 30 },
+  shears: { maxDurability: 70, materialId: 'bar_iron', materialQty: 1, baseRepairGold: 30 },
+  shovel: { maxDurability: 70, materialId: 'bar_iron', materialQty: 1, baseRepairGold: 35 },
+  // Weapons
+  gear_sword_iron: { maxDurability: 130, materialId: 'bar_iron', materialQty: 1, baseRepairGold: 65 },
+  gear_sword_mist: { maxDurability: 220, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 135 },
+  gear_war_hammer: { maxDurability: 165, materialId: 'bar_iron', materialQty: 2, baseRepairGold: 90 },
+  gear_mist_staff: { maxDurability: 185, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 115 },
+  gear_shadow_blade: {
+    maxDurability: 230,
+    materialId: 'emerald_crystal',
+    materialQty: 1,
+    baseRepairGold: 150,
+    isObsidianLabel: true,
+  },
+  gear_forest_bow: { maxDurability: 120, materialId: 'wood', materialQty: 4, baseRepairGold: 55 },
+  gear_solar_sword: { maxDurability: 260, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 165 },
+  // Helmets & Hats
+  gear_helmet_iron: { maxDurability: 120, materialId: 'bar_iron', materialQty: 1, baseRepairGold: 55 },
+  gear_straw_hat: { maxDurability: 80, materialId: 'wood', materialQty: 2, baseRepairGold: 25 },
+  gear_witch_hat: { maxDurability: 160, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 95 },
+  // Armors & Tunics
+  gear_armor_plate: { maxDurability: 160, materialId: 'bar_iron', materialQty: 2, baseRepairGold: 85 },
+  gear_leather_tunic: { maxDurability: 100, materialId: 'wood', materialQty: 3, baseRepairGold: 40 },
+  gear_gothic_coat: { maxDurability: 145, materialId: 'bar_copper', materialQty: 1, baseRepairGold: 70 },
+  gear_crystal_armor: { maxDurability: 240, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 145 },
+  gear_royal_gala: { maxDurability: 175, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 105 },
+  // Boots
+  gear_boots_iron: { maxDurability: 130, materialId: 'bar_iron', materialQty: 1, baseRepairGold: 60 },
+  gear_winged_boots: { maxDurability: 190, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 110 },
+  // Amulets & Rings
+  gear_amulet_mist: { maxDurability: 160, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 80 },
+  gear_magnet_ring: { maxDurability: 150, materialId: 'bar_copper', materialQty: 1, baseRepairGold: 65 },
+  gear_lucky_ring: { maxDurability: 165, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 90 },
+  gear_occult_amulet: {
+    maxDurability: 200,
+    materialId: 'emerald_crystal',
+    materialQty: 1,
+    baseRepairGold: 125,
+    isObsidianLabel: true,
+  },
+  gear_shadow_emerald_amulet: {
+    maxDurability: 210,
+    materialId: 'emerald_crystal',
+    materialQty: 1,
+    baseRepairGold: 130,
+    isObsidianLabel: true,
+  },
+};
+
+export const UPGRADABLE_TOOL_SET = new Set<ItemId>([
+  'hoe',
+  'watering_can',
+  'axe',
+  'iron_pickaxe',
+  'scythe',
+  'rusty_sword',
+]);
+
+export function isDurableItem(itemId: ItemId | null): itemId is ItemId {
+  if (!itemId) return false;
+  return UPGRADABLE_TOOL_SET.has(itemId) || Boolean(UNIVERSAL_DURABILITY_CATALOG[itemId]);
+}
+
+export function getItemMaxDurability(itemId: ItemId, toolLevel = 1): number {
+  if (UPGRADABLE_TOOL_SET.has(itemId)) {
+    return getToolMaxDurability(toolLevel);
+  }
+  return UNIVERSAL_DURABILITY_CATALOG[itemId]?.maxDurability ?? 100;
+}
+
+export interface ItemRepairRecipe {
+  gold: number;
+  materialId: ItemId;
+  materialQty: number;
+  isObsidianLabel?: boolean;
+}
+
+export function getItemRepairRecipe(
+  itemId: ItemId,
+  currentDurability: number,
+  maxDurability: number,
+  toolLevel = 1
+): ItemRepairRecipe | null {
+  if (currentDurability >= maxDurability) return null;
+  const missingRatio = Math.max(0.2, (maxDurability - currentDurability) / Math.max(1, maxDurability));
+
+  if (UPGRADABLE_TOOL_SET.has(itemId)) {
+    const lv = Math.max(1, Math.min(6, toolLevel));
+    const gold = getToolRepairCost(lv, currentDurability, maxDurability);
+    if (lv === 1) return { gold, materialId: 'wood', materialQty: 2 };
+    if (lv === 2) return { gold, materialId: 'stone', materialQty: 4 };
+    if (lv === 3) return { gold, materialId: 'bar_copper', materialQty: 1 };
+    if (lv === 4) return { gold, materialId: 'bar_iron', materialQty: 1 };
+    if (lv === 5) return { gold, materialId: 'bar_gold', materialQty: 1 };
+    return { gold, materialId: 'emerald_crystal', materialQty: 1, isObsidianLabel: true };
+  }
+
+  const spec = UNIVERSAL_DURABILITY_CATALOG[itemId];
+  if (!spec) return null;
+  return {
+    gold: Math.max(10, Math.round(spec.baseRepairGold * missingRatio)),
+    materialId: spec.materialId,
+    materialQty: Math.max(1, Math.ceil(spec.materialQty * (missingRatio >= 0.7 ? 1 : 0.6))),
+    isObsidianLabel: spec.isObsidianLabel,
+  };
+}
+
 export function computeEquipmentBonuses(
   loadout: EquipmentLoadout,
-  outfitId: string = 'farm_default'
+  outfitId: string = 'farm_default',
+  gearDurability?: Record<string, number>,
+  toolDurability?: Record<string, number>
 ): ComputedEquipmentBonuses {
   let attack = 0;
   let defense = 0;
@@ -580,6 +705,14 @@ export function computeEquipmentBonuses(
     loadout.amulet,
   ];
   for (const id of items) {
+    if (!id) continue;
+    // Broken gear (durability <= 0) grants ZERO bonuses until repaired at Helena's Forge!
+    if (id === 'rusty_sword' && toolDurability && (toolDurability.rusty_sword ?? 1) <= 0) {
+      continue;
+    }
+    if (gearDurability && id in gearDurability && (gearDurability[id] ?? 1) <= 0) {
+      continue;
+    }
     const def = getGearDef(id);
     if (!def) continue;
     attack += def.atkBonus;
@@ -892,9 +1025,13 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'interior_tavern':
     case 'interior_atelier':
     case 'interior_salon':
+    case 'interior_casa_vasconcelos':
+    case 'interior_casa_fernandes':
       return 'square';
     case 'church':
     case 'interior_church':
+    case 'interior_casa_alencar':
+    case 'interior_casa_ferraz':
     case 'graveyard':
     case 'catacombs':
       return 'church';
@@ -903,11 +1040,13 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'gym':
     case 'interior_gym':
     case 'interior_evangelical_church':
+    case 'interior_casa_nogueira':
       return 'clinic';
     case 'interior_cult_hall':
       return 'square';
     case 'beach':
     case 'interior_beach':
+    case 'interior_casa_moreira':
       return 'beach';
     case 'woods':
     case 'interior_silas':

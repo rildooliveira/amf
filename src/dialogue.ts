@@ -950,8 +950,8 @@ export function buildGiftReactionDialogue(
     },
     joselia: {
       'pt-BR':
-        'Nossa, {name}, você lembrou de mim com algo tão especial?! Meu coração até acelerou — olha que eu sei medir batimento, hein! Obrigada de verdade!',
-      en: 'Oh my goodness, {name}, you brought me something this special?! My pulse actually raced — and trust me, as a nurse I know! Thank you so much!',
+        'Nossa, {name}, você lembrou de mim com algo tão especial?! Vou dividir lá em casa com o Rildo e os meninos depois do plantão! Muito obrigada, amigo(a)!',
+      en: 'Oh my goodness, {name}, you brought me something this special?! I will share it at home with Rildo and the boys after my shift! Thank you so much, my friend!',
     },
     bento: {
       'pt-BR':
@@ -977,6 +977,82 @@ export function buildGiftReactionDialogue(
       'pt-BR':
         'Nossa, {name}!! Isso me acalma a alma na hora... tem cheirinho da casa da minha mãe antes de tudo dar errado na capital. Muito obrigado mesmo!',
       en: 'Whoa, {name}!! That calms my nerves right away... smells just like my mother’s kitchen before everything fell apart in the big city. Thank you so much!',
+    },
+    otavio_alencar: {
+      'pt-BR': 'Que presente de mestre, {name}! Seu avô Alistair teria orgulho de ver sua generosidade!',
+      en: 'A craftsman’s gift indeed, {name}! Your grandfather Alistair would be proud of your generosity!',
+    },
+    cecilia_alencar: {
+      'pt-BR': 'Ai que delicadeza, {name}! Vou usar isso na minha melhor receita lá na Casa Alencar!',
+      en: 'Oh how thoughtful, {name}! I will use this in my finest recipe back at the Alencar house!',
+    },
+    marina_alencar: {
+      'pt-BR': 'Nossa, {name}!! Preciso fotografar isso antes que a luz mude — você sabe exatamente o que faz meu coração botânico brilhar!',
+      en: 'Whoa, {name}!! I need to photograph this before the light shifts—you know exactly what makes my botanist heart glow!',
+    },
+    pastor_jonas: {
+      'pt-BR': 'Deus abençoe a sua generosidade, {name}! Gestos sinceros assim aquecem toda a Igreja e o nosso lar.',
+      en: 'Bless your generous heart, {name}! Sincere kindness like this warms both the Church and our home.',
+    },
+    ester_nogueira: {
+      'pt-BR': 'Que maravilha, {name}! Vou mostrar para a turminha amanhã — eles vão amar!',
+      en: 'How wonderful, {name}! I will share this with the children tomorrow—they will love it!',
+    },
+    gabriel_nogueira: {
+      'pt-BR': 'Cara, {name}!! Isso aqui já me inspirou um acorde novo no violão — obrigado de verdade!',
+      en: 'Wow, {name}!! That just sparked a brand-new guitar melody in my head—thank you truly!',
+    },
+    vitor_vasconcelos: {
+      'pt-BR': 'Hmph... confesso que você tem bom gosto raro, {name}. Aceito com satisfação.',
+      en: 'Hmph... I admit you possess rare good taste, {name}. I accept gladly.',
+    },
+    monica_vasconcelos: {
+      'pt-BR': 'Que peça extraordinária, {name}!! Vai direto para minha estante favorita no Largo do Relógio!',
+      en: 'What an extraordinary piece, {name}!! Going straight onto my favorite shelf in Clock Square!',
+    },
+    isabela_vasconcelos: {
+      'pt-BR': 'Oh, {name}... isso parece saído das páginas mais belas do meu romance! Obrigada por me entender tão bem.',
+      en: 'Oh, {name}... this feels pulled straight from the loveliest chapter of my novel! Thank you for understanding me so well.',
+    },
+    pedrinho_vasconcelos: {
+      'pt-BR': 'EBAAA!! Obrigado, {name}!! Você é o(a) fazendeiro(a) mais legal de Cinzaverde inteira!',
+      en: 'YAAAY!! Thank you, {name}!! You are the coolest farmer in all of Cinzaverde!',
+    },
+    tereza_ferraz: {
+      'pt-BR': 'Excelente amostra, {name}! Você tem olho afiado de geólogo — obrigada!',
+      en: 'Splendid specimen, {name}! You have a sharp geologist’s eye—thank you!',
+    },
+    caua_ferraz: {
+      'pt-BR': 'Mandou bem demais, {name}!! Vai vir comigo na próxima trilha pela Cachoeira — obrigado de coração!',
+      en: 'You nailed it, {name}!! Coming right along on my next Waterfall trail—thank you wholeheartedly!',
+    },
+    bia_ferraz: {
+      'pt-BR': 'Obaaa, {name}!! Que lindinho!! Vou mostrar pros coelhos e pro cachorrinho caramelo!',
+      en: 'Yayyy, {name}!! How pretty!! I am going to show the rabbits and the caramel puppy!',
+    },
+    raimundo_moreira: {
+      'pt-BR': 'Aí sim, {name}!! Produto de primeira que até o mar aplaude! Obrigado, meu amigo(a)!',
+      en: 'Now that’s the spirit, {name}!! First-rate gift even the sea applauds! Thank you, friend!',
+    },
+    lucia_moreira: {
+      'pt-BR': 'Que bênção, {name}! Obrigada pelo carinho com a nossa família lá no Cais!',
+      en: 'What a blessing, {name}! Thank you for treating our Pier family with such warmth!',
+    },
+    taina_moreira: {
+      'pt-BR': 'Incrível, {name}!! Vai direto para a bancada da minha pesquisa marinha — você sempre acerta em cheio!',
+      en: 'Incredible, {name}!! Going straight onto my marine research bench—you always hit the mark!',
+    },
+    rildo_fernandes: {
+      'pt-BR': 'Valeu demais, {name}!! Perfeito para acompanhar minhas aulas EAD da Capital! A Josélia vai adorar saber que você passou por aqui.',
+      en: 'Thanks a ton, {name}!! Perfect fuel for my remote Capital IT classes! Josélia will be delighted you stopped by.',
+    },
+    samuel_fernandes: {
+      'pt-BR': 'CARAMBA, {name}!! Muitíssimo obrigado!! Com essa energia eu bato o recorde do Pixel & Vapor hoje mesmo!',
+      en: 'NO WAY, {name}!! Thanks so much!! With this energy I am smashing the Pixel & Steam high score today!',
+    },
+    matheus_henrique: {
+      'pt-BR': 'Obaa, {name}!! Muito obrigado!! Quando eu for médico vou cuidar direitinho da sua fazenda!',
+      en: 'Yay, {name}!! Thank you!! When I become a doctor I will take super good care of your farm!',
     },
   };
 
@@ -1405,16 +1481,16 @@ export function buildRomanceNpcBark(
         expression: 'happy',
         text: {
           'pt-BR':
-            'Oi, {name}! Sou a Enfermeira Josélia. Eu e meu colega Dr. Matheus mantemos a Clínica de Cinzaverde sempre pronta — somos grandes amigos de plantão, mas prefiro mil vezes ver você por aqui só para tomar um chá!',
-          en: 'Hi, {name}! I am Nurse Josélia. My colleague Dr. Matheus and I keep Cinzaverde Clinic ready at all hours — we are great work friends, though I much prefer seeing you drop by just for tea!',
+            'Oi, {name}! Sou a Enfermeira Josélia Fernandes. Eu e meu colega Dr. Matheus mantemos a Clínica sempre pronta — somos grandes amigos de profissão! Depois do plantão vou correndo jantar com meu marido Rildo e nossos filhos Samuel e Matheus Henrique.',
+          en: 'Hi, {name}! I am Nurse Josélia Fernandes. My colleague Dr. Matheus and I keep the Clinic ready at all hours—we are great professional friends! After my shift I hurry home to dinner with my husband Rildo and our boys Samuel and Matheus Henrique.',
         },
       },
       {
         expression: 'happy',
         text: {
           'pt-BR':
-            'Promete para mim que vai dormir antes da meia-noite, {name}? Se trabalhar até desmaiar, vou ter que te puxar a orelha... e cuidar de você com todo carinho!',
-          en: 'Promise me you will get to bed before midnight, {name}? If you work until you faint, I will have to scold you... while taking very good care of you!',
+            'Promete para mim que vai dormir antes da meia-noite, {name}? O pequeno Matheus Henrique já fica imitando minhas broncas de enfermeira lá em casa — cuide bem da saúde!',
+          en: 'Promise me you will get to bed before midnight, {name}? Little Matheus Henrique already copies my nurse reminders at home—take good care of your health!',
         },
       },
     ],
@@ -2503,18 +2579,18 @@ const NPC_STORY_ARCS: Partial<Record<NpcId, Record<1 | 2 | 3 | 4, NpcStoryChapte
       title: { 'pt-BR': 'Cap. I — Turno da Manhã', en: 'Ch. I — Morning Shift' },
       lines: [
         {
-          'pt-BR': 'Oi, {name}! Sempre fico feliz quando você passa pela Clínica só para conversar — e não porque desmaiou trabalhando até tarde!',
-          en: 'Hi, {name}! I am always happy when you stop by the Clinic just to chat—and not because you collapsed working late!',
+          'pt-BR': 'Oi, {name}! Sou a Enfermeira Josélia Fernandes. Sempre fico feliz quando você passa pela Clínica só para conversar — e não porque desmaiou trabalhando até tarde!',
+          en: 'Hi, {name}! I am Nurse Josélia Fernandes. Always glad when you drop by the Clinic just to chat—and not because you fainted working late!',
         },
       ],
     },
     2: {
       stage: 2,
-      title: { 'pt-BR': 'Cap. II — Caderno de Chás', en: 'Ch. II — Tea Notebook' },
+      title: { 'pt-BR': 'Cap. II — Caderno de Chás & Família', en: 'Ch. II — Tea Notebook & Family' },
       lines: [
         {
-          'pt-BR': 'Posso te confessar algo, {name}? Vim para Cinzaverde porque nos hospitais da capital ninguém tinha tempo de saber o nome de quem cuidava. Aqui eu sei até a flor favorita de cada morador!',
-          en: 'Can I confess something, {name}? I moved to Cinzaverde because in capital hospitals nobody had time to learn their patients’ names. Here I even know everyone’s favorite flower!',
+          'pt-BR': 'Vim para Cinzaverde com meu marido Rildo para criar nossos filhos Samuel e Matheus Henrique em paz, {name}. Aqui sei até o chá favorito de cada morador!',
+          en: 'I moved to Cinzaverde with my husband Rildo to raise our sons Samuel and Matheus Henrique in peace, {name}. Here I even know every villager’s favorite tea!',
         },
         {
           'pt-BR': 'Preparei um Chá de Flores fresquinho para você levar na mochila!',
@@ -2525,26 +2601,26 @@ const NPC_STORY_ARCS: Partial<Record<NpcId, Record<1 | 2 | 3 | 4, NpcStoryChapte
     },
     3: {
       stage: 3,
-      title: { 'pt-BR': 'Cap. III — Coração Acelerado', en: 'Ch. III — Racing Heart' },
+      title: { 'pt-BR': 'Cap. III — Orgulho de Enfermeira e Mãe', en: 'Ch. III — Nurse & Proud Mother' },
       lines: [
         {
-          'pt-BR': 'Engraçado... eu sei medir o pulso de todo mundo em Cinzaverde, mas quando você sorri na porta da Clínica o meu próprio coração perde o compasso, {name}.',
-          en: 'Funny... I can take anyone’s pulse in Cinzaverde, yet whenever you smile at the Clinic door my own heart skips a beat, {name}.',
+          'pt-BR': 'Você acredita que o Matheus Henrique já decorou o nome de todas as ervas da Clínica, {name}? E o Samuel não larga os recordes do Fliperama — o Rildo ri demais dos dois!',
+          en: 'Can you believe Matheus Henrique already memorized every herb in the Clinic, {name}? Meanwhile Samuel won’t stop chasing Arcade high scores—Rildo laughs nonstop at them!',
         },
         {
-          'pt-BR': 'Leve este Tônico Energético especial — quero você sempre forte e inteiro!',
-          en: 'Take this special Energy Tonic—I always want you healthy and strong!',
+          'pt-BR': 'Leve este Tônico Energético especial — nossa família torce muito pela sua fazenda!',
+          en: 'Take this special Energy Tonic—our whole family roots for your farm!',
         },
       ],
       reward: { itemId: 'tonic_energy_clinic', quantity: 1 },
     },
     4: {
       stage: 4,
-      title: { 'pt-BR': 'Cap. IV — O Melhor Remédio', en: 'Ch. IV — The Best Remedy' },
+      title: { 'pt-BR': 'Cap. IV — Amizade da Família Fernandes', en: 'Ch. IV — Friendship of the Fernandes Home' },
       lines: [
         {
-          'pt-BR': 'Você transformou não só a Fazenda Raiz-Funda, {name}, mas a minha vida inteira desde o dia em que chegou. Se quiser construir um futuro comigo, eu já sei a minha resposta!',
-          en: 'You transformed not only Deep-Root Farm, {name}, but my whole life since the day you arrived. If you ever want to build a future together, I already know my answer!',
+          'pt-BR': 'Você transformou Cinzaverde com sua dedicação, {name}! A porta da Casa da Família Fernandes estará sempre aberta para você — eu, o Rildo, o Samuel e o Matheus Henrique te consideramos parte da família!',
+          en: 'You transformed Cinzaverde with your dedication, {name}! The door of the Fernandes Family home is always open to you—Rildo, Samuel, Matheus Henrique, and I consider you part of the family!',
         },
       ],
       reward: { itemId: 'elixir_vigor_clinic', quantity: 1 },
@@ -4072,21 +4148,21 @@ const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSce
     4: {
       open: {
         'pt-BR':
-          '♥ [Cena de 4 Corações] Separei um chá de lavanda na varanda da Clínica, {name}. Quando você chegou aqui, seus olhos carregavam um cansaço imenso da cidade... Hoje vejo um sorriso sincero quando fala da fazenda.',
-        en: '♥ [4-Heart Scene] I brewed lavender tea on the Clinic porch, {name}. When you first arrived, your eyes carried such heavy city exhaustion... Today I see a genuine smile whenever you talk about the farm.',
+          '♥ [Amizade · 4 Corações] Separei um chá de lavanda na varanda da Clínica, {name}. Quando você chegou aqui, seus olhos carregavam um cansaço imenso da cidade... Hoje vejo um sorriso sincero quando fala da fazenda!',
+        en: '♥ [Friendship · 4 Hearts] I brewed lavender tea on the Clinic porch, {name}. When you first arrived, your eyes carried such heavy city exhaustion... Today I see a genuine smile whenever you talk about the farm!',
       },
       choiceA: {
-        'pt-BR': 'Seu cuidado me fez sentir acolhido(a) desde o primeiro dia, Josélia.',
-        en: 'Your warmth made me feel welcome from the very first day, Josélia.',
+        'pt-BR': 'O carinho de você, do Rildo e dos meninos me acolheu desde o início, Josélia.',
+        en: 'The warmth from you, Rildo, and the boys welcomed me from day one, Josélia.',
       },
       choiceB: {
-        'pt-BR': 'Eu achei que nunca fosse me adaptar, mas Cinzaverde — e você — mudaram tudo.',
-        en: 'I thought I would never fit in, yet Cinzaverde—and you—changed everything.',
+        'pt-BR': 'Cinzaverde realmente virou o meu lar graças a amigos como você.',
+        en: 'Cinzaverde truly became my home thanks to good friends like you.',
       },
       replyA: {
         'pt-BR':
-          'Ai, {name}... eu e o Dr. Matheus trabalhamos duro como colegas na Clínica para cuidar de toda a vila, mas confesso que meu coração dispara quando é você quem aparece na porta.',
-        en: 'Oh, {name}... Dr. Matheus and I work hard as colleagues at the Clinic to care for the whole town, yet I confess my heart races when it is you stepping through the door.',
+          'Que alegria ouvir isso, {name}! Eu e o Dr. Matheus trabalhamos duro como parceiros na Clínica, e lá em casa o Rildo sempre fala bem de você. Venha tomar café conosco quando quiser!',
+        en: 'What joy to hear that, {name}! Dr. Matheus and I work hard as partners at the Clinic, and back home Rildo always speaks fondly of you. Come over for coffee anytime!',
       },
       replyB: {
         'pt-BR':
@@ -4097,46 +4173,46 @@ const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSce
     6: {
       open: {
         'pt-BR':
-          '♥ [Cena de 6 Corações] {name}, posso confessar algo? No meu descanso, fico observando as luzes do Sítio Raiz-Funda acenderem ao entardecer. Saber que você transformou aquele recomeço difícil em algo tão vivo me enche de admiração.',
-        en: '♥ [6-Heart Scene] {name}, may I confess something? During my evening break I watch the lights of Deep-Root Farm glow at dusk. Seeing how you turned that hard fresh start into something so alive fills me with admiration.',
+          '♥ [Amizade · 6 Corações] {name}, ontem passei pela Praça com o Rildo, o Samuel e o Matheus Henrique observando as luzes da sua fazenda ao entardecer. Que orgulho ver como Raiz-Funda ganhou vida!',
+        en: '♥ [Friendship · 6 Hearts] {name}, yesterday I strolled through the Square with Rildo, Samuel, and Matheus Henrique watching your farm lights glow at dusk. How proud we are to see Deep-Root Farm thriving!',
       },
       choiceA: {
-        'pt-BR': 'Eu também penso em você quando acendo as lanternas da fazenda, Josélia.',
-        en: 'I think of you too whenever I light the farm lanterns, Josélia.',
+        'pt-BR': 'A família de vocês é um exemplo lindo para toda Cinzaverde, Josélia.',
+        en: 'Your family is such a wonderful inspiration for all of Cinzaverde, Josélia.',
       },
       choiceB: {
-        'pt-BR': 'Quer caminhar comigo perto do rio qualquer entardecer desses?',
-        en: 'Would you walk with me by the river some evening soon?',
+        'pt-BR': 'Qualquer dia levo frutas frescas para o jantar na Casa Fernandes!',
+        en: 'I will bring fresh farm fruit over for dinner at the Fernandes house soon!',
       },
       replyA: {
         'pt-BR':
-          'Você me deixou sem palavras, {name}... Guardarei cada palavra dessa noite no coração. Acho que já não somos apenas amigos.',
-        en: 'You left me speechless, {name}... I will treasure every word of this evening. I think we are far more than just friends now.',
+          'Obrigada de coração, {name}! Você já é oficialmente amigo(a) de honra da Família Fernandes!',
+        en: 'Thank you wholeheartedly, {name}! You are officially an honorary friend of the Fernandes Family!',
       },
       replyB: {
         'pt-BR':
-          'Com todo o meu coração! Com vagalumes sobre o rio e você ao meu lado, não existe lugar melhor em todo o vale.',
-        en: 'With all my heart! With fireflies over the river and you beside me, there is no better place in the entire valley.',
+          'Combinadíssimo! O Matheus Henrique vai adorar mostrar o kit de estetoscópio dele para você!',
+        en: 'It is a deal! Matheus Henrique will be thrilled to show you his junior stethoscope kit!',
       },
     },
     8: {
       open: {
         'pt-BR':
-          '♥ [Cena de 8 Corações] {name}, lembra da pessoa relutante que só queria quitar as dívidas e ir embora? Hoje você é o coração de Cinzaverde — e o dono do meu coração também. Se um dia trouxer o Amuleto de Compromisso com a nossa casa pronta...',
-        en: '♥ [8-Heart Scene] {name}, remember that reluctant newcomer who only wanted to pay off debts and leave? Today you are the heart of Cinzaverde—and you hold my heart too. If you ever bring the Commitment Amulet once our home is ready...',
+          '♥ [Amizade Plena · 8 Corações] {name}, lembra da pessoa cansada que chegou aqui no primeiro dia? Hoje você é um dos maiores amigos que nossa família já teve em Cinzaverde!',
+        en: '♥ [True Friendship · 8 Hearts] {name}, remember the exhausted newcomer from day one? Today you are one of the dearest friends our family has ever had in Cinzaverde!',
       },
       choiceA: {
-        'pt-BR': 'Meu lar verdadeiro é onde você estiver, Josélia. Eu amo você.',
-        en: 'My true home is wherever you are, Josélia. I love you.',
+        'pt-BR': 'Obrigado(a) por cuidar de toda a vila com tanta dedicação, Enfermeira Josélia Fernandes!',
+        en: 'Thank you for caring for the whole village with such dedication, Nurse Josélia Fernandes!',
       },
       choiceB: {
-        'pt-BR': 'Vou preparar a Casa Reformada e construir uma vida linda ao seu lado.',
-        en: 'I will prepare the Upgraded House and build a wonderful life beside you.',
+        'pt-BR': 'Sempre podem contar comigo para o que a Clínica e sua família precisarem.',
+        en: 'You can always count on me for anything the Clinic or your family needs.',
       },
       replyA: {
         'pt-BR':
-          'Eu também amo você, {name}! Quando quiser celebrar nosso casamento na Praça ou na Igreja, meu "sim" já é seu para sempre!',
-        en: 'I love you too, {name}! Whenever you are ready to celebrate our wedding at the Square or Church, my "yes" is already yours forever!',
+          'Que Deus abençoe sempre a sua colheita e o seu caminho, {name}! Amigos de verdade como você são o maior tesouro de Cinzaverde!',
+        en: 'May your harvests and path always be blessed, {name}! True friends like you are Cinzaverde’s greatest treasure!',
       },
       replyB: {
         'pt-BR':
@@ -4579,21 +4655,27 @@ export function buildHeartEventDialogue(
 }
 
 /**
- * 3 Secret Cult Infiltrators in Cinzaverde:
+ * 4 Secret Cult Infiltrators in Cinzaverde:
  * - Lucas Vento-Sul (Merchant)
  * - Prefeito Bartolomeu (Town Hall Official)
  * - Arthur Sombrio (Late-night regular)
- * STRICT RULE: Dr. Matheus ('henrique'), Mateus ('mateus'), and Nurse Josélia ('joselia')
+ * - Vitor Vasconcelos (Reserved Municipal Accountant)
+ * STRICT RULE: Dr. Matheus ('henrique'), Mateus ('mateus'), and Nurse Josélia Fernandes ('joselia')
  * are 100% OUTSIDE the cult!
  */
-export const SECRET_CULT_NPC_IDS: readonly NpcId[] = ['lucas', 'bartolomeu', 'arthur'];
+export const SECRET_CULT_NPC_IDS: readonly NpcId[] = [
+  'lucas',
+  'bartolomeu',
+  'arthur',
+  'vitor_vasconcelos',
+];
 
 export function isSecretCultNpc(npcId: NpcId): boolean {
   return SECRET_CULT_NPC_IDS.includes(npcId);
 }
 
 /**
- * Subtle behavioral clues for the 3 secret cult NPCs — they NEVER confess,
+ * Subtle behavioral clues for the 4 secret cult NPCs — they NEVER confess,
  * only losing patience abruptly before smoothing it over, or giving nervous excuses
  * when spotted alone near the sewer manhole late at night.
  */
@@ -4618,6 +4700,11 @@ export function buildSecretCultClueDialogue(
         'pt-BR':
           'Cale-se, você quebrou minha concentração— ...Perdão, {name}. A bruma perto das grades do esgoto inspira versos noturnos. Esqueça que me viu aqui.',
         en: 'Silence, you broke my focus— ...Forgive me, {name}. The mist rising from these sewer grates inspires nocturnal verses. Forget you saw me here.',
+      },
+      vitor_vasconcelos: {
+        'pt-BR':
+          'Que atrevimento é esse, {name}?! ...Ahem. Perdão. Eu estava conferindo a auditoria hidráulica dos bueiros do Largo do Relógio. Não comente com a Mônica, ela se preocupa demais.',
+        en: 'How dare you creep up like that, {name}?! ...Ahem. Pardon me. I was auditing the municipal sewer grates near Clock Square. Do not mention it to Mônica, she worries too much.',
       },
     };
     const chosen = excuses[npcId] ?? excuses.lucas!;
@@ -4708,6 +4795,18 @@ export function buildSecretCultClueDialogue(
         'pt-BR':
           'Por que as pessoas insistem em perguntar o que faço depois da meia-noite?! ...Esqueça. Apenas insônia poética.',
         en: 'Why do people keep asking what I do after midnight?! ...Forget it. Merely poetic insomnia.',
+      },
+    ],
+    vitor_vasconcelos: [
+      {
+        'pt-BR':
+          'Pare de desperdiçar meu tempo com conversa fiada, o ritual— ...Ahem! Quero dizer, o balancete trimestral não se fecha sozinho! Com licença, {name}.',
+        en: 'Stop wasting my time with idle chatter, the ritual— ...Ahem! The quarterly ledger will not balance itself! Excuse me, {name}.',
+      },
+      {
+        'pt-BR':
+          'Não me olhe assim! Todo mundo nesta praça deveria cuidar da própria vida... Perdão, {name}. Muitos impostos para calcular hoje.',
+        en: 'Do not stare at me like that! Everyone on this square should mind their own business... Forgive me, {name}. Too many tax filings today.',
       },
     ],
   };
@@ -5309,6 +5408,406 @@ export function buildValdirFourHeartSecretDialogue(): Record<string, DialogueNod
     },
   };
 }
+
+/**
+ * Bloco 4 — Rich bilingual daily & romance dialogues for all 19 new residential family members.
+ */
+export function buildFamilyResidentDialogue(
+  npcId: NpcId,
+  counter: number,
+  hearts: number,
+  isInArcade = false,
+  isInChurch = false
+): Record<string, DialogueNode> {
+  const catalog: Partial<Record<NpcId, Array<{ expression: PortraitExpression; text: Record<Language, string> }>>> = {
+    otavio_alencar: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Ora, {name}! Ver você cuidando de Raiz-Funda me faz lembrar dos tempos de ouro com seu avô Alistair Vane. Se precisar de conselhos de carpintaria, é só passar na Casa Alencar!',
+          en: 'Well hello, {name}! Seeing you tend Deep-Root Farm brings back golden memories of your grandfather Alistair Vane. Stop by the Alencar house anytime for woodworking tales!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'Dona Cecília está preparando compota de morango lá em casa, e nossa filha Marina saiu de novo com aquela câmera fotográfica atrás das flores da Bruma!',
+          en: 'Cecília is simmering strawberry jam at home, and our daughter Marina wandered off with her camera again chasing rare Mist blossoms!',
+        },
+      },
+    ],
+    cecilia_alencar: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Bom dia, {name}! O cheiro de compota de morango já tomou conta do Bairro Residencial Norte. Quando fizermos amizade de verdade, venha tomar chá lá em casa!',
+          en: 'Good day, {name}! The scent of strawberry jam fills our North Residential street. Once we get to know each other better, come inside for tea!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Aos domingos eu, Otávio e Marina nunca perdemos a Missa na Capela Católica. A fé e um bom bordado mantêm a paz no lar.',
+          en: 'On Sundays Otávio, Marina, and I never miss Mass at the Catholic Chapel. Faith and fine embroidery keep a peaceful home.',
+        },
+      },
+    ],
+    marina_alencar: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Shh, {name}, olha a luz esmeralda batendo nas pétalas! Estou catalogando a flora da Bruma no meu diário fotográfico — sua fazenda tem o solo mais fascinante do vale!',
+          en: 'Shh, {name}, look at the emerald light hitting those petals! I am documenting Mist flora in my photo diary—your farm has the most fascinating soil in the entire valley!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            hearts >= 4
+              ? 'Deixei a porta do meu estúdio lá na Casa Alencar aberta para você, {name}! Quero que veja as fotos que revelei da sua fazenda ao pôr do sol...'
+              : 'Se quiser ver meu Diário Fotográfico da Flora da Bruma um dia, {name}, vamos conversar bastante — só deixo amigos muito próximos entrarem no meu estúdio!',
+          en:
+            hearts >= 4
+              ? 'I left my studio bedroom unlocked for you at the Alencar house, {name}! I want you to see the sunset photos I developed of your farm...'
+              : 'If you want to see my Mist Flora Photo Diary someday, {name}, keep visiting—I only let my closest friends into my studio!',
+        },
+      },
+    ],
+    pastor_jonas: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': isInChurch
+            ? 'Seja muito bem-vindo(a) à Igreja Evangélica de Cinzaverde, {name}! Aqui há espaço para oração, paz e acolhimento — sem medo nem teorias malucas!'
+            : 'A paz esteja com você, {name}! Sou o Pastor Jonas Nogueira. Sei que o Irmão Valdir às vezes exagera nos panfletos, mas ele tem bom coração — e nossa igreja está sempre de portas abertas.',
+          en: isInChurch
+            ? 'Welcome warmly to Cinzaverde Evangelical Church, {name}! Here there is room for prayer, peace, and fellowship—without fear or wild conspiracies!'
+            : 'Peace be with you, {name}! I am Pastor Jonas Nogueira. I know Brother Valdir gets carried away with his flyers, yet he means well—and our church doors are always open.',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Minha esposa Ester adora ensinar as crianças do vale, e nosso filho Gabriel enche a Alameda das Lanternas de música acústica todo fim de tarde.',
+          en: 'My wife Ester loves teaching the valley’s children, and our son Gabriel fills Lantern Lane with acoustic guitar every late afternoon.',
+        },
+      },
+    ],
+    ester_nogueira: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Olá, {name}! Que bom ver alguém jovem cuidando da terra com tanto carinho. O Pedrinho, a Bia e o Matheus Henrique sempre falam da sua fazenda na sala de aula!',
+          en: 'Hello, {name}! How lovely seeing someone care for the land so thoughtfully. Pedrinho, Bia, and Matheus Henrique talk about your farm in class all the time!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'Quando ganhar confiança com a nossa família na Alameda das Lanternas, venha tomar um café conosco na Casa Nogueira!',
+          en: 'Once you get to know our family along Lantern Lane, do stop inside the Nogueira house for coffee!',
+        },
+      },
+    ],
+    gabriel_nogueira: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'E aí, {name}! Acabei de ajustar as cravelhas de um violão de cedro. A acústica de Cinzaverde ao entardecer é mágica — perfeita para compor!',
+          en: 'Hey there, {name}! Just finished tuning a cedar acoustic guitar. Cinzaverde’s acoustics at dusk are pure magic—perfect for songwriting!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            hearts >= 4
+              ? 'Ei, {name}... compus uma melodia pensando na luz da sua fazenda. Meu quarto de música na Casa Nogueira está destrancado para você ouvir quando quiser!'
+              : 'Guardo meu caderno de composições lá no quarto da Casa Nogueira. Quando a gente ficar ainda mais próximo, prometo tocar minha música favorita para você!',
+          en:
+            hearts >= 4
+              ? 'Hey, {name}... I wrote a song inspired by your farmhouse lanterns. My music room in the Nogueira house is unlocked for you whenever you want to visit!'
+              : 'I keep my songwriting notebook inside my room at the Nogueira house. Once we grow closer, I promise to play my favorite piece for you!',
+        },
+      },
+    ],
+    vitor_vasconcelos: [
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'Bom dia, {name}. Mantenha seus impostos e registros em ordem na Prefeitura — disciplina financeira evita surpresas desagradáveis.',
+          en: 'Good day, {name}. Keep your taxes and Town Hall records spotless—financial discipline prevents unpleasant surprises.',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'Minha esposa Mônica vive atrás de porcelanas antigas e Isabela escreve até de madrugada... Eu prefiro o silêncio dos números e das horas tardias.',
+          en: 'My wife Mônica hunts antique porcelain while Isabela writes past midnight... I prefer the quiet order of numbers and late hours.',
+        },
+      },
+    ],
+    monica_vasconcelos: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Que prazer revê-lo(a), {name}! Você encontrou alguma relíquia antiga na fazenda ou nas minas? Adoro ajudar o Museu de Cinzaverde a crescer!',
+          en: 'What a pleasure seeing you, {name}! Have you unearthed any vintage relics on the farm or in the mines? I love helping Cinzaverde Museum grow!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'O Vitor anda meio tenso com os livros fiscais ultimamente... ainda bem que o Pedrinho enche o Largo do Relógio de risadas toda tarde!',
+          en: 'Vitor has been rather tense over municipal ledgers lately... thankfully Pedrinho fills Clock Square with laughter every afternoon!',
+        },
+      },
+    ],
+    isabela_vasconcelos: [
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'Ah, {name}... Você surgiu através da bruma exatamente como no capítulo três do meu novo romance gótico! O Largo do Relógio é cheio de segredos.',
+          en: 'Ah, {name}... You emerged through the mist just like chapter three of my new gothic novel! Clock Square is brimming with secrets.',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            hearts >= 4
+              ? 'Abri o meu quarto literário na Casa Vasconcelos para você, {name}... mas não ria se reconhecer quem inspirou o protagonista dos meus manuscritos secretos!'
+              : 'Nunca deixo ninguém ler meus manuscritos secretos antes da hora... mas quem sabe quando nossa amizade chegar a 4 corações, {name}?',
+          en:
+            hearts >= 4
+              ? 'I unlocked my writing room at the Vasconcelos house for you, {name}... just promise not to laugh if you recognize who inspired my secret hero!'
+              : 'I never let anyone peek at my secret manuscripts early... though perhaps once we reach 4 hearts, {name}?',
+        },
+      },
+    ],
+    pedrinho_vasconcelos: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Oi, {name}!! Você já viu um slime gigante lá nas minas?! Minha irmã Isabela disse que eles brilham no escuro!',
+          en: 'Hi, {name}!! Have you seen a giant slime in the mines?! My sister Isabela says they glow in the dark!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'A professora Ester passou tarefa sobre plantas hoje! Posso ir visitar sua fazenda qualquer dia?!',
+          en: 'Teacher Ester gave us homework about plants today! Can I visit your farm sometime?!',
+        },
+      },
+    ],
+    tereza_ferraz: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Salve, {name}! Se for minerar na Pedreira Norte, observe o brilho do mármore antes de golpear com a picareta — a rocha sempre avisa onde ceder.',
+          en: 'Hello, {name}! When mining at North Quarry, study the marble grain before swinging your pickaxe—stone always tells you where it yields.',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Meu filho Cauã conhece cada trilha deste vale, e a pequena Bia vive trazendo flores silvestres para nossa casa na Estrada da Pedreira.',
+          en: 'My son Cauã knows every trail in this valley, and little Bia brings wildflowers home along Quarry Road every afternoon.',
+        },
+      },
+    ],
+    caua_ferraz: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'E aí, {name}! Vi pegadas de cervo perto da Cachoeira hoje cedo. Cuidar da fazenda respeitando os animais silvestres faz toda a diferença no vale!',
+          en: 'Hey, {name}! Spotted deer tracks near the Waterfall early today. Farming with respect for wild animals makes all the difference in this valley!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            hearts >= 4
+              ? 'Deixei meus mapas raros das trilhas abertos lá no meu quarto da Casa Ferraz para você, {name}! Qualquer dia quero te guiar até o mirante da Cachoeira.'
+              : 'Desenho mapas de trilhas escondidas no meu quarto lá na Estrada da Pedreira. Quando a gente tiver mais afinidade, te mostro cada atalho!',
+          en:
+            hearts >= 4
+              ? 'I left my rare trail maps open for you in my bedroom at the Ferraz house, {name}! Someday I want to guide you to the Waterfall overlook.'
+              : 'I sketch hidden valley maps in my bedroom on Quarry Road. Once we know each other better, I will show you every shortcut!',
+        },
+      },
+    ],
+    bia_ferraz: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Oi, {name}!! Você tem galinhas e vaquinhas na sua fazenda?! Eu adoro fazer carinho nos bichinhos e colher flores!',
+          en: 'Hi, {name}!! Do you have chickens and cows on your farm?! I love petting animals and picking wildflowers!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'O cãozinho caramelo abanou o rabo para mim hoje! Eu e o Cauã demos um petisco para ele!',
+          en: 'The caramel puppy wagged its tail at me today! Cauã and I gave him a treat!',
+        },
+      },
+    ],
+    raimundo_moreira: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Bons ventos, {name}! A maré hoje está ótima para pescar no cais. Eu e minha esposa Lúcia moramos logo ali na Vila do Cais — passe lá quando quiser ouvir histórias do mar!',
+          en: 'Fair winds, {name}! Today’s tide is prime for pier fishing. My wife Lúcia and I live right here in Pier Village—stop by anytime for sea stories!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Aos domingos nossa família toda sobe até a Igreja Evangélica. Agradecer pela pesca e pela família mantém o coração leve!',
+          en: 'Every Sunday our whole family heads up to the Evangelical Church. Giving thanks for the catch and for family keeps the heart steady!',
+        },
+      },
+    ],
+    lucia_moreira: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Olá, querido(a) {name}! Acabei de tirar um lote de vasos de cerâmica do forno e remendar as redes do Seu Raimundo. A brisa da praia inspira qualquer artista!',
+          en: 'Hello, dear {name}! Just pulled fresh ceramic vases from the kiln and mended Raimundo’s fishing nets. The sea breeze inspires every artist!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Nossa filha Tainá passa horas estudando os peixes luminosos da Ilha da Bruma — tem um orgulho imenso de proteger essas águas!',
+          en: 'Our daughter Tainá spends hours studying the glowing fish near Mist Island—she takes such pride in protecting these waters!',
+        },
+      },
+    ],
+    taina_moreira: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Oi, {name}! Estava coletando amostras da foz do rio — os cardumes perto da Ilha da Bruma brilham quando a água está limpa! A agricultura sustentável ajuda muito o mar.',
+          en: 'Hi, {name}! Just gathering water samples at the river mouth—the schools near Mist Island glow brightest when the water stays clean! Sustainable farming helps the sea so much.',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            hearts >= 4
+              ? 'Destranquei meu quarto-laboratório lá na Casa Moreira para você, {name}! Vai lá ver minhas anotações da Ilha da Bruma — e quem sabe a gente não vê o pôr do sol no cais?'
+              : 'Montei um pequeno laboratório marinho no meu quarto lá na Vila do Cais. Quando ficarmos bem amigos, te convido para conferir minhas descobertas!',
+          en:
+            hearts >= 4
+              ? 'I unlocked my marine lab bedroom at the Moreira house for you, {name}! Go check out my Mist Island notes—and maybe watch sunset on the pier with me?'
+              : 'I set up a little marine lab in my bedroom at Pier Village. Once we are close friends, I will invite you in to see my discoveries!',
+        },
+      },
+    ],
+    rildo_fernandes: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Fala, {name}! Acabei de encerrar mais uma aula de informática EAD para minha turma da Capital. Morar aqui em Cinzaverde com a Josélia e nossos filhos foi a melhor escolha da minha vida!',
+          en: 'Hey, {name}! Just wrapped up another online IT class for my students in the Capital. Living here in Cinzaverde with Josélia and our boys was the best choice of my life!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'No fim da tarde sempre dou uma volta pela Praça esperando a Josélia sair da Clínica — o Samuel fica no Fliperama e o Matheus Henrique quer examinar todo mundo de estetoscópio!',
+          en: 'Late afternoons I stroll around the Square waiting for Josélia to finish at the Clinic—Samuel camps out at the Arcade while Matheus Henrique wants to check everyone’s heartbeat!',
+        },
+      },
+    ],
+    samuel_fernandes: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': isInArcade
+            ? 'E aí, {name}!! Chegou na hora certa no Pixel & Vapor! Acabei de quase bater o recorde da máquina retrô — já tentou pegar uma pelúcia rara na garra mecânica?!'
+            : 'Fala, {name}! Assim que termino a tarefa que meu pai Rildo passa, corro direto pro Fliperama Pixel & Vapor! Cola lá à tarde pra disputar os minigames!',
+          en: isInArcade
+            ? 'Yo, {name}!! Right on time at Pixel & Steam! I almost broke the retro cabinet high score—have you tried winning a rare plushie from the claw machine yet?!'
+            : 'Hey, {name}! As soon as I finish the study tasks my dad Rildo sets, I sprint straight to Pixel & Steam Arcade! Drop by in the afternoon for minigames!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Minha mãe, a Enfermeira Josélia, sempre fala pra eu não ficar até tarde nos jogos... mas quando o placar pisca com novo recorde é impossível parar! Haha!',
+          en: 'My mom, Nurse Josélia, always tells me not to stay late at the cabinets... yet when the scoreboard flashes a new high score you just cannot stop! Haha!',
+        },
+      },
+    ],
+    matheus_henrique: [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Oi, {name}!! Quando eu crescer vou ser médico que nem a minha mamãe Josélia e o tio Dr. Matheus! Deixa eu ouvir seu coração com meu estetoscópio... tum-tum, tá fortão!',
+          en: 'Hi, {name}!! When I grow up I am going to be a doctor just like my mom Josélia and Dr. Matheus! Let me listen to your heartbeat with my stethoscope... thump-thump, super strong!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Você comeu frutas e bebeu água hoje, {name}?! Meu papai Rildo disse que fazendeiro saudável colhe o dobro de morangos!',
+          en: 'Did you eat fruit and drink water today, {name}?! My dad Rildo says healthy farmers harvest twice as many strawberries!',
+        },
+      },
+    ],
+  };
+
+  const list = catalog[npcId];
+  const picked = list
+    ? list[counter % list.length]
+    : {
+        expression: 'happy' as PortraitExpression,
+        text: {
+          'pt-BR': 'Olá, {name}! Que dia bonito em Cinzaverde!',
+          en: 'Hello, {name}! What a lovely day in Cinzaverde!',
+        },
+      };
+
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: npcId,
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Narrative inspection dialogue for exclusive diaries/objects inside unlocked 4-heart family bedrooms.
+ */
+export function buildFamilyBedroomDiaryDialogue(
+  ownerNpcId: NpcId,
+  objectName: Record<Language, string>,
+  diaryExcerpt: Record<Language, string>
+): Record<string, DialogueNode> {
+  return {
+    inspect: {
+      id: 'inspect',
+      speakerId: ownerNpcId,
+      expression: 'happy',
+      text: {
+        'pt-BR': `✦ [${objectName['pt-BR']}] ${diaryExcerpt['pt-BR']}`,
+        en: `✦ [${objectName.en}] ${diaryExcerpt.en}`,
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
 
 
 

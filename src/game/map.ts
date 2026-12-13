@@ -5,12 +5,21 @@ import type { FurnitureId, ShopId } from '../data/shops';
 import type { ExpansionKey, UnlockedExpansions } from '../equipment';
 import {
   BuildingDoorZone,
+  FamilyInteriorMapId,
   getInteriorDefinition,
   getInteriorExitMatRect,
   INTERIOR_DEFINITIONS,
+  isFamilyInterior,
   isInteriorMap,
+  isInteriorOpenAt,
 } from '../interiors';
-import { NpcId } from '../relationships';
+import {
+  canNpcEnterChurch,
+  CharacterAgeGroup,
+  FAMILY_HOUSES_METADATA,
+  NpcId,
+} from '../relationships';
+import type { WeatherId } from '../time';
 import type { GymActivityId } from './characterStats';
 import { InteriorMapId, Language, MapId, OwnedPetState, Rect, WORLD } from './config';
 import type { ItemId } from './farming';
@@ -197,7 +206,34 @@ export type PropKind =
   | 'portao-pentagrama'
   | 'igreja-evangelica'
   | 'cult-hooded-figure'
-  | 'valdir';
+  | 'valdir'
+  | 'house-tv'
+  // Bloco 4: 6 Residential Family Houses & 19 Family Residents
+  | 'casa-alencar'
+  | 'casa-nogueira'
+  | 'casa-vasconcelos'
+  | 'casa-ferraz'
+  | 'casa-moreira'
+  | 'casa-fernandes'
+  | 'otavio_alencar'
+  | 'cecilia_alencar'
+  | 'marina_alencar'
+  | 'pastor_jonas'
+  | 'ester_nogueira'
+  | 'gabriel_nogueira'
+  | 'vitor_vasconcelos'
+  | 'monica_vasconcelos'
+  | 'isabela_vasconcelos'
+  | 'pedrinho_vasconcelos'
+  | 'tereza_ferraz'
+  | 'caua_ferraz'
+  | 'bia_ferraz'
+  | 'raimundo_moreira'
+  | 'lucia_moreira'
+  | 'taina_moreira'
+  | 'rildo_fernandes'
+  | 'samuel_fernandes'
+  | 'matheus_henrique';
 
 export interface WorldArrowEntity {
   id: number;
@@ -221,6 +257,8 @@ export interface WorldProp {
   variant?: number;
   blueprintId?: FarmBlueprintId;
   treeStyle?: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress';
+  /** 1=sapling/bush, 2=small, 3=medium, 4=mature full tree (only stage 4 bears fruit) */
+  treeGrowthStage?: 1 | 2 | 3 | 4;
   harvestKind?: 'berries' | 'pinecone' | 'apple' | 'swamp_mushroom';
   harvested?: boolean;
   regrowDaysLeft?: number;
@@ -266,7 +304,26 @@ export interface NpcEntity {
     | 'npcBentoName'
     | 'npcVesperaName'
     | 'npcMarcosName'
-    | 'npcValdirName';
+    | 'npcValdirName'
+    | 'npcOtavioName'
+    | 'npcCeciliaName'
+    | 'npcMarinaName'
+    | 'npcPastorJonasName'
+    | 'npcEsterName'
+    | 'npcGabrielName'
+    | 'npcVitorName'
+    | 'npcMonicaName'
+    | 'npcIsabelaName'
+    | 'npcPedrinhoName'
+    | 'npcTerezaName'
+    | 'npcCauaName'
+    | 'npcBiaName'
+    | 'npcRaimundoName'
+    | 'npcLuciaName'
+    | 'npcTainaName'
+    | 'npcRildoName'
+    | 'npcSamuelName'
+    | 'npcMatheusHenriqueName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -291,7 +348,26 @@ export interface NpcEntity {
     | 'npcBentoTitle'
     | 'npcVesperaTitle'
     | 'npcMarcosTitle'
-    | 'npcValdirTitle';
+    | 'npcValdirTitle'
+    | 'npcOtavioTitle'
+    | 'npcCeciliaTitle'
+    | 'npcMarinaTitle'
+    | 'npcPastorJonasTitle'
+    | 'npcEsterTitle'
+    | 'npcGabrielTitle'
+    | 'npcVitorTitle'
+    | 'npcMonicaTitle'
+    | 'npcIsabelaTitle'
+    | 'npcPedrinhoTitle'
+    | 'npcTerezaTitle'
+    | 'npcCauaTitle'
+    | 'npcBiaTitle'
+    | 'npcRaimundoTitle'
+    | 'npcLuciaTitle'
+    | 'npcTainaTitle'
+    | 'npcRildoTitle'
+    | 'npcSamuelTitle'
+    | 'npcMatheusHenriqueTitle';
   x: number;
   y: number;
   homeX: number;
@@ -444,7 +520,13 @@ export type AnimalSpecies =
   | 'corvo'
   | 'sapo'
   | 'jacare'
-  | 'garca';
+  | 'garca'
+  | 'raposa'
+  | 'esquilo'
+  | 'passaro_azul'
+  | 'pato_rio'
+  | 'gato_vila'
+  | 'cao_caramelo';
 
 export type AnimalRole = 'pet' | 'mount' | 'livestock' | 'wildlife';
 
@@ -454,6 +536,10 @@ export interface WorldAnimalEntity {
   role: AnimalRole;
   assetKey: AssetKey;
   sheetAssetKey?: AssetKey;
+  /** True for single-frame HD fauna PNGs drawn facing LEFT natively (flipped when moving right) */
+  spriteFacesLeft?: boolean;
+  /** True when wild/urban fauna shelter during rain, storm, or night */
+  shelteredHidden?: boolean;
   names: Record<Language, string>;
   x: number;
   y: number;
@@ -526,7 +612,7 @@ export interface HostileCreatureEntity {
   defeated: boolean;
 }
 
-const ANIMAL_SHEET_KEYS: Record<AnimalSpecies, AssetKey> = {
+const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
   galinha: 'animalGalinhaSheet',
   vaca: 'animalVacaSheet',
   ovelha: 'animalOvelhaSheet',
@@ -552,6 +638,8 @@ export interface TownCitizenEntity {
   sheetKey: AssetKey;
   portraitNpcId: NpcId;
   portraitAssetKey?: AssetKey;
+  /** Uniform sprite scale group: 'adult' (1.0), 'teen' (0.85), 'child' (0.70) */
+  ageGroup?: CharacterAgeGroup;
   tintHex: string;
   x: number;
   y: number;
@@ -609,8 +697,11 @@ export class GameMap {
   public beehiveZone: ZonePoint | null = null;
   public bedZone: ZonePoint | null = null;
   public wardrobeZone: ZonePoint | null = null;
+  public tvZone: ZonePoint | null = null;
   public chestZones: ZonePoint[] = [];
   public fireplaceZone: ZonePoint | null = null;
+  public felledTreeIds: Set<string> = new Set();
+  public stumpTreeIds: Set<string> = new Set();
   public kitchenStoveZone: ZonePoint | null = null;
   public plushieShelfZone: ZonePoint | null = null;
   public nurseryCribZone: ZonePoint | null = null;
@@ -691,6 +782,24 @@ export class GameMap {
   public arcadeClawZone: ZonePoint | null = null;
   public arcadePrizeZone: ZonePoint | null = null;
 
+  /** Bloco 4: Locked upper bedrooms inside the 6 family residential interiors (unlock at 4♥ with owner) */
+  public familyBedroomDoors: Array<{
+    id: 'left' | 'right';
+    ownerNpcId: NpcId;
+    requiredHearts: number;
+    doorX: number;
+    doorY: number;
+    radius: number;
+    blockerCollider: Rect;
+    unlocked: boolean;
+    objectX: number;
+    objectY: number;
+    objectRadius: number;
+    roomTitle: Record<Language, string>;
+    objectName: Record<Language, string>;
+    diaryExcerpt: Record<Language, string>;
+  }> = [];
+
   // Map transition exit trigger boxes
   public eastExitZone: Rect | null = null;
   public westExitZone: Rect | null = null;
@@ -764,6 +873,8 @@ export class GameMap {
       this.buildCultHallInterior();
     } else if (mapId === 'interior_evangelical_church') {
       this.buildEvangelicalChurchInterior();
+    } else if (isFamilyInterior(mapId)) {
+      this.buildFamilyHouseInterior(mapId);
     } else if (mapId === 'church') {
       this.buildChurchSquare();
     } else if (mapId === 'gym') {
@@ -1427,10 +1538,14 @@ export class GameMap {
     // Rear herb garden path behind Dona Clara's Bakery (cols 19..27, rows 3..5) -> Card #04!
     this.fillRectTiles(19, 3, 9, 3, TileType.Cobblestone);
     this.fillRectTiles(26, 6, 2, 5, TileType.Cobblestone);
-    // Expanded Southern Town Promenade & Botanical Park paths (rows 18..29)
+    // Expanded Southern Town Promenade & Botanical Park paths (rows 18..29) — cohesive urbanism linking blocks & pier!
     this.fillRectTiles(6, 20, 34, 2, TileType.Cobblestone);
     this.fillRectTiles(34, 12, 2, 15, TileType.Cobblestone);
     this.fillRectTiles(14, 25, 25, 2, TileType.Cobblestone);
+    // Cross-block sidewalks linking Pet Shop, Marcos's Workshop, Central Bandstand & River Pier
+    this.fillRectTiles(5, 17, 2, 7, TileType.Cobblestone);
+    this.fillRectTiles(24, 17, 2, 8, TileType.Cobblestone);
+    this.fillRectTiles(36, 19, 5, 2, TileType.Cobblestone);
     // Southeast trail along the riverbank heading directly to Mist Swamp (cols 36..38, rows 27..33)
     this.fillRectTiles(36, 27, 3, 7, TileType.Cobblestone);
     // Stage 2C: Continuous Navigable East River flowing north -> south along the east edge (cols 42..46)
@@ -2176,21 +2291,88 @@ export class GameMap {
     // Lush dense choppable & harvestable fruit/pine trees flanking Square parks and riverbank!
     this.addTree(30 * T, 5 * T, 0, true, 'apple');
     this.addTree(39 * T, 5 * T, 1, true, 'pinecone');
-    this.addTree(6 * T, 25 * T, 2, true, 'apple');
-    this.addTree(9 * T, 28 * T, 0, true, 'oak');
-    this.addTree(19 * T, 28 * T, 1, true, 'apple');
-    this.addTree(25 * T, 29 * T, 2, true, 'pinecone');
+    this.addTree(4 * T, 25 * T, 2, true, 'apple');
     this.addTree(32 * T, 28 * T, 0, true, 'oak');
     this.addTree(39 * T, 19 * T, 1, true, 'pinecone');
     this.addTree(40 * T, 28 * T, 2, true, 'apple');
-    this.addTree(3 * T, 26 * T, 0, true, 'pine');
-    this.addTree(4 * T, 28 * T, 1, true, 'oak');
+    this.addTree(3 * T, 28 * T, 0, true, 'pine');
 
     // Reachable harvestable Berry Bushes in Square park corners
-    this.addDenseBush(8 * T + 8, 25 * T + 8, 0, true, true);
-    this.addDenseBush(24 * T + 8, 28 * T + 6, 1, true, true);
+    this.addDenseBush(5 * T + 8, 27 * T + 8, 0, true, true);
+    this.addDenseBush(27 * T + 8, 28 * T + 6, 1, true, true);
     this.addDenseBush(39 * T + 4, 18 * T + 12, 0, true, true);
     this.addRock(3 * T + 6, 16 * T + 16, 0);
+
+    // ===== Bloco 4: 2 Residential Family Houses in Cinzaverde Square =====
+    // 1) Casa da Família Fernandes — Rua da Clínica (cols 7..12, rows 25.2..29.3)
+    this.fillRectTiles(6, 24, 8, 7, TileType.Cobblestone);
+    const fernX = 7 * T;
+    const fernY = 25.2 * T;
+    const fernW = 5 * T;
+    const fernH = 4.1 * T;
+    this.props.push({
+      id: 'building-casa-fernandes',
+      kind: 'casa-fernandes',
+      x: fernX,
+      y: fernY,
+      w: fernW,
+      h: fernH,
+      sortY: fernY + fernH - 4,
+    });
+    this.colliders.push({ x: fernX + 10, y: fernY + 42, w: fernW - 20, h: fernH - 46 });
+    this.doors.push({
+      id: 'door-casa-fernandes',
+      targetMap: 'interior_casa_fernandes',
+      x: 9.5 * T,
+      y: 29.4 * T,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_casa_fernandes.names,
+    });
+    this.lights.push({
+      x: fernX + fernW * 0.5,
+      y: fernY + fernH - 14,
+      radius: 86,
+      color: 'lamp',
+      intensity: 0.68,
+      flickerSpeed: 2.0,
+      phase: 0.8,
+      nightOnly: true,
+    });
+
+    // 2) Casa da Família Vasconcelos — Largo do Relógio (cols 20..25, rows 25.2..29.3)
+    this.fillRectTiles(19, 24, 8, 7, TileType.Cobblestone);
+    const vascX = 20 * T;
+    const vascY = 25.2 * T;
+    const vascW = 5 * T;
+    const vascH = 4.1 * T;
+    this.props.push({
+      id: 'building-casa-vasconcelos',
+      kind: 'casa-vasconcelos',
+      x: vascX,
+      y: vascY,
+      w: vascW,
+      h: vascH,
+      sortY: vascY + vascH - 4,
+    });
+    this.colliders.push({ x: vascX + 10, y: vascY + 42, w: vascW - 20, h: vascH - 46 });
+    this.doors.push({
+      id: 'door-casa-vasconcelos',
+      targetMap: 'interior_casa_vasconcelos',
+      x: 22.5 * T,
+      y: 29.4 * T,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_casa_vasconcelos.names,
+    });
+    this.lights.push({
+      x: vascX + vascW * 0.5,
+      y: vascY + vascH - 14,
+      radius: 86,
+      color: 'lamp',
+      intensity: 0.66,
+      flickerSpeed: 1.9,
+      phase: 1.6,
+      nightOnly: true,
+    });
 
     // Stage 2C: Jardineiro Bento (unique NPC with bento_sheet.png) tending the Square botanical garden!
     this.addNpcEntity(
@@ -2199,23 +2381,189 @@ export class GameMap {
       'bento',
       'npcBentoName',
       'npcBentoTitle',
-      21 * T,
+      17 * T,
       25 * T + 12,
       {
         patrolSpeed: 24,
         patrolWaypoints: [
+          { x: 15 * T, y: 25 * T + 16 },
           { x: 18 * T, y: 25 * T + 16 },
-          { x: 26 * T, y: 25 * T + 16 },
-          { x: 34 * T, y: 25 * T + 16 },
+          { x: 28 * T, y: 25 * T + 16 },
           { x: 34 * T, y: 21 * T },
+        ],
+      }
+    );
+
+    // ===== Bloco 4: Outdoor Square Routines for Residential Family NPCs =====
+    // Rildo Fernandes (strolls Square late afternoon after EAD work hours)
+    this.addNpcEntity(
+      'npc-rildo-sq',
+      'rildo_fernandes',
+      'rildo_fernandes',
+      'npcRildoName',
+      'npcRildoTitle',
+      11.5 * T,
+      24.4 * T,
+      {
+        patrolSpeed: 24,
+        patrolWaypoints: [
+          { x: 11.5 * T, y: 24.4 * T },
+          { x: 16.5 * T, y: 24.4 * T },
+          { x: 15.5 * T, y: 17.5 * T },
+        ],
+      }
+    );
+    // Samuel Fernandes (hangs around Square before 13:00; inside Arcade 13:00–20:30)
+    this.addNpcEntity(
+      'npc-samuel-sq',
+      'samuel_fernandes',
+      'samuel_fernandes',
+      'npcSamuelName',
+      'npcSamuelTitle',
+      17.2 * T,
+      24.2 * T,
+      {
+        patrolSpeed: 28,
+        patrolWaypoints: [
+          { x: 17.2 * T, y: 24.2 * T },
+          { x: 13.8 * T, y: 24.2 * T },
+          { x: 18.5 * T, y: 24.4 * T },
+        ],
+      }
+    );
+    // Matheus Henrique Fernandes (7yo child, 0.70 scale, strolls near Clinic & Square)
+    this.addNpcEntity(
+      'npc-matheus-henrique-sq',
+      'matheus_henrique',
+      'matheus_henrique',
+      'npcMatheusHenriqueName',
+      'npcMatheusHenriqueTitle',
+      9.8 * T,
+      24.2 * T,
+      {
+        patrolSpeed: 26,
+        patrolWaypoints: [
+          { x: 9.8 * T, y: 24.2 * T },
+          { x: 13.0 * T, y: 24.2 * T },
+          { x: 12.2 * T, y: 30.0 * T },
+        ],
+      }
+    );
+    // Vitor Vasconcelos (municipal accountant; secret cult infiltrator who lurks near manhole at night)
+    this.addNpcEntity(
+      'npc-vitor-sq',
+      'vitor_vasconcelos',
+      'vitor_vasconcelos',
+      'npcVitorName',
+      'npcVitorTitle',
+      24.5 * T,
+      30.0 * T,
+      {
+        patrolSpeed: 22,
+        patrolWaypoints: [
+          { x: 24.5 * T, y: 30.0 * T },
+          { x: 28.5 * T, y: 26.0 * T },
+          { x: 33.8 * T, y: 25.5 * T },
+        ],
+      }
+    );
+    // Mônica Vasconcelos (antiques collector near Clock Square)
+    this.addNpcEntity(
+      'npc-monica-sq',
+      'monica_vasconcelos',
+      'monica_vasconcelos',
+      'npcMonicaName',
+      'npcMonicaTitle',
+      19.8 * T,
+      30.0 * T,
+      {
+        patrolSpeed: 21,
+        patrolWaypoints: [
+          { x: 19.8 * T, y: 30.0 * T },
+          { x: 16.5 * T, y: 29.8 * T },
+          { x: 16.5 * T, y: 24.8 * T },
+        ],
+      }
+    );
+    // Isabela Vasconcelos (Romanceable gothic novelist near Clock Square & Riverbank)
+    this.addNpcEntity(
+      'npc-isabela-sq',
+      'isabela_vasconcelos',
+      'isabela_vasconcelos',
+      'npcIsabelaName',
+      'npcIsabelaTitle',
+      33.5 * T,
+      15.5 * T,
+      {
+        patrolSpeed: 23,
+        patrolWaypoints: [
+          { x: 33.5 * T, y: 15.5 * T },
+          { x: 34.5 * T, y: 21.5 * T },
+          { x: 38.5 * T, y: 20.5 * T },
+        ],
+      }
+    );
+    // Pedrinho Vasconcelos (8yo child, 0.70 scale, plays near Central Square fountain/gazebo)
+    this.addNpcEntity(
+      'npc-pedrinho-sq',
+      'pedrinho_vasconcelos',
+      'pedrinho_vasconcelos',
+      'npcPedrinhoName',
+      'npcPedrinhoTitle',
+      15.5 * T,
+      15.8 * T,
+      {
+        patrolSpeed: 30,
+        patrolWaypoints: [
+          { x: 13.5 * T, y: 15.8 * T },
+          { x: 18.0 * T, y: 15.8 * T },
+          { x: 18.0 * T, y: 12.2 * T },
+          { x: 13.5 * T, y: 12.2 * T },
+        ],
+      }
+    );
+    // Marina Alencar (Romanceable botanist photographing Mist flora around Square)
+    this.addNpcEntity(
+      'npc-marina-sq',
+      'marina_alencar',
+      'marina_alencar',
+      'npcMarinaName',
+      'npcMarinaTitle',
+      21.5 * T,
+      11.5 * T,
+      {
+        patrolSpeed: 23,
+        patrolWaypoints: [
+          { x: 19.5 * T, y: 11.5 * T },
+          { x: 26.5 * T, y: 11.5 * T },
+          { x: 26.5 * T, y: 15.2 * T },
+        ],
+      }
+    );
+    // Cauã Ferraz (Romanceable trail guide patrolling Square west park & woods trail)
+    this.addNpcEntity(
+      'npc-caua-sq',
+      'caua_ferraz',
+      'caua_ferraz',
+      'npcCauaName',
+      'npcCauaTitle',
+      9.2 * T,
+      15.2 * T,
+      {
+        patrolSpeed: 27,
+        patrolWaypoints: [
+          { x: 8.2 * T, y: 15.2 * T },
+          { x: 14.5 * T, y: 15.2 * T },
+          { x: 14.5 * T, y: 11.2 * T },
         ],
       }
     );
 
     // Welcome NPCs (Bartolomeu, Dona Clara, Beatriz, Lucas & Helena) begin outdoors near their buildings
     this.syncSquareWelcomeNpcs(new Set());
-    // Populate unique non-cloned Town Citizen Clarice strolling Cinzaverde Square
+    // Populate unique non-cloned Town Citizens & Urban Fauna strolling Cinzaverde Square
     this.populateSquareCitizens();
+    this.populateSquareAnimals();
   }
 
   private getSquareWelcomeConfig(npcId: NpcId): {
@@ -2626,9 +2974,21 @@ export class GameMap {
     });
     this.wardrobeZone = { x: 221, y: 158, radius: 52 };
 
+    // Farmhouse Interactive TV (tv_casa_fazenda.png) — 4 daily channels (Weather, Seasons, Fitness, Almanac)
+    this.props.push({
+      id: 'house-tv',
+      kind: 'house-tv',
+      x: 396,
+      y: 98,
+      w: 48,
+      h: 52,
+      sortY: 148,
+    });
+    this.tvZone = { x: 420, y: 160, radius: 48 };
+
     // Invisible 36-Slot Chest prompt zones aligned to the upper-right and bottom-left painted chests
     this.chestZones = [
-      { x: 474, y: 166, radius: 54 },
+      { x: 478, y: 166, radius: 50 },
       { x: 228, y: 266, radius: 52 },
     ];
 
@@ -2681,8 +3041,8 @@ export class GameMap {
       { x: 64, y: 230, w: 104, h: 54 }
     );
 
-    // Reposition Farmhouse Wardrobe neatly beside the upgraded Master Bedroom
-    this.props = this.props.filter((p) => p.id !== 'house-wardrobe');
+    // Reposition Farmhouse Wardrobe & TV neatly inside the upgraded Farmhouse
+    this.props = this.props.filter((p) => p.id !== 'house-wardrobe' && p.id !== 'house-tv');
     this.props.push({
       id: 'house-wardrobe',
       kind: 'house-wardrobe',
@@ -2694,6 +3054,17 @@ export class GameMap {
     });
     this.wardrobeZone = { x: 422, y: 162, radius: 54 };
 
+    this.props.push({
+      id: 'house-tv',
+      kind: 'house-tv',
+      x: 204,
+      y: 98,
+      w: 48,
+      h: 52,
+      sortY: 150,
+    });
+    this.tvZone = { x: 228, y: 162, radius: 48 };
+
     // Interactive Zones for Upgraded Farmhouse
     this.kitchenStoveZone = { x: 134, y: 174, radius: 66 };
     this.fireplaceZone = { x: 134, y: 174, radius: 66 };
@@ -2701,7 +3072,7 @@ export class GameMap {
     this.bedZone = { x: 446, y: 192, radius: 68 };
     this.nurseryCribZone = { x: 472, y: 256, radius: 64 };
     this.chestZones = [
-      { x: 218, y: 164, radius: 52 },
+      { x: 266, y: 170, radius: 44 },
       { x: 178, y: 266, radius: 52 },
     ];
 
@@ -2829,6 +3200,25 @@ export class GameMap {
       { x: 468, y: 204, radius: 115, color: 'lamp', intensity: 0.34, flickerSpeed: 1.6, phase: 1.7 }
     );
 
+    // Pastor Jonas Nogueira — Serene Evangelical Church leader beside the wooden pulpit
+    this.addNpcEntity(
+      'npc-pastor-jonas-church',
+      'pastor_jonas',
+      'pastor_jonas',
+      'npcPastorJonasName',
+      'npcPastorJonasTitle',
+      388,
+      154,
+      {
+        interactRadius: 68,
+        patrolSpeed: 12,
+        patrolWaypoints: [
+          { x: 388, y: 154 },
+          { x: 364, y: 162 },
+        ],
+      }
+    );
+
     // Pre-register Brother Valdir inside Evangelical Church (morning pamphlet prep & evening/post-tantrum prayer)
     this.addNpcEntity(
       'npc-valdir-church',
@@ -2847,6 +3237,190 @@ export class GameMap {
         ],
       }
     );
+  }
+
+  /**
+   * Bloco 4: Builds any of the 6 family residential interiors using interior_casa_familia.jpg (640x360).
+   * Features a central living/kitchen/dining room plus 2 upper locked bedrooms (unlock at 4♥ with owner),
+   * each containing an interactive exclusive narrative diary/object!
+   */
+  private buildFamilyHouseInterior(interiorId: FamilyInteriorMapId): void {
+    this.setupInteriorShell(interiorId, { left: 46, right: 594, top: 82, bottom: 322 });
+    const meta = FAMILY_HOUSES_METADATA[interiorId];
+
+    // Structural walls aligned precisely to interior_casa_familia.jpg (640x360)
+    this.colliders.push(
+      // Upper-left & upper-right dark voids above kitchen & dining room
+      { x: 0, y: 0, w: 128, h: 160 },
+      { x: 514, y: 0, w: 130, h: 160 },
+      // Vertical partition between Top-Left and Top-Right bedrooms
+      { x: 312, y: 50, w: 16, h: 112 },
+      // Horizontal dividing wall between Upper Bedrooms & Lower Hall (gaps at x=204..242 and x=442..480 for bedroom doors!)
+      { x: 46, y: 152, w: 158, h: 70 },
+      { x: 242, y: 152, w: 200, h: 72 },
+      { x: 480, y: 152, w: 118, h: 70 },
+      // Vertical partition between Kitchen & Living Room (open doorway y=260..322)
+      { x: 160, y: 152, w: 14, h: 108 },
+      // Kitchen stove & counter colliders
+      { x: 46, y: 196, w: 34, h: 124 },
+      { x: 76, y: 196, w: 84, h: 34 },
+      // Living room coffee table
+      { x: 252, y: 266, w: 46, h: 22 },
+      // Dining room table
+      { x: 478, y: 256, w: 84, h: 36 },
+      // Top-left bedroom bed
+      { x: 132, y: 80, w: 58, h: 52 },
+      // Top-right bedroom bed
+      { x: 432, y: 74, w: 56, h: 64 }
+    );
+
+    // 2 Upper Locked Bedroom Doors (locked until 4♥ with bedroom owner)
+    const [leftBed, rightBed] = meta.bedrooms;
+    const leftBlocker: Rect = { x: 204, y: 154, w: 38, h: 68 };
+    const rightBlocker: Rect = { x: 442, y: 154, w: 38, h: 68 };
+    this.colliders.push(leftBlocker, rightBlocker);
+    this.familyBedroomDoors = [
+      {
+        id: 'left',
+        ownerNpcId: leftBed.ownerNpcId,
+        requiredHearts: leftBed.requiredHearts,
+        doorX: 223,
+        doorY: 224,
+        radius: 44,
+        blockerCollider: leftBlocker,
+        unlocked: false,
+        objectX: 286,
+        objectY: 128,
+        objectRadius: 46,
+        roomTitle: leftBed.roomTitle,
+        objectName: leftBed.objectName,
+        diaryExcerpt: leftBed.diaryExcerpt,
+      },
+      {
+        id: 'right',
+        ownerNpcId: rightBed.ownerNpcId,
+        requiredHearts: rightBed.requiredHearts,
+        doorX: 461,
+        doorY: 224,
+        radius: 44,
+        blockerCollider: rightBlocker,
+        unlocked: false,
+        objectX: 374,
+        objectY: 112,
+        objectRadius: 46,
+        roomTitle: rightBed.roomTitle,
+        objectName: rightBed.objectName,
+        diaryExcerpt: rightBed.diaryExcerpt,
+      },
+    ];
+
+    // Warm fireplace & lantern lighting
+    this.lights.push(
+      { x: 384, y: 214, radius: 135, color: 'lamp', intensity: 0.56, flickerSpeed: 3.1, phase: 0.4 },
+      { x: 110, y: 206, radius: 96, color: 'lamp', intensity: 0.36, flickerSpeed: 2.0, phase: 1.2 },
+      { x: 520, y: 244, radius: 108, color: 'lamp', intensity: 0.4, flickerSpeed: 1.8, phase: 2.1 }
+    );
+
+    // Spawn family residents comfortably inside their living room / kitchen / dining area
+    const npcNameMap: Partial<Record<NpcId, { prop: PropKind; nameKey: NpcEntity['nameKey']; titleKey: NpcEntity['titleKey'] }>> = {
+      otavio_alencar: { prop: 'otavio_alencar', nameKey: 'npcOtavioName', titleKey: 'npcOtavioTitle' },
+      cecilia_alencar: { prop: 'cecilia_alencar', nameKey: 'npcCeciliaName', titleKey: 'npcCeciliaTitle' },
+      marina_alencar: { prop: 'marina_alencar', nameKey: 'npcMarinaName', titleKey: 'npcMarinaTitle' },
+      pastor_jonas: { prop: 'pastor_jonas', nameKey: 'npcPastorJonasName', titleKey: 'npcPastorJonasTitle' },
+      ester_nogueira: { prop: 'ester_nogueira', nameKey: 'npcEsterName', titleKey: 'npcEsterTitle' },
+      gabriel_nogueira: { prop: 'gabriel_nogueira', nameKey: 'npcGabrielName', titleKey: 'npcGabrielTitle' },
+      vitor_vasconcelos: { prop: 'vitor_vasconcelos', nameKey: 'npcVitorName', titleKey: 'npcVitorTitle' },
+      monica_vasconcelos: { prop: 'monica_vasconcelos', nameKey: 'npcMonicaName', titleKey: 'npcMonicaTitle' },
+      isabela_vasconcelos: { prop: 'isabela_vasconcelos', nameKey: 'npcIsabelaName', titleKey: 'npcIsabelaTitle' },
+      pedrinho_vasconcelos: { prop: 'pedrinho_vasconcelos', nameKey: 'npcPedrinhoName', titleKey: 'npcPedrinhoTitle' },
+      tereza_ferraz: { prop: 'tereza_ferraz', nameKey: 'npcTerezaName', titleKey: 'npcTerezaTitle' },
+      caua_ferraz: { prop: 'caua_ferraz', nameKey: 'npcCauaName', titleKey: 'npcCauaTitle' },
+      bia_ferraz: { prop: 'bia_ferraz', nameKey: 'npcBiaName', titleKey: 'npcBiaTitle' },
+      raimundo_moreira: { prop: 'raimundo_moreira', nameKey: 'npcRaimundoName', titleKey: 'npcRaimundoTitle' },
+      lucia_moreira: { prop: 'lucia_moreira', nameKey: 'npcLuciaName', titleKey: 'npcLuciaTitle' },
+      taina_moreira: { prop: 'taina_moreira', nameKey: 'npcTainaName', titleKey: 'npcTainaTitle' },
+      rildo_fernandes: { prop: 'rildo_fernandes', nameKey: 'npcRildoName', titleKey: 'npcRildoTitle' },
+      joselia: { prop: 'joselia', nameKey: 'npcJoseliaName', titleKey: 'npcJoseliaTitle' },
+      samuel_fernandes: { prop: 'samuel_fernandes', nameKey: 'npcSamuelName', titleKey: 'npcSamuelTitle' },
+      matheus_henrique: { prop: 'matheus_henrique', nameKey: 'npcMatheusHenriqueName', titleKey: 'npcMatheusHenriqueTitle' },
+    };
+    const spots = [
+      { x: 214, y: 288, wp: [{ x: 214, y: 288 }, { x: 244, y: 244 }] },
+      { x: 118, y: 274, wp: [{ x: 118, y: 274 }, { x: 142, y: 292 }] },
+      { x: 438, y: 278, wp: [{ x: 438, y: 278 }, { x: 422, y: 244 }] },
+      { x: 332, y: 256, wp: [{ x: 332, y: 256 }, { x: 356, y: 256 }] },
+    ];
+    meta.residentIds.forEach((npcId, idx) => {
+      const cfg = npcNameMap[npcId];
+      if (!cfg) return;
+      const spot = spots[idx % spots.length];
+      this.addNpcEntity(
+        `npc-home-${interiorId}-${npcId}`,
+        npcId,
+        cfg.prop,
+        cfg.nameKey,
+        cfg.titleKey,
+        spot.x,
+        spot.y,
+        {
+          interactRadius: 62,
+          patrolSpeed: 16,
+          patrolWaypoints: spot.wp,
+        }
+      );
+    });
+  }
+
+  /**
+   * Synchronizes locked/unlocked states of upper bedroom doors inside family houses.
+   * Removes active collision blocker once the player reaches 4♥ with that bedroom's owner.
+   */
+  public syncFamilyBedroomLocks(
+    getHearts: (npcId: NpcId) => number
+  ): Array<(typeof this.familyBedroomDoors)[number]> {
+    const newlyUnlocked: Array<(typeof this.familyBedroomDoors)[number]> = [];
+    for (const door of this.familyBedroomDoors) {
+      const shouldUnlock = getHearts(door.ownerNpcId) >= door.requiredHearts;
+      if (shouldUnlock && !door.unlocked) {
+        door.unlocked = true;
+        const idx = this.colliders.indexOf(door.blockerCollider);
+        if (idx !== -1) this.colliders.splice(idx, 1);
+        newlyUnlocked.push(door);
+      } else if (!shouldUnlock && door.unlocked) {
+        door.unlocked = false;
+        if (!this.colliders.includes(door.blockerCollider)) {
+          this.colliders.push(door.blockerCollider);
+        }
+      }
+    }
+    return newlyUnlocked;
+  }
+
+  public getNearestFamilyBedroomDoor(px: number, py: number) {
+    let best: (typeof this.familyBedroomDoors)[number] | null = null;
+    let bestDist = Infinity;
+    for (const door of this.familyBedroomDoors) {
+      const d = Math.hypot(px - door.doorX, py - door.doorY);
+      if (d <= door.radius && d < bestDist) {
+        best = door;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  public getNearestFamilyBedroomObject(px: number, py: number) {
+    let best: (typeof this.familyBedroomDoors)[number] | null = null;
+    let bestDist = Infinity;
+    for (const door of this.familyBedroomDoors) {
+      if (!door.unlocked) continue;
+      const d = Math.hypot(px - door.objectX, py - door.objectY);
+      if (d <= door.objectRadius && d < bestDist) {
+        best = door;
+        bestDist = d;
+      }
+    }
+    return best;
   }
 
   public syncValdirInChurch(present: boolean): void {
@@ -2922,87 +3496,134 @@ export class GameMap {
     if (this.id !== 'interior_evangelical_church') return;
     this.citizens = [];
     if (!showVisitors) return;
-    this.citizens.push(
+    // STRICT EXCLUSIVE RELIGIOUS RULE: ONLY Evangelical villagers ever enter the Evangelical Church!
+    // (Catholic villagers like Dona Clara NEVER enter here; Nurse Josélia attends with her husband Rildo & son Samuel + Rafael)
+    const evangelicalCandidates: Array<{ npcId?: NpcId; citizen: TownCitizenEntity }> = [
       {
-        id: 'ev-visitor-clara',
-        names: { 'pt-BR': 'Dona Clara', en: 'Dona Clara' },
-        sheetKey: 'claraSheet',
-        portraitNpcId: 'clara',
-        tintHex: '#E8C97A',
-        x: 146,
-        y: 190,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [{ x: 146, y: 190 }],
-        patrolIndex: 0,
-        patrolWaitTimer: 99,
-        patrolSpeed: 0,
-        interactRadius: 56,
-        lines: [
-          {
-            'pt-BR': 'É tão bom começar o dia aqui em oração. A paz deste lugar renova toda a vila.',
-            en: 'It feels so good to start the day here in prayer. The peace of this place renews the whole town.',
-          },
-          {
-            'pt-BR': 'Sente-se em um dos bancos e ouça a mensagem, querido. Faz bem para a alma!',
-            en: 'Have a seat on one of the pews and listen to the message, dear. It heals the soul!',
-          },
-        ],
-        nextLineIndex: 0,
+        citizen: {
+          id: 'ev-visitor-rildo',
+          names: { 'pt-BR': 'Rildo Fernandes', en: 'Rildo Fernandes' },
+          sheetKey: 'citizenRildoSheet',
+          portraitNpcId: 'joselia',
+          ageGroup: 'adult',
+          tintHex: '',
+          x: 146,
+          y: 190,
+          dir: 'up',
+          isMoving: false,
+          animFrame: 0,
+          animTimer: 0,
+          patrolWaypoints: [{ x: 146, y: 190 }],
+          patrolIndex: 0,
+          patrolWaitTimer: 99,
+          patrolSpeed: 0,
+          interactRadius: 56,
+          lines: [
+            {
+              'pt-BR': 'Eu, a Josélia e o Samuel não perdemos o culto! É o nosso momento de paz e gratidão em família.',
+              en: 'Josélia, Samuel, and I never miss service! It is our moment of peace and gratitude together.',
+            },
+            {
+              'pt-BR': 'Sente-se em um dos bancos e ouça a mensagem, vizinho. Faz bem para o coração!',
+              en: 'Take a seat on one of the pews and listen to the message, neighbor. It heals the heart!',
+            },
+          ],
+          nextLineIndex: 0,
+        },
       },
       {
-        id: 'ev-visitor-rafael',
-        names: { 'pt-BR': 'Rafael Lenha-Forte', en: 'Rafael Strong-Wood' },
-        sheetKey: 'rafaelSheet',
-        portraitNpcId: 'rafael',
-        tintHex: '#8FB89E',
-        x: 444,
-        y: 190,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [{ x: 444, y: 190 }],
-        patrolIndex: 0,
-        patrolWaitTimer: 99,
-        patrolSpeed: 0,
-        interactRadius: 56,
-        lines: [
-          {
-            'pt-BR': 'Ajudei a talhar estes bancos de cedro. Sempre venho nos fins de semana agradecer pelas bênçãos.',
-            en: 'I helped carve these cedar pews. I always come on weekends to give thanks for our blessings.',
-          },
-        ],
-        nextLineIndex: 0,
+        citizen: {
+          id: 'ev-visitor-samuel',
+          names: { 'pt-BR': 'Samuel Fernandes', en: 'Samuel Fernandes' },
+          sheetKey: 'citizenSamuelSheet',
+          portraitNpcId: 'joselia',
+          ageGroup: 'teen',
+          tintHex: '',
+          x: 192,
+          y: 196,
+          dir: 'up',
+          isMoving: false,
+          animFrame: 0,
+          animTimer: 0,
+          patrolWaypoints: [{ x: 192, y: 196 }],
+          patrolIndex: 0,
+          patrolWaitTimer: 99,
+          patrolSpeed: 0,
+          interactRadius: 56,
+          lines: [
+            {
+              'pt-BR': 'Tirei o fone de ouvido pro culto! O Irmão Valdir sempre canta mais alto que todo mundo aqui.',
+              en: 'Took my headphones off for service! Brother Valdir always sings louder than everyone else here.',
+            },
+          ],
+          nextLineIndex: 0,
+        },
       },
       {
-        id: 'ev-visitor-joselia',
-        names: { 'pt-BR': 'Enfermeira Josélia', en: 'Nurse Josélia' },
-        sheetKey: 'joseliaSheet',
-        portraitNpcId: 'joselia',
-        tintHex: '#9FD8D0',
-        x: 492,
-        y: 248,
-        dir: 'up',
-        isMoving: false,
-        animFrame: 0,
-        animTimer: 0,
-        patrolWaypoints: [{ x: 492, y: 248 }],
-        patrolIndex: 0,
-        patrolWaitTimer: 99,
-        patrolSpeed: 0,
-        interactRadius: 56,
-        lines: [
-          {
-            'pt-BR': 'Cuidar do corpo na clínica é importante, mas a fé aqui na igreja acalma o coração nos dias difíceis.',
-            en: 'Caring for the body at the clinic matters, but faith here at church calms the heart on hard days.',
-          },
-        ],
-        nextLineIndex: 0,
+        npcId: 'rafael',
+        citizen: {
+          id: 'ev-visitor-rafael',
+          names: { 'pt-BR': 'Rafael Lenha-Forte', en: 'Rafael Strong-Wood' },
+          sheetKey: 'rafaelSheet',
+          portraitNpcId: 'rafael',
+          ageGroup: 'adult',
+          tintHex: '',
+          x: 444,
+          y: 190,
+          dir: 'up',
+          isMoving: false,
+          animFrame: 0,
+          animTimer: 0,
+          patrolWaypoints: [{ x: 444, y: 190 }],
+          patrolIndex: 0,
+          patrolWaitTimer: 99,
+          patrolSpeed: 0,
+          interactRadius: 56,
+          lines: [
+            {
+              'pt-BR': 'Ajudei a talhar estes bancos de cedro. Sempre venho agradecer pelas bênçãos na marcenaria.',
+              en: 'I helped carve these cedar pews. I always come give thanks for the blessings at the workshop.',
+            },
+          ],
+          nextLineIndex: 0,
+        },
+      },
+      {
+        npcId: 'joselia',
+        citizen: {
+          id: 'ev-visitor-joselia',
+          names: { 'pt-BR': 'Enfermeira Josélia Fernandes', en: 'Nurse Josélia Fernandes' },
+          sheetKey: 'joseliaSheet',
+          portraitNpcId: 'joselia',
+          ageGroup: 'adult',
+          tintHex: '',
+          x: 492,
+          y: 248,
+          dir: 'up',
+          isMoving: false,
+          animFrame: 0,
+          animTimer: 0,
+          patrolWaypoints: [{ x: 492, y: 248 }],
+          patrolIndex: 0,
+          patrolWaitTimer: 99,
+          patrolSpeed: 0,
+          interactRadius: 56,
+          lines: [
+            {
+              'pt-BR': 'Cuidar do corpo na clínica é importante, mas a fé aqui na igreja acalma o coração nos dias difíceis.',
+              en: 'Caring for the body at the clinic matters, but faith here at church calms the heart on hard days.',
+            },
+          ],
+          nextLineIndex: 0,
+        },
+      },
+    ];
+    for (const entry of evangelicalCandidates) {
+      if (entry.npcId && !canNpcEnterChurch(entry.npcId, 'interior_evangelical_church')) {
+        continue;
       }
-    );
+      this.citizens.push(entry.citizen);
+    }
   }
 
   /**
@@ -3804,6 +4425,36 @@ export class GameMap {
       ],
       nextLineIndex: 0,
     });
+
+    // Bloco 4: Samuel Fernandes (13yo gamer, 0.85 scale) — daily afternoon/early-evening routine inside Pixel & Vapor!
+    this.addNpcEntity(
+      'npc-samuel-arcade',
+      'samuel_fernandes',
+      'samuel_fernandes',
+      'npcSamuelName',
+      'npcSamuelTitle',
+      178,
+      208,
+      {
+        interactRadius: 62,
+        patrolSpeed: 22,
+        patrolWaypoints: [
+          { x: 178, y: 208 },
+          { x: 292, y: 208 },
+          { x: 478, y: 232 },
+        ],
+      }
+    );
+  }
+
+  public syncSamuelInArcade(present: boolean): void {
+    if (this.id !== 'interior_arcade') return;
+    for (const npc of this.npcs) {
+      if (npc.npcId === 'samuel_fernandes') {
+        npc.mapId = present ? 'interior_arcade' : 'square';
+        npc.routineState = present ? 'inside' : 'idle';
+      }
+    }
   }
 
   /**
@@ -4147,17 +4798,153 @@ export class GameMap {
       this.addTree(c * T, 31 * T + 8, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
       if (c % 4 === 0) this.addDenseBush(c * T + 6, 30 * T + 14, c % 2, false);
     }
-    // Serene garden trees inside expanded east & south lawns
+    // Serene garden trees inside expanded east & south lawns (leaving Alencar & Ferraz house lots clear)
     for (const [tc, tr] of [
       [28, 7],
-      [41, 8],
-      [6, 20],
       [9, 27],
       [23, 28],
       [39, 27],
     ]) {
       this.addTree(tc * T, tr * T, (tc + tr) % 3, false, (tc + tr) % 2 === 0 ? 'oak' : 'pine');
     }
+
+    // ===== Bloco 4: Casa da Família Alencar (Bairro Residencial Norte) & Casa da Família Ferraz (Estrada da Pedreira) =====
+    // 1) Casa da Família Alencar — Bairro Residencial Norte (cols 4.5..9.5, rows 18..22.1)
+    this.fillRectTiles(4, 21, 10, 3, TileType.Cobblestone);
+    const alenX = 4.5 * T;
+    const alenY = 18 * T;
+    const alenW = 5 * T;
+    const alenH = 4.1 * T;
+    this.props.push({
+      id: 'building-casa-alencar',
+      kind: 'casa-alencar',
+      x: alenX,
+      y: alenY,
+      w: alenW,
+      h: alenH,
+      sortY: alenY + alenH - 4,
+    });
+    this.colliders.push({ x: alenX + 10, y: alenY + 42, w: alenW - 20, h: alenH - 46 });
+    this.doors.push({
+      id: 'door-casa-alencar',
+      targetMap: 'interior_casa_alencar',
+      x: 7 * T,
+      y: 22.3 * T,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_casa_alencar.names,
+    });
+    this.lights.push({
+      x: alenX + alenW * 0.5,
+      y: alenY + alenH - 14,
+      radius: 86,
+      color: 'lamp',
+      intensity: 0.68,
+      flickerSpeed: 1.9,
+      phase: 0.5,
+      nightOnly: true,
+    });
+
+    // 2) Casa da Família Ferraz — Estrada da Pedreira (cols 39.2..44.2, rows 4.6..8.7)
+    this.fillRectTiles(38, 8, 7, 3, TileType.Cobblestone);
+    const ferrX = 39.2 * T;
+    const ferrY = 4.6 * T;
+    const ferrW = 5 * T;
+    const ferrH = 4.1 * T;
+    this.props.push({
+      id: 'building-casa-ferraz',
+      kind: 'casa-ferraz',
+      x: ferrX,
+      y: ferrY,
+      w: ferrW,
+      h: ferrH,
+      sortY: ferrY + ferrH - 4,
+    });
+    this.colliders.push({ x: ferrX + 10, y: ferrY + 42, w: ferrW - 20, h: ferrH - 46 });
+    this.doors.push({
+      id: 'door-casa-ferraz',
+      targetMap: 'interior_casa_ferraz',
+      x: 41.7 * T,
+      y: 8.8 * T,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_casa_ferraz.names,
+    });
+    this.lights.push({
+      x: ferrX + ferrW * 0.5,
+      y: ferrY + ferrH - 14,
+      radius: 86,
+      color: 'lamp',
+      intensity: 0.66,
+      flickerSpeed: 2.1,
+      phase: 1.3,
+      nightOnly: true,
+    });
+
+    // Outdoor Alencar & Ferraz Family Residents
+    this.addNpcEntity(
+      'npc-otavio-church',
+      'otavio_alencar',
+      'otavio_alencar',
+      'npcOtavioName',
+      'npcOtavioTitle',
+      9.2 * T,
+      23.2 * T,
+      {
+        patrolSpeed: 20,
+        patrolWaypoints: [
+          { x: 6.5 * T, y: 23.2 * T },
+          { x: 11.8 * T, y: 23.2 * T },
+        ],
+      }
+    );
+    this.addNpcEntity(
+      'npc-cecilia-church',
+      'cecilia_alencar',
+      'cecilia_alencar',
+      'npcCeciliaName',
+      'npcCeciliaTitle',
+      10.8 * T,
+      22.6 * T,
+      {
+        patrolSpeed: 21,
+        patrolWaypoints: [
+          { x: 10.8 * T, y: 22.6 * T },
+          { x: 13.6 * T, y: 18.6 * T },
+        ],
+      }
+    );
+    this.addNpcEntity(
+      'npc-tereza-church',
+      'tereza_ferraz',
+      'tereza_ferraz',
+      'npcTerezaName',
+      'npcTerezaTitle',
+      38.5 * T,
+      9.6 * T,
+      {
+        patrolSpeed: 22,
+        patrolWaypoints: [
+          { x: 37.2 * T, y: 9.6 * T },
+          { x: 42.5 * T, y: 9.8 * T },
+        ],
+      }
+    );
+    this.addNpcEntity(
+      'npc-bia-church',
+      'bia_ferraz',
+      'bia_ferraz',
+      'npcBiaName',
+      'npcBiaTitle',
+      36.2 * T,
+      11.5 * T,
+      {
+        patrolSpeed: 27,
+        patrolWaypoints: [
+          { x: 35.5 * T, y: 11.5 * T },
+          { x: 40.5 * T, y: 11.5 * T },
+          { x: 35.5 * T, y: 15.5 * T },
+        ],
+      }
+    );
 
     this.populateChurchAnimals();
     this.populateChurchCitizens();
@@ -4265,12 +5052,85 @@ export class GameMap {
       }
     );
 
+    // ===== Bloco 4: Casa da Família Nogueira — Alameda das Lanternas (próximo à Igreja Evangélica) =====
+    this.fillRectTiles(17, 15, 7, 3, TileType.Cobblestone);
+    const nogX = 18 * T;
+    const nogY = 11.8 * T;
+    const nogW = 5 * T;
+    const nogH = 4.0 * T;
+    this.props.push({
+      id: 'building-casa-nogueira',
+      kind: 'casa-nogueira',
+      x: nogX,
+      y: nogY,
+      w: nogW,
+      h: nogH,
+      sortY: nogY + nogH - 4,
+    });
+    this.colliders.push({ x: nogX + 10, y: nogY + 42, w: nogW - 20, h: nogH - 46 });
+    this.doors.push({
+      id: 'door-casa-nogueira',
+      targetMap: 'interior_casa_nogueira',
+      x: 20.5 * T,
+      y: 15.9 * T,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_casa_nogueira.names,
+    });
+    this.lights.push({
+      x: nogX + nogW * 0.5,
+      y: nogY + nogH - 14,
+      radius: 88,
+      color: 'lamp',
+      intensity: 0.7,
+      flickerSpeed: 1.9,
+      phase: 1.1,
+      nightOnly: true,
+    });
+
+    // Nogueira Family Outdoor Residents along Alameda das Lanternas
+    this.addNpcEntity(
+      'npc-ester-gym',
+      'ester_nogueira',
+      'ester_nogueira',
+      'npcEsterName',
+      'npcEsterTitle',
+      15.5 * T,
+      11.6 * T,
+      {
+        patrolSpeed: 22,
+        patrolWaypoints: [
+          { x: 14.2 * T, y: 11.6 * T },
+          { x: 16.5 * T, y: 15.2 * T },
+          { x: 10.5 * T, y: 13.5 * T },
+        ],
+      }
+    );
+    this.addNpcEntity(
+      'npc-gabriel-gym',
+      'gabriel_nogueira',
+      'gabriel_nogueira',
+      'npcGabrielName',
+      'npcGabrielTitle',
+      13.2 * T,
+      10.2 * T,
+      {
+        patrolSpeed: 23,
+        patrolWaypoints: [
+          { x: 12.2 * T, y: 10.2 * T },
+          { x: 16.4 * T, y: 10.2 * T },
+          { x: 16.4 * T, y: 13.8 * T },
+        ],
+      }
+    );
+
     // Organic Mountain Rocks, Dense Bushes & Oaks/Pines sealing the sector cleanly
     this.addGatePost(3, 8);
     this.addGatePost(3, 12);
     for (let c = 2; c <= 26; c += 3) {
       this.addMountainRock(c * T, 2 * T - 4, c % 3, false);
-      this.addDenseBush(c * T + 8, 16 * T + 20, c % 2, false);
+      if (c < 17 || c > 23) {
+        this.addDenseBush(c * T + 8, 16 * T + 20, c % 2, false);
+      }
     }
     for (const c of [3, 14, 26]) {
       this.addTree(c * T, 1 * T + 12, c % 3, false, c % 2 === 0 ? 'oak' : 'pine');
@@ -4507,9 +5367,95 @@ export class GameMap {
       this.addMountainRock(0 * T + 6, r * T, r % 3, false);
       this.addTree(1 * T + 8, r * T, r % 3, false, 'pine');
     }
+    // ===== Bloco 4: Casa da Família Moreira — Vila do Cais / Praia =====
+    this.fillRectTiles(20, 8, 7, 4, TileType.Cobblestone);
+    const morX = 21 * T;
+    const morY = 4.8 * T;
+    const morW = 5 * T;
+    const morH = 4.1 * T;
+    this.props.push({
+      id: 'building-casa-moreira',
+      kind: 'casa-moreira',
+      x: morX,
+      y: morY,
+      w: morW,
+      h: morH,
+      sortY: morY + morH - 4,
+    });
+    this.colliders.push({ x: morX + 10, y: morY + 42, w: morW - 20, h: morH - 46 });
+    this.doors.push({
+      id: 'door-casa-moreira',
+      targetMap: 'interior_casa_moreira',
+      x: 23.5 * T,
+      y: 9.0 * T,
+      radius: 58,
+      names: INTERIOR_DEFINITIONS.interior_casa_moreira.names,
+    });
+    this.lights.push({
+      x: morX + morW * 0.5,
+      y: morY + morH - 14,
+      radius: 86,
+      color: 'lamp',
+      intensity: 0.68,
+      flickerSpeed: 2.0,
+      phase: 1.7,
+      nightOnly: true,
+    });
+
+    // Moreira Family Outdoor Residents along Vila do Cais / Beach
+    this.addNpcEntity(
+      'npc-raimundo-beach',
+      'raimundo_moreira',
+      'raimundo_moreira',
+      'npcRaimundoName',
+      'npcRaimundoTitle',
+      22.5 * T,
+      12.4 * T,
+      {
+        patrolSpeed: 20,
+        patrolWaypoints: [
+          { x: 20.5 * T, y: 12.4 * T },
+          { x: 26.5 * T, y: 12.4 * T },
+        ],
+      }
+    );
+    this.addNpcEntity(
+      'npc-lucia-beach',
+      'lucia_moreira',
+      'lucia_moreira',
+      'npcLuciaName',
+      'npcLuciaTitle',
+      25.5 * T,
+      9.8 * T,
+      {
+        patrolSpeed: 20,
+        patrolWaypoints: [
+          { x: 21.5 * T, y: 10.2 * T },
+          { x: 27.2 * T, y: 10.2 * T },
+        ],
+      }
+    );
+    this.addNpcEntity(
+      'npc-taina-beach',
+      'taina_moreira',
+      'taina_moreira',
+      'npcTainaName',
+      'npcTainaTitle',
+      17.5 * T,
+      9.6 * T,
+      {
+        patrolSpeed: 24,
+        patrolWaypoints: [
+          { x: 16.5 * T, y: 9.6 * T },
+          { x: 22.0 * T, y: 11.2 * T },
+          { x: 30.5 * T, y: 11.2 * T },
+        ],
+      }
+    );
+
     // Scenic coastal choppable pines, apple trees & sand-dune bushes along the wide beach
-    this.addTree(20 * T + 8, 5 * T + 4, 0, true, 'pinecone');
-    this.addTree(27 * T + 8, 5 * T + 6, 1, true, 'apple');
+    this.addTree(18 * T + 4, 5 * T + 4, 0, true, 'pinecone');
+    this.addTree(28 * T + 8, 5 * T + 6, 1, true, 'apple');
     this.addTree(34 * T + 6, 4 * T + 12, 2, true, 'pine');
     this.addTree(39 * T + 6, 5 * T + 4, 0, true, 'pinecone');
     this.addRock(30 * T + 10, 6 * T + 8, 0, false);
@@ -5022,6 +5968,8 @@ export class GameMap {
       });
       this.colliders.push(colRect);
     });
+
+    this.populateQuarryAnimals();
   }
 
   /**
@@ -5125,6 +6073,8 @@ export class GameMap {
     for (let c = 3; c <= 25; c += 3) {
       this.addTree(c * T, 17 * T + 4, c % 3, false, c % 2 === 0 ? 'oak' : 'pine');
     }
+
+    this.populateWaterfallAnimals();
   }
 
   /**
@@ -5957,6 +6907,7 @@ export class GameMap {
       sortY: y + 28,
       variant,
       treeStyle: resolvedStyle,
+      treeGrowthStage: 4,
       harvestKind: isFruitTree ? resolvedStyle : undefined,
       harvested: isFruitTree ? false : undefined,
       regrowDaysLeft: isFruitTree ? 0 : undefined,
@@ -6050,7 +7001,7 @@ export class GameMap {
       }
     );
 
-    // Enfermeira Josélia (Head Nurse — Romanceable!) near reception & hospital beds
+    // Enfermeira Josélia Fernandes (Head Nurse — happily married to Rildo Fernandes, NOT romanceable!)
     this.addNpcEntity(
       'npc-joselia',
       'joselia',
@@ -6065,6 +7016,25 @@ export class GameMap {
           { x: 382, y: 188 },
           { x: 444, y: 202 },
           { x: 344, y: 214 },
+        ],
+      }
+    );
+
+    // Matheus Henrique Fernandes (7yo son of Josélia & Rildo, loves visiting his mom at the Clinic!)
+    this.addNpcEntity(
+      'npc-matheus-henrique-clinic',
+      'matheus_henrique',
+      'matheus_henrique',
+      'npcMatheusHenriqueName',
+      'npcMatheusHenriqueTitle',
+      454,
+      238,
+      {
+        interactRadius: 62,
+        patrolSpeed: 18,
+        patrolWaypoints: [
+          { x: 454, y: 238 },
+          { x: 416, y: 244 },
         ],
       }
     );
@@ -6499,35 +7469,51 @@ export class GameMap {
   }
 
   /**
-   * Dynamically rolls scarce daily fruits across fruit trees & berry bushes:
-   * Only 20%–35% of trees/bushes bear harvestable fruit each morning, keeping foraging rewarding and natural!
+   * Daily ~10% fruit rotation across mature (stage 4) fruit trees & berry bushes:
+   * Prevents easy foraging exploits by bearing fruit on only ~10% of mature plants each day.
    */
   public rollDailyFruitScarcity(): void {
-    const fruitProps = this.props.filter(
-      (p) =>
-        p.harvestKind &&
-        p.harvestKind !== 'swamp_mushroom' &&
-        !p.stump
-    );
-    if (fruitProps.length === 0) return;
-    const targetRatio = 0.2 + Math.random() * 0.15; // 20% to 35%
-    const targetCount = Math.max(1, Math.round(fruitProps.length * targetRatio));
-    const shuffled = [...fruitProps].sort(() => Math.random() - 0.5);
-    shuffled.forEach((p, idx) => {
-      if (idx < targetCount) {
-        p.harvested = false;
-        p.regrowDaysLeft = 0;
-      } else {
-        p.harvested = true;
-        p.regrowDaysLeft = 1;
-      }
+    const fruitProps = this.props.filter((p) => {
+      if (!p.harvestKind || p.harvestKind === 'swamp_mushroom' || p.stump) return false;
+      const stage = p.kind === 'tree' ? (p.treeGrowthStage ?? 4) : 4;
+      return stage >= 4;
     });
+    if (fruitProps.length === 0) return;
+
+    if (fruitProps.length >= 8) {
+      const targetCount = Math.max(1, Math.round(fruitProps.length * 0.1));
+      const shuffled = [...fruitProps].sort(() => Math.random() - 0.5);
+      shuffled.forEach((p, idx) => {
+        if (idx < targetCount) {
+          p.harvested = false;
+          p.regrowDaysLeft = 0;
+        } else {
+          p.harvested = true;
+          p.regrowDaysLeft = 1;
+        }
+      });
+    } else {
+      // Smaller maps roll independent ~10% probability per mature bush/tree
+      for (const p of fruitProps) {
+        if (Math.random() < 0.1) {
+          p.harvested = false;
+          p.regrowDaysLeft = 0;
+        } else {
+          p.harvested = true;
+          p.regrowDaysLeft = 1;
+        }
+      }
+    }
   }
 
   public advanceHarvestRegrowthDay(): void {
     // 1. Strictly CLEAR all unharvested wild fruits, apples, pinecones, berries, and mushrooms from yesterday first!
+    //    Also advance any growing wild trees (stage 1..3 -> +1 stage/day, never regrowing chopped stumps!).
     const mushroomProps: WorldProp[] = [];
     for (const p of this.props) {
+      if (p.kind === 'tree' && !p.stump && p.treeGrowthStage !== undefined && p.treeGrowthStage < 4) {
+        p.treeGrowthStage = (p.treeGrowthStage + 1) as 1 | 2 | 3 | 4;
+      }
       if (!p.harvestKind || p.stump) continue;
       p.harvested = true;
       p.regrowDaysLeft = 1;
@@ -6545,7 +7531,7 @@ export class GameMap {
         mShuffled[i].regrowDaysLeft = 0;
       }
     }
-    // 3. Roll fresh scarce daily spawns for fruit trees, pinecones, and berry bushes (20%–35%)
+    // 3. Roll fresh ~10% daily fruit rotation across mature (stage 4) fruit trees & berry bushes
     this.rollDailyFruitScarcity();
   }
 
@@ -6719,6 +7705,8 @@ export class GameMap {
       interactRadius?: number;
       produceItemId?: ItemId;
       altProduceItemId?: ItemId;
+      useSingleFrameHd?: boolean;
+      spriteFacesLeft?: boolean;
     }
   ): WorldAnimalEntity {
     return {
@@ -6726,7 +7714,9 @@ export class GameMap {
       species,
       role,
       assetKey,
-      sheetAssetKey: ANIMAL_SHEET_KEYS[species],
+      sheetAssetKey: opts?.useSingleFrameHd ? undefined : ANIMAL_SHEET_KEYS[species],
+      spriteFacesLeft: opts?.spriteFacesLeft ?? false,
+      shelteredHidden: false,
       names,
       x,
       y,
@@ -7352,7 +8342,82 @@ export class GameMap {
   private populateFarmAnimals(): void {
     // Earned Progression: a brand-new Farm starts with ZERO domestic animals or pets!
     // Adopt Dogs, Cats & Parrots at Loja de Pets in Town Square, and Livestock after Engineer Marcos builds Coop/Barn.
-    this.animals = [];
+    // Only gentle wild ambient fauna visit the far forested meadow edge (and shelter in rain/night).
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-farm-wild-rabbit',
+        'coelho',
+        'wildlife',
+        'faunaCoelho',
+        { 'pt-BR': 'Coelho da Orla', en: 'Meadow Rabbit' },
+        5 * T,
+        24 * T,
+        { minX: 3 * T, maxX: 11 * T, minY: 21 * T, maxY: 27 * T },
+        { speed: 32, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-farm-bluebird',
+        'passaro_azul',
+        'wildlife',
+        'faunaPassaroAzul',
+        { 'pt-BR': 'Pássaro-Azul do Vale', en: 'Valley Bluebird' },
+        24 * T,
+        25 * T,
+        { minX: 18 * T, maxX: 29 * T, minY: 22 * T, maxY: 28 * T },
+        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+    ];
+  }
+
+  private populateSquareAnimals(): void {
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-sq-cao-caramelo',
+        'cao_caramelo',
+        'wildlife',
+        'faunaCaoCaramelo',
+        { 'pt-BR': 'Cão Caramelo da Praça', en: 'Square Caramel Dog' },
+        18 * T,
+        15 * T,
+        { minX: 10 * T, maxX: 25 * T, minY: 13 * T, maxY: 22 * T },
+        { speed: 30, size: 42, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-sq-gato-vila',
+        'gato_vila',
+        'wildlife',
+        'faunaGatoVila',
+        { 'pt-BR': 'Gato da Vila', en: 'Village Cat' },
+        22 * T,
+        9 * T,
+        { minX: 18 * T, maxX: 28 * T, minY: 7 * T, maxY: 14 * T },
+        { speed: 24, size: 36, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-sq-passaro-azul',
+        'passaro_azul',
+        'wildlife',
+        'faunaPassaroAzul',
+        { 'pt-BR': 'Pássaro-Azul da Praça', en: 'Square Bluebird' },
+        15 * T,
+        23 * T,
+        { minX: 9 * T, maxX: 24 * T, minY: 20 * T, maxY: 27 * T },
+        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-sq-pato-rio',
+        'pato_rio',
+        'wildlife',
+        'faunaPatoRio',
+        { 'pt-BR': 'Pato do Rio Cinzaverde', en: 'River Duck' },
+        39 * T,
+        18 * T,
+        { minX: 37 * T, maxX: 41 * T, minY: 14 * T, maxY: 25 * T },
+        { speed: 22, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+    ];
   }
 
   private populateChurchAnimals(): void {
@@ -7370,15 +8435,26 @@ export class GameMap {
         { speed: 28, size: 30 }
       ),
       this.createAnimal(
-        'animal-church-crow-2',
-        'corvo',
+        'animal-church-bluebird',
+        'passaro_azul',
         'wildlife',
-        'animalCorvo',
-        { 'pt-BR': 'Corvo do Adro', en: 'Courtyard Crow' },
-        9 * T,
-        20 * T,
-        { minX: 5 * T, maxX: 12 * T, minY: 17 * T, maxY: 26 * T },
-        { speed: 26, size: 30 }
+        'faunaPassaroAzul',
+        { 'pt-BR': 'Pássaro-Azul do Adro', en: 'Chapel Bluebird' },
+        10 * T,
+        19 * T,
+        { minX: 6 * T, maxX: 16 * T, minY: 16 * T, maxY: 24 * T },
+        { speed: 30, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-church-cat',
+        'gato_vila',
+        'wildlife',
+        'faunaGatoVila',
+        { 'pt-BR': 'Gato do Campanário', en: 'Bell-Tower Cat' },
+        19 * T,
+        13 * T,
+        { minX: 14 * T, maxX: 24 * T, minY: 11 * T, maxY: 17 * T },
+        { speed: 22, size: 36, useSingleFrameHd: true, spriteFacesLeft: true }
       ),
     ];
   }
@@ -7390,34 +8466,112 @@ export class GameMap {
         'animal-woods-rabbit-1',
         'coelho',
         'wildlife',
-        'animalCoelhoBosque',
+        'faunaCoelho',
         { 'pt-BR': 'Coelho do Bosque', en: 'Woodland Rabbit' },
         27 * T,
         16 * T,
         { minX: 23 * T, maxX: 35 * T, minY: 12 * T, maxY: 22 * T },
-        { speed: 36, size: 30 }
+        { speed: 36, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
       ),
       this.createAnimal(
-        'animal-woods-rabbit-2',
-        'coelho',
+        'animal-woods-fox-1',
+        'raposa',
         'wildlife',
-        'animalCoelhoBosque',
-        { 'pt-BR': 'Coelho Silvestre', en: 'Wild Rabbit' },
-        10 * T,
-        22 * T,
-        { minX: 6 * T, maxX: 18 * T, minY: 19 * T, maxY: 27 * T },
-        { speed: 34, size: 30 }
+        'faunaRaposa',
+        { 'pt-BR': 'Raposa da Bruma', en: 'Mist Fox' },
+        12 * T,
+        21 * T,
+        { minX: 6 * T, maxX: 20 * T, minY: 17 * T, maxY: 27 * T },
+        { speed: 38, size: 42, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-woods-squirrel-1',
+        'esquilo',
+        'wildlife',
+        'faunaEsquilo',
+        { 'pt-BR': 'Esquilo das Pinhas', en: 'Pinecone Squirrel' },
+        19 * T,
+        12 * T,
+        { minX: 14 * T, maxX: 26 * T, minY: 9 * T, maxY: 17 * T },
+        { speed: 40, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
       ),
       this.createAnimal(
         'animal-woods-deer',
         'cervo',
         'wildlife',
-        'animalCervoNevoa',
+        'faunaCervo',
         { 'pt-BR': 'Cervo da Névoa', en: 'Mist Deer' },
         33 * T,
         20 * T,
         { minX: 27 * T, maxX: 38 * T, minY: 15 * T, maxY: 26 * T },
-        { speed: 26, size: 52, interactRadius: 56 }
+        { speed: 26, size: 56, interactRadius: 56, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+    ];
+  }
+
+  private populateQuarryAnimals(): void {
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-quarry-fox',
+        'raposa',
+        'wildlife',
+        'faunaRaposa',
+        { 'pt-BR': 'Raposa das Pedras', en: 'Quarry Fox' },
+        12 * T,
+        13 * T,
+        { minX: 7 * T, maxX: 19 * T, minY: 10 * T, maxY: 16 * T },
+        { speed: 36, size: 40, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-quarry-squirrel',
+        'esquilo',
+        'wildlife',
+        'faunaEsquilo',
+        { 'pt-BR': 'Esquilo da Encosta', en: 'Hillside Squirrel' },
+        22 * T,
+        9 * T,
+        { minX: 17 * T, maxX: 26 * T, minY: 7 * T, maxY: 13 * T },
+        { speed: 38, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+    ];
+  }
+
+  private populateWaterfallAnimals(): void {
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-waterfall-duck',
+        'pato_rio',
+        'wildlife',
+        'faunaPatoRio',
+        { 'pt-BR': 'Pato da Cachoeira', en: 'Waterfall Duck' },
+        15 * T,
+        11 * T,
+        { minX: 11 * T, maxX: 19 * T, minY: 10 * T, maxY: 12 * T },
+        { speed: 22, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-waterfall-deer',
+        'cervo',
+        'wildlife',
+        'faunaCervo',
+        { 'pt-BR': 'Cervo da Nascente', en: 'Spring Deer' },
+        13 * T,
+        14 * T,
+        { minX: 9 * T, maxX: 21 * T, minY: 12 * T, maxY: 16 * T },
+        { speed: 24, size: 54, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-waterfall-bluebird',
+        'passaro_azul',
+        'wildlife',
+        'faunaPassaroAzul',
+        { 'pt-BR': 'Pássaro-Azul da Cascata', en: 'Cascade Bluebird' },
+        22 * T,
+        13 * T,
+        { minX: 18 * T, maxX: 26 * T, minY: 12 * T, maxY: 15 * T },
+        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
       ),
     ];
   }
@@ -7447,6 +8601,28 @@ export class GameMap {
         { minX: 34 * T, maxX: 44 * T, minY: 6 * T, maxY: 11 * T },
         { speed: 32, size: 32 }
       ),
+      this.createAnimal(
+        'animal-beach-duck',
+        'pato_rio',
+        'wildlife',
+        'faunaPatoRio',
+        { 'pt-BR': 'Pato da Foz', en: 'Estuary Duck' },
+        16 * T,
+        12 * T,
+        { minX: 11 * T, maxX: 22 * T, minY: 10 * T, maxY: 14 * T },
+        { speed: 22, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
+      this.createAnimal(
+        'animal-beach-caramel-dog',
+        'cao_caramelo',
+        'wildlife',
+        'faunaCaoCaramelo',
+        { 'pt-BR': 'Caramelo da Orla', en: 'Boardwalk Caramel Dog' },
+        19 * T,
+        8 * T,
+        { minX: 13 * T, maxX: 26 * T, minY: 6 * T, maxY: 11 * T },
+        { speed: 30, size: 42, useSingleFrameHd: true, spriteFacesLeft: true }
+      ),
     ];
   }
 
@@ -7470,10 +8646,16 @@ export class GameMap {
     return false;
   }
 
-  public updateAnimals(dt: number, frozen = false): void {
+  public updateAnimals(dt: number, frozen = false, shelterWildlife = false): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.05);
     for (const a of this.animals) {
       if (a.mountedHidden || a.hunted) continue;
+      // Wild & urban fauna take cover during rain, storm, or night (domestic farm pets/livestock remain)
+      a.shelteredHidden = shelterWildlife && a.role === 'wildlife';
+      if (a.shelteredHidden) {
+        a.isMoving = false;
+        continue;
+      }
       a.animTime += safeDt;
       if (a.hitFlashTimer > 0) a.hitFlashTimer = Math.max(0, a.hitFlashTimer - safeDt);
       if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - safeDt);
@@ -7551,7 +8733,7 @@ export class GameMap {
     let best: WorldAnimalEntity | null = null;
     let bestDist = Infinity;
     for (const a of this.animals) {
-      if (a.mountedHidden || a.hunted) continue;
+      if (a.mountedHidden || a.hunted || a.shelteredHidden) continue;
       const dist = Math.hypot(px - a.x, py - a.y);
       if (dist <= a.interactRadius && dist < bestDist) {
         best = a;
@@ -7570,7 +8752,8 @@ export class GameMap {
 
   private populateSquareCitizens(): void {
     const T = this.tileSize;
-    // Stage 2C: ZERO cloned spritesheets! Clarice uses her 100% unique clarice_sheet.png + clarice_neutral.png!
+    // Bloco 4: Family residents (Rildo, Samuel, Cauã, Marina, Isabela, etc.) are now full NpcEntity residents!
+    // Keep unique non-cloned Town Chronicler Clarice strolling Cinzaverde Square.
     const clariceSpawn = this.findSafeWalkablePoint(16 * T, 21 * T);
     this.citizens = [
       {
@@ -7579,6 +8762,7 @@ export class GameMap {
         sheetKey: 'clariceSheet',
         portraitNpcId: 'clara',
         portraitAssetKey: 'clariceNeutral',
+        ageGroup: 'adult',
         tintHex: '',
         x: clariceSpawn.x,
         y: clariceSpawn.y,
@@ -7606,12 +8790,12 @@ export class GameMap {
             en: 'The river flowing from the Waterfall down to Mist Swamp and the sea is the true spine of Cinzaverde!',
           },
           {
-            'pt-BR': 'Se seguir pela trilha ao sudeste da Praça, perto da saída do esgoto no rio, você chega ao Pântano da Bruxa Vespera.',
-            en: 'Follow the trail southeast of the Square near the river sewer outfall to reach Witch Vespera’s Mist Swamp.',
+            'pt-BR': 'Agora você pode visitar as 6 casas de família espalhadas pela vila assim que conquistar 2 corações de amizade com um morador!',
+            en: 'You can now visit all 6 family homes across town once you reach 2 hearts of friendship with any resident!',
           },
           {
-            'pt-BR': 'O Jardineiro Bento conhece cada flor e cada história antiga das famílias do vale — vale muito conversar com ele!',
-            en: 'Gardener Bento knows every flower and old family tale in the valley — chatting with him is always worth it!',
+            'pt-BR': 'O Engenheiro Marcos agora reforma até a Torre do Relógio e o Palco Central da Praça!',
+            en: 'Engineer Marcos can now even renovate the Clock Tower and the Central Bandstand right here in the Square!',
           },
         ],
         nextLineIndex: 0,
@@ -7620,12 +8804,12 @@ export class GameMap {
   }
 
   private populateChurchCitizens(): void {
-    // Stage 2C: Zero duplicate-sheet citizens on Church map (Padre Tenório & Maria Helena are unique here)
+    // Bloco 4: Gabriel Nogueira, Alencar & Ferraz families are now full NpcEntity residents!
     this.citizens = [];
   }
 
   private populateBeachCitizens(): void {
-    // Stage 2C: Zero duplicate-sheet citizens on Beach map (Mateus & Sofia are unique here)
+    // Bloco 4: Moreira family (Raimundo, Lúcia, Tainá) & Matheus Henrique are now full NpcEntity residents!
     this.citizens = [];
   }
 
@@ -7739,9 +8923,16 @@ export class GameMap {
     }
   }
 
-  public getNearestCitizen(px: number, py: number, minutes = 600): TownCitizenEntity | null {
-    // Night Routine (20:00+): regular strolling villagers retire indoors for the night
-    if (!isInteriorMap(this.id) && minutes >= 20 * 60) return null;
+  public getNearestCitizen(
+    px: number,
+    py: number,
+    minutes = 600,
+    weather: WeatherId = 'sunny'
+  ): TownCitizenEntity | null {
+    // Smart Routine: regular strolling villagers shelter indoors at night (20:00+) or during rain/storm
+    if (!isInteriorMap(this.id) && (minutes >= 20 * 60 || weather === 'rain' || weather === 'storm')) {
+      return null;
+    }
     let best: TownCitizenEntity | null = null;
     let bestDist = Infinity;
     for (const c of this.citizens) {
@@ -7898,6 +9089,7 @@ export class GameMap {
 
   public fellTreeProp(prop: WorldProp): void {
     prop.stump = true;
+    this.stumpTreeIds.add(prop.id);
     // Keep stump choppable for 2 extra Axe hits so players can clear it completely!
     prop.choppable = true;
     prop.hp = 2;
@@ -7911,6 +9103,8 @@ export class GameMap {
   }
 
   public removeTreeStumpProp(prop: WorldProp): void {
+    this.stumpTreeIds.delete(prop.id);
+    this.felledTreeIds.add(prop.id);
     if (prop.colliderRef) {
       const cIdx = this.colliders.indexOf(prop.colliderRef);
       if (cIdx >= 0) this.colliders.splice(cIdx, 1);
@@ -7918,6 +9112,28 @@ export class GameMap {
     }
     const pIdx = this.props.indexOf(prop);
     if (pIdx >= 0) this.props.splice(pIdx, 1);
+  }
+
+  public exportTreeCutState(): { felled: string[]; stumps: string[] } {
+    return {
+      felled: Array.from(this.felledTreeIds),
+      stumps: Array.from(this.stumpTreeIds),
+    };
+  }
+
+  public restoreTreeCutState(state?: { felled?: string[]; stumps?: string[] }): void {
+    if (!state) return;
+    const felledSet = new Set(state.felled ?? []);
+    const stumpSet = new Set(state.stumps ?? []);
+    for (let i = this.props.length - 1; i >= 0; i--) {
+      const p = this.props[i];
+      if (p.kind !== 'tree') continue;
+      if (felledSet.has(p.id)) {
+        this.removeTreeStumpProp(p);
+      } else if (stumpSet.has(p.id)) {
+        this.fellTreeProp(p);
+      }
+    }
   }
 
   public breakFarmTwigProp(prop: WorldProp): void {
@@ -8658,25 +9874,98 @@ export class GameMap {
     return this.flowerNodes.some((f) => !f.collected);
   }
 
+  /**
+   * Maps shopkeepers & public officers to their indoor workplace so they stay
+   * preferentially INSIDE behind their counters during official operating hours!
+   */
+  public static readonly SHOPKEEPER_WORK_INTERIOR: Partial<Record<NpcId, InteriorMapId>> = {
+    clara: 'interior_bakery',
+    lucas: 'interior_general',
+    helena: 'interior_helena',
+    rafael: 'interior_furniture',
+    beatriz: 'interior_tailor',
+    valentin: 'interior_atelier',
+    samira: 'interior_salon',
+    marcos: 'interior_engineer',
+    sofia: 'interior_beach',
+    silas: 'interior_silas',
+    henrique: 'interior_clinic',
+    joselia: 'interior_clinic',
+    bartolomeu: 'interior_townhall',
+    bruto: 'interior_gym',
+    camila: 'interior_gym',
+  };
+
   public static isNpcOutdoorsAtNight(npcId: NpcId): boolean {
     return npcId === 'vespera' || npcId === 'shadow_merchant' || npcId === 'gideon';
+  }
+
+  /**
+   * Smart Routine Visibility Check for Outdoor Maps:
+   * 1) Night (20:00+) or Rain/Storm -> villagers shelter indoors (except Gideon, Vespera, Shadow Merchant).
+   * 2) During official open hours of their workplace -> shopkeepers stay INSIDE their shop rather than idling outside!
+   *    They stroll outdoors only before/after open hours or on their days off in fair weather.
+   */
+  public static isNpcVisibleOutdoors(
+    npcId: NpcId,
+    minutes = 600,
+    weekdayIndex = 0,
+    weather: WeatherId = 'sunny'
+  ): boolean {
+    if (GameMap.isNpcOutdoorsAtNight(npcId)) return true;
+    // Secret Cult infiltrator Vitor Vasconcelos occasionally lurks near the Square sewer manhole late at night
+    if (
+      npcId === 'vitor_vasconcelos' &&
+      weather !== 'storm' &&
+      minutes >= 21 * 60 &&
+      minutes < 23 * 60 + 30 &&
+      weekdayIndex % 2 === 1
+    ) {
+      return true;
+    }
+    // Rain / Storm or Night curfew: villagers take cover indoors
+    if (minutes >= 20 * 60 || weather === 'rain' || weather === 'storm') {
+      return false;
+    }
+    // Bloco 4 Routines:
+    // - Rildo Fernandes teaches remote IT classes inside Casa Fernandes (08:00–16:30), then strolls Square (16:30–19:45)!
+    if (npcId === 'rildo_fernandes' && minutes >= 8 * 60 && minutes < 16 * 60 + 30) {
+      return false;
+    }
+    // - Samuel Fernandes spends afternoons/early evenings INSIDE Pixel & Vapor Arcade (13:00–20:30)!
+    if (npcId === 'samuel_fernandes' && minutes >= 13 * 60 && minutes < 20 * 60 + 30) {
+      return false;
+    }
+    // Shopkeepers stay inside behind their counters while their shop is open
+    const workInterior = GameMap.SHOPKEEPER_WORK_INTERIOR[npcId];
+    if (workInterior) {
+      const openCheck = isInteriorOpenAt(workInterior, minutes, 'pt-BR', weekdayIndex, weather);
+      if (openCheck.open) {
+        return false;
+      }
+    }
+    return true;
   }
 
   public getNearestNpc(
     px: number,
     py: number,
     currentMap: MapId = this.id,
-    minutes = 600
+    minutes = 600,
+    weekdayIndex = 0,
+    weather: WeatherId = 'sunny'
   ): NpcEntity | null {
-    const outdoorNightCurfew = !isInteriorMap(currentMap) && minutes >= 20 * 60;
+    const isIndoor = isInteriorMap(currentMap);
     let best: NpcEntity | null = null;
     let bestDist = Infinity;
     for (const npc of this.npcs) {
       // Strict same-environment rule: an indoor NPC can NEVER interact with an outdoor player (and vice versa)
       if (npc.mapId !== currentMap) continue;
       if (npc.routineState === 'walkingToDoor') continue;
-      // Night Routine (20:00+): regular daytime villagers retire indoors (except Witch Vespera, Shadow Merchant & Gideon)
-      if (outdoorNightCurfew && !GameMap.isNpcOutdoorsAtNight(npc.npcId)) continue;
+      // Smart Outdoor Routine: shelter in rain/storm/night + shopkeepers work inside during open hours
+      if (!isIndoor && !GameMap.isNpcVisibleOutdoors(npc.npcId, minutes, weekdayIndex, weather)) {
+        continue;
+      }
       const dist = Math.hypot(px - npc.x, py - npc.y);
       if (dist <= npc.interactRadius && dist < bestDist) {
         best = npc;

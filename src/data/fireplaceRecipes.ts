@@ -18,9 +18,6 @@ export const COOKABLE_FISH_IDS: readonly ItemId[] = [
   'fish_enguia_luminosa',
   'fish_cavala_mar',
   'fish_peixe_lua_bruma',
-  'fish_needle',
-  'fish_catfish',
-  'fish_ghost_salmon',
 ];
 
 export const COOKABLE_HONEY_IDS: readonly ItemId[] = ['honey_wild', 'honey_mist'];

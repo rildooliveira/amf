@@ -381,10 +381,10 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. I — Coração da Clínica', en: 'Ch. I — Heart of the Clinic' },
         body: {
           'pt-BR':
-            'Enfermeira Josélia organiza cada prontuário com carinho. Trabalha lado a lado com o Dr. Matheus como colega de confiança e amiga profissional.',
-          en: 'Nurse Josélia manages every patient chart with care. She works beside Dr. Matheus as a trusted professional colleague and good friend.',
+            'Enfermeira Josélia Fernandes organiza cada prontuário com carinho. Felizmente casada com Rildo Fernandes e mãe de Samuel e Matheus Henrique, trabalha ao lado do Dr. Matheus em parceria estritamente profissional.',
+          en: 'Nurse Josélia Fernandes manages every chart with warmth. Happily married to Rildo Fernandes and mother of Samuel and Matheus Henrique, she works beside Dr. Matheus as a strictly professional colleague.',
         },
-        connectionTag: { 'pt-BR': 'Clínica · Parceria Profissional com Dr. Matheus', en: 'Clinic · Professional Colleague of Dr. Matheus' },
+        connectionTag: { 'pt-BR': 'Clínica · Família Fernandes', en: 'Clinic · Fernandes Family' },
       },
       {
         stage: 2,
@@ -393,31 +393,31 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. II — Chás de Ervas da Dona Clara', en: 'Ch. II — Dona Clara’s Herbal Teas' },
         body: {
           'pt-BR':
-            'Antes de virar enfermeira chefe, Josélia aprendeu infusões calmantes com Dona Clara e Samira para acalmar mineiros assustados com a Bruma.',
-          en: 'Before becoming head nurse, Josélia learned calming infusions from Dona Clara and Samira to soothe miners shaken by the Mist.',
+            'Antes de virar enfermeira chefe, Josélia aprendeu infusões calmantes com Dona Clara e Samira para acalmar mineiros assustados com a Bruma — e prepara o mesmo chá para Rildo após as aulas EAD.',
+          en: 'Before becoming head nurse, Josélia learned calming infusions from Dona Clara and Samira to soothe miners shaken by the Mist—and brews the same tea for Rildo after his online classes.',
         },
-        connectionTag: { 'pt-BR': 'Ligação: Dona Clara & Samira', en: 'Link: Dona Clara & Samira' },
+        connectionTag: { 'pt-BR': 'Ligação: Dona Clara & Rildo Fernandes', en: 'Link: Dona Clara & Rildo Fernandes' },
       },
       {
         stage: 3,
         minHearts: 4,
         minDay: 7,
-        title: { 'pt-BR': 'Cap. III — O Mistério das Anotações', en: 'Ch. III — Mystery of the Field Notes' },
+        title: { 'pt-BR': 'Cap. III — Orgulho de Mãe e Profissional', en: 'Ch. III — Mother & Caregiver' },
         body: {
           'pt-BR':
-            'Josélia confidencia que ajuda Dr. Matheus a catalogar os efeitos da Bruma sem nunca misturar trabalho com vida pessoal — seu coração sempre buscou alguém de espírito livre na Fazenda.',
-          en: 'Josélia confides she helps Dr. Matheus catalog Mist symptoms while keeping work strictly professional—her own heart has always admired a free spirit on the Farm.',
+            'Josélia conta com orgulho como o pequeno Matheus Henrique sonha em ser médico como ela e o Dr. Matheus, enquanto Samuel bate todos os recordes no Fliperama Pixel & Vapor.',
+          en: 'Josélia beams with pride telling how little Matheus Henrique dreams of becoming a doctor like her and Dr. Matheus, while Samuel breaks every high score at Pixel & Steam Arcade.',
         },
       },
       {
         stage: 4,
         minHearts: 6,
         minDay: 10,
-        title: { 'pt-BR': 'Cap. IV — Horizonte Além da Clínica', en: 'Ch. IV — Beyond the Clinic' },
+        title: { 'pt-BR': 'Cap. IV — Amiga de Toda a Família', en: 'Ch. IV — Friend of the Whole Family' },
         body: {
           'pt-BR':
-            'Depois de anos cuidando de toda a vila, Josélia finalmente sente que encontrou em você alguém que também cuida dela.',
-          en: 'After years of caring for the entire village, Josélia finally feels she has found someone who cares for her too.',
+            'Na mesa aconchegante da Casa da Família Fernandes, Josélia, Rildo, Samuel e Matheus Henrique sempre guardam um lugar especial para você como grande amigo(a) da casa.',
+          en: 'At the warm table of the Fernandes Family home, Josélia, Rildo, Samuel, and Matheus Henrique always save a cherished seat for you as a lifelong family friend.',
         },
       },
     ],
@@ -1440,6 +1440,160 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
       },
     ],
   },
+
+  // ===== Bloco 4: 19 Novos Moradores das 6 Famílias de Cinzaverde =====
+  otavio_alencar: createStandardNpcRecord(
+    'otavio_alencar',
+    ['wood', 'food_clara_bread', 'food_bolo_pinha'],
+    'Marceneiro aposentado da Família Alencar e velho amigo do seu avô Alistair Vane',
+    'Retired carpenter of the Alencar Family and longtime friend of your grandfather Alistair Vane',
+    'Ajudou a levantar os celeiros antigos do vale e guarda cartas preciosas de Alistair no quarto do Bairro Residencial Norte.',
+    'Helped frame the valley’s earliest barns and keeps Alistair’s cherished letters inside his North Residential bedroom.'
+  ),
+  cecilia_alencar: createStandardNpcRecord(
+    'cecilia_alencar',
+    ['food_strawberry_jam', 'crop_wall_strawberry', 'flower_lavanda_cinza'],
+    'Bordadeira e doceira da Família Alencar',
+    'Embroiderer and jam maker of the Alencar Family',
+    'Enche a casa do Bairro Residencial Norte com cheiro de compota de morango e borda toalhas para a Capela Católica.',
+    'Fills the North Residential house with strawberry preserve aroma and embroiders altar linens for the Catholic Chapel.'
+  ),
+  marina_alencar: createStandardNpcRecord(
+    'marina_alencar',
+    ['flower_lirio_bruma', 'flower_mist_lotus', 'honey_mist'],
+    'Botânica e fotógrafa da Bruma (Romanceável · Família Alencar)',
+    'Mist botanist and photographer (Romanceable · Alencar Family)',
+    'Documenta flores raras sob a neblina e guarda seu Diário Fotográfico da Flora da Bruma em seu quarto trancado até 4 corações.',
+    'Documents rare mist blossoms and safeguards her Mist Flora Photo Diary inside her bedroom locked until 4 hearts.'
+  ),
+  pastor_jonas: createStandardNpcRecord(
+    'pastor_jonas',
+    ['food_clara_bread', 'food_cha_bruma', 'forage_apple'],
+    'Pastor sereno da Igreja Evangélica · Família Nogueira',
+    'Serene pastor of the Evangelical Church · Nogueira Family',
+    'Conduz os cultos na Alameda das Lanternas com sabedoria e paciência — sendo o contraponto sereno às teorias do Irmão Valdir.',
+    'Leads services on Lantern Lane with wisdom and warmth—a calm counterpoint to Brother Valdir’s wild theories.'
+  ),
+  ester_nogueira: createStandardNpcRecord(
+    'ester_nogueira',
+    ['food_torta_frutas', 'flower_lavanda_cinza', 'honey_wild'],
+    'Professora das crianças de Cinzaverde · Família Nogueira',
+    'Cinzaverde schoolteacher · Nogueira Family',
+    'Ensina Pedrinho, Bia e Matheus Henrique com carinho e acredita que a educação dissipa qualquer medo da Bruma.',
+    'Teaches Pedrinho, Bia, and Matheus Henrique with patience and believes curiosity dispels every fear of the Mist.'
+  ),
+  gabriel_nogueira: createStandardNpcRecord(
+    'gabriel_nogueira',
+    ['wood', 'food_mist_coffee', 'food_bolo_pinha'],
+    'Músico acústico e luthier (Romanceável · Família Nogueira)',
+    'Acoustic musician and luthier (Romanceable · Nogueira Family)',
+    'Talha violões na Alameda das Lanternas e guarda composições inéditas sobre Cinzaverde em seu quarto de música.',
+    'Crafts acoustic guitars on Lantern Lane and keeps original Cinzaverde compositions inside his music bedroom.'
+  ),
+  vitor_vasconcelos: createStandardNpcRecord(
+    'vitor_vasconcelos',
+    ['proc_artisan_cheese', 'food_mist_coffee', 'clandestine_relic'],
+    'Contador municipal reservado · Família Vasconcelos',
+    'Reserved municipal accountant · Vasconcelos Family',
+    'Mantém aparência impecável no Largo do Relógio, mas às vezes explode de impaciência — e já foi visto rondando o bueiro à noite.',
+    'Keeps spotless appearances in Clock Square, yet snaps with sudden impatience—and has been seen lurking near the sewer manhole at night.'
+  ),
+  monica_vasconcelos: createStandardNpcRecord(
+    'monica_vasconcelos',
+    ['relic_fossil_bruma', 'marble_block', 'flower_rosa_noturna'],
+    'Colecionadora de antiguidades · Família Vasconcelos',
+    'Antiques collector · Vasconcelos Family',
+    'Sonha em catalogar cada relíquia de Cinzaverde junto ao Museu, sem desconfiar das escapadas noturnas do marido Vitor.',
+    'Dreams of cataloging every Cinzaverde relic with the Museum, unaware of her husband Vitor’s late-night errands.'
+  ),
+  isabela_vasconcelos: createStandardNpcRecord(
+    'isabela_vasconcelos',
+    ['flower_rosa_noturna', 'food_cha_bruma', 'forage_swamp_mushroom'],
+    'Escritora de romances góticos (Romanceável · Família Vasconcelos)',
+    'Gothic romance novelist (Romanceable · Vasconcelos Family)',
+    'Escreve à luz de velas no Largo do Relógio e guarda manuscritos secretos sobre as lendas da Bruma em seu quarto.',
+    'Writes by candlelight in Clock Square and locks secret manuscripts about Mist legends inside her bedroom.'
+  ),
+  pedrinho_vasconcelos: createStandardNpcRecord(
+    'pedrinho_vasconcelos',
+    ['forage_apple', 'food_maca_mel', 'food_torta_frutas'],
+    'Garoto curioso de 8 anos · Família Vasconcelos',
+    'Curious 8-year-old boy · Vasconcelos Family',
+    'Corre ao redor da fonte da Praça Central à tarde imaginando aventuras épicas pelas Minas e pela Fazenda.',
+    'Races around Central Square’s fountain each afternoon imagining grand adventures through the Mines and Farm.'
+  ),
+  tereza_ferraz: createStandardNpcRecord(
+    'tereza_ferraz',
+    ['marble_block', 'emerald_crystal', 'coal'],
+    'Geóloga veterana da Pedreira Norte · Família Ferraz',
+    'Veteran geologist of North Quarry · Ferraz Family',
+    'Lê as camadas de pedra e mármore do norte como um livro aberto e criou Cauã e Bia no respeito à natureza.',
+    'Reads northern stone and marble strata like an open book and raised Cauã and Bia to cherish nature.'
+  ),
+  caua_ferraz: createStandardNpcRecord(
+    'caua_ferraz',
+    ['forage_pinecone', 'forage_wild_berries', 'food_peixe_grelhado'],
+    'Guia de trilhas e protetor da fauna (Romanceável · Família Ferraz)',
+    'Trail guide and wildlife protector (Romanceable · Ferraz Family)',
+    'Conhece cada atalho entre a Pedreira e a Cachoeira e guarda mapas raros do vale em seu quarto na Estrada da Pedreira.',
+    'Knows every hidden trail from Quarry to Waterfall and keeps hand-drawn valley maps inside his bedroom.'
+  ),
+  bia_ferraz: createStandardNpcRecord(
+    'bia_ferraz',
+    ['flower_lirio_bruma', 'forage_wild_berries', 'honey_wild'],
+    'Garota de 7 anos amiga dos animais · Família Ferraz',
+    '7-year-old friend of animals · Ferraz Family',
+    'Adora fazer coroas de flores e brincar com os coelhos e o cão caramelo de Cinzaverde.',
+    'Loves weaving wildflower crowns and playing with Cinzaverde’s rabbits and friendly caramel dog.'
+  ),
+  raimundo_moreira: createStandardNpcRecord(
+    'raimundo_moreira',
+    ['fish_cavala_mar', 'fish_salmao_real', 'food_peixe_grelhado'],
+    'Pescador veterano da Vila do Cais · Família Moreira',
+    'Veteran fisherman of Pier Village · Moreira Family',
+    'Navega pelas águas brumosas há quarenta anos e conhece lendas antigas sobre a Ilha da Bruma.',
+    'Has sailed misty waters for forty years and knows ancient seafaring legends about Mist Island.'
+  ),
+  lucia_moreira: createStandardNpcRecord(
+    'lucia_moreira',
+    ['flower_lavanda_cinza', 'food_torta_frutas', 'proc_golden_flour'],
+    'Artesã de cerâmica e redes · Família Moreira',
+    'Ceramics and fishing-net artisan · Moreira Family',
+    'Enfeita a Vila do Cais com vasos marinhos artesanais e recebe todo vizinho com um sorriso caloroso.',
+    'Decorates Pier Village with coastal ceramics and greets every neighbor with genuine warmth.'
+  ),
+  taina_moreira: createStandardNpcRecord(
+    'taina_moreira',
+    ['fish_salmao_real', 'flower_mist_lotus', 'food_sopa_cogumelos'],
+    'Bióloga marinha (Romanceável · Família Moreira)',
+    'Marine biologist (Romanceable · Moreira Family)',
+    'Pesquisa a fauna luminosa da foz do rio e da Ilha da Bruma, mantendo um laboratório de anotações em seu quarto.',
+    'Researches glowing marine life near the river mouth and Mist Island, keeping a tidy research lab in her bedroom.'
+  ),
+  rildo_fernandes: createStandardNpcRecord(
+    'rildo_fernandes',
+    ['food_mist_coffee', 'food_clara_bread', 'proc_artisan_cheese'],
+    'Esposo da Enfermeira Josélia Fernandes & Professor de Informática EAD',
+    'Husband of Nurse Josélia Fernandes & Remote IT Teacher',
+    'Trabalha no escritório da Casa Fernandes dando aulas para uma escola da Capital e passeia pela Praça com a família no fim da tarde.',
+    'Teaches remote IT classes for a Capital school from his home study and strolls Central Square with his family at dusk.'
+  ),
+  samuel_fernandes: createStandardNpcRecord(
+    'samuel_fernandes',
+    ['food_maca_mel', 'food_torta_frutas', 'crop_wall_strawberry'],
+    'Adolescente de 13 anos apaixonado por fliperama · Família Fernandes',
+    '13-year-old arcade enthusiast · Fernandes Family',
+    'Filho mais velho de Rildo e Josélia; passa as tardes dentro do Fliperama Pixel & Vapor comentando recordes e pelúcias!',
+    'Eldest son of Rildo and Josélia; spends afternoons inside Pixel & Steam Arcade talking about high scores and plushies!'
+  ),
+  matheus_henrique: createStandardNpcRecord(
+    'matheus_henrique',
+    ['forage_apple', 'food_maca_mel', 'flower_lavanda_cinza'],
+    'Garoto de 7 anos que sonha em ser médico · Família Fernandes',
+    '7-year-old boy who dreams of becoming a doctor · Fernandes Family',
+    'Filho caçula de Rildo e Josélia; admira a mãe e o Dr. Matheus, adora brincar de estetoscópio e visitar a Clínica.',
+    'Youngest son of Rildo and Josélia; admires his mom and Dr. Matheus, loves toy stethoscopes, and loves visiting the Clinic.'
+  ),
 };
 
 function createStandardNpcRecord(

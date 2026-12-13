@@ -23,16 +23,27 @@
   image-rendering: crisp-edges;
 }
 
+@font-face {
+  font-family: 'CleanSansDigits';
+  src: local('Inter'), local('Segoe UI'), local('Roboto'), local('Helvetica Neue'), local('Arial');
+  unicode-range: U+0030-0039, U+0025, U+002B, U+002D, U+002E, U+002F, U+003A;
+  font-weight: 400 800;
+}
+
 .font-gothic {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: 'CleanSansDigits', 'Cinzel', Georgia, serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .font-pixel {
-  font-family: 'Pixelify Sans', monospace;
+  font-family: 'CleanSansDigits', 'Inter', 'Segoe UI', 'Roboto', 'DM Sans', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
 }
 
 .font-ui {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: 'Inter', 'Segoe UI', 'Roboto', 'DM Sans', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .font-num,
@@ -40,6 +51,14 @@
   font-family: 'Inter', 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .parchment-frame {

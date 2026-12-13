@@ -59,13 +59,7 @@
     "vara_pescar": "/assets/ui/vara_pescar.png",
     "pao_clara": "/assets/ui/pao_clara.png",
     "minerio_ouro": "/assets/ui/minerio_ouro.png",
-    "cristal_esmeralda": "/assets/ui/cristal_esmeralda.png"
-  },
-  "xbox_store": {
-    "box_art_2x3": "/assets/xbox_store/box_art_2x3.jpg",
-    "hero_art_16x9": "/assets/xbox_store/hero_art_16x9.jpg",
-    "tile_1x1": "/assets/xbox_store/tile_1x1.jpg",
-    "concept_fazenda_16x9": "/assets/xbox_store/concept_fazenda_16x9.jpg",
-    "concept_praca_16x9": "/assets/xbox_store/concept_praca_16x9.jpg"
+    "cristal_esmeralda": "/assets/ui/cristal_esmeralda.png",
+    "hero_art_16x9": "/assets/ui/hero_art_16x9.jpg"
   }
 }

@@ -62,7 +62,13 @@ export type InteriorMapId =
   | 'interior_engineer'
   | 'interior_petshop'
   | 'interior_cult_hall'
-  | 'interior_evangelical_church';
+  | 'interior_evangelical_church'
+  | 'interior_casa_alencar'
+  | 'interior_casa_nogueira'
+  | 'interior_casa_vasconcelos'
+  | 'interior_casa_ferraz'
+  | 'interior_casa_moreira'
+  | 'interior_casa_fernandes';
 export type ActiveMinigameId =
   | 'tavern_darts'
   | 'tavern_pool'
@@ -126,7 +132,7 @@ export type LedgerTab =
   | 'goals'
   | 'achievements';
 export type ChestPaneFocus = 'bag' | 'chest';
-export type ShopTab = 'buy' | 'sell' | 'upgrades';
+export type ShopTab = 'buy' | 'sell' | 'upgrades' | 'repair';
 export type CivicBoardTab = 'decrees' | 'works' | 'restoration';
 export type SleepPromptFocus = 'yes' | 'no' | 'crib';
 
@@ -207,7 +213,10 @@ export type BuildingUpgradeId =
   | 'well_silo'
   | 'shipyard'
   | 'village_shops'
-  | 'workshop';
+  | 'workshop'
+  | 'clock_tower'
+  | 'bandstand'
+  | 'civic_buildings';
 
 export type BuildingLevels = Record<BuildingUpgradeId, number>;
 
@@ -219,6 +228,9 @@ export const DEFAULT_BUILDING_LEVELS: BuildingLevels = {
   shipyard: 0,
   village_shops: 1,
   workshop: 1,
+  clock_tower: 1,
+  bandstand: 1,
+  civic_buildings: 1,
 };
 
 export interface ConstructionOrder {
@@ -491,6 +503,7 @@ export interface GameSnapshot {
   // Phase 3C: House Upgrade, 8-Recipe Cooking Buffs, 8-Species Fishing Album & Cinzaverde Museum
   houseUpgraded: boolean;
   houseWardrobeOpen: boolean;
+  houseTvOpen: boolean;
   activeFoodBuffs: ActiveFoodBuffState[];
   fishingAlbum: Record<string, FishAlbumEntry>;
   museumModalOpen: boolean;
@@ -501,6 +514,7 @@ export interface GameSnapshot {
   attackCooldownRatio: number; // 0 = ready, 1 = just swung
   toolDurability: ToolDurabilityMap;
   toolMaxDurability: ToolDurabilityMap;
+  gearDurability: Record<string, number>;
   buildingLevels: BuildingLevels;
   constructionQueue: ConstructionOrder[];
   shippingBoxOpen: boolean;

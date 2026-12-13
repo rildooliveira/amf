@@ -69,7 +69,6 @@ export const RARE_FISH_IDS: readonly ItemId[] = [
   'fish_enguia_luminosa',
   'fish_cavala_mar',
   'fish_peixe_lua_bruma',
-  'fish_ghost_salmon',
 ];
 
 export const VALLEY_RELIC_IDS: readonly ItemId[] = [
