@@ -249,7 +249,7 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
     materialQty: 0,
     maxDurability: 40,
     waterTankCapacity: 20,
-    repairCostGold: 20,
+    repairCostGold: 25,
     names: { 'pt-BR': 'Madeira', en: 'Wood' },
     areaSummary: { 'pt-BR': '1 tile · Tanque 20 · Durab. 40', en: '1 tile · Tank 20 · Durab. 40' },
     strikeSummary: { 'pt-BR': 'Nível inicial · Durabilidade 40', en: 'Starter tier · Durability 40' },
@@ -277,7 +277,7 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
     materialQty: 2,
     maxDurability: 120,
     waterTankCapacity: 45,
-    repairCostGold: 55,
+    repairCostGold: 70,
     names: { 'pt-BR': 'Cobre', en: 'Copper' },
     areaSummary: {
       'pt-BR': 'Carregado [Q]/LB: 3×1 tiles · Tanque 45 · Durab. 120',
@@ -293,7 +293,7 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
     materialQty: 3,
     maxDurability: 185,
     waterTankCapacity: 60,
-    repairCostGold: 85,
+    repairCostGold: 140,
     names: { 'pt-BR': 'Ferro', en: 'Iron' },
     areaSummary: {
       'pt-BR': 'Carregado [Q]/LB: 3×2 tiles · Tanque 60 · Durab. 185',
@@ -309,7 +309,7 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
     materialQty: 3,
     maxDurability: 260,
     waterTankCapacity: 80,
-    repairCostGold: 125,
+    repairCostGold: 238,
     names: { 'pt-BR': 'Ouro', en: 'Gold' },
     areaSummary: {
       'pt-BR': 'Área 3×3 (9 tiles!) · Tanque 80 · Durab. 260',
@@ -330,7 +330,7 @@ export const TOOL_UPGRADE_TIERS: readonly ToolUpgradeTierDef[] = [
     secondaryMaterialQty: 3,
     maxDurability: 400,
     waterTankCapacity: 110,
-    repairCostGold: 220,
+    repairCostGold: 450,
     names: { 'pt-BR': 'Obsidiana / Cristal da Bruma', en: 'Obsidian / Mist Crystal' },
     areaSummary: {
       'pt-BR': 'Mestre 3×3 · -1 Energia · Tanque 110 · Durab. 400',
@@ -453,11 +453,12 @@ export function getToolRepairCost(
   maxDurability?: number
 ): number {
   const tier = getToolTierDef(level);
-  if (currentDurability === undefined) return tier.repairCostGold;
+  const fullRepairGold = tier.costGold > 0 ? Math.round(tier.costGold * 0.25) : tier.repairCostGold;
+  if (currentDurability === undefined) return fullRepairGold;
   const maxD = maxDurability ?? tier.maxDurability;
   if (currentDurability >= maxD) return 0;
   const missingRatio = Math.max(0.15, (maxD - currentDurability) / Math.max(1, maxD));
-  return Math.max(5, Math.round(tier.repairCostGold * missingRatio));
+  return Math.max(5, Math.round(fullRepairGold * missingRatio));
 }
 
 export function getToolUpgradeRecipe(
@@ -476,7 +477,7 @@ export function getToolUpgradeRecipe(
       secondaryMaterialQty: m.secondaryMaterialQty,
       maxDurability: 400,
       waterTankCapacity: 110,
-      repairCostGold: 180,
+      repairCostGold: Math.round(m.costGold * 0.25),
       names: m.names,
       areaSummary: m.summary,
       strikeSummary: m.summary,
@@ -668,11 +669,11 @@ export function getItemRepairRecipe(
     const lv = Math.max(1, Math.min(6, toolLevel));
     const gold = getToolRepairCost(lv, currentDurability, maxDurability);
     if (lv === 1) return { gold, materialId: 'wood', materialQty: 2 };
-    if (lv === 2) return { gold, materialId: 'stone', materialQty: 4 };
-    if (lv === 3) return { gold, materialId: 'bar_copper', materialQty: 1 };
-    if (lv === 4) return { gold, materialId: 'bar_iron', materialQty: 1 };
-    if (lv === 5) return { gold, materialId: 'bar_gold', materialQty: 1 };
-    return { gold, materialId: 'emerald_crystal', materialQty: 1, isObsidianLabel: true };
+    if (lv === 2) return { gold, materialId: 'stone', materialQty: 2 };
+    if (lv === 3) return { gold, materialId: 'bar_copper', materialQty: 2 };
+    if (lv === 4) return { gold, materialId: 'bar_iron', materialQty: 2 };
+    if (lv === 5) return { gold, materialId: 'bar_gold', materialQty: 2 };
+    return { gold, materialId: 'mist_essence', materialQty: 2, isObsidianLabel: true };
   }
 
   const spec = UNIVERSAL_DURABILITY_CATALOG[itemId];
@@ -929,10 +930,10 @@ export const WORLD_MAP_MARKERS: readonly WorldMapMarkerDef[] = [
     id: 'clinic',
     xPct: 58,
     yPct: 46,
-    names: { 'pt-BR': 'Clínica do Dr. Matheus', en: "Dr. Matheus's Clinic" },
+    names: { 'pt-BR': 'Clínica do Dr. Zenon Arquimedes', en: "Dr. Zenon Arquimedes's Clinic" },
     subtitles: {
-      'pt-BR': 'Dr. Matheus & Enfermeira Josélia · Tônicos & Cura',
-      en: 'Dr. Matheus & Nurse Josélia · Tonics & Healing',
+      'pt-BR': 'Dr. Zenon Arquimedes & Enfermeira Josélia · Tônicos & Cura',
+      en: 'Dr. Zenon Arquimedes & Nurse Josélia · Tonics & Healing',
     },
   },
   {

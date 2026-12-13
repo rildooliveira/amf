@@ -8086,6 +8086,9 @@ export class Renderer {
         npc
       )
     ) {
+      if (npcId === 'maria_helena') {
+        this.drawMariaHelenaAromaWisps(ctx, x + 18, y + 6, time);
+      }
       return;
     }
 
@@ -8144,6 +8147,52 @@ export class Renderer {
       ctx.fillStyle = '#241E1C';
       ctx.fillRect(cx - 6, y + 18 + bob, 12, 2);
     }
+    if (npcId === 'maria_helena') {
+      this.drawMariaHelenaAromaWisps(ctx, cx, y + 6, time);
+    }
+  }
+
+  /**
+   * Subtle comic detail for Devout Maria Helena (bath-averse villager):
+   * sporadically renders 2-3 delicate translucent wavy wisps rising near her hat/shawl.
+   */
+  private drawMariaHelenaAromaWisps(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    topY: number,
+    time: number
+  ): void {
+    // Sporadic visibility envelope: gently fades in for ~3.5s every ~7.5s so it never clutters
+    const cycle = (time * 0.85) % 6.5;
+    if (cycle > 3.6) return;
+    const envelope = Math.sin((cycle / 3.6) * Math.PI);
+    const alpha = Math.min(0.35, 0.35 * envelope);
+    if (alpha <= 0.03) return;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(155, 175, 95, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+
+    const offsets = [-7, 1, 8];
+    for (let i = 0; i < offsets.length; i++) {
+      const phase = time * 2.2 + i * 1.9;
+      const lift = ((time * 9 + i * 7) % 14);
+      const baseX = cx + offsets[i];
+      const baseY = topY - lift;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY + 6);
+      ctx.bezierCurveTo(
+        baseX - 2.6 + Math.sin(phase) * 1.4,
+        baseY + 2,
+        baseX + 2.6 + Math.cos(phase) * 1.4,
+        baseY - 3,
+        baseX + Math.sin(phase + 1.2) * 1.8,
+        baseY - 7
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /**

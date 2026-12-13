@@ -213,8 +213,8 @@ export interface ShopCatalogEntry {
 export const SHOP_BUY_CATALOG: ShopCatalogEntry[] = [
   { itemId: 'seed_mist_turnip', price: 20 },
   { itemId: 'seed_golden_wheat', price: 30 },
-  { itemId: 'seed_ash_fennel', price: 45 },
-  { itemId: 'seed_wall_strawberry', price: 80 },
+  { itemId: 'seed_ash_fennel', price: 40 },
+  { itemId: 'seed_wall_strawberry', price: 60 },
   { itemId: 'food_clara_bread', price: 310 },
 ];
 
@@ -307,7 +307,7 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     sellPrice: 45,
     energyRestore: 25,
     harvestYield: 1,
-    daysToMature: 4,
+    daysToMature: 3,
     regrowDays: null,
     names: {
       'pt-BR': 'Nabo da Bruma',
@@ -325,10 +325,10 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     cropItemId: 'crop_golden_wheat',
     assetKey: 'cropGoldenWheat',
     seedCost: 30,
-    sellPrice: 35,
+    sellPrice: 55,
     energyRestore: 15,
-    harvestYield: 2,
-    daysToMature: 5,
+    harvestYield: 1,
+    daysToMature: 4,
     regrowDays: null,
     names: {
       'pt-BR': 'Trigo Dourado',
@@ -345,11 +345,11 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     seedItemId: 'seed_ash_fennel',
     cropItemId: 'crop_ash_fennel',
     assetKey: 'cropAshFennel',
-    seedCost: 45,
+    seedCost: 40,
     sellPrice: 65,
     energyRestore: 30,
     harvestYield: 1,
-    daysToMature: 6,
+    daysToMature: 3,
     regrowDays: 3,
     names: {
       'pt-BR': 'Erva-Doce de Cinza',
@@ -366,11 +366,11 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     seedItemId: 'seed_wall_strawberry',
     cropItemId: 'crop_wall_strawberry',
     assetKey: 'cropWallStrawberry',
-    seedCost: 80,
-    sellPrice: 75,
+    seedCost: 60,
+    sellPrice: 115,
     energyRestore: 40,
-    harvestYield: 2,
-    daysToMature: 8,
+    harvestYield: 1,
+    daysToMature: 4,
     regrowDays: 4,
     names: {
       'pt-BR': 'Morango de Muro',
@@ -390,7 +390,7 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     sellPrice: 1200,
     energyRestore: 80,
     harvestYield: 1,
-    daysToMature: 5,
+    daysToMature: 8,
     regrowDays: null,
     names: {
       'pt-BR': 'Flor do Pacto Eterno',
@@ -410,7 +410,7 @@ export const CROP_CATALOG: Record<CropId, CropDefinition> = {
     sellPrice: 440,
     energyRestore: 55,
     harvestYield: 1,
-    daysToMature: 3,
+    daysToMature: 6,
     regrowDays: null,
     names: {
       'pt-BR': 'Flor Proibida da Bruma',
@@ -453,8 +453,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     cropId: 'mist_turnip',
     names: { 'pt-BR': 'Semente: Nabo da Bruma', en: 'Mist-Turnip Seed' },
     descriptions: {
-      'pt-BR': 'Amadurece em 4 dias de Primavera. Raiz luminosa apreciada pela névoa da fazenda.',
-      en: 'Matures in 4 Spring days. A luminous root nourished by farm mist.',
+      'pt-BR': 'Amadurece em 3 dias. Raiz luminosa apreciada pela névoa da fazenda.',
+      en: 'Matures in 3 days. A luminous root nourished by farm mist.',
     },
     sellPrice: 10,
     energyRestore: null,
@@ -465,8 +465,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     cropId: 'golden_wheat',
     names: { 'pt-BR': 'Semente: Trigo Dourado', en: 'Golden Wheat Seed' },
     descriptions: {
-      'pt-BR': 'Amadurece em 5 dias e rende 2 feixes dourados por colheita.',
-      en: 'Matures in 5 days and yields 2 golden sheaves per harvest.',
+      'pt-BR': 'Amadurece em 4 dias. Excelente valor agregado no Moinho e no Forno.',
+      en: 'Matures in 4 days. High value-add when milled into flour or baked.',
     },
     sellPrice: 15,
     energyRestore: null,
@@ -477,10 +477,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     cropId: 'ash_fennel',
     names: { 'pt-BR': 'Semente: Erva-Doce de Cinza', en: 'Ash-Fennel Seed' },
     descriptions: {
-      'pt-BR': 'Amadurece em 6 dias e rebrota a cada 3 dias após colhida.',
-      en: 'Matures in 6 days and regrows every 3 days after harvest.',
+      'pt-BR': 'Amadurece em 3 dias e rebrota a cada 3 dias após colhida.',
+      en: 'Matures in 3 days and regrows every 3 days after harvest.',
     },
-    sellPrice: 22,
+    sellPrice: 20,
     energyRestore: null,
   },
   seed_wall_strawberry: {
@@ -489,10 +489,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     cropId: 'wall_strawberry',
     names: { 'pt-BR': 'Semente: Morango de Muro', en: 'Wall-Strawberry Seed' },
     descriptions: {
-      'pt-BR': 'Amadurece em 8 dias, rende 2 frutos por colheita e rebrota em 4 dias.',
-      en: 'Matures in 8 days, yields 2 berries per harvest, and regrows every 4 days.',
+      'pt-BR': 'Amadurece em 4 dias e rebrota a cada 4 dias, rendendo frutos rubi valiosos.',
+      en: 'Matures in 4 days and regrows every 4 days into prized ruby berries.',
     },
-    sellPrice: 40,
+    sellPrice: 30,
     energyRestore: null,
   },
   crop_mist_turnip: {
@@ -513,10 +513,10 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     cropId: 'golden_wheat',
     names: { 'pt-BR': 'Trigo Dourado', en: 'Golden Wheat' },
     descriptions: {
-      'pt-BR': 'Espigas aromáticas colhidas sob o sol suave. Mastigue grãos frescos para um rápido fôlego ou venda na Caixa de Embarque.',
-      en: 'Aromatic golden sheaves. Chew fresh grains for quick stamina or ship for coins.',
+      'pt-BR': 'Espigas aromáticas colhidas sob o sol suave. Rende ótimo valor no Moinho e no Forno ou na Caixa de Embarque.',
+      en: 'Aromatic golden sheaves. Great value when milled and baked or shipped for gold.',
     },
-    sellPrice: 35,
+    sellPrice: 55,
     energyRestore: 15,
   },
   crop_ash_fennel: {
@@ -540,7 +540,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       'pt-BR': 'Fruto rubi doce e revigorante que cresce junto a muros antigos. Excelente fonte de energia e lucro.',
       en: 'Sweet, restorative ruby berry prized across Ashgreen. Excellent energy boost and market value.',
     },
-    sellPrice: 75,
+    sellPrice: 115,
     energyRestore: 40,
   },
   fishing_rod_basic: {
@@ -620,8 +620,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     cropId: 'eternal_pact_flower',
     names: { 'pt-BR': 'Semente: Flor do Pacto Eterno', en: 'Eternal Pact Flower Seed' },
     descriptions: {
-      'pt-BR': 'Semente lendária desbloqueada com 12/12 Cartas. Floresce em 5 dias e vale 1.200 moedas.',
-      en: 'Legendary seed unlocked with 12/12 Cards. Blooms in 5 days and sells for 1,200 gold.',
+      'pt-BR': 'Semente lendária desbloqueada com 12/12 Cartas. Floresce em 8 dias e vale 1.200 moedas.',
+      en: 'Legendary seed unlocked with 12/12 Cards. Blooms in 8 days and sells for 1,200 gold.',
     },
     sellPrice: 175,
     energyRestore: null,
@@ -1396,8 +1396,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     kind: 'food',
     names: { 'pt-BR': 'Tônico Energético da Clínica', en: 'Clinic Energy Tonic' },
     descriptions: {
-      'pt-BR': 'Fórmula revigorante preparada pelo Dr. Matheus. Restaura +65 de Energia na hora!',
-      en: 'Restorative formula prepared by Dr. Matheus. Instantly restores +65 Energy!',
+      'pt-BR': 'Fórmula revigorante preparada pelo Dr. Zenon Arquimedes. Restaura +65 de Energia na hora!',
+      en: 'Restorative formula prepared by Dr. Zenon Arquimedes. Instantly restores +65 Energy!',
     },
     sellPrice: 45,
     energyRestore: 65,
@@ -1754,8 +1754,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     cropId: 'forbidden_mist',
     names: { 'pt-BR': 'Semente Proibida da Bruma', en: 'Forbidden Mist Seed' },
     descriptions: {
-      'pt-BR': 'Semente rara vendida pelo Mercador das Sombras. Germina em 3 dias numa flor violeta de altíssimo valor.',
-      en: 'Rare contraband seed sold by the Shadow Merchant. Grows in 3 days into a prized violet mist bloom.',
+      'pt-BR': 'Semente rara vendida pelo Mercador das Sombras. Germina em 6 dias numa flor violeta de altíssimo valor.',
+      en: 'Rare contraband seed sold by the Shadow Merchant. Grows in 6 days into a prized violet mist bloom.',
     },
     sellPrice: 95,
     energyRestore: null,

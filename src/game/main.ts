@@ -103,6 +103,8 @@ import {
   buildValdirFourHeartSecretDialogue,
   buildFamilyResidentDialogue,
   buildFamilyBedroomDiaryDialogue,
+  buildReactiveContextDialogue,
+  MARIA_HELENA_PROXIMITY_COMMENTS,
   VALDIR_SQUARE_BARK_LINES,
   VALDIR_PAMPHLET_TEXTS,
   isSecretCultNpc,
@@ -625,6 +627,8 @@ export class GameEngine {
   private valdirBubbleDuration = 0;
   private valdirBubbleIdx = 0;
   private lastValdirRoutineMode = '';
+  private mariaHelenaAromaCooldown = 4.0;
+  private mariaHelenaAromaIdx = 0;
 
   // Stage 3A: Monthly Calendar, 4 Seasonal Festivals, NPC Birthdays & Storm Thunder Timer
   private calendarOpen = false;
@@ -2460,7 +2464,7 @@ export class GameEngine {
       return;
     }
 
-    // Secret Cult NPCs (Lucas, Bartolomeu, Arthur — NEVER Dr. Matheus, Mateus, or Nurse Josélia!)
+    // Secret Cult NPCs (Lucas, Bartolomeu, Arthur, Vitor Vasconcelos — NEVER Dr. Zenon Arquimedes, Mateus, or Nurse Josélia!)
     // They NEVER confess; only subtle clues when spotted near the sewer late at night or snapping impatiently
     if (isSecretCultNpc(npcId) && (npcId !== 'bartolomeu' || this.scene02Completed)) {
       const nearSewerLate =
@@ -2488,6 +2492,45 @@ export class GameEngine {
         );
         this.dialogue.start(`${npcId}_cult_slip`, slipNodes, 'slip', this.getDialogueCallbacks());
         this.playTone(350, 0.06, 0.04);
+        this.emitSnapshot(true);
+        return;
+      }
+    }
+
+    // Reactive dialogue layer: Rain weather, 4 Seasons, and Hidden Karma (Goodness vs. Evil)
+    const blockReactiveForStory =
+      (npcId === 'gideon' && !this.prologueCompleted) ||
+      ((npcId === 'bartolomeu' || npcId === 'clara') && !this.scene02Completed) ||
+      (npcId === 'valdir' &&
+        (this.valdirTantrum.active ||
+          (this.relationships.getHearts('valdir') >= 4 && !this.valdirFourHeartUnlocked) ||
+          (this.currentMap === 'square' && !this.valdirTantrumRetreatToday))) ||
+      (npcId === 'shadow_merchant' && !this.pentagramKeyUnlocked && this.morality > 80);
+
+    const isRainingNow = timeSnap.weather === 'rain' || timeSnap.weather === 'storm';
+    const counterVal = this.barkCounters[npcId] ?? 0;
+    const shouldTriggerReactive =
+      !blockReactiveForStory &&
+      ((isRainingNow && counterVal % 2 === 1) ||
+        (counterVal % 3 === 2) ||
+        (Math.abs(this.morality) >= 25 && counterVal % 3 === 1));
+
+    if (shouldTriggerReactive) {
+      const reactiveNodes = buildReactiveContextDialogue(
+        npcId,
+        {
+          weather: timeSnap.weather,
+          season: timeSnap.season,
+          morality: this.morality,
+          isIndoors: isInteriorMap(this.currentMap),
+        },
+        counterVal
+      );
+      if (reactiveNodes) {
+        this.barkCounters[npcId] = counterVal + 1;
+        this.dialogue.start(`${npcId}_reactive`, reactiveNodes, 'reactive', this.getDialogueCallbacks());
+        this.refreshFamilyBedroomLocksIfInside();
+        this.playTone(this.morality >= 25 ? 311.13 : 440, 0.055, 0.04);
         this.emitSnapshot(true);
         return;
       }
@@ -3089,12 +3132,15 @@ export class GameEngine {
     const { tier, affinityDelta, isSecretFavorite } = evaluateGiftPreference(npcId, itemId);
     const timeSnap = this.timeManager.getSnapshot();
     const isBirthdayToday = isNpcBirthday(npcId, timeSnap.season, timeSnap.day);
-    const finalAffinityDelta = isBirthdayToday ? affinityDelta * 3 : affinityDelta;
+    const finalAffinityDelta =
+      isBirthdayToday && affinityDelta > 0 ? affinityDelta * 3 : affinityDelta;
     this.relationships.markGiftedToday(npcId);
     const callbacks = this.getDialogueCallbacks();
     callbacks.onAffinityChange(npcId, finalAffinityDelta);
-    // Giving gifts increases hidden Goodness (reduces Maldade)
-    this.adjustMorality(tier === 'love' ? -6 : -4);
+    // Giving liked/loved/neutral gifts increases hidden Goodness (reduces Maldade)
+    if (tier !== 'dislike') {
+      this.adjustMorality(tier === 'love' ? -6 : -4);
+    }
 
     if (isSecretFavorite) {
       const existing = this.discoveredNpcFavorites[npcId] ?? [];
@@ -3112,7 +3158,7 @@ export class GameEngine {
       }
     }
 
-    if (isBirthdayToday) {
+    if (isBirthdayToday && tier !== 'dislike') {
       const lang = this.i18n.getLanguage();
       const npcDisplayName = NPC_CATALOG[npcId]?.names[lang] ?? npcId;
       this.pushToast(
@@ -3138,14 +3184,23 @@ export class GameEngine {
 
     const npcEntity = this.map.npcs.find((n) => n.npcId === npcId);
     if (npcEntity) {
-      const burstColor = isBirthdayToday
-        ? '#F6D36B'
-        : tier === 'love'
-        ? '#E8A849'
-        : tier === 'like'
-        ? '#3FE0A0'
-        : '#D9B45B';
-      this.farming.spawnBurst(npcEntity.x, npcEntity.y - 26, burstColor, '#EFE4CE', isBirthdayToday ? 22 : 14);
+      const burstColor =
+        tier === 'dislike'
+          ? '#9BAF5F'
+          : isBirthdayToday
+          ? '#F6D36B'
+          : tier === 'love'
+          ? '#E8A849'
+          : tier === 'like'
+          ? '#3FE0A0'
+          : '#D9B45B';
+      this.farming.spawnBurst(
+        npcEntity.x,
+        npcEntity.y - 26,
+        burstColor,
+        '#EFE4CE',
+        tier === 'dislike' ? 8 : isBirthdayToday ? 22 : 14
+      );
     }
 
     const reactionNodes = isBirthdayToday
@@ -3157,7 +3212,11 @@ export class GameEngine {
       isBirthdayToday ? 'bday_gift' : 'gift',
       callbacks
     );
-    this.playTone(tier === 'love' || isBirthdayToday ? 659.25 : 554.37, 0.08, 0.05);
+    this.playTone(
+      tier === 'dislike' ? 196 : tier === 'love' || isBirthdayToday ? 659.25 : 554.37,
+      0.08,
+      0.05
+    );
     if (tier === 'love' || isBirthdayToday) {
       setTimeout(() => this.playTone(880, 0.12, 0.05), 75);
     }
@@ -4115,9 +4174,17 @@ export class GameEngine {
     );
     if (res.soldCount <= 0) return;
 
+    // Dark path material bonus: +15% sell price at the Shadow Market when morality is dark (+15 or more)
+    let totalGoldEarned = res.goldEarned;
+    if (this.activeShopId === 'sewer' && this.morality >= 15) {
+      const darkBonus = Math.max(1, Math.round(res.goldEarned * 0.15));
+      this.farming.gold += darkBonus;
+      totalGoldEarned += darkBonus;
+    }
+
     const goldWord = this.i18n.t('goldLabel');
     this.pushToast(
-      `${this.i18n.t('shopSoldToast')} +${res.goldEarned} ${goldWord}`,
+      `${this.i18n.t('shopSoldToast')} +${totalGoldEarned} ${goldWord}`,
       'reward'
     );
     this.audio.playCoins();
@@ -7966,25 +8033,26 @@ export class GameEngine {
 
   /**
    * Hidden Goodness vs. Evil Asymmetry:
-   * Evil (+) brings material wealth (meat, black market, Cult), while Goodness (-, morality <= -10)
-   * grants ZERO easy material goods and instead strengthens the player's body & vigor passively:
-   * - Max Energy: +10 up to +60
-   * - Move Speed: +5% up to +15%
-   * - Sleep/Faint Vigor Recovery: +5 up to +25 extra energy
+   * - Goodness (-25, -50, -75, -100): +15 Max Energy (up to 160), +4% move speed (up to +16%) per tier,
+   *   and -15% tilling/watering energy cost at max Goodness (-100). NEVER grants extra gold or shop discounts.
+   * - Evil (+): 0 physical energy/speed bonus; grants +15% sell prices at the Shadow Market & forbidden crops.
    */
   private getGoodnessPhysicalBonuses(): {
     maxEnergyBonus: number;
     moveSpeedPct: number;
     sleepVigorBonus: number;
+    farmEnergyDiscount: number;
   } {
-    if (this.morality > -10) {
-      return { maxEnergyBonus: 0, moveSpeedPct: 0, sleepVigorBonus: 0 };
+    const goodness = Math.max(0, -this.morality);
+    const tiers = Math.min(4, Math.floor(goodness / 25));
+    if (tiers <= 0) {
+      return { maxEnergyBonus: 0, moveSpeedPct: 0, sleepVigorBonus: 0, farmEnergyDiscount: 0 };
     }
-    const ratio = Math.min(1, (-this.morality - 10) / 90);
     return {
-      maxEnergyBonus: Math.round(10 + ratio * 50),
-      moveSpeedPct: Math.round(5 + ratio * 10),
-      sleepVigorBonus: Math.round(5 + ratio * 20),
+      maxEnergyBonus: tiers * 15,
+      moveSpeedPct: tiers * 4,
+      sleepVigorBonus: tiers * 5,
+      farmEnergyDiscount: goodness >= 100 ? 0.15 : 0,
     };
   }
 
@@ -9777,10 +9845,13 @@ export class GameEngine {
       return;
     }
     const inGreenhouse = this.currentMap === 'interior_greenhouse';
+    const farmEnergyMult =
+      this.characterStats.getToolEnergyMultiplier() *
+      (1 - this.getGoodnessPhysicalBonuses().farmEnergyDiscount);
     const res = this.farming.useEquippedOnTile(
       col,
       row,
-      this.characterStats.getToolEnergyMultiplier(),
+      farmEnergyMult,
       this.characterStats.hasProfession('botany_herbalist'),
       inGreenhouse,
       inGreenhouse ? undefined : (c, r) => this.farmMap.canTillFarmTile(c, r)
@@ -9885,6 +9956,10 @@ export class GameEngine {
       this.grantSkillXp('farming', 5);
       this.audio.playWater();
     } else if (res.kind === 'plant') {
+      if (equippedCheck.id === 'seed_forbidden_mist') {
+        // Cultivating Forbidden Mist shifts hidden morality toward Evil (+4)
+        this.adjustMorality(4);
+      }
       this.grantSkillXp('farming', 6);
       this.playTone(360, 0.06, 0.05);
     } else if (res.kind === 'fertilize') {
@@ -10015,11 +10090,14 @@ export class GameEngine {
       this.map.cols,
       this.map.rows
     );
+    const farmEnergyMult =
+      this.characterStats.getToolEnergyMultiplier() *
+      (1 - this.getGoodnessPhysicalBonuses().farmEnergyDiscount);
     const res = this.farming.useUpgradedToolOnTiles(
       equipped.id,
       tiles,
       level,
-      this.characterStats.getToolEnergyMultiplier(),
+      farmEnergyMult,
       inGreenhouse,
       inGreenhouse ? undefined : (c, r) => this.farmMap.canTillFarmTile(c, r)
     );
@@ -11990,6 +12068,25 @@ export class GameEngine {
     } else if (this.currentMap !== 'square') {
       this.valdirBubbleText = null;
       this.valdirBubbleDuration = 0;
+    }
+
+    // Subtle comical aroma proximity reaction near Devout Maria Helena (Square or Chapel)
+    if (!worldFrozen) {
+      this.mariaHelenaAromaCooldown = Math.max(0, this.mariaHelenaAromaCooldown - dt);
+      if (this.mariaHelenaAromaCooldown <= 0) {
+        const mariaEnt = this.map.npcs.find((n) => n.npcId === 'maria_helena');
+        if (
+          mariaEnt &&
+          Math.hypot(this.player.x - mariaEnt.x, this.player.y - mariaEnt.y) <= 95
+        ) {
+          const comment =
+            MARIA_HELENA_PROXIMITY_COMMENTS[
+              this.mariaHelenaAromaIdx++ % MARIA_HELENA_PROXIMITY_COMMENTS.length
+            ];
+          this.pushToast(comment[lang], 'warning');
+          this.mariaHelenaAromaCooldown = 28.0;
+        }
+      }
     }
   }
 

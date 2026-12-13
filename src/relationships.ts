@@ -51,7 +51,7 @@ export type NpcId =
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
-export type GiftReactionTier = 'love' | 'like' | 'neutral';
+export type GiftReactionTier = 'love' | 'like' | 'neutral' | 'dislike';
 export type FamilyStatus = 'none' | 'in_progress' | 'completed';
 export type FamilyMode = 'pregnancy' | 'adoption';
 export type ChurchAffiliation = 'catholic' | 'evangelical' | 'none';
@@ -128,7 +128,7 @@ export const FRIENDSHIP_FULL_POINTS = 500;
  * STRICT LOVE BAR RULE: Love Bar stays 100% hidden until Friendship reaches 100% (500 pts / 5 hearts)
  * AND appears ONLY for these 11 characters.
  * INVIOLABLE RULE: Nurse Josélia Fernandes ('joselia') is happily married to Rildo Fernandes
- * (mother of Samuel and Matheus Henrique), is NOT romanceable, and NEVER has romance with Dr. Matheus ('henrique').
+ * (mother of Samuel and Matheus Henrique), is NOT romanceable, and NEVER has romance with Dr. Zenon Arquimedes ('henrique').
  */
 export const DEEP_ROMANCE_NPC_IDS: readonly NpcId[] = [
   'henrique',
@@ -313,8 +313,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Conhece cada canto antigo de Cinzaverde. Cuida dos lírios do adro e adora sussurrar pistas sobre as 12 Cartas perdidas de Alistair Vane.',
-      en: 'Knows every ancient corner of Cinzaverde. Tends the churchyard lilies and gladly shares quiet hints about Alistair Vane’s 12 lost Cards.',
+        'Conhece cada canto antigo de Cinzaverde e cuida dos lírios da Igreja Católica. Tem fama cômica na vila por detestar banhos — jura que água demais dá friagem nos ossos — e carrega um cheirinho peculiar disfarçado com ervas aromáticas e naftalina.',
+      en: 'Knows every ancient corner of Cinzaverde and tends the Catholic Church lilies. Famously comic across town for despising baths—insisting too much water weakens the soul—carrying a peculiar scent masked with pocket rosemary and mothballs.',
     },
   },
   bruto: {
@@ -459,15 +459,15 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     romanceEligible: true,
     churchAffiliation: 'none',
     ageGroup: 'adult',
-    names: { 'pt-BR': 'Dr. Matheus', en: 'Dr. Matheus' },
+    names: { 'pt-BR': 'Dr. Zenon Arquimedes', en: 'Dr. Zenon Arquimedes' },
     roles: {
       'pt-BR': 'Médico Pesquisador · Clínica Médica de Cinzaverde',
       en: 'Research Physician · Cinzaverde Medical Clinic',
     },
     bio: {
       'pt-BR':
-        'Jovem médico enigmático que veio estudar os efeitos da Bruma na saúde dos moradores e guarda anotações ligadas às Catacumbas. Mantém com a Enfermeira Josélia uma relação 100% profissional e de amizade.',
-      en: 'Young, enigmatic physician studying how the Mist affects villagers while keeping secret notes tied to the Catacombs. Shares a strictly professional partnership and warm friendship with Nurse Josélia.',
+        'Médico pesquisador brilhante e enigmático que veio estudar os efeitos da Bruma na saúde dos moradores e guarda anotações ligadas às Catacumbas. Mantém com a Enfermeira Josélia Fernandes uma relação 100% profissional e de amizade.',
+      en: 'Brilliant, enigmatic research physician studying how the Mist affects villagers while keeping secret notes tied to the Catacombs. Shares a strictly professional partnership and warm friendship with Nurse Josélia Fernandes.',
     },
   },
   joselia: {
@@ -483,8 +483,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Atenciosa, bem-humorada e felizmente casada com Rildo Fernandes — mãe orgulhosa de Samuel (13) e Matheus Henrique (7). Mantém a Clínica sempre impecável ao lado do Dr. Matheus em uma parceria 100% profissional e de amizade.',
-      en: 'Caring, witty, and happily married to Rildo Fernandes—proud mother of Samuel (13) and Matheus Henrique (7). Keeps the Clinic spotless beside Dr. Matheus in a strictly professional partnership and friendship.',
+        'Atenciosa, bem-humorada e felizmente casada com Rildo Fernandes — mãe orgulhosa de Samuel (13) e Matheus Henrique (7). Mantém a Clínica sempre impecável ao lado do Dr. Zenon Arquimedes em uma parceria 100% profissional e de amizade.',
+      en: 'Caring, witty, and happily married to Rildo Fernandes—proud mother of Samuel (13) and Matheus Henrique (7). Keeps the Clinic spotless beside Dr. Zenon Arquimedes in a strictly professional partnership and friendship.',
     },
   },
   bento: {
@@ -897,8 +897,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Filho caçula de Rildo e da Enfermeira Josélia Fernandes. Aos 7 anos já sonha em ser médico como a mãe e o tio Dr. Matheus — vive falando de estetoscópios, curativos e saúde!',
-      en: 'Youngest son of Rildo and Nurse Josélia Fernandes. At age 7 he already dreams of becoming a doctor like his mom and Dr. Matheus—always talking about stethoscopes, bandages, and checkups!',
+        'Filho caçula de Rildo e da Enfermeira Josélia Fernandes. Aos 7 anos já sonha em ser médico como a mãe e o tio Dr. Zenon Arquimedes — vive falando de estetoscópios, curativos e saúde!',
+      en: 'Youngest son of Rildo and Nurse Josélia Fernandes. At age 7 he already dreams of becoming a doctor like his mom and Dr. Zenon Arquimedes—always talking about stethoscopes, bandages, and checkups!',
     },
   },
 };
@@ -1166,7 +1166,7 @@ export function evaluateGiftPreference(
     camila: ['crop_wall_strawberry', 'food_maca_mel', 'food_peixe_grelhado'],
     mateus: ['fish_cavala_mar', 'food_peixe_grelhado', 'wood'],
     tenorio: ['food_clara_bread', 'crop_ash_fennel', 'food_cha_bruma'],
-    maria_helena: ['flower_lirio_bruma', 'food_clara_bread', 'food_torta_frutas'],
+    maria_helena: ['flower_lavanda_cinza', 'flower_rosa_noturna', 'flower_lirio_bruma'],
     bruto: ['food_peixe_grelhado', 'proc_artisan_cheese', 'food_clara_bread'],
     lucas: ['crop_mist_turnip', 'proc_golden_flour', 'food_maca_mel'],
     rafael: ['wood', 'marble_block', 'food_clara_bread'],
@@ -1195,6 +1195,21 @@ export function evaluateGiftPreference(
     samuel_fernandes: ['food_maca_mel', 'food_torta_frutas', 'crop_wall_strawberry'],
     matheus_henrique: ['forage_apple', 'food_maca_mel', 'flower_lavanda_cinza'],
   };
+
+  // Maria Helena comic quirk: reacts poorly to anything watery/bath-like/slippery!
+  if (
+    npcId === 'maria_helena' &&
+    (itemId === 'food_flower_tea' ||
+      itemId === 'food_cha_bruma' ||
+      itemId === 'tonic_energy_clinic' ||
+      itemId === 'elixir_vigor_clinic' ||
+      itemId === 'potion_swamp_vigor' ||
+      itemId === 'potion_mist_clarity' ||
+      itemId.startsWith('fish_'))
+  ) {
+    return { tier: 'dislike', affinityDelta: -5, isSecretFavorite: false };
+  }
+
   const secretFavs = favoriteMap[npcId];
   if (secretFavs && secretFavs.includes(itemId)) {
     return { tier: 'love', affinityDelta: 60, isSecretFavorite: true };

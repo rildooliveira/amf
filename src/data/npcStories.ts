@@ -35,18 +35,18 @@ export interface NpcNarrativeRecord {
 
 export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
   henrique: {
-    npcId: 'henrique', // Internal ID preserved for saves; character is 100% Doutor Matheus!
+    npcId: 'henrique', // Internal ID preserved for saves; character is 100% Dr. Zenon Arquimedes!
     secretFavorites: ['forage_swamp_mushroom', 'food_cha_bruma', 'clandestine_relic'],
     chapters: [
       {
         stage: 1,
         minHearts: 0,
         minDay: 1,
-        title: { 'pt-BR': 'Cap. I — O Jovem Médico da Bruma', en: 'Ch. I — The Young Mist Physician' },
+        title: { 'pt-BR': 'Cap. I — O Médico Pesquisador da Bruma', en: 'Ch. I — The Mist Research Physician' },
         body: {
           'pt-BR':
-            'Doutor Matheus chegou recentemente para assumir a Clínica de Cinzaverde. Reservado e metódico, divide o plantão com a Enfermeira Josélia em uma parceria estritamente profissional e de amizade sincera.',
-          en: 'Dr. Matheus recently arrived to lead the Cinzaverde Clinic. Focused and enigmatic, he shares clinic duties with Nurse Josélia in a strictly professional partnership and warm friendship.',
+            'Dr. Zenon Arquimedes chegou recentemente para assumir a Clínica de Cinzaverde. Reservado e metódico, divide o plantão com a Enfermeira Josélia Fernandes em uma parceria estritamente profissional e de amizade sincera.',
+          en: 'Dr. Zenon Arquimedes recently arrived to lead the Cinzaverde Clinic. Focused and enigmatic, he shares clinic duties with Nurse Josélia Fernandes in a strictly professional partnership and warm friendship.',
         },
         connectionTag: { 'pt-BR': 'Clínica · Parceiro Profissional de Josélia', en: 'Clinic · Professional Colleague of Josélia' },
       },
@@ -57,8 +57,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. II — Cadernos de Patologia da Névoa', en: 'Ch. II — Mist Pathology Notebooks' },
         body: {
           'pt-BR':
-            'Nas madrugadas, Matheus analisa amostras de sangue de moradores que desmaiaram perto da Pedreira e descobre traços de esporos idênticos aos frascos contrabandeados nos Esgotos.',
-          en: 'Late at night, Matheus examines blood samples from villagers who fainted near the Quarry and traces spores identical to contraband vials sold in the Sewers.',
+            'Nas madrugadas, Dr. Zenon analisa amostras de sangue de moradores que desmaiaram perto da Pedreira e descobre traços de esporos idênticos aos frascos contrabandeados nos Esgotos.',
+          en: 'Late at night, Dr. Zenon examines blood samples from villagers who fainted near the Quarry and traces spores identical to contraband vials sold in the Sewers.',
         },
         connectionTag: { 'pt-BR': 'Ligação: Mercador das Sombras', en: 'Link: Shadow Merchant' },
       },
@@ -69,8 +69,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. III — Anotações das Catacumbas', en: 'Ch. III — Catacomb Field Notes' },
         body: {
           'pt-BR':
-            'Matheus revela que pediu à Bruxa Vespera contraprovas botânicas: a "fadiga da Bruma" não é doença comum, mas um selo antigo vibrando sob as Catacumbas do Cemitério.',
-          en: 'Matheus confides that he asked Witch Vespera for botanical cross-checks: "Mist fatigue" is no ordinary ailment, but an ancient seal pulsing beneath the Graveyard Catacombs.',
+            'Dr. Zenon Arquimedes revela que pediu à Bruxa Vespera contraprovas botânicas: a "fadiga da Bruma" não é doença comum, mas um selo antigo vibrando sob as Catacumbas do Cemitério.',
+          en: 'Dr. Zenon Arquimedes confides that he asked Witch Vespera for botanical cross-checks: "Mist fatigue" is no ordinary ailment, but an ancient seal pulsing beneath the Graveyard Catacombs.',
         },
         connectionTag: { 'pt-BR': 'Ligação: Bruxa Vespera & Catacumbas', en: 'Link: Witch Vespera & Catacombs' },
       },
@@ -81,8 +81,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. IV — A Fórmula do Antídoto', en: 'Ch. IV — The Antidote Formula' },
         body: {
           'pt-BR':
-            'Com a ajuda de Josélia na triagem e seus registros clandestinos das Catacumbas, Dr. Matheus formula um tônico capaz de proteger Cinzaverde contra os surtos de névoa.',
-          en: 'With Josélia’s clinical triage and his secret Catacomb records, Dr. Matheus completes a protective tonic shielding Cinzaverde from heavy mist outbreaks.',
+            'Com a ajuda da Enfermeira Josélia na triagem e seus registros clandestinos das Catacumbas, Dr. Zenon Arquimedes formula um tônico capaz de proteger Cinzaverde contra os surtos de névoa.',
+          en: 'With Nurse Josélia’s clinical triage and his secret Catacomb records, Dr. Zenon Arquimedes completes a protective tonic shielding Cinzaverde from heavy mist outbreaks.',
         },
         connectionTag: { 'pt-BR': 'Trama Entrelaçada Completa', en: 'Intertwined Arc Complete' },
       },
@@ -94,16 +94,16 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         minHearts: 2,
         title: { 'pt-BR': 'Amostra Bioluminescente', en: 'Bioluminescent Sample' },
         description: {
-          'pt-BR': 'Dr. Matheus precisa de 2 Cogumelos do Pântano para comparar com as anotações da Clínica.',
-          en: 'Dr. Matheus needs 2 Swamp Mushrooms to cross-check against his Clinic notes.',
+          'pt-BR': 'Dr. Zenon Arquimedes precisa de 2 Cogumelos do Pântano para comparar com as anotações da Clínica.',
+          en: 'Dr. Zenon Arquimedes needs 2 Swamp Mushrooms to cross-check against his Clinic notes.',
         },
         requiredItemId: 'forage_swamp_mushroom',
         requiredQty: 2,
         rewardGold: 220,
         rewardSeals: 1,
         completionNote: {
-          'pt-BR': 'Matheus tranca a amostra no microscópio: "Exatamente como os frascos dos Esgotos..."',
-          en: 'Matheus seals the specimen under his microscope: "Just like the Sewer vials..."',
+          'pt-BR': 'Dr. Zenon tranca a amostra no microscópio: "Exatamente como os frascos dos Esgotos..."',
+          en: 'Dr. Zenon seals the specimen under his microscope: "Just like the Sewer vials..."',
         },
       },
       {
@@ -112,8 +112,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         minHearts: 4,
         title: { 'pt-BR': 'Infusão para o Plantão', en: 'Night-Shift Infusion' },
         description: {
-          'pt-BR': 'Traga 1 Chá da Bruma para Dr. Matheus testar a estabilidade do tônico médico.',
-          en: 'Bring 1 Mist Tea so Dr. Matheus can test his medical tonic stability.',
+          'pt-BR': 'Traga 1 Chá da Bruma para Dr. Zenon Arquimedes testar a estabilidade do tônico médico.',
+          en: 'Bring 1 Mist Tea so Dr. Zenon Arquimedes can test his medical tonic stability.',
         },
         requiredItemId: 'food_cha_bruma',
         requiredQty: 1,
@@ -121,8 +121,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         rewardItemId: 'elixir_vigor_clinic',
         rewardItemQty: 1,
         completionNote: {
-          'pt-BR': 'Matheus agradece e entrega um Elixir de Vigor Pleno para suas expedições!',
-          en: 'Matheus thanks you and hands over a Full Vigor Elixir for your expeditions!',
+          'pt-BR': 'Dr. Zenon agradece e entrega um Elixir de Vigor Pleno para suas expedições!',
+          en: 'Dr. Zenon thanks you and hands over a Full Vigor Elixir for your expeditions!',
         },
       },
       {
@@ -131,16 +131,16 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         minHearts: 6,
         title: { 'pt-BR': 'O Dossiê das Catacumbas', en: 'The Catacombs Dossier' },
         description: {
-          'pt-BR': 'Entregue 1 Relíquia Clandestina ou 3 Cristais da Bruma — entregue 1 Relíquia Clandestina dos Esgotos para confirmar a origem dos selos.',
-          en: 'Deliver 1 Clandestine Relic from the Sewers to verify the origin of the Catacomb seals.',
+          'pt-BR': 'Entregue 1 Relíquia Clandestina dos Esgotos para o Dr. Zenon confirmar a origem dos selos.',
+          en: 'Deliver 1 Clandestine Relic from the Sewers so Dr. Zenon can verify the Catacomb seals.',
         },
         requiredItemId: 'clandestine_relic',
         requiredQty: 1,
         rewardGold: 650,
         rewardSeals: 2,
         completionNote: {
-          'pt-BR': 'Dr. Matheus compartilha seu dossiê secreto ligando as Catacumbas ao Mercador das Sombras!',
-          en: 'Dr. Matheus shares his classified dossier linking the Catacombs to the Shadow Merchant!',
+          'pt-BR': 'Dr. Zenon Arquimedes compartilha seu dossiê secreto ligando as Catacumbas ao Mercador das Sombras!',
+          en: 'Dr. Zenon Arquimedes shares his classified dossier linking the Catacombs to the Shadow Merchant!',
         },
       },
     ],
@@ -169,10 +169,10 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. II — Frascos e Remessas Noturnas', en: 'Ch. II — Nocturnal Vials & Shipments' },
         body: {
           'pt-BR':
-            'Ele admite deixar amostras anônimas na porta da Clínica do Dr. Matheus — e trocar raízes raras com a Bruxa Vespera antes do amanhecer.',
-          en: 'He admits slipping anonymous samples under Dr. Matheus’s Clinic door—and trading rare swamp roots with Witch Vespera before dawn.',
+            'Ele admite deixar amostras anônimas na porta da Clínica do Dr. Zenon Arquimedes — e trocar raízes raras com a Bruxa Vespera antes do amanhecer.',
+          en: 'He admits slipping anonymous samples under Dr. Zenon Arquimedes’s Clinic door—and trading rare swamp roots with Witch Vespera before dawn.',
         },
-        connectionTag: { 'pt-BR': 'Ligação: Dr. Matheus & Bruxa Vespera', en: 'Link: Dr. Matheus & Witch Vespera' },
+        connectionTag: { 'pt-BR': 'Ligação: Dr. Zenon & Bruxa Vespera', en: 'Link: Dr. Zenon & Witch Vespera' },
       },
       {
         stage: 3,
@@ -381,8 +381,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. I — Coração da Clínica', en: 'Ch. I — Heart of the Clinic' },
         body: {
           'pt-BR':
-            'Enfermeira Josélia Fernandes organiza cada prontuário com carinho. Felizmente casada com Rildo Fernandes e mãe de Samuel e Matheus Henrique, trabalha ao lado do Dr. Matheus em parceria estritamente profissional.',
-          en: 'Nurse Josélia Fernandes manages every chart with warmth. Happily married to Rildo Fernandes and mother of Samuel and Matheus Henrique, she works beside Dr. Matheus as a strictly professional colleague.',
+            'Enfermeira Josélia Fernandes organiza cada prontuário com carinho. Felizmente casada com o professor Rildo Fernandes e mãe de Samuel e Matheus Henrique, trabalha ao lado do Dr. Zenon Arquimedes em parceria estritamente profissional.',
+          en: 'Nurse Josélia Fernandes manages every chart with warmth. Happily married to Professor Rildo Fernandes and mother of Samuel and Matheus Henrique, she works beside Dr. Zenon Arquimedes as a strictly professional colleague.',
         },
         connectionTag: { 'pt-BR': 'Clínica · Família Fernandes', en: 'Clinic · Fernandes Family' },
       },
@@ -402,23 +402,25 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         stage: 3,
         minHearts: 4,
         minDay: 7,
-        title: { 'pt-BR': 'Cap. III — Orgulho de Mãe e Profissional', en: 'Ch. III — Mother & Caregiver' },
+        title: { 'pt-BR': 'Cap. III — Orgulho de Mãe e Parceira da Clínica', en: 'Ch. III — Proud Mother & Clinic Partner' },
         body: {
           'pt-BR':
-            'Josélia conta com orgulho como o pequeno Matheus Henrique sonha em ser médico como ela e o Dr. Matheus, enquanto Samuel bate todos os recordes no Fliperama Pixel & Vapor.',
-          en: 'Josélia beams with pride telling how little Matheus Henrique dreams of becoming a doctor like her and Dr. Matheus, while Samuel breaks every high score at Pixel & Steam Arcade.',
+            'Josélia sorri falando da parceria exemplar com o Dr. Zenon Arquimedes na Clínica e de sua vida feliz ao lado do marido Rildo Fernandes. Se diverte com o filho adolescente Samuel viciado em bater recordes no Fliperama e se emociona vendo o caçula Matheus Henrique sonhar em ser médico.',
+          en: 'Josélia beams about her stellar professional partnership with Dr. Zenon Arquimedes at the Clinic and her happy marriage with Rildo Fernandes. She laughs at teen son Samuel’s Arcade obsession and melts watching 7-year-old Matheus Henrique dream of becoming a doctor.',
         },
+        connectionTag: { 'pt-BR': 'Clínica · Dr. Zenon & Família Fernandes', en: 'Clinic · Dr. Zenon & Fernandes Family' },
       },
       {
         stage: 4,
         minHearts: 6,
         minDay: 10,
-        title: { 'pt-BR': 'Cap. IV — Amiga de Toda a Família', en: 'Ch. IV — Friend of the Whole Family' },
+        title: { 'pt-BR': 'Cap. IV — Lar Acolhedor da Família Fernandes', en: 'Ch. IV — The Warm Fernandes Hearth' },
         body: {
           'pt-BR':
-            'Na mesa aconchegante da Casa da Família Fernandes, Josélia, Rildo, Samuel e Matheus Henrique sempre guardam um lugar especial para você como grande amigo(a) da casa.',
-          en: 'At the warm table of the Fernandes Family home, Josélia, Rildo, Samuel, and Matheus Henrique always save a cherished seat for you as a lifelong family friend.',
+            'Entre os plantões com o Dr. Zenon Arquimedes e os jantares barulhentos com Rildo, Samuel e o pequeno Matheus Henrique, Josélia faz questão de guardar sempre uma xícara de café quente para você como grande amigo(a) da família.',
+          en: 'Between Clinic shifts beside Dr. Zenon Arquimedes and lively dinners with Rildo, Samuel, and little Matheus Henrique, Josélia always keeps a warm mug of coffee ready for you as a cherished family friend.',
         },
+        connectionTag: { 'pt-BR': 'Amizade Verdadeira · Família Fernandes', en: 'True Friendship · Fernandes Family' },
       },
     ],
     secretQuests: [
@@ -503,10 +505,10 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. II — Frascos Trocados no Esgoto', en: 'Ch. II — Vials Traded in the Sewers' },
         body: {
           'pt-BR':
-            'Vespera revela que fornece extratos raros ao Mercador das Sombras e responde cartas anônimas de pesquisa enviadas pelo jovem Dr. Matheus.',
-          en: 'Vespera reveals she trades rare extracts with the Shadow Merchant and answers anonymous research letters from young Dr. Matheus.',
+            'Vespera revela que fornece extratos raros ao Mercador das Sombras e responde cartas anônimas de pesquisa enviadas pelo Dr. Zenon Arquimedes.',
+          en: 'Vespera reveals she trades rare extracts with the Shadow Merchant and answers anonymous research letters from Dr. Zenon Arquimedes.',
         },
-        connectionTag: { 'pt-BR': 'Ligação: Dr. Matheus & Mercador das Sombras', en: 'Link: Dr. Matheus & Shadow Merchant' },
+        connectionTag: { 'pt-BR': 'Ligação: Dr. Zenon & Mercador das Sombras', en: 'Link: Dr. Zenon & Shadow Merchant' },
       },
       {
         stage: 3,
@@ -1061,8 +1063,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         title: { 'pt-BR': 'Cap. III — Pães para as Minas', en: 'Ch. III — Loaves for the Mines' },
         body: {
           'pt-BR':
-            'Nos dias frios, Clara deixa cestos de pão na Oficina de Marcos e na porta da Clínica de Matheus.',
-          en: 'On misty mornings, Clara leaves warm baskets at Marcos’s Workshop and Dr. Matheus’s Clinic.',
+            'Nos dias frios, Clara deixa cestos de pão na Oficina de Marcos e na porta da Clínica do Dr. Zenon Arquimedes.',
+          en: 'On misty mornings, Clara leaves warm baskets at Marcos’s Workshop and Dr. Zenon Arquimedes’s Clinic.',
         },
       },
       {
@@ -1155,13 +1157,13 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         stage: 2,
         minHearts: 2,
         minDay: 4,
-        title: { 'pt-BR': 'Cap. II — Debatendo com Dr. Matheus', en: 'Ch. II — Debates with Dr. Matheus' },
+        title: { 'pt-BR': 'Cap. II — Debatendo com Dr. Zenon Arquimedes', en: 'Ch. II — Debates with Dr. Zenon Arquimedes' },
         body: {
           'pt-BR':
-            'Silas e o jovem Dr. Matheus trocam ensaios sobre os esporos da Bruma — um pela botânica, outro pela clínica.',
-          en: 'Silas and young Dr. Matheus exchange essays on Mist spores—one through botany, the other through clinical medicine.',
+            'Silas e o Dr. Zenon Arquimedes trocam ensaios sobre os esporos da Bruma — um pela botânica, outro pela medicina clínica.',
+          en: 'Silas and Dr. Zenon Arquimedes exchange essays on Mist spores—one through botany, the other through clinical medicine.',
         },
-        connectionTag: { 'pt-BR': 'Ligação: Dr. Matheus & Bruxa Vespera', en: 'Link: Dr. Matheus & Witch Vespera' },
+        connectionTag: { 'pt-BR': 'Ligação: Dr. Zenon & Bruxa Vespera', en: 'Link: Dr. Zenon & Witch Vespera' },
       },
       {
         stage: 3,
@@ -1245,110 +1247,933 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
     ],
   },
 
-  gideon: createStandardNpcRecord(
-    'gideon',
-    ['crop_mist_turnip', 'food_clara_bread', 'forage_pinecone'],
-    'Espantalho do Portão Leste · Guardião da Herança de Alistair Vane',
-    'East Gate Scarecrow · Keeper of Alistair Vane’s Legacy',
-    'Gideão acompanha cada passo seu desde o primeiro dia na Fazenda Raiz-Funda, trocando olhares cúmplices com Sr. Bento e Bruxa Vespera sobre o despertar das 12 Cartas.',
-    'Gideon has watched over your every step since Day 1 on Deep-Root Farm, sharing knowing glances with Mr. Bento and Witch Vespera about awakening the 12 Cards.'
-  ),
-  livia: createStandardNpcRecord(
-    'livia',
-    ['crop_mist_turnip', 'flower_lirio_bruma', 'food_cha_bruma'],
-    'Capela & Museu · Cronista das Crônicas Antigas',
-    'Chapel & Museum · Chronicler of Ancient Lore',
-    'Irmã Lívia cataloga os manuscritos da Capela e ajuda na curadoria do novo Museu de Cinzaverde ao lado de Arthur e Padre Tenório.',
-    'Sister Livia catalogs Chapel manuscripts and assists curating the new Cinzaverde Museum alongside Arthur and Father Tenório.'
-  ),
-  camila: createStandardNpcRecord(
-    'camila',
-    ['crop_wall_strawberry', 'food_maca_mel', 'food_peixe_grelhado'],
-    'Academia Ferro & Vigor · Postura & Carisma',
-    'Iron & Vigor Gym · Posture & Charisma',
-    'Camila treina a resistência dos exploradores das Minas e compartilha receitas nutritivas com Mestre Bruto e Dona Clara.',
-    'Camila trains Mine explorers’ stamina and shares hearty recipes with Master Bruto and Dona Clara.'
-  ),
-  mateus: createStandardNpcRecord(
-    'mateus',
-    ['fish_cavala_mar', 'food_peixe_grelhado', 'wood'],
-    'Cais da Praia · Carpinteiro Naval',
-    'Beach Pier · Master Shipwright',
-    'Mateus trabalha com o Engenheiro Marcos nos planos do Estaleiro do Rio e sonha em navegar além da Ilha da Neblina.',
-    'Mateus collaborates with Engineer Marcos on the River Shipyard plans and dreams of sailing beyond Mist Island.'
-  ),
-  tenorio: createStandardNpcRecord(
-    'tenorio',
-    ['food_clara_bread', 'crop_ash_fennel', 'food_cha_bruma'],
-    'Capela Antiga · Guardião das Bênçãos & Manuscritos',
-    'Ancient Chapel · Keeper of Blessings & Scrolls',
-    'Padre Tenório abençoa casamentos na vila e protege os registros que ligam Alistair Vane às Catacumbas sob o adro.',
-    'Father Tenório blesses village weddings and protects the records linking Alistair Vane to the Catacombs below.'
-  ),
-  maria_helena: createStandardNpcRecord(
-    'maria_helena',
-    ['flower_lirio_bruma', 'food_clara_bread', 'food_torta_frutas'],
-    'Praça da Igreja · Zeladora dos Lírios',
-    'Church Square · Keeper of Lilies',
-    'Beata Maria Helena conhece todas as trilhas secretas de flores do vale e sussurra pistas sobre as Cartas e Relíquias perdidas.',
-    'Maria Helena knows every hidden wildflower trail in the valley and shares clues about lost Cards and Relics.'
-  ),
-  bruto: createStandardNpcRecord(
-    'bruto',
-    ['food_peixe_grelhado', 'proc_artisan_cheese', 'food_clara_bread'],
-    'Academia Ferro & Vigor · Treinador de Força',
-    'Iron & Vigor Gym · Strength Trainer',
-    'Mestre Bruto ensina golpes disciplinados com tempo de recarga preciso — nada de bater sem técnica nas Minas!',
-    'Master Bruto teaches disciplined strikes with true timing—never reckless flailing inside the Mines!'
-  ),
-  lucas: createStandardNpcRecord(
-    'lucas',
-    ['crop_mist_turnip', 'proc_golden_flour', 'food_maca_mel'],
-    'Loja Geral Vento-Sul · Comerciante & Parceiro',
-    'South-Wind General Store · Merchant & Ally',
-    'Lucas gerencia as rotas de abastecimento da vila e torce pela reforma Nv. 2 e Nv. 3 das Lojas da Praça Central.',
-    'Lucas manages the village supply lines and eagerly awaits Lv. 2 and Lv. 3 Central Square Shop renovations.'
-  ),
-  rafael: createStandardNpcRecord(
-    'rafael',
-    ['wood', 'marble_block', 'food_clara_bread'],
-    'Marcenaria Lenha-Forte · Móveis & Berços',
-    'Strong-Wood Carpentry · Furniture & Cribs',
-    'Rafael fornece madeiras nobres ao Engenheiro Marcos e entalha os móveis da Casa Reformada e o berçário das famílias.',
-    'Rafael supplies seasoned timber to Engineer Marcos and carves the upgraded Farmhouse furniture and family cribs.'
-  ),
-  beatriz: createStandardNpcRecord(
-    'beatriz',
-    ['food_strawberry_jam', 'flower_rosa_noturna', 'crop_ash_fennel'],
-    'Alfaiataria Agulha-Dourada · Moda & Trajes',
-    'Golden-Needle Tailor · Fashion & Attire',
-    'Beatriz desenha trajes exclusivos em parceria com Valentin e Samira, inspirando-se nas cores das flores do vale.',
-    'Beatriz designs bespoke outfits alongside Valentin and Samira, inspired by valley wildflower palettes.'
-  ),
-  sofia: createStandardNpcRecord(
-    'sofia',
-    ['fish_salmao_real', 'fish_cavala_mar', 'crop_wall_strawberry'],
-    'Cais da Bruma · Mestra Pescadora',
-    'Mist Pier · Master Angler',
-    'Sofia catalogou as 8 espécies de peixes de Rio, Pântano e Mar e desafia você a completar o Álbum de Pesca.',
-    'Sofia cataloged all 8 River, Swamp, and Ocean fish species and challenges you to complete the Fishing Album.'
-  ),
-  arthur: createStandardNpcRecord(
-    'arthur',
-    ['relic_fossil_bruma', 'crop_ash_fennel', 'food_cha_bruma'],
-    'Praça da Igreja · Cronista & Pesquisador do Museu',
-    'Church Square · Chronicler & Museum Researcher',
-    'Arthur decifra inscrições das Catacumbas e compartilha anotações históricas com o Dr. Matheus e o Museu de Cinzaverde.',
-    'Arthur deciphers Catacomb inscriptions and shares historical notes with Dr. Matheus and the Cinzaverde Museum.'
-  ),
-  valentin: createStandardNpcRecord(
-    'valentin',
-    ['flower_rosa_noturna', 'flower_mist_lotus', 'food_royal_mead'],
-    'Ateliê Pincel & Seda · Retratista & Estilista',
-    'Brush & Silk Atelier · Portraitist & Stylist',
-    'Valentin pinta os retratos da vila e encontra na Fazenda e nas festas com Samira inspiração para suas telas mais vibrantes.',
-    'Valentin paints village portraits and finds in your Farm and Samira’s gatherings inspiration for his most vibrant canvases.'
-  ),
+  gideon: {
+    npcId: 'gideon',
+    secretFavorites: ['crop_mist_turnip', 'food_clara_bread', 'forage_pinecone'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — O Guardião de Estopa', en: 'Ch. I — The Burlap Guardian' },
+        body: {
+          'pt-BR':
+            'Costurado por Alistair Vane sob um eclipse de névoa, Gideão vigia o Portão Leste de Raiz-Funda com ironia afiada e coração leal.',
+          en: 'Stitched by Alistair Vane beneath a misty eclipse, Gideon watches Deep-Root’s East Gate with dry wit and fierce loyalty.',
+        },
+        connectionTag: { 'pt-BR': 'Fazenda Raiz-Funda · Legado Vane', en: 'Deep-Root Farm · Vane Legacy' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 3,
+        title: { 'pt-BR': 'Cap. II — Conversas com a Bruxa', en: 'Ch. II — Midnight Chats with Vespera' },
+        body: {
+          'pt-BR':
+            'Gideão confessa que nas noites de neblina densa ouve corvos enviados pela Bruxa Vespera trazendo notícias dos selos das Catacumbas.',
+          en: 'Gideon confides that on foggy nights Witch Vespera’s ravens perch on his hat bearing updates on the Catacomb seals.',
+        },
+        connectionTag: { 'pt-BR': 'Ligação: Bruxa Vespera', en: 'Link: Witch Vespera' },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 6,
+        title: { 'pt-BR': 'Cap. III — A Última Promessa de Alistair', en: 'Ch. III — Alistair’s Final Promise' },
+        body: {
+          'pt-BR':
+            'Antes de partir, Alistair pediu a Gideão que nunca deixasse seu neto(a) enfrentar a Bruma sozinho(a) — nem perder o senso de humor nas manhãs de chuva.',
+          en: 'Before departing, Alistair asked Gideon never to let his grandchild face the Mist alone—nor lose their sense of humor on rainy mornings.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Palha, Coragem e Raízes', en: 'Ch. IV — Straw, Courage & Roots' },
+        body: {
+          'pt-BR':
+            'Ver Raiz-Funda florescendo novamente enche o espantalho de orgulho silencioso: "Talvez eu só tenha estopa no peito, mas bato palmas por você, novato."',
+          en: 'Watching Deep-Root thrive fills the scarecrow with quiet pride: "I may only have straw in my chest, rookie, yet I’m cheering louder than anyone."',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_gideon_2',
+        npcId: 'gideon',
+        minHearts: 2,
+        title: { 'pt-BR': 'Amuleto de Pinha do Portão', en: 'Gatekeeper’s Pinecone Charm' },
+        description: {
+          'pt-BR': 'Traga 3 Pinhas do Bosque para Gideão reforçar o espanta-corvos do portão.',
+          en: 'Bring 3 Forest Pinecones so Gideon can reinforce his crow-ward charm.',
+        },
+        requiredItemId: 'forage_pinecone',
+        requiredQty: 3,
+        rewardGold: 220,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Gideão pendura as pinhas no chapéu e sorri torto: "Agora os corvos vão pensar duas vezes!"',
+          en: 'Gideon pins the pinecones to his brim with a wry grin: "Now those crows will think twice!"',
+        },
+      },
+    ],
+  },
+  livia: {
+    npcId: 'livia',
+    secretFavorites: ['crop_mist_turnip', 'flower_lirio_bruma', 'food_cha_bruma'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — A Cronista da Capela', en: 'Ch. I — Chronicler of the Chapel' },
+        body: {
+          'pt-BR':
+            'Irmã Lívia restaura pergaminhos antigos sob os vitrais da Igreja Católica de Cinzaverde — onde se dedica exclusivamente à paróquia ao lado de Padre Tenório.',
+          en: 'Sister Livia restores ancient parchments beneath the Catholic Chapel’s stained glass—devoted strictly to her parish alongside Father Tenório.',
+        },
+        connectionTag: { 'pt-BR': 'Igreja Católica · Museu', en: 'Catholic Church · Museum' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Tinta de Lírio', en: 'Ch. II — Lily-Petal Ink' },
+        body: {
+          'pt-BR':
+            'Lívia descobriu que os monges antigos misturavam pólen de Lírio da Bruma à tinta para que os registros nunca apagassem na umidade.',
+          en: 'Livia discovered early chroniclers mixed Mist Lily pollen into ink so village records would never fade in the valley damp.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Sussurros das Catacumbas', en: 'Ch. III — Whispers Below the Yard' },
+        body: {
+          'pt-BR':
+            'Ao organizar o arquivo com Arthur, Lívia encontrou mapas antigos alertando sobre cultistas que profanaram os túneis de esgoto sob a Praça.',
+          en: 'Sorting archives with Arthur, Livia uncovered old maps warning of occultists trespassing into the sewer tunnels beneath the Square.',
+        },
+        connectionTag: { 'pt-BR': 'Ligação: Arthur & Museu', en: 'Link: Arthur & Museum' },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Crônica da Esperança', en: 'Ch. IV — Chronicle of Hope' },
+        body: {
+          'pt-BR':
+            'Lívia dedicou um capítulo inteiro dos anais da Capela ao renascimento da Fazenda Raiz-Funda sob suas mãos.',
+          en: 'Livia devoted an entire chapter of the Chapel annals to Deep-Root Farm’s rebirth under your care.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_livia_2',
+        npcId: 'livia',
+        minHearts: 2,
+        title: { 'pt-BR': 'Lírios para os Manuscritos', en: 'Lilies for the Manuscripts' },
+        description: {
+          'pt-BR': 'Entregue 2 Lírios da Bruma para Irmã Lívia preparar tinta dourada de restauração.',
+          en: 'Deliver 2 Mist Lilies so Sister Livia can mix golden restoration ink.',
+        },
+        requiredItemId: 'flower_lirio_bruma',
+        requiredQty: 2,
+        rewardGold: 260,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Irmã Lívia ilumina uma página inteira com a nova tinta aromática!',
+          en: 'Sister Livia illuminates an entire parchment page with the fragrant new ink!',
+        },
+      },
+    ],
+  },
+  camila: {
+    npcId: 'camila',
+    secretFavorites: ['crop_wall_strawberry', 'food_maca_mel', 'food_peixe_grelhado'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Ritmo da Academia', en: 'Ch. I — Rhythm of the Gym' },
+        body: {
+          'pt-BR':
+            'Camila equilibra o entusiasmo explosivo de Mestre Bruto com treinos precisos de postura, respiração e resistência para os exploradores do vale.',
+          en: 'Camila balances Master Bruto’s booming intensity with disciplined posture, breathing, and stamina drills for valley explorers.',
+        },
+        connectionTag: { 'pt-BR': 'Academia Ferro & Vigor', en: 'Iron & Vigor Gym' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Nutrição de Campeã', en: 'Ch. II — Champion Nutrition' },
+        body: {
+          'pt-BR':
+            'Antes de morar em Cinzaverde, Camila venceu maratonas na capital e hoje troca receitas energéticas com Dona Clara e a Enfermeira Josélia.',
+          en: 'Before moving to Cinzaverde, Camila won capital marathons and now swaps nutritious meal plans with Dona Clara and Nurse Josélia.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Corridas sob a Neblina', en: 'Ch. III — Fog-Trail Sprints' },
+        body: {
+          'pt-BR':
+            'Camila admite que correr pela Estrada da Pedreira ao amanhecer a ajudou a superar uma lesão antiga que quase encerrou sua carreira.',
+          en: 'Camila confides that dawn sprints along Quarry Road helped her recover from an old injury that nearly ended her athletic career.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Parceiros de Treino', en: 'Ch. IV — Training Partners' },
+        body: {
+          'pt-BR':
+            'Para Camila, sua disciplina na lavoura e nas Minas prova que a verdadeira força nasce da constância de cada manhã.',
+          en: 'To Camila, your dedication across fields and Mines proves true strength is forged through daily perseverance.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_camila_2',
+        npcId: 'camila',
+        minHearts: 2,
+        title: { 'pt-BR': 'Lanche Pós-Treino', en: 'Post-Workout Fuel' },
+        description: {
+          'pt-BR': 'Traga 3 Morangos de Muro fresquinhos para o shake energético da Camila.',
+          en: 'Bring 3 fresh Wall-Strawberries for Camila’s post-workout energy smoothie.',
+        },
+        requiredItemId: 'crop_wall_strawberry',
+        requiredQty: 3,
+        rewardGold: 360,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Camila prepara uma jarra vibrante e agradece com um sorriso radiante!',
+          en: 'Camila blends a ruby smoothie and beams with gratitude!',
+        },
+      },
+    ],
+  },
+  mateus: {
+    npcId: 'mateus',
+    secretFavorites: ['fish_cavala_mar', 'food_peixe_grelhado', 'wood'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — O Carpinteiro do Cais', en: 'Ch. I — Shipwright of the Pier' },
+        body: {
+          'pt-BR':
+            'Mateus conserta cascos de madeira salgados pela maré e conhece cada correnteza entre o Cais da Bruma e as ilhotas distantes.',
+          en: 'Mateus repairs salt-worn wooden hulls and reads every current between Mist Pier and the distant sea islets.',
+        },
+        connectionTag: { 'pt-BR': 'Cais da Praia · Estaleiro', en: 'Beach Pier · Shipyard' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Planos com Engenheiro Marcos', en: 'Ch. II — Blueprints with Engineer Marcos' },
+        body: {
+          'pt-BR':
+            'Em parceria com o Engenheiro Marcos e Seu Raimundo Moreira, Mateus projetou o Estaleiro do Rio para reconectar a fazenda ao mar.',
+          en: 'Alongside Engineer Marcos and Raimundo Moreira, Mateus drafted the River Shipyard plans reconnecting the farm to the coast.',
+        },
+        connectionTag: { 'pt-BR': 'Ligação: Marcos & Família Moreira', en: 'Link: Marcos & Moreira Family' },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — O Farol Esquecido', en: 'Ch. III — The Forgotten Lighthouse' },
+        body: {
+          'pt-BR':
+            'Mateus guarda uma bússola de latão herdada do pai, cujo ponteiro sempre treme na direção da Ilha da Neblina nas noites sem lua.',
+          en: 'Mateus treasures his father’s brass compass—its needle trembles toward Mist Island on every moonless night.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Velas ao Vento', en: 'Ch. IV — Sails to the Wind' },
+        body: {
+          'pt-BR':
+            'Com a vila prosperando, Mateus promete reservar o primeiro lugar no convés de seu novo veleiro para você.',
+          en: 'With the valley thriving, Mateus promises to reserve the finest spot on his new sailboat’s deck for you.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_mateus_2',
+        npcId: 'mateus',
+        minHearts: 2,
+        title: { 'pt-BR': 'Tábuas para o Casco', en: 'Planks for the Hull' },
+        description: {
+          'pt-BR': 'Traga 15 Madeiras resistentes para Mateus calafetar um barco do Cais.',
+          en: 'Bring 15 sturdy Wood planks so Mateus can caulk a Pier skiff.',
+        },
+        requiredItemId: 'wood',
+        requiredQty: 15,
+        rewardGold: 260,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Mateus ajusta as tábuas com maestria: "Barco firme como rocha!"',
+          en: 'Mateus fits every plank cleanly: "Seaworthy as granite!"',
+        },
+      },
+    ],
+  },
+  tenorio: {
+    npcId: 'tenorio',
+    secretFavorites: ['food_clara_bread', 'crop_ash_fennel', 'food_cha_bruma'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Pastor da Capela Antiga', en: 'Ch. I — Shepherd of the Ancient Chapel' },
+        body: {
+          'pt-BR':
+            'Padre Tenório conduz as missas da Igreja Católica de Cinzaverde com serenidade, respeitando o Pastor Jonas da Igreja Evangélica — cada comunidade mantendo seu próprio templo e tradições.',
+          en: 'Father Tenório leads Catholic Chapel services with calm grace, respecting Pastor Jonas of the Evangelical Church—each congregation honoring its own distinct sanctuary.',
+        },
+        connectionTag: { 'pt-BR': 'Igreja Católica · Tradição', en: 'Catholic Church · Tradition' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — O Sino que Afasta a Bruma', en: 'Ch. II — The Mist-Bane Bell' },
+        body: {
+          'pt-BR':
+            'Ele recorda que, há trinta anos, Alistair Vane ajudou a fundir o grande sino de bronze da torre para acalmar as noites assombradas do vale.',
+          en: 'He recalls that thirty years ago Alistair Vane helped cast the tower’s great bronze bell to calm haunted nights across the valley.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Caridade Silenciosa', en: 'Ch. III — Quiet Charity' },
+        body: {
+          'pt-BR':
+            'Todas as semanas Padre Tenório distribui cestas de pão com Dona Clara e a Família Alencar, sem jamais aceitar elogios públicos.',
+          en: 'Every week Father Tenório delivers bread baskets with Dona Clara and the Alencar Family, quietly declining any public praise.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Bênção das Colheitas', en: 'Ch. IV — Blessing of the Harvest' },
+        body: {
+          'pt-BR':
+            'Padre Tenório vê em suas boas ações a prova viva de que a luz da bondade fortalece o corpo e protege toda Cinzaverde.',
+          en: 'Father Tenório sees in your kindness living proof that goodness strengthens both body and spirit across Cinzaverde.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_tenorio_2',
+        npcId: 'tenorio',
+        minHearts: 2,
+        title: { 'pt-BR': 'Erva-Doce para a Sacristia', en: 'Fennel for the Sacristy' },
+        description: {
+          'pt-BR': 'Traga 3 Ervas-Doce de Cinza para o chá reconfortante das vigílias da Capela.',
+          en: 'Bring 3 Ash-Fennel bulbs for the Chapel’s comforting evening vigil tea.',
+        },
+        requiredItemId: 'crop_ash_fennel',
+        requiredQty: 3,
+        rewardGold: 290,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Padre Tenório agradece com uma bênção calorosa para sua lavoura!',
+          en: 'Father Tenório offers a warm blessing over your fields!',
+        },
+      },
+    ],
+  },
+  maria_helena: {
+    npcId: 'maria_helena',
+    secretFavorites: ['flower_lavanda_cinza', 'flower_rosa_noturna', 'flower_lirio_bruma'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — A Zeladora dos Lírios... e do Cheirinho', en: 'Ch. I — Lily Keeper... & Peculiar Scent' },
+        body: {
+          'pt-BR':
+            'Beata Maria Helena jamais falta a uma missa na Igreja Católica (e nunca põe os pés na Igreja Evangélica!). É famosa na vila por detestar banhos e defender que um galhinho de alecrim no bolso resolve tudo.',
+          en: 'Devout Maria Helena never misses Catholic Mass (and would never set foot in the Evangelical Church!). She is infamous across town for hating baths, swearing a pocket sprig of rosemary does the job.',
+        },
+        connectionTag: { 'pt-BR': 'Igreja Católica · Aversão a Banho', en: 'Catholic Church · Bath-Averse' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — A Teoria da Friagem nos Ossos', en: 'Ch. II — The Bone-Chill Theory' },
+        body: {
+          'pt-BR':
+            'Convicta de que "água demais enfraquece a alma e tira a proteção natural da pele", Maria Helena guarda saquinhos de naftalina e lavanda seca no xale — anunciando sua chegada na Praça antes mesmo de virar a esquina!',
+          en: 'Convinced that "too much water weakens the soul and washes away natural skin armor," Maria Helena stuffs mothballs and dried lavender in her shawl—announcing her arrival in the Square blocks away!',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Memória Enciclopédica do Vale', en: 'Ch. III — Living Encyclopedia of the Valley' },
+        body: {
+          'pt-BR':
+            'Apesar das tossidinhas discretas dos vizinhos, ninguém conhece Cinzaverde melhor que ela: Maria Helena lembra onde Alistair Vane escondeu pistas das 12 Cartas e nunca falha em ajudar quem precisa.',
+          en: 'Despite neighbors’ polite coughs, nobody knows Cinzaverde better: Maria Helena remembers every spot where Alistair Vane hid Card clues and never fails a friend in need.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Buquê de Ervas (Zero Sabão!)', en: 'Ch. IV — Bouquet of Herbs (Zero Soap!)' },
+        body: {
+          'pt-BR':
+            'Maria Helena te adota como netinho(a) honorário(a), presenteando receitas de sachês aromáticos — "com Lavanda Cinza e Rosa Noturna, querido(a), quem precisa de chuveiro?!"',
+          en: 'Maria Helena adopts you as her honorary grandchild, sharing sachet recipes—"with Ash Lavender and Night Rose, dearie, who even needs a shower?!"',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_maria_helena_2',
+        npcId: 'maria_helena',
+        minHearts: 2,
+        title: { 'pt-BR': 'Sachês que Dispensam Banho', en: 'No-Bath Herb Sachets' },
+        description: {
+          'pt-BR': 'Traga 2 Lavandas Cinzentas para Beata Maria Helena renovar o perfume "natural" do seu xale.',
+          en: 'Bring 2 Ash Lavenders so Maria Helena can refresh her shawl’s "all-natural" bouquet.',
+        },
+        requiredItemId: 'flower_lavanda_cinza',
+        requiredQty: 2,
+        rewardGold: 260,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Maria Helena respira fundo feliz: "Aah! Com essa lavanda, fico dispensada de banho até o inverno!"',
+          en: 'Maria Helena inhales blissfully: "Aah! With this lavender I can skip bathing clear through winter!"',
+        },
+      },
+    ],
+  },
+  bruto: {
+    npcId: 'bruto',
+    secretFavorites: ['food_peixe_grelhado', 'proc_artisan_cheese', 'food_clara_bread'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Bigode de Aço', en: 'Ch. I — Mustache of Steel' },
+        body: {
+          'pt-BR':
+            'Mestre Bruto Valente fundou a Academia Ferro & Vigor para preparar fazendeiros e mineradores contra os monstros das profundezas.',
+          en: 'Master Bruto Valente founded Iron & Vigor Gym to condition farmers and miners against deep cavern foes.',
+        },
+        connectionTag: { 'pt-BR': 'Academia Ferro & Vigor', en: 'Iron & Vigor Gym' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Coração Gigante', en: 'Ch. II — Gentle Giant' },
+        body: {
+          'pt-BR':
+            'Apesar da voz de trovão, Bruto treina gratuitamente o jovem Cauã Ferraz e carrega sacas pesadas de farinha para Dona Clara toda semana.',
+          en: 'Despite his booming voice, Bruto coaches young Cauã Ferraz for free and hauls heavy flour sacks for Dona Clara every week.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — O Campeão do Levantamento', en: 'Ch. III — Former Strongman Champion' },
+        body: {
+          'pt-BR':
+            'Bruto mostra seu cinturão antigo de circo clássico e conta que trocou os palcos da capital pela paz das montanhas de Cinzaverde.',
+          en: 'Bruto shows off his vintage strongman belt and recalls trading capital spotlights for Cinzaverde’s mountain air.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Lenda do Vigor', en: 'Ch. IV — Legend of Vigor' },
+        body: {
+          'pt-BR':
+            'Bruto declara que seu braço firme na picareta e na enxada já rivaliza com os maiores atletas que ele já treinou!',
+          en: 'Bruto declares your steady swing with hoe and pickaxe now rivals the greatest champions he has ever trained!',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_bruto_2',
+        npcId: 'bruto',
+        minHearts: 2,
+        title: { 'pt-BR': 'Proteína de Ferro', en: 'Iron-Grade Protein' },
+        description: {
+          'pt-BR': 'Entregue 1 Peixe Grelhado para reforçar o almoço pós-treino do Mestre Bruto.',
+          en: 'Deliver 1 Grilled Fish to power Master Bruto’s post-lift lunch.',
+        },
+        requiredItemId: 'food_peixe_grelhado',
+        requiredQty: 1,
+        rewardGold: 290,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Bruto flexiona o bíceps satisfeito: "ISSO SIM É COMBUSTÍVEL DE CAMPEÃO!!"',
+          en: 'Bruto flexes proudly: "NOW THAT IS CHAMPION FUEL!!"',
+        },
+      },
+    ],
+  },
+  lucas: {
+    npcId: 'lucas',
+    secretFavorites: ['crop_mist_turnip', 'proc_golden_flour', 'food_maca_mel'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Balcão da Vento-Sul', en: 'Ch. I — South-Wind Counter' },
+        body: {
+          'pt-BR':
+            'Lucas Vento-Sul mantém a Loja Geral abastecida com sementes, ferramentas e mochilas, sempre calculando margens de lucro com olhar atento.',
+          en: 'Lucas South-Wind keeps the General Store stocked with seeds, tools, and backpacks, always calculating margins with a sharp eye.',
+        },
+        connectionTag: { 'pt-BR': 'Loja Geral · Praça Central', en: 'General Store · Central Square' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Entregas fora de Hora', en: 'Ch. II — After-Hours Shipments' },
+        body: {
+          'pt-BR':
+            'Quando perguntado por que suas luzes ficam acesas depois das 21h, Lucas desconversa rápido falando de "inventário de sementes".',
+          en: 'Asked why his storeroom lamps burn past 9 PM, Lucas quickly changes the subject to "routine seed inventory."',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Ambição Comercial', en: 'Ch. III — Merchant Ambition' },
+        body: {
+          'pt-BR':
+            'Lucas confidencia sonhar em transformar a Loja Geral no maior empório do vale — custe o que custar e venham de onde vierem os investimentos.',
+          en: 'Lucas confides his dream of turning the General Store into the valley’s premier emporium—whatever connections it takes.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Parceiro de Ouro', en: 'Ch. IV — Golden Partner' },
+        body: {
+          'pt-BR':
+            'Com suas safras movimentando a Praça Central, Lucas reconhece que você é o verdadeiro motor econômico de Cinzaverde.',
+          en: 'With your harvests energizing Central Square, Lucas acknowledges you as the true economic engine of Cinzaverde.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_lucas_2',
+        npcId: 'lucas',
+        minHearts: 2,
+        title: { 'pt-BR': 'Vitrine de Nabos Frescos', en: 'Fresh Turnip Display' },
+        description: {
+          'pt-BR': 'Traga 4 Nabos da Bruma para Lucas montar a vitrine especial da Loja Geral.',
+          en: 'Bring 4 Mist-Turnips so Lucas can stock his General Store feature window.',
+        },
+        requiredItemId: 'crop_mist_turnip',
+        requiredQty: 4,
+        rewardGold: 270,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Lucas organiza os nabos brilhantes na vitrine e já atrai fregueses!',
+          en: 'Lucas arranges the glowing turnips in the window and draws customers immediately!',
+        },
+      },
+    ],
+  },
+  rafael: {
+    npcId: 'rafael',
+    secretFavorites: ['wood', 'marble_block', 'food_clara_bread'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Cheiro de Serragem', en: 'Ch. I — Scent of Sawdust' },
+        body: {
+          'pt-BR':
+            'Rafael Lenha-Forte entalha móveis rústicos, estantes e berços de carvalho na Marcenaria da Praça, seguindo os ensinamentos de Seu Otávio Alencar.',
+          en: 'Rafael Strong-Wood carves rustic furniture, bookshelves, and oak cribs at his Square workshop, honoring lessons from Otávio Alencar.',
+        },
+        connectionTag: { 'pt-BR': 'Marcenaria · Ligação: Otávio Alencar', en: 'Carpentry · Link: Otávio Alencar' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — A Madeira que Canta', en: 'Ch. II — Wood That Sings' },
+        body: {
+          'pt-BR':
+            'Rafael explica que cada árvore plantada na Fazenda tem um veio único — e por isso respeita quem refloresta o vale em vez de só derrubar.',
+          en: 'Rafael explains every tree grown on your Farm holds a unique grain—deeply respecting farmers who replant rather than clear-cut.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Parceria com Engenheiro Marcos', en: 'Ch. III — Partnering with Marcos' },
+        body: {
+          'pt-BR':
+            'Rafael e Engenheiro Marcos juntam projetos de marcenaria fina e alvenaria para reformar as casas e oficinas de Cinzaverde.',
+          en: 'Rafael and Engineer Marcos combine fine joinery with stonework to restore homes and workshops across Cinzaverde.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Lar Sob Medida', en: 'Ch. IV — Handcrafted Home' },
+        body: {
+          'pt-BR':
+            'Ver seus móveis decorando a sua Casa em Raiz-Funda é o maior orgulho da carreira de Rafael.',
+          en: 'Seeing his handcrafted furniture warm your Deep-Root Farmhouse is the proudest highlight of Rafael’s career.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_rafael_2',
+        npcId: 'rafael',
+        minHearts: 2,
+        title: { 'pt-BR': 'Carvalho para Escultura', en: 'Carving Timber' },
+        description: {
+          'pt-BR': 'Entregue 15 Madeiras selecionadas para Rafael finalizar um aparador sob encomenda.',
+          en: 'Deliver 15 selected Wood planks so Rafael can finish a custom sideboard.',
+        },
+        requiredItemId: 'wood',
+        requiredQty: 15,
+        rewardGold: 260,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Rafael passa a mão nos veios da madeira: "Perfeita! Vai durar cem anos!"',
+          en: 'Rafael inspects the grain admiringly: "Flawless! This will last a century!"',
+        },
+      },
+    ],
+  },
+  beatriz: {
+    npcId: 'beatriz',
+    secretFavorites: ['food_strawberry_jam', 'flower_rosa_noturna', 'crop_ash_fennel'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Agulha de Ouro', en: 'Ch. I — Golden Needle' },
+        body: {
+          'pt-BR':
+            'Beatriz transforma lã da fazenda e pétalas silvestres em casacos, capas e vestidos dignos das vitrines mais elegantes da capital.',
+          en: 'Beatriz transforms farm wool and wild petals into coats, cloaks, and gowns worthy of the capital’s finest boutiques.',
+        },
+        connectionTag: { 'pt-BR': 'Alfaiataria · Ligação: Valentin & Samira', en: 'Tailor · Link: Valentin & Samira' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Corantes da Neblina', en: 'Ch. II — Mist-Bloom Dyes' },
+        body: {
+          'pt-BR':
+            'Ao lado de Valentin e Samira, Beatriz descobriu como extrair tons esmeralda e rubi das flores raras sem agredir os tecidos.',
+          en: 'With Valentin and Samira, Beatriz perfected extracting emerald and ruby dyes from valley blooms without harming silk.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Costuras de Família', en: 'Ch. III — Family Stitches' },
+        body: {
+          'pt-BR':
+            'Beatriz herdou a máquina de costura da avó e guarda num caderno os moldes do lendário sobretudo verde que Alistair Vane usava.',
+          en: 'Beatriz inherited her grandmother’s sewing machine and still keeps the original pattern for Alistair Vane’s green overcoat.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Coleção Cinzaverde', en: 'Ch. IV — The Cinzaverde Collection' },
+        body: {
+          'pt-BR':
+            'Inspirada pela sua elegância e história no vale, Beatriz batizou sua nova linha de alta-costura em homenagem à Fazenda Raiz-Funda.',
+          en: 'Inspired by your story and grace, Beatriz named her signature seasonal couture line after Deep-Root Farm.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_beatriz_2',
+        npcId: 'beatriz',
+        minHearts: 2,
+        title: { 'pt-BR': 'Tintura de Rosa Noturna', en: 'Night-Rose Dye' },
+        description: {
+          'pt-BR': 'Traga 2 Rosas Noturnas para Beatriz criar um pigmento veludo exclusivo.',
+          en: 'Bring 2 Night Roses so Beatriz can blend an exclusive velvet dye.',
+        },
+        requiredItemId: 'flower_rosa_noturna',
+        requiredQty: 2,
+        rewardGold: 290,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Beatriz suspira encantada com o brilho carmesim das pétalas!',
+          en: 'Beatriz gasps with delight at the velvet crimson petals!',
+        },
+      },
+    ],
+  },
+  sofia: {
+    npcId: 'sofia',
+    secretFavorites: ['fish_salmao_real', 'fish_cavala_mar', 'crop_wall_strawberry'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Brisa do Cais da Bruma', en: 'Ch. I — Breeze of Mist Pier' },
+        body: {
+          'pt-BR':
+            'Sofia administra a barraca de pesca no Cais e consegue prever a maré apenas observando o voo das gaivotas sobre a baía.',
+          en: 'Sofia runs the Pier fishing stall and reads incoming tides simply by watching seagulls wheel above the bay.',
+        },
+        connectionTag: { 'pt-BR': 'Cais da Praia · Álbum de Pesca', en: 'Beach Pier · Fishing Album' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Os 8 Tesouros das Águas', en: 'Ch. II — The 8 Water Treasures' },
+        body: {
+          'pt-BR':
+            'Com Tainá Moreira, Sofia mapeou as 8 espécies de peixes entre o Rio da Fazenda, o Pântano Sombrio e as ondas do Oceano.',
+          en: 'With Tainá Moreira, Sofia mapped all 8 fish species across the Farm River, Dark Swamp, and Ocean waves.',
+        },
+        connectionTag: { 'pt-BR': 'Ligação: Família Moreira', en: 'Link: Moreira Family' },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — A Isca da Tempestade', en: 'Ch. III — The Storm Lure' },
+        body: {
+          'pt-BR':
+            'Sofia revela que pescar sob chuva ou neblina atrai cardumes raros que quase ninguém tem paciência para esperar.',
+          en: 'Sofia reveals that casting during rain or fog draws rare shoals few anglers have the patience to await.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Mestra das Marés', en: 'Ch. IV — Master of the Tides' },
+        body: {
+          'pt-BR':
+            'Sofia guarda sempre um banquinho ao lado do seu no trapiche para celebrar cada peixe lendário fisgado por você.',
+          en: 'Sofia always keeps a stool beside hers on the wooden pier to celebrate every legendary fish you reel in.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_sofia_2',
+        npcId: 'sofia',
+        minHearts: 2,
+        title: { 'pt-BR': 'Cavala para o Diário Marinho', en: 'Mackerel for the Sea Log' },
+        description: {
+          'pt-BR': 'Fisgue e entregue 1 Cavala do Mar para Sofia registrar o tamanho recorde da temporada.',
+          en: 'Catch and deliver 1 Sea Mackerel so Sofia can log the season’s record catch.',
+        },
+        requiredItemId: 'fish_cavala_mar',
+        requiredQty: 1,
+        rewardGold: 290,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Sofia aplaude empolgada: "Escamas prateadas de primeiro nível!"',
+          en: 'Sofia cheers brightly: "First-rate silver scales!"',
+        },
+      },
+    ],
+  },
+  arthur: {
+    npcId: 'arthur',
+    secretFavorites: ['relic_fossil_bruma', 'crop_ash_fennel', 'food_cha_bruma'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — O Historiador das Sombras', en: 'Ch. I — Historian of Shadows' },
+        body: {
+          'pt-BR':
+            'Arthur cataloga relíquias para o Museu de Cinzaverde e troca anotações acadêmicas com o Dr. Zenon Arquimedes e Mônica Vasconcelos.',
+          en: 'Arthur catalogs relics for the Cinzaverde Museum and trades scholarly notes with Dr. Zenon Arquimedes and Mônica Vasconcelos.',
+        },
+        connectionTag: { 'pt-BR': 'Museu · Ligação: Dr. Zenon Arquimedes', en: 'Museum · Link: Dr. Zenon Arquimedes' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — Páginas Rasgadas', en: 'Ch. II — Torn Pages' },
+        body: {
+          'pt-BR':
+            'Nos arquivos noturnos, Arthur parece fascinado demais por símbolos antigos gravados sob o bueiro da Praça — mas desconversa quando alguém se aproxima.',
+          en: 'During late archive hours, Arthur lingers suspiciously over glyphs carved beneath the Square manhole—changing topics whenever approached.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — O Preço do Conhecimento', en: 'Ch. III — The Price of Knowledge' },
+        body: {
+          'pt-BR':
+            'Arthur admite em voz baixa que certos segredos das Catacumbas cobram um preço alto de quem ousa abri-los sem preparo.',
+          en: 'Arthur quietly admits certain Catacomb secrets exact a steep toll from anyone bold enough to unlock them.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Crônica Inacabada', en: 'Ch. IV — Unfinished Chronicle' },
+        body: {
+          'pt-BR':
+            'Apesar de seus segredos, Arthur reconhece que sua coragem ao restaurar o Museu preservou a verdadeira memória de Cinzaverde.',
+          en: 'Despite his guarded secrets, Arthur acknowledges your work restoring the Museum preserved Cinzaverde’s true memory.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_arthur_2',
+        npcId: 'arthur',
+        minHearts: 2,
+        title: { 'pt-BR': 'Chá para Vigília de Estudo', en: 'Tea for Late Research' },
+        description: {
+          'pt-BR': 'Traga 1 Chá da Bruma para Arthur manter o foco ao traduzir runas antigas.',
+          en: 'Bring 1 Mist Tea so Arthur stays sharp while translating ancient runes.',
+        },
+        requiredItemId: 'food_cha_bruma',
+        requiredQty: 1,
+        rewardGold: 290,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Arthur sorri discretamente: "Exatamente o estímulo que meus manuscritos pediam."',
+          en: 'Arthur gives a quiet nod: "Precisely what my midnight translations needed."',
+        },
+      },
+    ],
+  },
+  valentin: {
+    npcId: 'valentin',
+    secretFavorites: ['flower_rosa_noturna', 'flower_mist_lotus', 'food_royal_mead'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — Pincel & Seda', en: 'Ch. I — Brush & Silk' },
+        body: {
+          'pt-BR':
+            'Valentin transformou o Ateliê da Praça em um refúgio de cores vibrantes, retratos expressivos e conversas inspiradoras com Samira e Beatriz.',
+          en: 'Valentin turned the Square Atelier into a haven of bold pigments, expressive portraits, and lively salons with Samira and Beatriz.',
+        },
+        connectionTag: { 'pt-BR': 'Ateliê · Ligação: Samira & Beatriz', en: 'Atelier · Link: Samira & Beatriz' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 4,
+        title: { 'pt-BR': 'Cap. II — A Luz das 4 Estações', en: 'Ch. II — Light of the 4 Seasons' },
+        body: {
+          'pt-BR':
+            'Valentin pinta a mesma paisagem da Fazenda Raiz-Funda na Primavera, Verão, Outono e Inverno, encantado pela névoa esmeralda que nunca se repete.',
+          en: 'Valentin paints the same view of Deep-Root Farm across Spring, Summer, Autumn, and Winter, captivated by mist that never looks identical twice.',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Galeria Esquecida', en: 'Ch. III — Forgotten Gallery' },
+        body: {
+          'pt-BR':
+            'Ele confessa ter deixado as galerias esnobes da capital porque lá ninguém olhava de verdade para as pessoas — diferente de Cinzaverde.',
+          en: 'He confides leaving snobbish capital galleries because nobody truly saw the people inside the frames—unlike here in Cinzaverde.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Obra-Prima Viva', en: 'Ch. IV — Living Masterpiece' },
+        body: {
+          'pt-BR':
+            'Valentin guarda sua tela favorita no cavalete: um retrato luminoso da sua vida nova florescendo no vale.',
+          en: 'Valentin keeps his favorite canvas on the easel: a radiant portrait of your new life blooming across the valley.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_valentin_2',
+        npcId: 'valentin',
+        minHearts: 2,
+        title: { 'pt-BR': 'Lótus para Pigmento Raro', en: 'Lotus for Rare Pigment' },
+        description: {
+          'pt-BR': 'Traga 1 Lótus da Bruma para Valentin moer o azul luminoso de sua nova tela.',
+          en: 'Bring 1 Mist Lotus so Valentin can grind luminous blue pigment for his new canvas.',
+        },
+        requiredItemId: 'flower_mist_lotus',
+        requiredQty: 1,
+        rewardGold: 320,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Valentin ergue o pincel radiante: "Magnifique! Esta cor parece respirar!"',
+          en: 'Valentin raises his brush beaming: "Magnifique! This color practically breathes!"',
+        },
+      },
+    ],
+  },
   valdir: {
     npcId: 'valdir',
     secretFavorites: ['food_cha_bruma', 'food_clara_bread', 'food_torta_frutas'],
@@ -1591,8 +2416,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
     ['forage_apple', 'food_maca_mel', 'flower_lavanda_cinza'],
     'Garoto de 7 anos que sonha em ser médico · Família Fernandes',
     '7-year-old boy who dreams of becoming a doctor · Fernandes Family',
-    'Filho caçula de Rildo e Josélia; admira a mãe e o Dr. Matheus, adora brincar de estetoscópio e visitar a Clínica.',
-    'Youngest son of Rildo and Josélia; admires his mom and Dr. Matheus, loves toy stethoscopes, and loves visiting the Clinic.'
+    'Filho caçula de Rildo e Josélia; admira a mãe e o Dr. Zenon Arquimedes, adora brincar de estetoscópio e visitar a Clínica.',
+    'Youngest son of Rildo and Josélia; admires his mom and Dr. Zenon Arquimedes, loves toy stethoscopes, and loves visiting the Clinic.'
   ),
 };
 
@@ -1637,8 +2462,8 @@ function createStandardNpcRecord(
         title: { 'pt-BR': 'Cap. III — O Segredo Compartilhado', en: 'Ch. III — The Shared Secret' },
         body: {
           'pt-BR':
-            'Confidencia detalhes sobre as obras do Engenheiro Marcos, as pesquisas do Dr. Matheus na Clínica e os rumores das galerias sob a Praça.',
-          en: 'Confides observations connecting Engineer Marcos’s projects, Dr. Matheus’s Clinic research, and rumors beneath the Square.',
+            'Confidencia detalhes sobre as obras do Engenheiro Marcos, as pesquisas do Dr. Zenon Arquimedes na Clínica e os rumores das galerias sob a Praça.',
+          en: 'Confides observations connecting Engineer Marcos’s projects, Dr. Zenon Arquimedes’s Clinic research, and rumors beneath the Square.',
         },
       },
       {

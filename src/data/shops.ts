@@ -1,5 +1,5 @@
 import type { Language } from '../game/config';
-import type { ItemId } from '../game/farming';
+import { ITEM_CATALOG, type ItemId } from '../game/farming';
 import type { NpcId } from '../relationships';
 import type { FarmBlueprintId } from './blueprints';
 
@@ -276,8 +276,8 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     offers: [
       { offerId: 'bakery_mist_turnip', kind: 'item', itemId: 'seed_mist_turnip', price: 20 },
       { offerId: 'bakery_golden_wheat', kind: 'item', itemId: 'seed_golden_wheat', price: 30 },
-      { offerId: 'bakery_ash_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 45 },
-      { offerId: 'bakery_wall_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 80 },
+      { offerId: 'bakery_ash_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
+      { offerId: 'bakery_wall_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 60 },
       { offerId: 'bakery_clara_bread', kind: 'item', itemId: 'food_clara_bread', price: 310 },
     ],
   },
@@ -339,8 +339,8 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'gen_bio_fert', kind: 'item', itemId: 'fert_organic_bio', price: 120 },
       { offerId: 'gen_mist_turnip', kind: 'item', itemId: 'seed_mist_turnip', price: 20 },
       { offerId: 'gen_golden_wheat', kind: 'item', itemId: 'seed_golden_wheat', price: 30 },
-      { offerId: 'gen_ash_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 45 },
-      { offerId: 'gen_wall_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 80 },
+      { offerId: 'gen_ash_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
+      { offerId: 'gen_wall_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 60 },
     ],
   },
   furniture: {
@@ -614,14 +614,14 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: 'Cinzaverde Medical Clinic',
     },
     subtitles: {
-      'pt-BR': 'Dr. Matheus · Tônicos Energéticos, Elixires de Vigor e chás restauradores.',
-      en: 'Dr. Matheus · Energy Tonics, Full Vigor Elixirs, and restorative teas.',
+      'pt-BR': 'Dr. Zenon Arquimedes · Tônicos Energéticos, Elixires de Vigor e chás restauradores.',
+      en: 'Dr. Zenon Arquimedes · Energy Tonics, Full Vigor Elixirs, and restorative teas.',
     },
     offers: [
       { offerId: 'clinic_tonic_energy', kind: 'item', itemId: 'tonic_energy_clinic', price: 90 },
       { offerId: 'clinic_elixir_vigor', kind: 'item', itemId: 'elixir_vigor_clinic', price: 210 },
-      { offerId: 'clinic_flower_tea', kind: 'item', itemId: 'food_flower_tea', price: 120 },
-      { offerId: 'clinic_turnip_soup', kind: 'item', itemId: 'food_turnip_soup', price: 95 },
+      { offerId: 'clinic_flower_tea', kind: 'item', itemId: 'food_flower_tea', price: 210 },
+      { offerId: 'clinic_turnip_soup', kind: 'item', itemId: 'food_turnip_soup', price: 220 },
     ],
   },
   witch: {
@@ -640,7 +640,7 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'witch_swamp_vigor', kind: 'item', itemId: 'potion_swamp_vigor', price: 130 },
       { offerId: 'witch_mist_clarity', kind: 'item', itemId: 'potion_mist_clarity', price: 175 },
       { offerId: 'witch_hat_offer', kind: 'item', itemId: 'gear_witch_hat', price: 480 },
-      { offerId: 'witch_seed_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 75 },
+      { offerId: 'witch_seed_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 60 },
       { offerId: 'witch_seed_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
       { offerId: 'witch_fert_organic', kind: 'item', itemId: 'fert_organic_bio', price: 65 },
       { offerId: 'witch_warp_totem', kind: 'item', itemId: 'farm_warp_totem', price: 140 },
@@ -704,6 +704,25 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     ],
   },
 };
+
+/**
+ * Defensive anti-arbitrage guard: ensures no buyable shop item ever has
+ * buy price <= sellPrice (automatically lifting any violating offer to 1.6x sellPrice).
+ */
+export function enforceNoShopArbitrage(): void {
+  for (const shop of Object.values(SHOPS_CATALOG)) {
+    for (const offer of shop.offers) {
+      if (offer.kind === 'item' && offer.itemId) {
+        const sellPrice = ITEM_CATALOG[offer.itemId]?.sellPrice;
+        if (typeof sellPrice === 'number' && sellPrice > 0 && offer.price <= sellPrice) {
+          offer.price = Math.ceil(sellPrice * 1.6);
+        }
+      }
+    }
+  }
+}
+
+enforceNoShopArbitrage();
 
 export interface ArcadePrizeEntry {
   id: string;

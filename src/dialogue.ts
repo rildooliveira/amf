@@ -4,6 +4,7 @@ import { Language, StoryAct } from './game/config';
 import { ITEM_CATALOG, ItemId } from './game/farming';
 import { formatDialogue, PlayerIdentityContext } from './pronouns';
 import { GiftReactionTier, NPC_CATALOG, NpcId, ReputationKind } from './relationships';
+import { SeasonId, WeatherId } from './time';
 
 export type PortraitExpression =
   | 'neutral'
@@ -925,8 +926,8 @@ export function buildGiftReactionDialogue(
     },
     maria_helena: {
       'pt-BR':
-        'Oh, {dear} {name}! Meu preferido! Vou preparar um chá especial aqui no adro da capela e rezar pela sua colheita!',
-      en: 'Oh, {dear} {name}! My absolute favorite! I will brew a special tea by the chapel yard and pray for your harvest!',
+        'Oh, {dear} {name}! Que perfume divino!! Ervas aromáticas assim dispensam completamente qualquer banho! Vou guardar um galhinho no xale agora mesmo e rezar pela sua colheita!',
+      en: 'Oh, {dear} {name}! What a heavenly scent!! Aromatic herbs like these make taking a bath completely unnecessary! I will tuck a sprig right into my shawl and pray for your harvest!',
     },
     bruto: {
       'pt-BR':
@@ -1159,6 +1160,28 @@ export function buildGiftReactionDialogue(
           'pt-BR':
             'Que presente ótimo, {name}! Dá para ver o capricho da Fazenda Raiz-Funda nisso aqui. Valeu demais pela lembrança!',
           en: 'What a lovely gift, {name}! You can truly tell the care of Deep-Root Farm in this. Thank you so much for thinking of me!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (tier === 'dislike') {
+    const dislikeLines: Partial<Record<NpcId, Record<Language, string>>> = {
+      maria_helena: {
+        'pt-BR':
+          'Cruz credo, {name}!! Afaste essa coisa aguada de mim! Você quer me dar friagem nos ossos ou sugerir que eu tome BANHO?! Água demais enfraquece a alma, viu?!',
+        en: 'Good heavens, {name}!! Keep that watery thing away from me! Are you trying to chill my bones or hint that I should take a BATH?! Too much water weakens the soul, you know!!',
+      },
+    };
+    return {
+      gift: {
+        id: 'gift',
+        speakerId: npcId,
+        expression: 'angry',
+        text: dislikeLines[npcId] ?? {
+          'pt-BR': 'Hum... obrigado pela intenção, {name}, mas sinceramente não gosto nada disso.',
+          en: 'Hmm... thanks for the thought, {name}, though I honestly really dislike this.',
         },
         nextNodeId: null,
       },
@@ -1481,8 +1504,8 @@ export function buildRomanceNpcBark(
         expression: 'happy',
         text: {
           'pt-BR':
-            'Oi, {name}! Sou a Enfermeira Josélia Fernandes. Eu e meu colega Dr. Matheus mantemos a Clínica sempre pronta — somos grandes amigos de profissão! Depois do plantão vou correndo jantar com meu marido Rildo e nossos filhos Samuel e Matheus Henrique.',
-          en: 'Hi, {name}! I am Nurse Josélia Fernandes. My colleague Dr. Matheus and I keep the Clinic ready at all hours—we are great professional friends! After my shift I hurry home to dinner with my husband Rildo and our boys Samuel and Matheus Henrique.',
+            'Oi, {name}! Sou a Enfermeira Josélia Fernandes. Eu e meu colega Dr. Zenon Arquimedes mantemos a Clínica sempre pronta — somos grandes amigos de profissão! Depois do plantão vou correndo jantar com meu marido Rildo e nossos filhos Samuel e Matheus Henrique.',
+          en: 'Hi, {name}! I am Nurse Josélia Fernandes. My colleague Dr. Zenon Arquimedes and I keep the Clinic ready at all hours—we are great professional friends! After my shift I hurry home to dinner with my husband Rildo and our boys Samuel and Matheus Henrique.',
         },
       },
       {
@@ -1537,22 +1560,38 @@ export function buildChurchOrGymNpcBark(
           en: 'When love blooms in your home, {name}, I will gladly bless your marriage—and there is always room here for a charitable deed or wise study.',
         },
       },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Respeito muito o Pastor Jonas lá na Igreja Evangélica, mas minha vocação e meus paroquianos — como a Família Alencar, a Lívia e a Maria Helena — pertencem a esta Capela Católica Antiga.',
+          en: 'I hold deep respect for Pastor Jonas over at the Evangelical Church, yet my calling and parishioners—like the Alencar Family, Lívia, and Maria Helena—belong right here in this Ancient Catholic Chapel.',
+        },
+      },
     ],
     maria_helena: [
       {
         expression: 'happy',
         text: {
           'pt-BR':
-            'Ora, que alegria te ver no adro, {dear} {name}! Sou a Beata Maria Helena. Cuido dos lírios da capela e sei de quase todos os segredos que o vento conta em Cinzaverde!',
-          en: 'Oh, what a joy seeing you in the churchyard, {dear} {name}! I’m Devout Maria Helena. I tend the chapel lilies and hear almost every secret carried on Cinzaverde’s wind!',
+            'Ora, que alegria te ver no adro, {dear} {name}! Sou a Beata Maria Helena. Cuido dos lírios da Capela Católica e sei de quase todos os segredos que o vento conta em Cinzaverde!',
+          en: 'Oh, what a joy seeing you in the churchyard, {dear} {name}! I’m Devout Maria Helena. I tend the Catholic Chapel lilies and hear almost every secret carried on Cinzaverde’s wind!',
         },
       },
       {
         expression: 'neutral',
         text: {
           'pt-BR':
-            'Se quiser ajudar nos cuidados da paróquia ou ouvir uma pista sobre as 12 Cartas que ainda faltam no seu álbum, {dear}, basta me pedir!',
-          en: 'If you’d like to help with parish chores or hear a hint about the 12 Cards still missing from your album, {dear}, just ask me!',
+            'Eu não sou de tomar banho todo dia não, {dear} — água demais enfraquece a alma, dá friagem nos ossos e tira a proteção natural da pele! Um galhinho de alecrim ou lavanda no bolso já resolve tudo!',
+          en: 'I am not one for daily baths, {dear}—too much water weakens the soul, chills your bones, and strips the skin’s natural shield! A sprig of rosemary or lavender in your pocket solves everything!',
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Cada qual na sua fé: eu só piso na Capela Católica do Padre Tenório — nunca me verão na igreja do Pastor Jonas! E se quiser ouvir uma pista das Cartas que faltam no álbum, basta pedir!',
+          en: 'To each their own congregation: I only set foot inside Father Tenório’s Catholic Chapel—you will never catch me in Pastor Jonas’s church! And if you need a hint for missing Album Cards, just ask!',
         },
       },
     ],
@@ -1612,6 +1651,14 @@ export function buildMarcosBark(barkCounter: number): Record<string, DialogueNod
         'pt-BR':
           'Se quiser expandir sua Casa da Fazenda com cozinha e quarto extra (+20 Energia Máxima), basta abrir minhas Plantas de Construção na bancada da oficina!',
         en: 'Whenever you want to expand your Farmhouse with a kitchen and nursery (+20 Max Energy), just open my Construction Blueprints at the workshop desk!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Aos domingos eu fecho a Oficina e vou direto para a Igreja Evangélica ouvir o Pastor Jonas — e ajudar a consertar os bancos que o Irmão Valdir balança durante os cultos!',
+        en: 'On Sundays I close the Workshop and head straight to the Evangelical Church to hear Pastor Jonas—and reinforce the pews Brother Valdir shakes during service!',
       },
     },
   ];
@@ -2321,8 +2368,8 @@ export function buildHenriqueBark(barkCounter: number): Record<string, DialogueN
   const lines: Array<Record<Language, string>> = [
     {
       'pt-BR':
-        'Saudações, {name}. Sou o Dr. Matheus. Vim estudar os efeitos da Bruma na saúde dos moradores aqui na Clínica — trabalho em parceria estritamente profissional com a Enfermeira Josélia.',
-      en: 'Greetings, {name}. I am Dr. Matheus. I came to study how the Mist affects villagers here at the Clinic — Nurse Josélia and I share a strictly professional partnership.',
+        'Saudações, {name}. Sou o Dr. Zenon Arquimedes. Vim estudar os efeitos da Bruma na saúde dos moradores aqui na Clínica — trabalho em parceria estritamente profissional com a Enfermeira Josélia.',
+      en: 'Greetings, {name}. I am Dr. Zenon Arquimedes. I came to study how the Mist affects villagers here at the Clinic — Nurse Josélia and I share a strictly professional partnership.',
     },
     {
       'pt-BR':
@@ -2925,11 +2972,31 @@ export function buildNpcProgressiveStoryDialogue(
 export function buildBirthdayGiftReactionDialogue(
   npcId: NpcId,
   itemId: ItemId,
-  tier: 'love' | 'like' | 'neutral'
+  tier: GiftReactionTier
 ): Record<string, DialogueNode> {
   const itemDef = ITEM_CATALOG[itemId];
   const itemPt = itemDef?.names['pt-BR'] ?? itemId;
   const itemEn = itemDef?.names.en ?? itemId;
+
+  if (tier === 'dislike') {
+    const ptDislike =
+      npcId === 'maria_helena'
+        ? `Credo, {name}!! Justo no meu aniversário você me traz ${itemPt}?! Está querendo me mandar para o chuveiro?! Prefiro mil vezes um ramo de lavanda seca!`
+        : `Puxa, {name}... obrigado por lembrar do meu aniversário, mas sinceramente eu não gosto muito de ${itemPt}.`;
+    const enDislike =
+      npcId === 'maria_helena'
+        ? `Good grief, {name}!! On my very birthday you bring me ${itemEn}?! Are you trying to send me to the bath?! I would a thousand times rather have dried lavender!`
+        : `Well, {name}... thanks for remembering my birthday, though honestly I really dislike ${itemEn}.`;
+    return {
+      bday_gift: {
+        id: 'bday_gift',
+        speakerId: npcId,
+        expression: 'angry',
+        text: { 'pt-BR': ptDislike, en: enDislike },
+        nextNodeId: null,
+      },
+    };
+  }
 
   const ptLine =
     tier === 'love'
@@ -3485,8 +3552,8 @@ export function buildStoryActNpcDialogue(
           expression: 'neutral',
           text: {
             'pt-BR':
-              'Boa tarde, {name}. Sou o Dr. Matheus — trabalho aqui na Clínica em parceria profissional com a Enfermeira Josélia. Notei suas olheiras de quem atravessou semanas difíceis na capital...',
-            en: 'Good day, {name}. I am Dr. Matheus—I run this Clinic in professional partnership with Nurse Josélia. I noticed the fatigue in your eyes from rough weeks in the capital...',
+              'Boa tarde, {name}. Sou o Dr. Zenon Arquimedes — trabalho aqui na Clínica em parceria profissional com a Enfermeira Josélia. Notei suas olheiras de quem atravessou semanas difíceis na capital...',
+            en: 'Good day, {name}. I am Dr. Zenon Arquimedes—I run this Clinic in professional partnership with Nurse Josélia. I noticed the fatigue in your eyes from rough weeks in the capital...',
           },
           choices: [
             {
@@ -3615,8 +3682,8 @@ export function buildStoryActNpcDialogue(
           expression: 'happy',
           text: {
             'pt-BR':
-              'Oi, {name}! Sou a Enfermeira Josélia — eu e meu colega Dr. Matheus cuidamos da Clínica juntos. Você parece um pouco perdido(a) com toda essa mudança repentina...',
-            en: 'Hi, {name}! I am Nurse Josélia—my colleague Dr. Matheus and I run the Clinic together. You look a little overwhelmed by such a sudden move...',
+              'Oi, {name}! Sou a Enfermeira Josélia — eu e meu colega Dr. Zenon Arquimedes cuidamos da Clínica juntos. Você parece um pouco perdido(a) com toda essa mudança repentina...',
+            en: 'Hi, {name}! I am Nurse Josélia—my colleague Dr. Zenon Arquimedes and I run the Clinic together. You look a little overwhelmed by such a sudden move...',
           },
           choices: [
             {
@@ -4129,7 +4196,7 @@ export function buildStoryActNpcDialogue(
 // ============================================================================
 // PHASE 3D — HEART SCENES (4, 6 & 8 HEARTS) FOR ROMANCEABLE VILLAGERS
 // Integrated with the protagonist's emotional arc (Bankruptcy -> Reluctance -> True Home).
-// INVIOLABLE RULE: Dr. Matheus ('henrique') & Nurse Josélia ('joselia') NEVER have romance
+// INVIOLABLE RULE: Dr. Zenon Arquimedes ('henrique') & Nurse Josélia ('joselia') NEVER have romance
 // between each other — any reference to the Clinic remains strictly professional & friendly.
 // ============================================================================
 
@@ -4161,8 +4228,8 @@ const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSce
       },
       replyA: {
         'pt-BR':
-          'Que alegria ouvir isso, {name}! Eu e o Dr. Matheus trabalhamos duro como parceiros na Clínica, e lá em casa o Rildo sempre fala bem de você. Venha tomar café conosco quando quiser!',
-        en: 'What joy to hear that, {name}! Dr. Matheus and I work hard as partners at the Clinic, and back home Rildo always speaks fondly of you. Come over for coffee anytime!',
+          'Que alegria ouvir isso, {name}! Eu e o Dr. Zenon Arquimedes trabalhamos duro como parceiros na Clínica, e lá em casa o Rildo sempre fala bem de você. Venha tomar café conosco quando quiser!',
+        en: 'What joy to hear that, {name}! Dr. Zenon Arquimedes and I work hard as partners at the Clinic, and back home Rildo always speaks fondly of you. Come over for coffee anytime!',
       },
       replyB: {
         'pt-BR':
@@ -4460,8 +4527,8 @@ const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSce
         en: '♥ [4-Heart Scene] Good afternoon, {name}. I just wrapped my shift and filed charts with my colleague Nurse Josélia. I wanted to say your vitality has transformed completely since you left city stress behind.',
       },
       choiceA: {
-        'pt-BR': 'Conversar com você sempre traz paz, Dr. Matheus.',
-        en: 'Talking with you always brings me peace, Dr. Matheus.',
+        'pt-BR': 'Conversar com você sempre traz paz, Dr. Zenon.',
+        en: 'Talking with you always brings me peace, Dr. Zenon.',
       },
       choiceB: {
         'pt-BR': 'O ar do sítio — e saber que você cuida tão bem deste vale — me fez bem.',
@@ -4485,8 +4552,8 @@ const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSce
         en: '♥ [6-Heart Scene] {name}, I left my coat at the Clinic today. I spent years obsessed with decoding the Mist to hide from my own silence... until I met someone who arrived with nothing and had the courage to start over with an open heart.',
       },
       choiceA: {
-        'pt-BR': 'Você não precisa carregar seus segredos sozinho, Matheus. Estou aqui.',
-        en: 'You do not have to carry your secrets alone, Matheus. I am right here.',
+        'pt-BR': 'Você não precisa carregar seus segredos sozinho, Zenon. Estou aqui.',
+        en: 'You do not have to carry your secrets alone, Zenon. I am right here.',
       },
       choiceB: {
         'pt-BR': 'Acho que meu coração bate muito mais forte perto de você.',
@@ -4494,8 +4561,8 @@ const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSce
       },
       replyA: {
         'pt-BR':
-          'Escutar você me chamar apenas de Matheus faz meu pulso acelerar, {name}... Obrigado por enxergar quem eu sou além da pesquisa.',
-        en: 'Hearing you call me simply Matheus makes my pulse race, {name}... Thank you for seeing who I am beyond the research.',
+          'Escutar você me chamar apenas de Zenon faz meu pulso acelerar, {name}... Obrigado por enxergar quem eu sou além da pesquisa.',
+        en: 'Hearing you call me simply Zenon makes my pulse race, {name}... Thank you for seeing who I am beyond the research.',
       },
       replyB: {
         'pt-BR':
@@ -4510,8 +4577,8 @@ const HEART_SCENE_SCRIPTS: Partial<Record<NpcId, Record<HeartEventTier, HeartSce
         en: '♥ [8-Heart Scene] {name}, science explains almost everything in the Mist, yet cannot explain the deep peace I feel stepping onto your farm. If you ever offer me the Commitment Amulet with our Upgraded House ready, I will say "yes" without hesitation.',
       },
       choiceA: {
-        'pt-BR': 'Quero compartilhar minha casa e minha vida com você, Matheus.',
-        en: 'I want to share my home and my life with you, Matheus.',
+        'pt-BR': 'Quero compartilhar minha casa e minha vida com você, Zenon.',
+        en: 'I want to share my home and my life with you, Zenon.',
       },
       choiceB: {
         'pt-BR': 'Você transformou Cinzaverde no meu lar definitivo.',
@@ -4660,7 +4727,7 @@ export function buildHeartEventDialogue(
  * - Prefeito Bartolomeu (Town Hall Official)
  * - Arthur Sombrio (Late-night regular)
  * - Vitor Vasconcelos (Reserved Municipal Accountant)
- * STRICT RULE: Dr. Matheus ('henrique'), Mateus ('mateus'), and Nurse Josélia Fernandes ('joselia')
+ * STRICT RULE: Dr. Zenon Arquimedes ('henrique'), Mateus ('mateus'), and Nurse Josélia Fernandes ('joselia')
  * are 100% OUTSIDE the cult!
  */
 export const SECRET_CULT_NPC_IDS: readonly NpcId[] = [
@@ -5204,7 +5271,7 @@ export function buildEvangelicalChurchDialogue(
 export const VALDIR_SQUARE_BARK_LINES: readonly Record<Language, string>[] = [
   { 'pt-BR': 'O horizonte é reto! Acordem!', en: 'The horizon is flat! Wake up!' },
   { 'pt-BR': 'Salvação hoje! Pegue seu panfleto!', en: 'Salvation today! Take your flyer!' },
-  { 'pt-BR': 'Não confiem nas vacinas do Dr. Matheus!', en: "Don't trust Dr. Matheus's shots!" },
+  { 'pt-BR': 'Não confiem nas vacinas do Dr. Zenon!', en: "Don't trust Dr. Zenon's shots!" },
   { 'pt-BR': 'A Bruma é controle mental!', en: 'The Mist is mind control!' },
 ];
 
@@ -5221,8 +5288,8 @@ export const VALDIR_PAMPHLET_TEXTS: readonly Record<Language, string>[] = [
   },
   {
     'pt-BR':
-      '📄 [PANFLETO DO VALDIR #3] "ALERTA DA CLÍNICA! Dr. Matheus chama de \'vacina\', mas eu vi ele misturando chá de nabo com luz verde! Salvação hoje, pergunte ao Irmão Valdir!"',
-    en: '📄 [VALDIR FLYER #3] "CLINIC ALERT! Dr. Matheus calls it a \'vaccine\', yet I saw him mixing turnip tea with green light! Salvation today—ask Brother Valdir!"',
+      '📄 [PANFLETO DO VALDIR #3] "ALERTA DA CLÍNICA! Dr. Zenon Arquimedes chama de \'vacina\', mas eu vi ele misturando chá de nabo com luz verde! Salvação hoje, pergunte ao Irmão Valdir!"',
+    en: '📄 [VALDIR FLYER #3] "CLINIC ALERT! Dr. Zenon Arquimedes calls it a \'vaccine\', yet I saw him mixing turnip tea with green light! Salvation today—ask Brother Valdir!"',
   },
   {
     'pt-BR':
@@ -5240,8 +5307,8 @@ export function buildValdirSquarePamphletDialogue(counter: number): Record<strin
     },
     {
       'pt-BR':
-        'Salvação hoje, {name}! Imprimi este folheto urgente denunciando as "vacinas" do Dr. Matheus e os sinais secretos da Bruma. Leve um e abra os olhos!',
-      en: 'Salvation today, {name}! I printed this urgent flyer exposing Dr. Matheus’s "vaccines" and the secret signals inside the Mist. Take one and open your eyes!',
+        'Salvação hoje, {name}! Imprimi este folheto urgente denunciando as "vacinas" do Dr. Zenon Arquimedes e os sinais secretos da Bruma. Leve um e abra os olhos!',
+      en: 'Salvation today, {name}! I printed this urgent flyer exposing Dr. Zenon Arquimedes’s "vaccines" and the secret signals inside the Mist. Take one and open your eyes!',
     },
     {
       'pt-BR':
@@ -5750,8 +5817,8 @@ export function buildFamilyResidentDialogue(
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'Oi, {name}!! Quando eu crescer vou ser médico que nem a minha mamãe Josélia e o tio Dr. Matheus! Deixa eu ouvir seu coração com meu estetoscópio... tum-tum, tá fortão!',
-          en: 'Hi, {name}!! When I grow up I am going to be a doctor just like my mom Josélia and Dr. Matheus! Let me listen to your heartbeat with my stethoscope... thump-thump, super strong!',
+          'pt-BR': 'Oi, {name}!! Quando eu crescer vou ser médico que nem a minha mamãe Josélia e o tio Dr. Zenon Arquimedes! Deixa eu ouvir seu coração com meu estetoscópio... tum-tum, tá fortão!',
+          en: 'Hi, {name}!! When I grow up I am going to be a doctor just like my mom Josélia and Uncle Dr. Zenon Arquimedes! Let me listen to your heartbeat with my stethoscope... thump-thump, super strong!',
         },
       },
       {
@@ -5803,6 +5870,533 @@ export function buildFamilyBedroomDiaryDialogue(
         'pt-BR': `✦ [${objectName['pt-BR']}] ${diaryExcerpt['pt-BR']}`,
         en: `✦ [${objectName.en}] ${diaryExcerpt.en}`,
       },
+      nextNodeId: null,
+    },
+  };
+}
+
+// =========================================================================
+// PHASE B — MARIA HELENA PROXIMITY COMMENTS & REACTIVE DIALOGUE LAYERS
+// (Rain Weather · 4 Seasons · Hidden Karma Aura · Church Exclusivity)
+// =========================================================================
+
+export const MARIA_HELENA_PROXIMITY_COMMENTS: readonly Record<Language, string>[] = [
+  {
+    'pt-BR': '(Cof, cof!) Nossa, o ar aqui perto da Dona Maria Helena está... bem encorpado hoje!',
+    en: '(Cough, cough!) Whoa, the air near Devout Maria Helena is... remarkably thick today!',
+  },
+  {
+    'pt-BR': 'Dona Maria Helena chegou — senti o aroma de naftalina com incenso antes mesmo de vê-la!',
+    en: 'Devout Maria Helena arrived—I smelled mothballs and incense before I even saw her!',
+  },
+  {
+    'pt-BR': 'Alguém poderia presentear Dona Maria Helena com um ramo de lavanda... por caridade!',
+    en: 'Somebody really ought to gift Devout Maria Helena a sprig of lavender... out of charity!',
+  },
+  {
+    'pt-BR': 'Respirando pela boca discretamente... mas que coração enorme tem a Dona Maria Helena!',
+    en: 'Quietly breathing through my mouth... though Devout Maria Helena truly has a heart of gold!',
+  },
+];
+
+export interface DialogueReactiveContext {
+  weather: WeatherId;
+  season: SeasonId;
+  morality: number; // -100 (Max Goodness) .. +100 (Max Evil)
+  isIndoors: boolean;
+}
+
+/**
+ * Builds contextual bilingual dialogue reacting to Rain/Storm weather,
+ * the 4 Seasons (Spring, Summer, Autumn, Winter), and Hidden Karma (Goodness vs. Evil).
+ * Also reinforces Catholic vs. Evangelical church exclusivity across devout villagers.
+ */
+export function buildReactiveContextDialogue(
+  npcId: NpcId,
+  ctx: DialogueReactiveContext,
+  counter: number
+): Record<string, DialogueNode> | null {
+  const isRaining = ctx.weather === 'rain' || ctx.weather === 'storm';
+
+  // Priority 1 (on rain days): Weather-reactive lines
+  if (isRaining && counter % 2 === 0) {
+    const rainLines: Partial<Record<NpcId, { expression: PortraitExpression; text: Record<Language, string> }>> = {
+      clara: {
+        expression: 'happy',
+        text: {
+          'pt-BR': ctx.isIndoors
+            ? 'Que chuvinha abençoada lá fora, {name}! Nada combina mais com tempestade do que pão quente saindo do forno da Padaria.'
+            : 'Corra para o abrigo, {name}! Com esta chuva boa suas plantações ficam regadas sozinhas — aproveite para tomar um chá quentinho!',
+          en: ctx.isIndoors
+            ? 'What blessed rain outside, {name}! Nothing pairs better with a storm than warm bread fresh from the Bakery oven.'
+            : 'Hurry under shelter, {name}! With this steady rain your crops water themselves—go enjoy a warm mug of tea!',
+        },
+      },
+      helena: {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Chuva forte lá fora faz a brasa da Ferraria parecer duas vezes mais acolhedora, {name}. Só não deixe o ferro enferrujar!',
+          en: 'Heavy rain outside makes the Blacksmith forge feel twice as cozy, {name}. Just keep your iron tools dry so they do not rust!',
+        },
+      },
+      henrique: {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'Com esta umidade toda, {name}, os esporos da Bruma ficam mais densos. Enxugue bem as botas antes de sair — eu e a Enfermeira Josélia não queremos você gripado!',
+          en: 'With all this damp weather, {name}, Mist spores grow denser. Dry your boots properly—Nurse Josélia and I do not want you catching a chill!',
+        },
+      },
+      joselia: {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Chuva assim deixa a Clínica calma e cheirando a chá de camomila, {name}! Já liguei para o Rildo lembrar o Samuel e o Matheus Henrique de fecharem as janelas!',
+          en: 'Rain like this keeps the Clinic calm and smelling of chamomile tea, {name}! I already reminded Rildo to have Samuel and Matheus Henrique shut the windows!',
+        },
+      },
+      maria_helena: {
+        expression: 'worried',
+        text: {
+          'pt-BR': 'Misericórdia, {name}!! Fecha essa porta direito! Se uma gota dessa chuva cair na minha cabeça, é quase um BANHO forçado — Deus me livre de tanta água!!',
+          en: 'Mercy, {name}!! Shut that door tight! If a single raindrop hits my head it is practically a forced BATH—heaven forbid so much water!!',
+        },
+      },
+      tenorio: {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'O som da chuva nos vitrais da Capela Católica é uma prece por si só, {name}. Fique abrigado o tempo que precisar.',
+          en: 'The sound of rain tapping our Catholic Chapel stained glass is a prayer in itself, {name}. Stay sheltered as long as you wish.',
+        },
+      },
+      marcos: {
+        expression: 'neutral',
+        text: {
+          'pt-BR': 'Dia de chuva é dia de revisar projetos na Oficina, {name} — e garantir que o telhado da Igreja Evangélica não tenha nenhuma goteira pro culto!',
+          en: 'Rainy days are for reviewing Workshop blueprints, {name}—and making sure the Evangelical Church roof has zero leaks before service!',
+        },
+      },
+      pastor_jonas: {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'A chuva rega a terra sem fazer acepção de pessoas, {name}. Nossa Igreja Evangélica está quentinha e seca para quem quiser descansar!',
+          en: 'Rain waters every field alike, {name}. Our Evangelical Church is warm and dry for anyone seeking rest!',
+        },
+      },
+      valdir: {
+        expression: 'worried',
+        text: {
+          'pt-BR': 'Essa chuva não é natural não, {name}!! Estão molhando meus panfletos amarelos de propósito para silenciar a verdade!!',
+          en: 'This rain is NOT natural, {name}!! They are soaking my yellow flyers on purpose to silence the truth!!',
+        },
+      },
+      gideon: {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Dia de chuva economiza o regador e enche o rio de peixes graúdos, {name}! Seu avô sempre aproveitava temporais para explorar as Minas.',
+          en: 'Rainy days save your watering can and bring big fish upriver, {name}! Your grandfather always used storms to explore the Mines.',
+        },
+      },
+      livia: {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Adoro estudar os catálogos da Biblioteca ouvindo a chuva lá fora, {name}. Mais tarde vou até a Capela Católica acender uma vela de agradecimento.',
+          en: 'I love studying Library ledgers while listening to the rain outside, {name}. Later I will head to the Catholic Chapel to light a candle of thanks.',
+        },
+      },
+    };
+    const picked = rainLines[npcId] ?? {
+      expression: 'neutral' as PortraitExpression,
+      text: {
+        'pt-BR': ctx.isIndoors
+          ? 'Ainda bem que estamos abrigados desta chuva, {name}! Ao menos sua lavoura em Raiz-Funda não precisa de rega hoje.'
+          : 'Que temporal em Cinzaverde, {name}! Cuide para não pegar friagem — pelo menos suas plantações estão bem regadas!',
+        en: ctx.isIndoors
+          ? 'Good thing we are sheltered from this rain, {name}! At least your Deep-Root crops need no watering today.'
+          : 'Quite the downpour over Cinzaverde, {name}! Stay warm—at least your crops are thoroughly watered today!',
+      },
+    };
+    return {
+      reactive: {
+        id: 'reactive',
+        speakerId: npcId,
+        expression: picked.expression,
+        text: picked.text,
+        nextNodeId: null,
+      },
+    };
+  }
+
+  // Priority 2: Hidden Karma / Morality Reactions (Goodness <= -25 OR Evil >= 25)
+  if ((ctx.morality <= -25 || ctx.morality >= 25) && counter % 2 === 1) {
+    const isGood = ctx.morality <= -25;
+    if (isGood) {
+      const goodLines: Partial<Record<NpcId, { expression: PortraitExpression; text: Record<Language, string> }>> = {
+        henrique: {
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Impressionante, {name}! Seu vigor físico e sua postura estão extraordinários ultimamente — a bondade sincera faz um bem mensurável à saúde!',
+            en: 'Remarkable, {name}! Your physical stamina and posture look extraordinary lately—genuine kindness has a measurable effect on one’s health!',
+          },
+        },
+        joselia: {
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Você está radiante de energia boa, {name}! Toda a vila comenta sobre o carinho com que você trata os vizinhos e os animais da fazenda!',
+            en: 'You are radiating such healthy energy, {name}! The whole village talks about how gently you care for neighbors and farm animals alike!',
+          },
+        },
+        tenorio: {
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Há uma serenidade luminosa em seus passos, {name}. Que sua bondade silenciosa continue abençoando cada lar de Cinzaverde.',
+            en: 'A luminous serenity follows your footsteps, {name}. May your quiet goodness continue blessing every home in Cinzaverde.',
+          },
+        },
+        pastor_jonas: {
+          expression: 'happy',
+          text: {
+            'pt-BR': 'O seu bom coração dispensa discursos, {name}! Dá para ver no brilho dos seus olhos o vigor de quem caminha em paz.',
+            en: 'Your kind heart needs no speeches, {name}! One can see in your eyes the strength of someone walking in peace.',
+          },
+        },
+        clara: {
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Nossa, {name}, você anda com um passo tão leve e saudável! A alegria que você espalha em Cinzaverde volta em dobro em disposição!',
+            en: 'My goodness, {name}, your step looks so brisk and healthy! The joy you spread across Cinzaverde comes right back in vitality!',
+          },
+        },
+        maria_helena: {
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Que aura limpa e abençoada você tem, {dear} {name} — e olha que nem precisou exagerar na água do chuveiro para brilhar assim!',
+            en: 'What a pure, blessed aura you carry, {dear} {name}—and you did not even need to overdo the shower water to shine like that!',
+          },
+        },
+        shadow_merchant: {
+          expression: 'sarcastic',
+          text: {
+            'pt-BR': 'Argh... esse seu brilho de bom samaritano quase ofusca minha lanterna nos esgotos, {name}. Negócios sombrios não combinam com santos.',
+            en: 'Ugh... that good-samaritan glow of yours nearly blinds my lantern down in the sewers, {name}. Shadow deals rarely suit saints.',
+          },
+        },
+      };
+      const picked = goodLines[npcId] ?? {
+        expression: 'happy' as PortraitExpression,
+        text: {
+          'pt-BR': 'Você parece cheio(a) de energia e saúde hoje, {name}! Toda Cinzaverde sente a diferença da sua gentileza.',
+          en: 'You look bursting with energy and health today, {name}! All of Cinzaverde feels the warmth of your kindness.',
+        },
+      };
+      return {
+        reactive: {
+          id: 'reactive',
+          speakerId: npcId,
+          expression: picked.expression,
+          text: picked.text,
+          nextNodeId: null,
+        },
+      };
+    } else {
+      // High Evil (>= +25): kind NPCs react colder, comment on dark rumors / deforestation / sewer deals
+      const evilLines: Partial<Record<NpcId, { expression: PortraitExpression; text: Record<Language, string> }>> = {
+        shadow_merchant: {
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Heh... excelente, {name}. O subsolo reconhece quem sabe jogar pesado — continue trazendo mercadorias aqui para os Esgotos que pago 15% acima do normal!',
+            en: 'Heh... excellent, {name}. The underground rewards bold players—keep bringing goods down to the Sewers and I will pay 15% above normal!',
+          },
+        },
+        vespera: {
+          expression: 'dark',
+          text: {
+            'pt-BR': 'Sinto o cheiro de névoa proibida nas suas mãos, {name}... O lucro rápido sempre cobra um preço silencioso na alma do vale.',
+            en: 'I smell forbidden mist on your hands, {name}... Fast profit always claims a quiet toll from the valley’s soul.',
+          },
+        },
+        henrique: {
+          expression: 'worried',
+          text: {
+            'pt-BR': 'Seja breve, {name}. Chegaram boatos tristes à Clínica sobre árvores derrubadas sem replantio e negócios estranhos perto dos Esgotos...',
+            en: 'Be brief, {name}. Sad rumors reached the Clinic about trees cut without replanting and shady dealings near the Sewers...',
+          },
+        },
+        joselia: {
+          expression: 'worried',
+          text: {
+            'pt-BR': 'Ah... oi, {name}. Desculpe, hoje estou um pouco reservada. As crianças ficaram assustadas com os boatos sombrios rondando sua fazenda...',
+            en: 'Oh... hi, {name}. Sorry, I am keeping my distance today. The children were frightened by the dark rumors circling your farm...',
+          },
+        },
+        tenorio: {
+          expression: 'worried',
+          text: {
+            'pt-BR': 'A sombra tem crescido ao seu redor, {name}. O dinheiro fácil das trevas nunca sacia o coração — ainda há tempo de mudar o rumo.',
+            en: 'Shadow has been gathering around you, {name}. Easy coin from darkness never satisfies the heart—there is still time to turn back.',
+          },
+        },
+        pastor_jonas: {
+          expression: 'worried',
+          text: {
+            'pt-BR': 'Fico triste em dizer isso, {name}, mas o vale anda ferido pelos boatos de desmatamento e frieza. Minhas orações continuam abertas para o seu arrependimento.',
+            en: 'It grieves me to say this, {name}, yet the valley hurts from tales of deforestation and cruelty. My prayers remain open for your change of heart.',
+          },
+        },
+        clara: {
+          expression: 'worried',
+          text: {
+            'pt-BR': 'Oh... é você, {name}. Seu avô amava tanto cada árvore e animal deste vale... dói ouvir o que andam sussurrando sobre você na Praça.',
+            en: 'Oh... it is you, {name}. Your grandfather loved every tree and creature in this valley... it hurts hearing what folks whisper about you in the Square.',
+          },
+        },
+        bento: {
+          expression: 'angry',
+          text: {
+            'pt-BR': 'Não chegue perto dos meus canteiros se continuar derrubando a mata e maltratando os bichos, {name}! A terra tem memória longa!',
+            en: 'Stay clear of my flowerbeds if you keep stripping the woods and harming creatures, {name}! The soil has a long memory!',
+          },
+        },
+      };
+      const picked = evilLines[npcId] ?? {
+        expression: 'worried' as PortraitExpression,
+        text: {
+          'pt-BR': 'Hm... prefiro não demorar na conversa hoje, {name}. Andam correndo boatos pesados sobre coisas sombrias acontecendo perto da sua fazenda...',
+          en: 'Hm... I would rather not linger today, {name}. Heavy rumors have been swirling about dark deeds around your farm...',
+        },
+      };
+      return {
+        reactive: {
+          id: 'reactive',
+          speakerId: npcId,
+          expression: picked.expression,
+          text: picked.text,
+          nextNodeId: null,
+        },
+      };
+    }
+  }
+
+  // Priority 3: 4 Seasons Reactive Lines (Spring / Summer / Autumn / Winter)
+  const seasonByNpc: Partial<Record<NpcId, Record<SeasonId, Record<Language, string>>>> = {
+    gideon: {
+      spring: {
+        'pt-BR': 'A Primavera acordou o solo de Raiz-Funda, {name}! Hora perfeita para plantar Nabo-da-Bruma e ver as pétalas rosas cruzarem a ponte!',
+        en: 'Spring has awakened Deep-Root soil, {name}! Prime time to sow Mist Turnips and watch pink blossoms drift across the bridge!',
+      },
+      summer: {
+        'pt-BR': 'Sol alto de Verão no vale, {name}! As cerejeiras carregam e o Morango-do-Muro rende colheita atrás de colheita!',
+        en: 'High Summer sun over the valley, {name}! Fruit boughs hang heavy and Wall Strawberries keep yielding harvest after harvest!',
+      },
+      autumn: {
+        'pt-BR': 'Folhas douradas de Outono cobrindo as trilhas, {name}... O Funcho-de-Cinza fica mais perfumado do que nunca nesta época!',
+        en: 'Golden Autumn leaves carpet the trails, {name}... Ash Fennel smells sweeter than ever this time of year!',
+      },
+      winter: {
+        'pt-BR': 'O Inverno cobriu Cinzaverde de branco, {name}! Com menos trabalho na enxada, aproveite para descer fundo nas Minas e reforçar as ferramentas!',
+        en: 'Winter has blanketed Cinzaverde in white, {name}! With calmer fields, take the chance to delve deep into the Mines and upgrade your tools!',
+      },
+    },
+    clara: {
+      spring: {
+        'pt-BR': 'Na Primavera a Padaria cheira a mel e flores frescas, {name}! Todo mundo acorda mais cedo para a Feira da Colheita.',
+        en: 'In Spring the Bakery smells of honey and fresh blossoms, {name}! Everyone wakes early for the Harvest Fair.',
+      },
+      summer: {
+        'pt-BR': 'Este calor de Verão pede torta gelada de morango e suco fresco, {name}! Cuidado para não exagerar no sol sem beber água!',
+        en: 'This Summer heat calls for chilled strawberry tart and fresh juice, {name}! Careful not to overwork under the sun!',
+      },
+      autumn: {
+        'pt-BR': 'O Outono é minha estação favorita no forno, {name}: pão rústico, sopa cremosa de nabo e o cheiro de folha seca na praça!',
+        en: 'Autumn is my favorite baking season, {name}: crusty loaves, creamy turnip soup, and crisp dry leaves on the square!',
+      },
+      winter: {
+        'pt-BR': 'No Inverno deixo a porta da Padaria entreaberta para o calor do forno aquecer quem passa na neve, {name}!',
+        en: 'In Winter I keep the Bakery warm so oven heat welcomes everyone braving the snow, {name}!',
+      },
+    },
+    helena: {
+      spring: {
+        'pt-BR': 'Primavera é temporada de afiar enxadas e regadores, {name}! Se alguma ferramenta quebrar, traga na Ferraria que eu recupero por uma fração do preço.',
+        en: 'Spring is hoe-and-can sharpening season, {name}! If any tool breaks, bring it to the Forge and I will repair it for a fraction of its cost.',
+      },
+      summer: {
+        'pt-BR': 'Trabalhar diante da forja no Verão exige braço forte, {name} — mas nada segura o calor de quem forja aço verdadeiro!',
+        en: 'Working beside the furnace in Summer takes grit, {name}—yet nothing stops a smith forging true steel!',
+      },
+      autumn: {
+        'pt-BR': 'O vento fresco do Outono deixa a Ferraria na temperatura perfeita para temperar lâminas e picaretas, {name}!',
+        en: 'Crisp Autumn winds keep the Smithy at the ideal temperature for tempering blades and pickaxes, {name}!',
+      },
+      winter: {
+        'pt-BR': 'No Inverno todo mundo adora visitar a Ferraria só para esquentar as mãos perto da bigorna, {name}! Haha!',
+        en: 'In Winter everyone suddenly visits the Forge just to warm their hands by the anvil, {name}! Haha!',
+      },
+    },
+    henrique: {
+      spring: {
+        'pt-BR': 'Na Primavera aumentam os casos de alergia ao pólen da Bruma, {name} — traga ervas frescas se sentir cansaço.',
+        en: 'Spring brings a spike in Mist pollen allergies, {name}—stop by the Clinic if fatigue catches up with you.',
+      },
+      summer: {
+        'pt-BR': 'O Verão acelera o metabolismo no campo, {name}. Eu e a Enfermeira Josélia recomendamos bastante hidratação e pausas à sombra.',
+        en: 'Summer speeds up exertion in the fields, {name}. Nurse Josélia and I recommend plenty of hydration and shade breaks.',
+      },
+      autumn: {
+        'pt-BR': 'Com a queda das temperaturas no Outono, {name}, minhas amostras de esporos mudam de cor no microscópio — fascinante!',
+        en: 'As Autumn temperatures dip, {name}, my spore samples shift hue under the microscope—fascinating!',
+      },
+      winter: {
+        'pt-BR': 'No Inverno as noites congelantes drenam energia rápido, {name}. Mantenha sopas quentes na mochila antes de ir às Minas!',
+        en: 'In Winter freezing nights drain stamina fast, {name}. Keep hot soups in your pack before heading into the Mines!',
+      },
+    },
+    joselia: {
+      spring: {
+        'pt-BR': 'O Matheus Henrique adora a Primavera, {name} — ele corre atrás das pétalas na praça dizendo que são "remédios mágicos"!',
+        en: 'Matheus Henrique adores Spring, {name}—he chases petals on the square calling them "magic medicine"!',
+      },
+      summer: {
+        'pt-BR': 'No Verão o Rildo leva os meninos para tomar brisa na Praia depois do expediente na Clínica, {name}!',
+        en: 'In Summer Rildo takes the boys to feel the Beach breeze once my Clinic shift ends, {name}!',
+      },
+      autumn: {
+        'pt-BR': 'No Outono eu preparo litros de chá de ervas para a Família Fernandes inteira, {name} — o vento fica bem fresquinho!',
+        en: 'In Autumn I brew whole pots of herbal tea for the Fernandes Family, {name}—that breeze turns crisp fast!',
+      },
+      winter: {
+        'pt-BR': 'No Inverno coloco cachecol duplo no Samuel e no Matheus Henrique antes de saírem de casa, {name}! Cuide-se bem no frio!',
+        en: 'In Winter I wrap double scarves on Samuel and Matheus Henrique before they step outside, {name}! Stay warm in the cold!',
+      },
+    },
+    maria_helena: {
+      spring: {
+        'pt-BR': 'A Primavera é abençoada, {dear} {name}: tantas flores perfumadas que ninguém nem repara que já faz semanas que não encosto num sabonete!',
+        en: 'Spring is truly blessed, {dear} {name}: so many fragrant flowers that nobody even notices I have not touched soap in weeks!',
+      },
+      summer: {
+        'pt-BR': 'Neste calor de Verão o pessoal insiste que eu tome banho, {name}... absurdo! Basta me abanar no adro da Capela Católica com um raminho de lavanda!',
+        en: 'In this Summer heat folks keep insisting I take a bath, {name}... absurd! Fanning myself by the Catholic Chapel with a lavender sprig is plenty!',
+      },
+      autumn: {
+        'pt-BR': 'O Outono é divino, {dear}! Ventinho fresco, xale bem fechado e nenhuma desculpa para alguém me sugerir água fria!',
+        en: 'Autumn is divine, {dear}! Cool breeze, snug shawl, and zero excuses for anyone suggesting cold water!',
+      },
+      winter: {
+        'pt-BR': 'Abençoado seja o Inverno, {name}!! Ninguém em sã consciência toma banho neste frio — finalmente a cidade inteira concorda comigo!',
+        en: 'Blessed be Winter, {name}!! Nobody in their right mind bathes in this cold—finally the whole town agrees with me!',
+      },
+    },
+    tenorio: {
+      spring: {
+        'pt-BR': 'Na Primavera a natureza renova o pacto de esperança, {name}. Nossos vitrais da Capela Católica brilham mais vivos que nunca.',
+        en: 'In Spring nature renews its covenant of hope, {name}. Our Catholic Chapel stained glass shines brighter than ever.',
+      },
+      summer: {
+        'pt-BR': 'O sol do Verão ilumina até os cantos mais antigos da Praça, {name}. Que ele aqueça também suas colheitas.',
+        en: 'Summer sunshine reaches even the oldest corners of the Square, {name}. May it warm your harvests as well.',
+      },
+      autumn: {
+        'pt-BR': 'O Outono nos ensina a agradecer por cada fruto colhido antes do recolhimento do frio, {name}.',
+        en: 'Autumn teaches us to give thanks for every gathered fruit before the quiet of winter arrives, {name}.',
+      },
+      winter: {
+        'pt-BR': 'No silêncio da neve de Inverno, {name}, as velas da Capela Católica ficam acesas para guiar cada viajante.',
+        en: 'In the hush of Winter snow, {name}, the Catholic Chapel candles stay lit to guide every traveler.',
+      },
+    },
+    marcos: {
+      spring: {
+        'pt-BR': 'Primavera é a melhor época para erguer galinheiros e cercas novas, {name} — o solo firma direitinho!',
+        en: 'Spring is the finest season to raise coops and fresh fences, {name}—the ground sets solid!',
+      },
+      summer: {
+        'pt-BR': 'Com os dias longos de Verão dá para adiantar obras na Fazenda e ainda ensaiar o louvor na Igreja Evangélica, {name}!',
+        en: 'Long Summer days let me speed through Farm builds and still make worship practice at the Evangelical Church, {name}!',
+      },
+      autumn: {
+        'pt-BR': 'No Outono corto madeira bem seca para as reformas de Inverno, {name}. Se quiser ampliar sua casa, a Oficina está pronta!',
+        en: 'In Autumn I mill dry timber for Winter renovations, {name}. Whenever you want to expand your house, the Workshop is ready!',
+      },
+      winter: {
+        'pt-BR': 'Neve no telhado testa qualquer carpintaria, {name} — orgulho de dizer que nenhuma casa de Cinzaverde rangiu neste Inverno!',
+        en: 'Snow on the roof tests every carpenter’s work, {name}—proud to say not a single house in Cinzaverde creaked this Winter!',
+      },
+    },
+    valdir: {
+      spring: {
+        'pt-BR': 'Pétalas caindo em sincronia na Primavera?! Isso é teste de drones botânicos, {name}! Pegue um panfleto!',
+        en: 'Petals drifting in sync during Spring?! Clearly botanical drone tests, {name}! Grab a flyer!',
+      },
+      summer: {
+        'pt-BR': 'Esse calor de Verão é prova de que o domo da Terra Plana está precisando de ventilação, {name}!!',
+        en: 'This Summer heat proves the Flat Earth dome needs better ventilation, {name}!!',
+      },
+      autumn: {
+        'pt-BR': 'As folhas do Outono caem em espiral para hipnotizar o povo da Praça, {name} — só dentro da Igreja Evangélica estamos seguros!',
+        en: 'Autumn leaves spiral downward to hypnotize folks on the Square, {name}—only inside the Evangelical Church are we safe!',
+      },
+      winter: {
+        'pt-BR': 'Olha essa neve de Inverno, {name}! Sabia que lá na borda do mundo tem uma parede de gelo gigante guardando tudo?!',
+        en: 'Look at this Winter snow, {name}! Did you know the edge of the world has a giant ice wall guarding everything?!',
+      },
+    },
+    pastor_jonas: {
+      spring: {
+        'pt-BR': 'Que alegria ver a Primavera florescer na Alameda das Lanternas, {name}! Nossa família e a Igreja Evangélica celebram cada novo começo.',
+        en: 'What joy seeing Spring bloom along Lantern Lane, {name}! Our family and the Evangelical Church celebrate every fresh start.',
+      },
+      summer: {
+        'pt-BR': 'Nos fins de tarde de Verão, o Gabriel toca violão na varanda e a vizinhança inteira sorri, {name}!',
+        en: 'On Summer evenings Gabriel plays guitar on our porch and the whole neighborhood smiles, {name}!',
+      },
+      autumn: {
+        'pt-BR': 'O Outono pinta o vale de cobre e ouro, {name} — tempo de partilhar o pão e agradecer pela família.',
+        en: 'Autumn paints the valley copper and gold, {name}—a season to share bread and give thanks for family.',
+      },
+      winter: {
+        'pt-BR': 'No Inverno fazemos chocolate quente na Casa Nogueira depois do culto na Igreja Evangélica, {name}. Apareça!',
+        en: 'In Winter we brew hot cocoa at the Nogueira home after Evangelical Church service, {name}. Do drop by!',
+      },
+    },
+  };
+
+  const specific = seasonByNpc[npcId]?.[ctx.season];
+  if (specific) {
+    return {
+      reactive: {
+        id: 'reactive',
+        speakerId: npcId,
+        expression: 'happy',
+        text: specific,
+        nextNodeId: null,
+      },
+    };
+  }
+
+  const fallbackBySeason: Record<SeasonId, Record<Language, string>> = {
+    spring: {
+      'pt-BR': 'A Primavera deixou Cinzaverde inteira mais perfumada, {name}! Que estação maravilhosa para recomeçar na fazenda.',
+      en: 'Spring has made all of Cinzaverde smell wonderful, {name}! What a lovely season for fresh starts on the farm.',
+    },
+    summer: {
+      'pt-BR': 'O brilho dourado do Verão anima toda a Praça, {name}! Não esqueça de aproveitar a brisa perto do rio e da praia.',
+      en: 'The golden glow of Summer lifts the whole Square, {name}! Be sure to enjoy the breeze by the river and beach.',
+    },
+    autumn: {
+      'pt-BR': 'As folhas douradas de Outono deixam cada esquina de Cinzaverde parecendo uma pintura, {name}!',
+      en: 'Golden Autumn leaves make every corner of Cinzaverde look like a painting, {name}!',
+    },
+    winter: {
+      'pt-BR': 'Que frio gostoso de Inverno em Cinzaverde, {name}! Nada como um prato quente depois de caminhar na neve.',
+      en: 'What crisp Winter air in Cinzaverde, {name}! Nothing beats a warm meal after walking through the snow.',
+    },
+  };
+
+  return {
+    reactive: {
+      id: 'reactive',
+      speakerId: npcId,
+      expression: 'happy',
+      text: fallbackBySeason[ctx.season],
       nextNodeId: null,
     },
   };
