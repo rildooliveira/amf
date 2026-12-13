@@ -5,6 +5,8 @@ import {
   Backpack,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Dumbbell,
   Fish,
@@ -486,205 +488,179 @@ export function LedgerBookModal({
             </div>
           </div>
 
-          {/* 5 Tabs navigable via [LB / RB] or [Q / E] or Click */}
-          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 shrink-0">
-            <ControlPromptBadge isXbox={isXbox} xboxButton="LB" keyboardKey="Q" />
+          {/* Rotational Tab Carousel navigable via < / > arrows, [LB / RB], [Q / E], or direct click */}
+          {(() => {
+            const caughtFishCount = FISH_SPECIES.filter(
+              (f) => (snapshot.fishingAlbum[f.id]?.caughtCount ?? 0) > 0
+            ).length;
+            const metNpcsCount = snapshot.relationships.npcs.filter((n) => n.met).length;
+            const carouselTabs: ReadonlyArray<{
+              id: LedgerTab;
+              label: string;
+              count?: string;
+              icon: typeof Backpack;
+            }> = [
+              {
+                id: 'inventory',
+                label: lang === 'pt-BR' ? 'Mochila' : 'Bag',
+                count: `${snapshot.inventorySlots.length}`,
+                icon: Backpack,
+              },
+              {
+                id: 'crafting',
+                label: lang === 'pt-BR' ? 'Fabricação' : 'Crafting',
+                icon: Hammer,
+              },
+              {
+                id: 'character',
+                label: t.ledgerTabCharacter,
+                icon: User,
+              },
+              {
+                id: 'characters',
+                label: lang === 'pt-BR' ? 'Personagens' : 'Characters',
+                count: `${metNpcsCount}/${snapshot.relationships.npcs.length}`,
+                icon: BookOpen,
+              },
+              {
+                id: 'map',
+                label: t.ledgerTabMap,
+                icon: Compass,
+              },
+              {
+                id: 'cards',
+                label: t.cardsHudLabel,
+                count: `${snapshot.unlockedCardIds.length}/${LEGEND_CARDS_CATALOG.length}`,
+                icon: Sparkles,
+              },
+              {
+                id: 'fishing',
+                label: lang === 'pt-BR' ? 'Pesca' : 'Fishing',
+                count: `${caughtFishCount}/${FISH_SPECIES.length}`,
+                icon: Fish,
+              },
+              {
+                id: 'plushies',
+                label: lang === 'pt-BR' ? 'Pelúcias' : 'Plushies',
+                count: `${snapshot.unlockedPlushieIds.length}/20`,
+                icon: Gift,
+              },
+              {
+                id: 'relationships',
+                label: t.ledgerTabRelationships,
+                icon: Users,
+              },
+              {
+                id: 'goals',
+                label: t.ledgerTabGoals,
+                icon: Landmark,
+              },
+              {
+                id: 'achievements',
+                label: t.ledgerTabAchievements,
+                count: `${snapshot.unlockedAchievementIds.length}/${ACHIEVEMENTS_CATALOG.length}`,
+                icon: Trophy,
+              },
+            ];
+            const totalTabs = carouselTabs.length;
+            const activeIdx = Math.max(
+              0,
+              carouselTabs.findIndex((tb) => tb.id === snapshot.ledgerTab)
+            );
+            const rotateTab = (delta: number) => {
+              const nextIdx = (activeIdx + delta + totalTabs) % totalTabs;
+              onSelectTab(carouselTabs[nextIdx].id);
+            };
+            // Always show a rotational 5-slot window centered cleanly on the active tab so nothing clips or overflows!
+            const visibleOffsets = [-2, -1, 0, 1, 2];
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'inventory'}
-              onClick={() => onSelectTab('inventory')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'inventory'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Backpack className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {lang === 'pt-BR'
-                  ? `Mochila (${snapshot.inventorySlots.length})`
-                  : `Bag (${snapshot.inventorySlots.length})`}
-              </span>
-            </button>
+            return (
+              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-full">
+                <div className="hidden sm:flex items-center shrink-0">
+                  <ControlPromptBadge isXbox={isXbox} xboxButton="LB" keyboardKey="Q" />
+                </div>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'crafting'}
-              onClick={() => onSelectTab('crafting')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'crafting'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{lang === 'pt-BR' ? 'Fabricação' : 'Crafting'}</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => rotateTab(-1)}
+                  aria-label={lang === 'pt-BR' ? 'Aba anterior' : 'Previous tab'}
+                  title={lang === 'pt-BR' ? 'Aba anterior (Q / LB)' : 'Previous tab (Q / LB)'}
+                  className="parchment-button cursor-pointer p-1.5 text-[#D9B45B] hover:text-[#EFE4CE] shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'character'}
-              onClick={() => onSelectTab('character')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'character'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <User className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t.ledgerTabCharacter}</span>
-            </button>
+                <div
+                  role="tablist"
+                  aria-label={lang === 'pt-BR' ? 'Abas do Menu' : 'Menu Tabs'}
+                  className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar py-0.5 px-0.5 min-w-0"
+                >
+                  {visibleOffsets.map((offset) => {
+                    const idx = (activeIdx + offset + totalTabs) % totalTabs;
+                    const tabDef = carouselTabs[idx];
+                    const IconComp = tabDef.icon;
+                    const isActive = offset === 0;
+                    const isEdge = Math.abs(offset) === 2;
+                    return (
+                      <button
+                        key={`${tabDef.id}-${offset}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => onSelectTab(tabDef.id)}
+                        className={`cursor-pointer px-2 sm:px-2.5 py-1.5 font-ui font-semibold text-[11px] sm:text-xs flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                          isActive
+                            ? 'bg-[#3A2D24] border-2 border-[#D9B45B] text-[#F5CC58] shadow-[0_0_12px_rgba(217,180,91,0.28)]'
+                            : isEdge
+                            ? 'hidden md:flex bg-[#1A1513] border border-[#4A3528]/70 text-[#EFE4CE]/60 hover:text-[#EFE4CE] hover:border-[#D9B45B]/60'
+                            : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:text-[#EFE4CE] hover:border-[#D9B45B]/70'
+                        }`}
+                      >
+                        <IconComp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{tabDef.label}</span>
+                        {tabDef.count && (
+                          <span
+                            className={`font-num tabular-nums text-[10px] sm:text-[11px] font-bold ${
+                              isActive ? 'text-[#3FE0A0]' : 'text-[#D9B45B]/80'
+                            }`}
+                          >
+                            ({tabDef.count})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'characters'}
-              onClick={() => onSelectTab('characters')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'characters'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {lang === 'pt-BR' ? 'Personagens' : 'Characters'} (
-                {snapshot.relationships.npcs.filter((n) => n.met).length}/
-                {snapshot.relationships.npcs.length})
-              </span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => rotateTab(1)}
+                  aria-label={lang === 'pt-BR' ? 'Próxima aba' : 'Next tab'}
+                  title={lang === 'pt-BR' ? 'Próxima aba (E / RB)' : 'Next tab (E / RB)'}
+                  className="parchment-button cursor-pointer p-1.5 text-[#D9B45B] hover:text-[#EFE4CE] shrink-0"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'map'}
-              onClick={() => onSelectTab('map')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'map'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t.ledgerTabMap}</span>
-            </button>
+                <div className="hidden sm:flex items-center shrink-0">
+                  <ControlPromptBadge isXbox={isXbox} xboxButton="RB" keyboardKey="E" />
+                </div>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'cards'}
-              onClick={() => onSelectTab('cards')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'cards'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {t.cardsHudLabel} ({snapshot.unlockedCardIds.length}/{LEGEND_CARDS_CATALOG.length})
-              </span>
-            </button>
+                <span className="hidden lg:inline-block font-num tabular-nums text-[11px] font-semibold text-[#EFE4CE]/65 px-1 shrink-0">
+                  {activeIdx + 1}/{totalTabs}
+                </span>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'fishing'}
-              onClick={() => onSelectTab('fishing')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'fishing'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Fish className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {lang === 'pt-BR' ? 'Pesca' : 'Fishing'} (
-                {FISH_SPECIES.filter((f) => (snapshot.fishingAlbum[f.id]?.caughtCount ?? 0) > 0).length}
-                /{FISH_SPECIES.length})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'plushies'}
-              onClick={() => onSelectTab('plushies')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'plushies'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Gift className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {lang === 'pt-BR' ? 'Pelúcias' : 'Plushies'} ({snapshot.unlockedPlushieIds.length}/20)
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'relationships'}
-              onClick={() => onSelectTab('relationships')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'relationships'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t.ledgerTabRelationships}</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'goals'}
-              onClick={() => onSelectTab('goals')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'goals'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t.ledgerTabGoals}</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={snapshot.ledgerTab === 'achievements'}
-              onClick={() => onSelectTab('achievements')}
-              className={`cursor-pointer px-2 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1 transition-colors whitespace-nowrap ${
-                snapshot.ledgerTab === 'achievements'
-                  ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
-                  : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
-              }`}
-            >
-              <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {t.ledgerTabAchievements} ({snapshot.unlockedAchievementIds.length}/
-                {ACHIEVEMENTS_CATALOG.length})
-              </span>
-            </button>
-
-            <ControlPromptBadge isXbox={isXbox} xboxButton="RB" keyboardKey="E" />
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t.cardsAlbumClose}
-              className="ml-0.5 parchment-button cursor-pointer p-1.5 text-[#EFE4CE] hover:text-[#D9B45B]"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={t.cardsAlbumClose}
+                  className="ml-0.5 parchment-button cursor-pointer p-1.5 text-[#EFE4CE] hover:text-[#D9B45B] shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            );
+          })()}
         </div>
 
         {/* ================= TAB 1: MINECRAFT-STYLE 6-SLOT HOTBAR + BACKPACK ================= */}

@@ -4,7 +4,12 @@ import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
 import { MUSEUM_DONATIONS_CATALOG } from '../data/museum';
 import { getPlushieDef, PlushieItemId } from '../data/plushies';
 import type { EquipmentLoadout } from '../equipment';
-import { getInteriorDefinition, InteriorDefinition, isInteriorMap } from '../interiors';
+import {
+  getInteriorDefinition,
+  InteriorDefinition,
+  isFamilyInterior,
+  isInteriorMap,
+} from '../interiors';
 import {
   getBodyScaleX,
   getBodyScaleY,
@@ -12,6 +17,7 @@ import {
   getCustomizedPlayerSheet,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
+import { CharacterAgeGroup, NPC_CATALOG } from '../relationships';
 import { TimeSnapshot } from '../time';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
 import { CardCollectionSystem, WorldCardPickup } from './cards';
@@ -30,7 +36,7 @@ import {
   WORLD,
 } from './config';
 import type { ValleyProjectId } from '../data/restorationProjects';
-import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem, ItemId } from './farming';
+import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem, ItemId, PlantedTreeState } from './farming';
 import {
   DigSpotNode,
   ForageNode,
@@ -1144,7 +1150,7 @@ export class Renderer {
     this.currentPentagramKeyUnlocked = stage11b2?.pentagramKeyUnlocked ?? false;
     this.currentValdirAnim = stage11b2?.valdirAnim ?? null;
 
-    // 0. Title Screen Atmospheric Hero Art (public/assets/xbox_store/hero_art_16x9.jpg) + Drifting Mist
+    // 0. Title Screen Atmospheric Hero Art (public/assets/ui/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
       const heroImg = this.assets.getImage('heroArt16x9');
       if (heroImg) {
@@ -1180,7 +1186,8 @@ export class Renderer {
         map.id === 'interior_cult_hall' ||
         map.id === 'interior_evangelical_church' ||
         map.id === 'interior_engineer' ||
-        map.id === 'interior_petshop';
+        map.id === 'interior_petshop' ||
+        isFamilyInterior(map.id);
       if (isHdPhotoInterior) {
         // Aspect-ratio-preserving cover crop at full HD sharpness (zero blur or stretching)
         ctx.save();
@@ -1460,6 +1467,8 @@ export class Renderer {
     }
 
     const outdoorNightCurfew = !isIndoor && timeSnap.minutes >= 20 * 60;
+    const outdoorWeatherShelter =
+      !isIndoor && (timeSnap.weather === 'rain' || timeSnap.weather === 'storm');
     for (const prop of map.props) {
       if (
         prop.x + prop.w < this.camX - 48 ||
@@ -1473,11 +1482,16 @@ export class Renderer {
       if (prop.id.startsWith('npc-') && (!npcEntity || npcEntity.mapId !== map.id)) {
         continue;
       }
-      // Night Routine (20:00+): regular outdoor villagers retire indoors (except Witch Vespera, Shadow Merchant & Gideon)
+      // Smart Outdoor Routine: shelter in rain/storm/night + shopkeepers work inside during open hours
       if (
-        outdoorNightCurfew &&
+        !isIndoor &&
         npcEntity &&
-        !GameMap.isNpcOutdoorsAtNight(npcEntity.npcId)
+        !GameMap.isNpcVisibleOutdoors(
+          npcEntity.npcId,
+          timeSnap.minutes,
+          timeSnap.weekdayIndex,
+          timeSnap.weather
+        )
       ) {
         continue;
       }
@@ -1535,6 +1549,46 @@ export class Renderer {
           sortY: sy + 22,
           draw: () => this.drawPlacedSprinkler(ctx, sp, farming.sprinklerSprayTimer, time),
         });
+      }
+
+      // Bloco 1: Farm Weeds (small & large) Y-sorted in farm soil/meadow
+      if (isFarm && farming.weeds.length > 0) {
+        for (const weed of farming.weeds) {
+          const wx = weed.col * WORLD.TILE_SIZE;
+          const wy = weed.row * WORLD.TILE_SIZE;
+          if (
+            wx + 32 < this.camX - 24 ||
+            wx > this.camX + this.viewW + 24 ||
+            wy + 32 < this.camY - 24 ||
+            wy > this.camY + this.viewH + 24
+          ) {
+            continue;
+          }
+          renderItems.push({
+            sortY: wy + 25,
+            draw: () => this.drawFarmWeed(ctx, weed.col, weed.row, weed.size, time),
+          });
+        }
+      }
+
+      // Bloco 1: Player-Planted 4-Stage Trees (Common & Fruit) Y-sorted on the Farm
+      if (isFarm && farming.plantedTrees.length > 0) {
+        for (const ptree of farming.plantedTrees) {
+          const tx = ptree.col * WORLD.TILE_SIZE;
+          const ty = ptree.row * WORLD.TILE_SIZE;
+          if (
+            tx + 96 < this.camX - 64 ||
+            tx - 64 > this.camX + this.viewW + 64 ||
+            ty + 64 < this.camY - 120 ||
+            ty - 120 > this.camY + this.viewH + 64
+          ) {
+            continue;
+          }
+          renderItems.push({
+            sortY: ty + 28,
+            draw: () => this.drawPlantedFarmTree(ctx, ptree, time),
+          });
+        }
       }
 
       // Stage 3B: Player-placed Automation Machines (Ore Furnace, Cheese & Jam Press, Mead Barrel)
@@ -1623,9 +1677,9 @@ export class Renderer {
       });
     }
 
-    // All 13 Live Animals (Farm Pets, Mountable Horse, 6 Corral Livestock & Wildlife)
+    // All Live Animals (Farm Pets, Mountable Horse, Corral Livestock & Wild/Urban Fauna)
     for (const animal of map.animals) {
-      if (animal.mountedHidden || animal.hunted) continue;
+      if (animal.mountedHidden || animal.hunted || animal.shelteredHidden) continue;
       if (
         animal.x < this.camX - 64 ||
         animal.x > this.camX + this.viewW + 64 ||
@@ -1674,8 +1728,8 @@ export class Renderer {
       });
     }
 
-    // 10 Ambient Town Citizens strolling Square, Church & Beach (retire indoors at 20:00+)
-    if (!outdoorNightCurfew) {
+    // Ambient Town Citizens strolling Square, Church & Beach (retire indoors at night 20:00+ or rain/storm)
+    if (!outdoorNightCurfew && !outdoorWeatherShelter) {
       for (const citizen of map.citizens) {
         if (
           citizen.x < this.camX - 64 ||
@@ -1844,6 +1898,23 @@ export class Renderer {
             }
           },
         });
+      }
+    }
+
+    // Bloco 4: Family House Bedroom Padlocks (locked <4♥) & Exclusive Diary Sparkles (unlocked >=4♥)
+    if (isFamilyInterior(map.id) && map.familyBedroomDoors.length > 0) {
+      for (const door of map.familyBedroomDoors) {
+        if (!door.unlocked) {
+          renderItems.push({
+            sortY: door.doorY + 18,
+            draw: () => this.drawFamilyBedroomPadlock(ctx, door.doorX, door.doorY - 26, time),
+          });
+        } else {
+          renderItems.push({
+            sortY: door.objectY + 14,
+            draw: () => this.drawFamilyDiarySparkle(ctx, door.objectX, door.objectY - 8, time),
+          });
+        }
       }
     }
 
@@ -2525,7 +2596,22 @@ export class Renderer {
 
     ctx.save();
 
-    // 1. Seasonal Ambient Particles
+    // 0. Subtle 4-Season Ground & Foliage Atmospheric Glaze (Spring bloom, Summer warmth, Autumn amber, Winter frost)
+    if (season === 'spring') {
+      ctx.fillStyle = 'rgba(186, 240, 206, 0.035)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (season === 'summer') {
+      ctx.fillStyle = 'rgba(255, 224, 146, 0.055)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (season === 'autumn') {
+      ctx.fillStyle = 'rgba(218, 134, 52, 0.075)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (season === 'winter') {
+      ctx.fillStyle = 'rgba(196, 226, 250, 0.07)';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 1. Seasonal Ambient Particles (Spring petals, Summer golden fireflies/motes, Autumn leaves, Winter snowflakes)
     if (season === 'spring' && weather !== 'storm') {
       // Pink & ivory cherry/meadow petals drifting lazily on the spring breeze
       for (let i = 0; i < 22; i++) {
@@ -2536,6 +2622,19 @@ export class Renderer {
         const flutter = Math.sin(time * 4.5 + i * 1.9);
         ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 240, 244, 0.78)' : 'rgba(244, 178, 200, 0.76)';
         ctx.fillRect(Math.round(px), Math.round(py), flutter > 0 ? 3 : 2, 2);
+      }
+    } else if (season === 'summer' && weather !== 'storm') {
+      // Warm golden summer fireflies & sunlit pollen motes drifting across the valley
+      const isWarmNight = timeSnap.minutes >= 18 * 60;
+      const moteCount = isWarmNight ? 24 : 16;
+      for (let i = 0; i < moteCount; i++) {
+        const px = ((i * 83 + Math.sin(time * 0.9 + i * 1.7) * 32 + time * 8) % (W + 20)) - 10;
+        const py = ((i * 59 + Math.cos(time * 1.1 + i * 2.1) * 22) % (H - 20)) + 10;
+        const glowPulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.8 + i * 1.3));
+        ctx.fillStyle = isWarmNight
+          ? `rgba(255, 232, 118, ${(glowPulse * 0.85).toFixed(2)})`
+          : `rgba(255, 244, 186, ${(glowPulse * 0.55).toFixed(2)})`;
+        ctx.fillRect(Math.round(px), Math.round(py), isWarmNight ? 3 : 2, isWarmNight ? 3 : 2);
       }
     } else if (season === 'autumn') {
       // Warm amber, crimson & terracotta dry autumn leaves falling & swaying
@@ -3361,6 +3460,24 @@ export class Renderer {
       case 'igreja-evangelica':
         this.drawIgrejaEvangelicaBuilding(ctx, prop.x, prop.y, prop.w, prop.h, time);
         break;
+      case 'casa-alencar':
+        this.drawFamilyHouseBuilding(ctx, 'buildingCasaAlencar', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'casa-nogueira':
+        this.drawFamilyHouseBuilding(ctx, 'buildingCasaNogueira', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'casa-vasconcelos':
+        this.drawFamilyHouseBuilding(ctx, 'buildingCasaVasconcelos', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'casa-ferraz':
+        this.drawFamilyHouseBuilding(ctx, 'buildingCasaFerraz', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'casa-moreira':
+        this.drawFamilyHouseBuilding(ctx, 'buildingCasaMoreira', prop.x, prop.y, prop.w, prop.h);
+        break;
+      case 'casa-fernandes':
+        this.drawFamilyHouseBuilding(ctx, 'buildingCasaFernandes', prop.x, prop.y, prop.w, prop.h);
+        break;
       case 'portao-pentagrama':
         this.drawPortaoPentagrama(ctx, prop.x, prop.y, prop.w, prop.h, time, this.currentPentagramKeyUnlocked);
         break;
@@ -3426,6 +3543,39 @@ export class Renderer {
           ctx.strokeStyle = '#D9B45B';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(prop.x + 8, prop.y + 8, prop.w - 16, prop.h - 14);
+        }
+        ctx.restore();
+        break;
+      }
+      case 'house-tv': {
+        const tvImg = this.assets.getImage('furnitureHouseTv');
+        ctx.save();
+        ctx.fillStyle = 'rgba(18, 12, 8, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h - 3, prop.w * 0.44, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (tvImg && tvImg.naturalWidth > 0) {
+          AssetManager.drawCrisp(
+            ctx,
+            tvImg,
+            0,
+            0,
+            tvImg.naturalWidth,
+            tvImg.naturalHeight,
+            prop.x,
+            prop.y,
+            prop.w,
+            prop.h
+          );
+          // Subtle animated screen sheen so the farmhouse TV feels alive
+          const glowAlpha = 0.08 + Math.sin(time * 3.4) * 0.03;
+          ctx.fillStyle = `rgba(140, 224, 245, ${glowAlpha.toFixed(3)})`;
+          ctx.fillRect(prop.x + 11, prop.y + 15, prop.w - 24, prop.h - 31);
+        } else {
+          ctx.fillStyle = '#5A3A24';
+          ctx.fillRect(prop.x + 5, prop.y + 8, prop.w - 10, prop.h - 12);
+          ctx.fillStyle = '#335266';
+          ctx.fillRect(prop.x + 9, prop.y + 12, prop.w - 22, prop.h - 24);
         }
         ctx.restore();
         break;
@@ -3946,6 +4096,64 @@ export class Renderer {
         break;
       case 'valdir':
         this.drawValdirSprite(ctx, prop.x, prop.y, time, npcEntity);
+        break;
+      // Bloco 4: 6 Residential Families (19 Residents — 8 HD sheets + 11 distinct tinted sprite sheets)
+      case 'otavio_alencar':
+        this.drawNpcSheetSprite(ctx, 'bentoSheet', 'bentoSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#6E543E');
+        break;
+      case 'cecilia_alencar':
+        this.drawNpcSheetSprite(ctx, 'mariaHelenaSheet', 'mariaHelenaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#A65E72');
+        break;
+      case 'marina_alencar':
+        this.drawNpcSheetSprite(ctx, 'citizenMarinaSheet', 'citizenMarinaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
+        break;
+      case 'pastor_jonas':
+        this.drawNpcSheetSprite(ctx, 'tenorioSheet', 'tenorioSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#3D5A73');
+        break;
+      case 'ester_nogueira':
+        this.drawNpcSheetSprite(ctx, 'liviaSheet', 'liviaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#4E7A5E');
+        break;
+      case 'gabriel_nogueira':
+        this.drawNpcSheetSprite(ctx, 'citizenGabrielSheet', 'citizenGabrielSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
+        break;
+      case 'vitor_vasconcelos':
+        this.drawNpcSheetSprite(ctx, 'bartolomeuSheet', 'bartolomeuSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#3B3A4D');
+        break;
+      case 'monica_vasconcelos':
+        this.drawNpcSheetSprite(ctx, 'beatrizSheet', 'beatrizSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#7D5482');
+        break;
+      case 'isabela_vasconcelos':
+        this.drawNpcSheetSprite(ctx, 'citizenIsabelaSheet', 'citizenIsabelaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
+        break;
+      case 'pedrinho_vasconcelos':
+        this.drawNpcSheetSprite(ctx, 'citizenMatheusHenriqueSheet', 'citizenMatheusHenriqueSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#4A7DB0');
+        break;
+      case 'tereza_ferraz':
+        this.drawNpcSheetSprite(ctx, 'helenaSheet', 'helenaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#8C6747');
+        break;
+      case 'caua_ferraz':
+        this.drawNpcSheetSprite(ctx, 'citizenCauaSheet', 'citizenCauaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
+        break;
+      case 'bia_ferraz':
+        this.drawNpcSheetSprite(ctx, 'citizenMarinaSheet', 'citizenMarinaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#D9829C');
+        break;
+      case 'raimundo_moreira':
+        this.drawNpcSheetSprite(ctx, 'mateusSheet', 'mateusSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#3A667A');
+        break;
+      case 'lucia_moreira':
+        this.drawNpcSheetSprite(ctx, 'claraSheet', 'claraSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#3E8078');
+        break;
+      case 'taina_moreira':
+        this.drawNpcSheetSprite(ctx, 'citizenTainaSheet', 'citizenTainaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
+        break;
+      case 'rildo_fernandes':
+        this.drawNpcSheetSprite(ctx, 'citizenRildoSheet', 'citizenRildoSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
+        break;
+      case 'samuel_fernandes':
+        this.drawNpcSheetSprite(ctx, 'citizenSamuelSheet', 'citizenSamuelSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
+        break;
+      case 'matheus_henrique':
+        this.drawNpcSheetSprite(ctx, 'citizenMatheusHenriqueSheet', 'citizenMatheusHenriqueSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
         break;
       case 'tumba-catacumba': {
         const tombImg = this.assets.getImage('propTumbaCatacumba');
@@ -4839,9 +5047,44 @@ export class Renderer {
   }
 
   /**
-   * Renders an NPC strictly upright using their real 4x4 512x512 HD spritesheet
+   * Uniform Character Scale Multiplier:
+   * - Adults (protagonist & all adult NPCs/residents): 1.00 (identical visual height)
+   * - Teens: 0.85
+   * - Children: 0.70
+   */
+  private getCharacterAgeScale(ageGroup?: CharacterAgeGroup): number {
+    if (ageGroup === 'child') return 0.70;
+    if (ageGroup === 'teen') return 0.85;
+    return 1.0;
+  }
+
+  /**
+   * Calibrates canvas smoothing according to source spritesheet resolution:
+   * - >= 200px/frame (1024x1024 HD sheets & 512x512 HD fauna): high-quality crisp downscaling
+   * - >= 110px/frame (512x512 4x4 sheets): smooth medium downscaling
+   * - <= 96px/frame (classic pixel art): nearest-neighbor pixel-perfect rendering
+   */
+  private configureSpriteSmoothing(
+    ctx: CanvasRenderingContext2D,
+    srcFrameSize: number,
+    targetDrawSize: number
+  ): void {
+    if (srcFrameSize >= 200 && targetDrawSize < srcFrameSize * 0.85) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+    } else if (srcFrameSize >= 110 && targetDrawSize < srcFrameSize * 0.75) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+    } else {
+      ctx.imageSmoothingEnabled = false;
+    }
+  }
+
+  /**
+   * Renders an NPC strictly upright using their real 4x4 HD spritesheet
    * (dynamic frameW = width/4, frameH = height/4: row 0=down, 1=left, 2=right, 3=up)
-   * drawn at 58x58 outdoors and 74x74 inside interiors, anchored at feet center.
+   * drawn at uniform 58px outdoors / 74px indoors for ALL adults (matching the protagonist!),
+   * scaled down only for teens (85%) and children (70%).
    */
   private drawNpcSheetSprite(
     ctx: CanvasRenderingContext2D,
@@ -4851,17 +5094,23 @@ export class Renderer {
     y: number,
     time: number,
     fallbackPhase = 0,
-    npc?: NpcEntity
+    npc?: NpcEntity,
+    tintHex?: string
   ): boolean {
-    const sheetImg = this.assets.getImage(sheetKey);
-    const drawSize = this.currentRenderIsIndoor ? 74 : 58;
-    if (sheetImg && sheetImg.naturalWidth > 0) {
+    const rawSheetImg = this.assets.getImage(sheetKey);
+    const ageGroup = npc ? NPC_CATALOG[npc.npcId]?.ageGroup : 'adult';
+    const ageScale = this.getCharacterAgeScale(ageGroup);
+    const drawSize = Math.round((this.currentRenderIsIndoor ? 74 : 58) * ageScale);
+    if (rawSheetImg && rawSheetImg.naturalWidth > 0) {
+      const sheetSource: HTMLImageElement | HTMLCanvasElement = tintHex
+        ? getTintedCitizenSheet(rawSheetImg, tintHex)
+        : rawSheetImg;
       const footX = Math.round(x + 18);
       const footY = Math.round(y + 47);
 
       // Clean fixed elliptical shadow under the NPC's feet scaled proportionally
-      const shadowRx = this.currentRenderIsIndoor ? 15 : 12.5;
-      const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
+      const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * ageScale;
+      const shadowRy = (this.currentRenderIsIndoor ? 4.8 : 4.2) * ageScale;
       ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
       ctx.beginPath();
       ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
@@ -4883,16 +5132,16 @@ export class Renderer {
           ? 3
           : 0;
       const frame = npc?.isMoving ? npc.animFrame % 4 : 0;
-      const frameW = Math.floor(sheetImg.naturalWidth / 4);
-      const frameH = Math.floor(sheetImg.naturalHeight / 4);
+      const frameW = Math.floor(rawSheetImg.naturalWidth / 4);
+      const frameH = Math.floor(rawSheetImg.naturalHeight / 4);
 
       const drawX = Math.round(footX - drawSize * 0.5);
       const drawY = Math.round(footY - drawSize + 3);
 
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      this.configureSpriteSmoothing(ctx, frameW, drawSize);
       ctx.drawImage(
-        sheetImg,
+        sheetSource,
         frame * frameW,
         row * frameH,
         frameW,
@@ -4925,23 +5174,44 @@ export class Renderer {
     npc?: NpcEntity
   ): void {
     const facingLeft = npc?.facingLeft ?? false;
+    const ageGroup = npc ? NPC_CATALOG[npc.npcId]?.ageGroup : 'adult';
+    const ageScale = this.getCharacterAgeScale(ageGroup);
+    const drawSize = Math.round((this.currentRenderIsIndoor ? 74 : 58) * ageScale);
     const footX = Math.round(x + 18);
     const footY = Math.round(y + 47);
 
     // Clean fixed elliptical shadow under the NPC's feet
     ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      footX,
+      footY,
+      (this.currentRenderIsIndoor ? 15 : 12.5) * ageScale,
+      (this.currentRenderIsIndoor ? 4.8 : 4.2) * ageScale,
+      0,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
 
-    // Strictly upright crisp 64x64 pixel-art PNG fallback (zero tilt, zero squash & stretch)
+    // Strictly upright uniform-height PNG fallback matching protagonist & adult NPC scale
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    this.configureSpriteSmoothing(ctx, img.naturalWidth, drawSize);
     ctx.translate(footX, footY);
     if (facingLeft) {
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, -24, -46, 48, 48);
+    ctx.drawImage(
+      img,
+      0,
+      0,
+      img.naturalWidth,
+      img.naturalHeight,
+      Math.round(-drawSize * 0.5),
+      Math.round(-drawSize + 3),
+      drawSize,
+      drawSize
+    );
     ctx.restore();
   }
 
@@ -5073,35 +5343,51 @@ export class Renderer {
         : 0;
 
     const style = prop.treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
-    const treeAssetKey: AssetKey =
-      style === 'willow'
-        ? 'natureSalgueiroPantano'
-        : style === 'cypress'
-        ? 'natureCiprestePantano'
-        : style === 'pinecone'
-        ? prop.harvested
-          ? 'natureTreePine'
-          : 'naturePinheiroPinhas'
-        : style === 'apple'
-        ? prop.harvested
+    const growthStage = prop.treeGrowthStage ?? 4;
+    let treeAssetKey: AssetKey;
+    if (growthStage === 1) {
+      treeAssetKey = 'natureTreeStage1';
+    } else if (growthStage === 2) {
+      treeAssetKey = 'natureTreeStage2';
+    } else if (growthStage === 3) {
+      treeAssetKey = 'natureTreeStage3';
+    } else {
+      treeAssetKey =
+        style === 'willow'
+          ? 'natureSalgueiroPantano'
+          : style === 'cypress'
+          ? 'natureCiprestePantano'
+          : style === 'pinecone'
+          ? prop.harvested
+            ? 'natureTreePine'
+            : 'naturePinheiroPinhas'
+          : style === 'apple'
+          ? prop.harvested
+            ? 'natureTreeOak'
+            : 'natureTreeStage4Fruit'
+          : style === 'oak'
           ? 'natureTreeOak'
-          : 'natureMacieiraFrutos'
-        : style === 'oak'
-        ? 'natureTreeOak'
-        : 'natureTreePine';
+          : 'natureTreePine';
+    }
     const treeImg =
       this.assets.getImage(treeAssetKey) ??
       this.assets.getImage(
-        style === 'oak' || style === 'apple' || style === 'willow' ? 'natureTreeOak' : 'natureTreePine'
+        style === 'apple' && !prop.harvested
+          ? 'natureMacieiraFrutos'
+          : style === 'oak' || style === 'apple' || style === 'willow'
+          ? 'natureTreeOak'
+          : 'natureTreePine'
       );
 
     if (treeImg) {
-      // Crisp pixel-art tree planted flush on ground (zero detached gray oval shadow)
-      const isSwampGiant = style === 'willow' || style === 'cypress';
-      const drawW = isSwampGiant ? 96 : 88;
-      const drawH = isSwampGiant ? 118 : 110;
+      // Crisp pixel-art tree planted flush on ground (scaled smoothly per growth stage 1..4)
+      const isSwampGiant = growthStage >= 4 && (style === 'willow' || style === 'cypress');
+      const drawW =
+        growthStage === 1 ? 36 : growthStage === 2 ? 52 : growthStage === 3 ? 72 : isSwampGiant ? 96 : 88;
+      const drawH =
+        growthStage === 1 ? 40 : growthStage === 2 ? 64 : growthStage === 3 ? 88 : isSwampGiant ? 118 : 110;
       const drawX = Math.round(cx - drawW * 0.5 + shakeX);
-      const drawY = Math.round(trunkBaseY - drawH + 8);
+      const drawY = Math.round(trunkBaseY - drawH + (growthStage <= 2 ? 4 : 8));
       AssetManager.drawCrisp(
         ctx,
         treeImg,
@@ -5146,6 +5432,119 @@ export class Renderer {
     ctx.fillRect(cx - 4 + shakeX, y - 3, 8, 7);
     ctx.fillStyle = PALETTE.grass;
     ctx.fillRect(cx - 2 + shakeX, y - 6, 4, 5);
+  }
+
+  private drawFarmWeed(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    size: 'small' | 'large',
+    time: number
+  ): void {
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const baseY = row * WORLD.TILE_SIZE + 27;
+    const sway = Math.round(Math.sin(time * 2.4 + col * 1.3 + row * 0.7) * 0.9);
+    const img = this.assets.getImage(size === 'large' ? 'natureWeedLarge' : 'natureWeedSmall');
+    if (img && img.naturalWidth > 0) {
+      const drawW = size === 'large' ? 34 : 26;
+      const drawH = size === 'large' ? 34 : 26;
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(cx - drawW * 0.5 + sway),
+        Math.round(baseY - drawH + 4),
+        drawW,
+        drawH
+      );
+      return;
+    }
+    // Crisp fallback weed tuft
+    ctx.fillStyle = '#2F5638';
+    ctx.fillRect(cx - 7 + sway, baseY - 10, 14, 10);
+    ctx.fillStyle = '#4C7E56';
+    ctx.fillRect(cx - 5 + sway, baseY - 13, 10, 8);
+  }
+
+  private drawPlantedFarmTree(
+    ctx: CanvasRenderingContext2D,
+    ptree: PlantedTreeState,
+    time: number
+  ): void {
+    const cx = ptree.col * WORLD.TILE_SIZE + 16;
+    const baseY = ptree.row * WORLD.TILE_SIZE + 26;
+
+    if (ptree.stump) {
+      ctx.fillStyle = PALETTE.woodDark;
+      ctx.fillRect(cx - 8, baseY - 11, 16, 11);
+      ctx.fillStyle = '#C99E68';
+      ctx.fillRect(cx - 7, baseY - 12, 14, 4);
+      ctx.fillStyle = '#E5C392';
+      ctx.fillRect(cx - 4, baseY - 11, 8, 2);
+      return;
+    }
+
+    const shakeX =
+      ptree.shakeTimer > 0 ? Math.round(Math.sin(ptree.shakeTimer * 52) * 3) : 0;
+
+    let key: AssetKey = 'natureTreeStage1';
+    let drawW = 34;
+    let drawH = 38;
+    if (ptree.stage === 1) {
+      key = 'natureTreeStage1';
+      drawW = 34;
+      drawH = 38;
+    } else if (ptree.stage === 2) {
+      key = 'natureTreeStage2';
+      drawW = 48;
+      drawH = 60;
+    } else if (ptree.stage === 3) {
+      key = 'natureTreeStage3';
+      drawW = 68;
+      drawH = 84;
+    } else {
+      // Stage 4 Mature Tree (fruit trees ONLY bear fruit in Stage 4!)
+      key =
+        ptree.treeType === 'fruit' && ptree.hasFruit
+          ? 'natureTreeStage4Fruit'
+          : 'natureTreeOak';
+      drawW = 86;
+      drawH = 108;
+    }
+
+    const img = this.assets.getImage(key) ?? this.assets.getImage('natureTreeOak');
+    if (img && img.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        img,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(cx - drawW * 0.5 + shakeX),
+        Math.round(baseY - drawH + (ptree.stage <= 2 ? 4 : 8)),
+        drawW,
+        drawH
+      );
+      // Subtle golden sparkle on Stage 4 fruit trees ready for harvest
+      if (ptree.stage === 4 && ptree.treeType === 'fruit' && ptree.hasFruit) {
+        const pulse = 0.55 + Math.sin(time * 4.2 + ptree.col) * 0.35;
+        ctx.save();
+        ctx.fillStyle = `rgba(245, 204, 88, ${pulse.toFixed(2)})`;
+        ctx.fillRect(cx - 14 + shakeX, baseY - 64, 3, 3);
+        ctx.fillRect(cx + 12 + shakeX, baseY - 52, 3, 3);
+        ctx.restore();
+      }
+      return;
+    }
+
+    ctx.fillStyle = '#3E6B48';
+    ctx.beginPath();
+    ctx.arc(cx + shakeX, baseY - 12 * ptree.stage, 6 + ptree.stage * 4, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawHorizontalFence(ctx: CanvasRenderingContext2D, x: number, y: number): void {
@@ -5628,14 +6027,18 @@ export class Renderer {
     time: number
   ): void {
     const cx = x + w * 0.5;
-    const towerImg = this.assets.getImage('buildingClockTower');
+    const isReformed = (this.currentBuildingLevels?.clock_tower ?? 1) >= 2;
+    const towerImg =
+      (isReformed ? this.assets.getImage('buildingClockTowerReformed') : null) ??
+      this.assets.getImage('buildingClockTower');
     if (towerImg) {
-      const drawW = Math.round(w + 18);
-      const drawH = Math.round(h + 26);
+      const drawW = Math.round(w + (isReformed ? 28 : 18));
+      const drawH = Math.round(h + (isReformed ? 36 : 26));
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 2 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
+      ctx.save();
+      this.configureSpriteSmoothing(ctx, towerImg.naturalWidth, drawW);
+      ctx.drawImage(
         towerImg,
         0,
         0,
@@ -5646,11 +6049,14 @@ export class Renderer {
         drawW,
         drawH
       );
-      // Warm gentle lantern pulse on the clock face
-      const glow = 0.14 + 0.06 * Math.sin(time * 2.0);
-      ctx.fillStyle = `rgba(232, 168, 73, ${glow.toFixed(3)})`;
+      ctx.restore();
+      // Warm gentle lantern pulse on the clock face (richer gilded glow when Lv. 2 Reformed)
+      const glow = (isReformed ? 0.20 : 0.14) + 0.06 * Math.sin(time * 2.0);
+      ctx.fillStyle = isReformed
+        ? `rgba(255, 214, 110, ${glow.toFixed(3)})`
+        : `rgba(232, 168, 73, ${glow.toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(cx, y + h * 0.36, 17, 0, Math.PI * 2);
+      ctx.arc(cx, y + h * 0.36, isReformed ? 20 : 17, 0, Math.PI * 2);
       ctx.fill();
       return;
     }
@@ -5753,14 +6159,18 @@ export class Renderer {
     const cx = x + w * 0.5;
     const baseY = y + h - 46;
 
-    const gazeboImg = this.assets.getImage('buildingGazebo');
+    const isReformed = (this.currentBuildingLevels?.bandstand ?? 1) >= 2;
+    const gazeboImg =
+      (isReformed ? this.assets.getImage('buildingBandstandReformed') : null) ??
+      this.assets.getImage('buildingGazebo');
     if (gazeboImg) {
-      const drawW = Math.round(w + 18);
-      const drawH = Math.round(h + 16);
+      const drawW = Math.round(w + (isReformed ? 28 : 18));
+      const drawH = Math.round(h + (isReformed ? 26 : 16));
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 2 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
+      ctx.save();
+      this.configureSpriteSmoothing(ctx, gazeboImg.naturalWidth, drawW);
+      ctx.drawImage(
         gazeboImg,
         0,
         0,
@@ -5771,6 +6181,7 @@ export class Renderer {
         drawW,
         drawH
       );
+      ctx.restore();
       return;
     }
 
@@ -7943,7 +8354,7 @@ export class Renderer {
         ctx.fillRect(footX + 2, seatPlankY + 4, 6, 4);
 
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        this.configureSpriteSmoothing(ctx, frameW, dstSeatedH);
         ctx.drawImage(
           customSheet,
           0,
@@ -7961,7 +8372,7 @@ export class Renderer {
         const drawY = Math.round(footY - drawH + 3);
 
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        this.configureSpriteSmoothing(ctx, frameW, drawH);
         ctx.drawImage(
           customSheet,
           col * frameW,
@@ -7985,13 +8396,14 @@ export class Renderer {
       const fallbackImg = this.assets.getImage(staticKey);
 
       if (fallbackImg) {
+        const drawSize = this.currentRenderIsIndoor ? 74 : 58;
         ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
         ctx.beginPath();
-        ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(footX, footY, this.currentRenderIsIndoor ? 15 : 12.5, 4.2, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        this.configureSpriteSmoothing(ctx, fallbackImg.naturalWidth, drawSize);
         ctx.translate(footX, footY);
         if (player.facing === 'west') {
           ctx.scale(-1, 1);
@@ -8002,10 +8414,10 @@ export class Renderer {
           0,
           fallbackImg.naturalWidth,
           fallbackImg.naturalHeight,
-          -24,
-          -46,
-          48,
-          48
+          Math.round(-drawSize * 0.5),
+          Math.round(-drawSize + 3),
+          drawSize,
+          drawSize
         );
         ctx.restore();
       } else {
@@ -9833,7 +10245,7 @@ export class Renderer {
     heroImg: HTMLImageElement,
     time: number
   ): void {
-    // Aspect-cover draw of public/assets/xbox_store/hero_art_16x9.jpg with subtle atmospheric drift
+    // Aspect-cover draw of public/assets/ui/hero_art_16x9.jpg with subtle atmospheric drift
     const scale = Math.max(
       this.viewW / heroImg.naturalWidth,
       this.viewH / heroImg.naturalHeight
@@ -12502,7 +12914,11 @@ export class Renderer {
     const hop =
       babyHop +
       (!has4x4Sheet && animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.5 : 0);
-    const isFlyingBird = animal.species === 'gaivota' || animal.species === 'corvo' || isParrot;
+    const isFlyingBird =
+      animal.species === 'gaivota' ||
+      animal.species === 'corvo' ||
+      animal.species === 'passaro_azul' ||
+      isParrot;
     const bob = isFlyingBird ? Math.sin(time * 3.6 + animal.homeX) * 1.4 : 0;
 
     // Grounded elliptical shadow
@@ -12540,7 +12956,7 @@ export class Renderer {
       const drawSize = Math.round(animal.size * 1.15);
       const flightOffset = (isFlyingBird && animal.isMoving ? Math.round(bob) : 0) - Math.round(babyHop);
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      this.configureSpriteSmoothing(ctx, fw, drawSize);
       ctx.drawImage(
         sheetImg,
         col * fw,
@@ -12555,13 +12971,15 @@ export class Renderer {
       ctx.restore();
     } else if (img) {
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.translate(footX, Math.round(footY - hop + bob));
-      if (animal.facingLeft) {
-        ctx.scale(-1, 1);
-      }
       const drawW = animal.size;
       const drawH = animal.size;
+      this.configureSpriteSmoothing(ctx, img.naturalWidth, drawW);
+      ctx.translate(footX, Math.round(footY - hop + bob));
+      // HD wildlife PNGs natively face LEFT (spriteFacesLeft = true), so flip when walking RIGHT!
+      const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
+      if (shouldFlipX) {
+        ctx.scale(-1, 1);
+      }
       ctx.drawImage(
         img,
         0,
@@ -12618,8 +13036,8 @@ export class Renderer {
   }
 
   /**
-   * Renders one of the 10 ambient Town Citizens strolling Square, Church & Beach
-   * using their 512x512 HD spritesheet with a subtle cached clothing tint at 58x58 outdoors.
+   * Renders ambient Town Citizens strolling Square, Church & Beach (including 1024x1024 HD sheets)
+   * at uniform adult scale (58px outdoors / 74px indoors), with 85% teen / 70% child scaling.
    */
   private drawTownCitizen(
     ctx: CanvasRenderingContext2D,
@@ -12632,14 +13050,23 @@ export class Renderer {
       citizen.tintHex && citizen.tintHex.trim().length > 0
         ? getTintedCitizenSheet(baseImg, citizen.tintHex)
         : baseImg;
-    const drawSize = this.currentRenderIsIndoor ? 74 : 58;
+    const ageScale = this.getCharacterAgeScale(citizen.ageGroup);
+    const drawSize = Math.round((this.currentRenderIsIndoor ? 74 : 58) * ageScale);
     const footX = Math.round(citizen.x);
     const footY = Math.round(citizen.y);
 
-    // Grounded elliptical shadow under citizen's feet
+    // Grounded elliptical shadow under citizen's feet scaled by ageGroup
     ctx.fillStyle = 'rgba(20, 30, 42, 0.44)';
     ctx.beginPath();
-    ctx.ellipse(footX, footY, 12.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      footX,
+      footY,
+      (this.currentRenderIsIndoor ? 15 : 12.5) * ageScale,
+      (this.currentRenderIsIndoor ? 4.8 : 4.2) * ageScale,
+      0,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
 
     const row =
@@ -12660,7 +13087,7 @@ export class Renderer {
     const drawY = Math.round(footY - drawSize + 3);
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    this.configureSpriteSmoothing(ctx, frameW, drawSize);
     ctx.drawImage(
       sourceSheet,
       frame * frameW,
@@ -12688,7 +13115,7 @@ export class Renderer {
 
     ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(footX, footY, 15, 4.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(footX, footY, this.currentRenderIsIndoor ? 15 : 12.5, 4.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (baseImg && baseImg.naturalWidth > 0) {
@@ -12699,7 +13126,7 @@ export class Renderer {
       const fw = Math.floor(tinted.width / 4);
       const fh = Math.floor(tinted.height / 4);
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      this.configureSpriteSmoothing(ctx, fw, drawSize);
       ctx.drawImage(
         tinted,
         frame * fw,
@@ -13813,6 +14240,113 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** Bloco 4: Residential Family House exterior renderer (aspect-ratio-preserving HD PNG) */
+  private drawFamilyHouseBuilding(
+    ctx: CanvasRenderingContext2D,
+    assetKey: AssetKey,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    const img = this.assets.getImage(assetKey);
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 24, 34, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, y + h - 4, w * 0.48, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (img && img.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      let drawW = w;
+      let drawH = drawW / aspect;
+      if (drawH > h + 26) {
+        drawH = h + 26;
+        drawW = drawH * aspect;
+      }
+      const dx = Math.round(x + (w - drawW) * 0.5);
+      const dy = Math.round(y + h - drawH + 4);
+      ctx.drawImage(img, dx, dy, Math.round(drawW), Math.round(drawH));
+      ctx.imageSmoothingEnabled = false;
+      ctx.restore();
+      return;
+    }
+
+    // Cozy timber-and-plaster cottage fallback if image hasn't loaded yet
+    ctx.fillStyle = '#EFE4CE';
+    ctx.fillRect(Math.round(x + 10), Math.round(y + 44), w - 20, h - 48);
+    ctx.fillStyle = '#6B3F2B';
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 48);
+    ctx.lineTo(x + w * 0.5, y + 6);
+    ctx.lineTo(x + w - 4, y + 48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#3E2723';
+    ctx.fillRect(Math.round(x + w * 0.5 - 12), Math.round(y + h - 32), 24, 28);
+    ctx.restore();
+  }
+
+  /** Bloco 4: Locked Bedroom Padlock Indicator (< 4 hearts with bedroom owner) */
+  private drawFamilyBedroomPadlock(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const bob = Math.sin(time * 2.8 + x * 0.05) * 1.4;
+    const cx = Math.round(x);
+    const cy = Math.round(y + bob);
+    ctx.save();
+    // Dark translucent pill badge
+    ctx.fillStyle = 'rgba(20, 24, 34, 0.86)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#E8A849';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Padlock shackle
+    ctx.strokeStyle = '#EFE4CE';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2.2, 3.2, Math.PI, 0);
+    ctx.stroke();
+    // Padlock body
+    ctx.fillStyle = '#E8A849';
+    ctx.fillRect(cx - 4.5, cy - 1.5, 9, 7);
+    // Keyhole dot
+    ctx.fillStyle = '#1B2432';
+    ctx.fillRect(cx - 1, cy + 1, 2, 2.8);
+    ctx.restore();
+  }
+
+  /** Bloco 4: Subtle golden sparkle over unlocked bedroom diary/narrative object */
+  private drawFamilyDiarySparkle(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    time: number
+  ): void {
+    const pulse = 0.55 + 0.45 * Math.sin(time * 4.2 + x * 0.07);
+    const r = 3.5 + pulse * 2.5;
+    const cx = Math.round(x);
+    const cy = Math.round(y + Math.sin(time * 3.1) * 1.6);
+    ctx.save();
+    ctx.fillStyle = `rgba(232, 201, 122, ${(0.28 + pulse * 0.35).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+    ctx.fill();
+    // Crisp 4-point star
+    ctx.fillStyle = '#FFF6D6';
+    ctx.fillRect(cx - 1, cy - r, 2, r * 2);
+    ctx.fillRect(cx - r, cy - 1, r * 2, 2);
+    ctx.restore();
+  }
+
   /** Evangelical Church Exterior Building beside the Gym */
   private drawIgrejaEvangelicaBuilding(
     ctx: CanvasRenderingContext2D,
@@ -14394,7 +14928,7 @@ export class Renderer {
       const drawY = Math.round(footY - drawSize + 3);
 
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      this.configureSpriteSmoothing(ctx, frameW, drawSize);
       ctx.drawImage(
         birraImg,
         birraFrame * frameW,

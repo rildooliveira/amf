@@ -327,6 +327,44 @@ export interface TranslationDictionary {
   npcMarcosTitle: string;
   npcValdirName: string;
   npcValdirTitle: string;
+  npcOtavioName: string;
+  npcOtavioTitle: string;
+  npcCeciliaName: string;
+  npcCeciliaTitle: string;
+  npcMarinaName: string;
+  npcMarinaTitle: string;
+  npcPastorJonasName: string;
+  npcPastorJonasTitle: string;
+  npcEsterName: string;
+  npcEsterTitle: string;
+  npcGabrielName: string;
+  npcGabrielTitle: string;
+  npcVitorName: string;
+  npcVitorTitle: string;
+  npcMonicaName: string;
+  npcMonicaTitle: string;
+  npcIsabelaName: string;
+  npcIsabelaTitle: string;
+  npcPedrinhoName: string;
+  npcPedrinhoTitle: string;
+  npcTerezaName: string;
+  npcTerezaTitle: string;
+  npcCauaName: string;
+  npcCauaTitle: string;
+  npcBiaName: string;
+  npcBiaTitle: string;
+  npcRaimundoName: string;
+  npcRaimundoTitle: string;
+  npcLuciaName: string;
+  npcLuciaTitle: string;
+  npcTainaName: string;
+  npcTainaTitle: string;
+  npcRildoName: string;
+  npcRildoTitle: string;
+  npcSamuelName: string;
+  npcSamuelTitle: string;
+  npcMatheusHenriqueName: string;
+  npcMatheusHenriqueTitle: string;
   locationCatacombsName: string;
   locationSwampName: string;
   locationWitchCabinName: string;
@@ -928,8 +966,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcSamiraTitle: 'Cabeleireira & Dona do Salão',
     npcHenriqueName: 'Dr. Matheus',
     npcHenriqueTitle: 'Médico Pesquisador da Clínica',
-    npcJoseliaName: 'Enfermeira Josélia',
-    npcJoseliaTitle: 'Enfermeira da Clínica',
+    npcJoseliaName: 'Enfermeira Josélia Fernandes',
+    npcJoseliaTitle: 'Enfermeira Chefe · Clínica Médica',
     npcBentoName: 'Sr. Bento Relojoeiro',
     npcBentoTitle: 'Relojoeiro da Praça',
     npcVesperaName: 'Bruxa Vespera',
@@ -938,6 +976,44 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcMarcosTitle: 'Engenheiro & Construtor de Cinzaverde',
     npcValdirName: 'Irmão Valdir',
     npcValdirTitle: 'Panfleteiro da Praça · Igreja Evangélica',
+    npcOtavioName: 'Seu Otávio Alencar',
+    npcOtavioTitle: 'Marceneiro Aposentado · Família Alencar',
+    npcCeciliaName: 'Dona Cecília Alencar',
+    npcCeciliaTitle: 'Bordadeira & Doceira · Família Alencar',
+    npcMarinaName: 'Marina Alencar',
+    npcMarinaTitle: 'Botânica & Fotógrafa da Bruma',
+    npcPastorJonasName: 'Pastor Jonas Nogueira',
+    npcPastorJonasTitle: 'Pastor da Igreja Evangélica',
+    npcEsterName: 'Ester Nogueira',
+    npcEsterTitle: 'Professora de Cinzaverde',
+    npcGabrielName: 'Gabriel Nogueira',
+    npcGabrielTitle: 'Músico Acústico & Luthier',
+    npcVitorName: 'Vitor Vasconcelos',
+    npcVitorTitle: 'Contador Municipal · Largo do Relógio',
+    npcMonicaName: 'Mônica Vasconcelos',
+    npcMonicaTitle: 'Colecionadora de Antiguidades',
+    npcIsabelaName: 'Isabela Vasconcelos',
+    npcIsabelaTitle: 'Escritora de Romances Góticos',
+    npcPedrinhoName: 'Pedrinho Vasconcelos',
+    npcPedrinhoTitle: 'Garoto Curioso (8 anos)',
+    npcTerezaName: 'Dona Tereza Ferraz',
+    npcTerezaTitle: 'Geóloga Veterana da Pedreira',
+    npcCauaName: 'Cauã Ferraz',
+    npcCauaTitle: 'Guia de Trilhas & Protetor da Fauna',
+    npcBiaName: 'Bia Ferraz',
+    npcBiaTitle: 'Amiga dos Animais (7 anos)',
+    npcRaimundoName: 'Seu Raimundo Moreira',
+    npcRaimundoTitle: 'Pescador Veterano do Cais',
+    npcLuciaName: 'Dona Lúcia Moreira',
+    npcLuciaTitle: 'Artesã de Cerâmica & Redes',
+    npcTainaName: 'Tainá Moreira',
+    npcTainaTitle: 'Bióloga Marinha · Vila do Cais',
+    npcRildoName: 'Rildo Fernandes',
+    npcRildoTitle: 'Professor de Informática EAD · Família Fernandes',
+    npcSamuelName: 'Samuel Fernandes',
+    npcSamuelTitle: 'Adolescente Gamer (13 anos) · Fliperama',
+    npcMatheusHenriqueName: 'Matheus Henrique Fernandes',
+    npcMatheusHenriqueTitle: 'Futuro Doutor (7 anos) · Família Fernandes',
     locationCatacombsName: 'Catacumbas de Cinzaverde',
     locationSwampName: 'Pântano da Bruma',
     locationWitchCabinName: 'Cabana da Bruxa Vespera',
@@ -1533,8 +1609,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcSamiraTitle: 'Stylist & Salon Owner',
     npcHenriqueName: 'Dr. Matheus',
     npcHenriqueTitle: 'Clinic Research Physician',
-    npcJoseliaName: 'Nurse Josélia',
-    npcJoseliaTitle: 'Clinic Head Nurse',
+    npcJoseliaName: 'Nurse Josélia Fernandes',
+    npcJoseliaTitle: 'Head Nurse · Medical Clinic',
     npcBentoName: 'Mr. Bento the Clockmaker',
     npcBentoTitle: 'Square Clockmaker',
     npcVesperaName: 'Witch Vespera',
@@ -1543,6 +1619,44 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcMarcosTitle: 'Cinzaverde Engineer & Builder',
     npcValdirName: 'Brother Valdir',
     npcValdirTitle: 'Square Pamphleteer · Evangelical Church',
+    npcOtavioName: 'Mr. Otávio Alencar',
+    npcOtavioTitle: 'Retired Carpenter · Alencar Family',
+    npcCeciliaName: 'Mrs. Cecília Alencar',
+    npcCeciliaTitle: 'Embroiderer & Jam Maker · Alencar Family',
+    npcMarinaName: 'Marina Alencar',
+    npcMarinaTitle: 'Mist Botanist & Photographer',
+    npcPastorJonasName: 'Pastor Jonas Nogueira',
+    npcPastorJonasTitle: 'Evangelical Church Pastor',
+    npcEsterName: 'Ester Nogueira',
+    npcEsterTitle: 'Cinzaverde Schoolteacher',
+    npcGabrielName: 'Gabriel Nogueira',
+    npcGabrielTitle: 'Acoustic Musician & Luthier',
+    npcVitorName: 'Vitor Vasconcelos',
+    npcVitorTitle: 'Municipal Accountant · Clock Square',
+    npcMonicaName: 'Mônica Vasconcelos',
+    npcMonicaTitle: 'Antiques Collector',
+    npcIsabelaName: 'Isabela Vasconcelos',
+    npcIsabelaTitle: 'Gothic Romance Novelist',
+    npcPedrinhoName: 'Pedrinho Vasconcelos',
+    npcPedrinhoTitle: 'Curious Boy (8 yrs)',
+    npcTerezaName: 'Mrs. Tereza Ferraz',
+    npcTerezaTitle: 'Veteran Quarry Geologist',
+    npcCauaName: 'Cauã Ferraz',
+    npcCauaTitle: 'Trail Guide & Wildlife Protector',
+    npcBiaName: 'Bia Ferraz',
+    npcBiaTitle: 'Animal Friend (7 yrs)',
+    npcRaimundoName: 'Mr. Raimundo Moreira',
+    npcRaimundoTitle: 'Veteran Pier Fisherman',
+    npcLuciaName: 'Mrs. Lúcia Moreira',
+    npcLuciaTitle: 'Ceramics & Net Artisan',
+    npcTainaName: 'Tainá Moreira',
+    npcTainaTitle: 'Marine Biologist · Pier Village',
+    npcRildoName: 'Rildo Fernandes',
+    npcRildoTitle: 'Remote IT Teacher · Fernandes Family',
+    npcSamuelName: 'Samuel Fernandes',
+    npcSamuelTitle: 'Teen Gamer (13 yrs) · Arcade',
+    npcMatheusHenriqueName: 'Matheus Henrique Fernandes',
+    npcMatheusHenriqueTitle: 'Future Doctor (7 yrs) · Fernandes Family',
     locationCatacombsName: 'Cinzaverde Catacombs',
     locationSwampName: 'Mist Swamp',
     locationWitchCabinName: "Witch Vespera's Cabin",

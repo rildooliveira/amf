@@ -28,17 +28,22 @@ import {
   CROP_CATALOG,
   isSellableGoodsKind,
   ITEM_CATALOG,
+  ItemId,
   ItemKind,
 } from '../game/farming';
 import {
   formatGearBonusSummary,
   GEAR_STATS_CATALOG,
+  getItemMaxDurability,
+  getItemRepairRecipe,
   getToolDisplayName,
   getToolMaxDurability,
   getToolRepairCost,
   getToolTierDef,
   getToolTooltipDescription,
   getToolUpgradeRecipe,
+  isDurableItem,
+  UPGRADABLE_TOOL_SET,
 } from '../equipment';
 import { TranslationDictionary } from '../game/i18n';
 import { NPC_CATALOG } from '../relationships';
@@ -59,6 +64,7 @@ interface ShopModalProps {
   onUpgradeTool?: (toolId: UpgradableToolId) => void;
   onRepairTool?: (toolId: UpgradableToolId) => void;
   onRepairAllTools?: () => void;
+  onRepairUniversalItem?: (itemId: ItemId) => void;
 }
 
 function OutfitSwatchIcon({
@@ -104,6 +110,7 @@ export function ShopModal({
   onUpgradeTool,
   onRepairTool,
   onRepairAllTools,
+  onRepairUniversalItem,
 }: ShopModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
@@ -124,6 +131,53 @@ export function ShopModal({
     }
     return total;
   };
+
+  // Universal Forge Repair List: ALL damaged or broken tools, weapons & active gear (equipped or in backpack)
+  const repairableItems = (() => {
+    if (!isForge) return [];
+    const seen = new Set<ItemId>();
+    const candidates: ItemId[] = [];
+    for (const tid of UPGRADABLE_TOOLS) {
+      if (!seen.has(tid)) {
+        seen.add(tid);
+        candidates.push(tid);
+      }
+    }
+    const eqIds: Array<ItemId | null> = [
+      snapshot.equipment.weapon,
+      snapshot.equipment.helmet,
+      snapshot.equipment.armor,
+      snapshot.equipment.boots,
+      snapshot.equipment.amulet,
+    ];
+    for (const id of eqIds) {
+      if (id && isDurableItem(id) && !seen.has(id)) {
+        seen.add(id);
+        candidates.push(id);
+      }
+    }
+    for (const slot of snapshot.inventorySlots) {
+      if (slot.id && isDurableItem(slot.id) && !seen.has(slot.id)) {
+        seen.add(slot.id);
+        candidates.push(slot.id);
+      }
+    }
+
+    return candidates
+      .map((itemId) => {
+        const isUpgradable = UPGRADABLE_TOOL_SET.has(itemId);
+        const toolLevel = isUpgradable
+          ? Math.min(6, snapshot.toolLevels[itemId as UpgradableToolId] ?? 1)
+          : 1;
+        const maxDur = getItemMaxDurability(itemId, toolLevel);
+        const curDur = isUpgradable
+          ? Math.min(maxDur, snapshot.toolDurability[itemId as UpgradableToolId] ?? maxDur)
+          : Math.min(maxDur, snapshot.gearDurability?.[itemId] ?? maxDur);
+        const recipe = getItemRepairRecipe(itemId, curDur, maxDur, toolLevel);
+        return { itemId, isUpgradable, toolLevel, curDur, maxDur, recipe };
+      })
+      .filter((entry) => entry.curDur < entry.maxDur && entry.recipe !== null);
+  })();
 
   const hasDiscount = snapshot.shopDiscountRate > 0;
   const discountPct = Math.round(snapshot.shopDiscountRate * 100);
@@ -427,20 +481,40 @@ export function ShopModal({
                 </button>
 
                 {isForge && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={snapshot.shopTab === 'upgrades'}
-                    onClick={() => onSelectTab('upgrades')}
-                    className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                      snapshot.shopTab === 'upgrades'
-                        ? 'bg-[#352B25] border-2 border-[#3FE0A0] text-[#3FE0A0]'
-                        : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#3FE0A0]/60'
-                    }`}
-                  >
-                    <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{t.shopTabUpgrades}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={snapshot.shopTab === 'upgrades'}
+                      onClick={() => onSelectTab('upgrades')}
+                      className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                        snapshot.shopTab === 'upgrades'
+                          ? 'bg-[#352B25] border-2 border-[#3FE0A0] text-[#3FE0A0]'
+                          : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#3FE0A0]/60'
+                      }`}
+                    >
+                      <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t.shopTabUpgrades}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={snapshot.shopTab === 'repair'}
+                      onClick={() => onSelectTab('repair')}
+                      className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                        snapshot.shopTab === 'repair'
+                          ? 'bg-[#352B25] border-2 border-[#E8A849] text-[#E8A849]'
+                          : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#E8A849]/60'
+                      }`}
+                    >
+                      <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="font-num tabular-nums">
+                        {lang === 'pt-BR' ? 'Consertar Equipamentos' : 'Repair Gear'}
+                        {repairableItems.length > 0 ? ` (${repairableItems.length})` : ''}
+                      </span>
+                    </button>
+                  </>
                 )}
 
                 <ControlPromptBadge isXbox={isXbox} xboxButton="RB" keyboardKey="E" />
@@ -986,6 +1060,241 @@ export function ShopModal({
               })()}
             </div>
           </div>
+        ) : snapshot.shopTab === 'repair' && isForge ? (
+          /* ================= UNIVERSAL EQUIPMENT & TOOL REPAIR TAB ================= */
+          <div className="flex flex-col gap-2 min-h-0 flex-1 overflow-hidden">
+            <div className="bg-[#1D1816] border border-[#4A3528] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-ui text-[11px] text-[#EFE4CE]/85">
+                {lang === 'pt-BR'
+                  ? 'Bigorna Ferro-Frio: restaure 100% da durabilidade de ferramentas, armas e equipamentos usando Ouro + o material original da peça.'
+                  : 'Cold-Iron Anvil: restore 100% durability of tools, weapons, and gear using Gold + the piece’s original forging material.'}
+              </span>
+            </div>
+
+            {repairableItems.length === 0 ? (
+              <div className="flex-1 bg-[#1D1816] border border-[#4A3528] flex flex-col items-center justify-center p-6 text-center gap-2">
+                <Check className="w-8 h-8 text-[#3FE0A0]" aria-hidden="true" />
+                <div className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base">
+                  {lang === 'pt-BR'
+                    ? 'Todos os seus itens estão com 100% de durabilidade!'
+                    : 'All of your gear and tools are at 100% durability!'}
+                </div>
+                <p className="font-ui text-xs text-[#EFE4CE]/70 max-w-md">
+                  {lang === 'pt-BR'
+                    ? 'Quando ferramentas, armas, armaduras ou acessórios desgastarem ou quebrarem (0/Max), eles aparecerão aqui para conserto.'
+                    : 'When tools, weapons, armor, or accessories wear down or break (0/Max), they will appear here for forging repair.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+                <div className="flex flex-col gap-1.5">
+                  {repairableItems.map((entry, idx) => {
+                    const def = ITEM_CATALOG[entry.itemId];
+                    const isFocused = snapshot.shopSelectedIndex === idx;
+                    const durPct = Math.round((entry.curDur / Math.max(1, entry.maxDur)) * 100);
+                    const isBroken = entry.curDur <= 0;
+                    const durColor = isBroken
+                      ? '#FF4D4D'
+                      : durPct > 55
+                      ? '#3FE0A0'
+                      : durPct > 25
+                      ? '#F2C94C'
+                      : '#E85D5D';
+                    const displayName = entry.isUpgradable
+                      ? getToolDisplayName(entry.itemId, entry.toolLevel, lang, def.names[lang])
+                      : def.names[lang];
+                    const recipe = entry.recipe!;
+                    const matOwned = countOwnedItem(recipe.materialId);
+                    const canAfford =
+                      snapshot.gold >= recipe.gold && matOwned >= recipe.materialQty;
+
+                    return (
+                      <button
+                        key={entry.itemId}
+                        type="button"
+                        onMouseEnter={() => onSelectIndex(idx)}
+                        onClick={() => onSelectIndex(idx)}
+                        className={`cursor-pointer w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                          isFocused
+                            ? 'bg-[#382E28] border-2 border-[#E8A849] shadow-[inset_0_0_10px_rgba(232,168,73,0.22)]'
+                            : isBroken
+                            ? 'bg-[#2C1A1A] border border-[#E85D5D]/80 hover:border-[#FF7373]'
+                            : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center relative">
+                            <HotbarItemIcon
+                              itemId={entry.itemId}
+                              toolLevel={entry.toolLevel}
+                              className={`w-7 h-7 pixel-canvas ${isBroken ? 'opacity-65 grayscale' : ''}`}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                                {displayName}
+                              </span>
+                              {isBroken && (
+                                <span className="px-1.5 py-0.5 bg-[#8C1D1D] text-[#FFE2E2] font-pixel text-[9px] shrink-0">
+                                  {lang === 'pt-BR' ? 'QUEBRADO' : 'BROKEN'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 flex items-center gap-1.5">
+                              <div className="w-24 h-1.5 bg-[#14100E] border border-[#4A3528]/80 overflow-hidden">
+                                <div
+                                  className="h-full"
+                                  style={{ width: `${durPct}%`, backgroundColor: durColor }}
+                                />
+                              </div>
+                              <span className="font-pixel text-[9px] tabular-nums" style={{ color: durColor }}>
+                                {entry.curDur}/{entry.maxDur}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`font-pixel font-bold text-xs tabular-nums whitespace-nowrap ${
+                            canAfford ? 'text-[#3FE0A0]' : 'text-[#E87A7A]'
+                          }`}
+                        >
+                          {recipe.gold} {t.goldLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(() => {
+                  const focused =
+                    repairableItems[snapshot.shopSelectedIndex] ?? repairableItems[0];
+                  if (!focused || !focused.recipe) return null;
+                  const def = ITEM_CATALOG[focused.itemId];
+                  const recipe = focused.recipe;
+                  const matDef = ITEM_CATALOG[recipe.materialId];
+                  const matOwned = countOwnedItem(recipe.materialId);
+                  const matLabel = recipe.isObsidianLabel
+                    ? lang === 'pt-BR'
+                      ? `${matDef.names['pt-BR']} / Obsidiana`
+                      : `${matDef.names.en} / Obsidian`
+                    : matDef.names[lang];
+                  const canAfford =
+                    snapshot.gold >= recipe.gold && matOwned >= recipe.materialQty;
+                  const isBroken = focused.curDur <= 0;
+                  const durPct = Math.round((focused.curDur / Math.max(1, focused.maxDur)) * 100);
+                  const durColor = isBroken
+                    ? '#FF4D4D'
+                    : durPct > 55
+                    ? '#3FE0A0'
+                    : durPct > 25
+                    ? '#F2C94C'
+                    : '#E85D5D';
+                  const displayName = focused.isUpgradable
+                    ? getToolDisplayName(focused.itemId, focused.toolLevel, lang, def.names[lang])
+                    : def.names[lang];
+
+                  return (
+                    <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
+                      <div className="flex flex-col gap-2.5">
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-12 h-12 shrink-0 bg-[#241E1C] border border-[#E8A849]/75 flex items-center justify-center">
+                            <HotbarItemIcon
+                              itemId={focused.itemId}
+                              toolLevel={focused.toolLevel}
+                              className="w-8 h-8 pixel-canvas"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-pixel text-[10px] font-bold text-[#E8A849]">
+                              {isBroken
+                                ? lang === 'pt-BR'
+                                  ? 'ESTADO: QUEBRADO (INUTILIZÁVEL)'
+                                  : 'STATUS: BROKEN (UNUSABLE)'
+                                : lang === 'pt-BR'
+                                ? 'ESTADO: DESGASTADO'
+                                : 'STATUS: WORN'}
+                            </div>
+                            <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                              {displayName}
+                            </h3>
+                          </div>
+                        </div>
+
+                        <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
+                          {def.descriptions[lang]}
+                        </p>
+
+                        <div className="bg-[#151110] border border-[#4A3528] p-2.5 flex flex-col gap-1.5 font-pixel text-[10px]">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#EFE4CE]/75">
+                              {lang === 'pt-BR' ? 'Durabilidade Atual' : 'Current Durability'}
+                            </span>
+                            <span className="font-bold tabular-nums" style={{ color: durColor }}>
+                              {focused.curDur} / {focused.maxDur} ({durPct}%)
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-[#0F0C0B] border border-[#4A3528]/80 overflow-hidden">
+                            <div
+                              className="h-full"
+                              style={{ width: `${durPct}%`, backgroundColor: durColor }}
+                            />
+                          </div>
+                          <div className="text-[#3FE0A0] pt-0.5">
+                            {lang === 'pt-BR'
+                              ? `Após conserto: ${focused.maxDur}/${focused.maxDur} (100%)`
+                              : `After repair: ${focused.maxDur}/${focused.maxDur} (100%)`}
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-[11px]">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#EFE4CE]/75">
+                              {lang === 'pt-BR' ? 'Mão de obra (Ouro)' : 'Forging Fee (Gold)'}
+                            </span>
+                            <span
+                              className={`font-bold tabular-nums ${
+                                snapshot.gold >= recipe.gold ? 'text-[#D9B45B]' : 'text-[#E87A7A]'
+                              }`}
+                            >
+                              {recipe.gold} {t.goldLabel}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#EFE4CE]/75 truncate">{matLabel}</span>
+                            <span
+                              className={`font-bold tabular-nums ${
+                                matOwned >= recipe.materialQty ? 'text-[#3FE0A0]' : 'text-[#E87A7A]'
+                              }`}
+                            >
+                              {matOwned} / {recipe.materialQty}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => onRepairUniversalItem?.(focused.itemId)}
+                        className={`w-full py-2 px-3 min-h-[40px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap ${
+                          canAfford
+                            ? 'parchment-cta cursor-pointer'
+                            : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                        }`}
+                      >
+                        <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {lang === 'pt-BR' ? 'Consertar 100% na Forja' : 'Repair to 100% at Forge'}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
         ) : (
           /* ================= SELL HARVESTED CROPS TAB ================= */
           <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
@@ -1125,6 +1434,10 @@ export function ShopModal({
                   ? t.shopBuyAction
                   : snapshot.shopTab === 'upgrades'
                   ? t.toolUpgradeButton
+                  : snapshot.shopTab === 'repair'
+                  ? lang === 'pt-BR'
+                    ? 'Consertar Peça'
+                    : 'Repair Item'
                   : t.shopSellOneAction}
               </span>
             </span>

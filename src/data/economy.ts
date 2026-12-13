@@ -349,39 +349,6 @@ export const ECONOMY_DATA: EconomyDatabase = {
       ingredients: [{ itemId: 'gold_ore', quantity: 3 }],
       durationMinutes: 120,
     },
-    {
-      id: 'recipe_sprinkler_basic',
-      stationId: 'furnace',
-      outputItemId: 'sprinkler_basic',
-      outputQuantity: 1,
-      ingredients: [
-        { itemId: 'bar_copper', quantity: 1 },
-        { itemId: 'bar_iron', quantity: 1 },
-      ],
-      durationMinutes: 90,
-    },
-    {
-      id: 'recipe_sprinkler_quality',
-      stationId: 'furnace',
-      outputItemId: 'sprinkler_quality',
-      outputQuantity: 1,
-      ingredients: [
-        { itemId: 'bar_iron', quantity: 1 },
-        { itemId: 'bar_gold', quantity: 1 },
-      ],
-      durationMinutes: 120,
-    },
-    {
-      id: 'recipe_sprinkler_mist',
-      stationId: 'furnace',
-      outputItemId: 'sprinkler_mist',
-      outputQuantity: 1,
-      ingredients: [
-        { itemId: 'bar_gold', quantity: 1 },
-        { itemId: 'emerald_crystal', quantity: 1 },
-      ],
-      durationMinutes: 150,
-    },
   ],
   decrees: [
     {

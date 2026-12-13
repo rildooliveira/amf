@@ -243,7 +243,27 @@ export function PortraitView({
     speakerId === 'arthur' ||
     speakerId === 'marcos' ||
     speakerId === 'henrique' ||
-    speakerId === 'shadow_merchant'
+    speakerId === 'shadow_merchant' ||
+    speakerId === 'valdir' ||
+    speakerId === 'otavio_alencar' ||
+    speakerId === 'cecilia_alencar' ||
+    speakerId === 'marina_alencar' ||
+    speakerId === 'pastor_jonas' ||
+    speakerId === 'ester_nogueira' ||
+    speakerId === 'gabriel_nogueira' ||
+    speakerId === 'vitor_vasconcelos' ||
+    speakerId === 'monica_vasconcelos' ||
+    speakerId === 'isabela_vasconcelos' ||
+    speakerId === 'pedrinho_vasconcelos' ||
+    speakerId === 'tereza_ferraz' ||
+    speakerId === 'caua_ferraz' ||
+    speakerId === 'bia_ferraz' ||
+    speakerId === 'raimundo_moreira' ||
+    speakerId === 'lucia_moreira' ||
+    speakerId === 'taina_moreira' ||
+    speakerId === 'rildo_fernandes' ||
+    speakerId === 'samuel_fernandes' ||
+    speakerId === 'matheus_henrique'
   ) {
     type TownsfolkPortraitCfg = {
       bg: string;
@@ -526,6 +546,101 @@ export function PortraitView({
         glasses: true,
         veil: false,
         beanie: false,
+      },
+      otavio_alencar: {
+        bg: '#26201B', bgLow: '#3B3028', coat: '#6E543E', trim: '#EFE4CE', accent: '#D9B45B',
+        skin: '#D9A782', skinShade: '#B3825D', hair: '#4A433D', hairHi: '#8A817A',
+        headband: null, glasses: true, veil: false, beanie: false, mustache: '#5A524B',
+      },
+      cecilia_alencar: {
+        bg: '#2A1D24', bgLow: '#3D2934', coat: '#A65E72', trim: '#EFE4CE', accent: '#E8C97A',
+        skin: '#E4B898', skinShade: '#BE9272', hair: '#5A4138', hairHi: '#7C5D52',
+        headband: '#D9B45B', glasses: false, veil: false, beanie: false,
+      },
+      marina_alencar: {
+        bg: '#1E2A36', bgLow: '#2B3E50', coat: '#3E6B89', trim: '#EFE4CE', accent: '#E8A849',
+        skin: '#E8BE9E', skinShade: '#C49A7A', hair: '#3B2822', hairHi: '#62453B',
+        headband: '#E8A849', glasses: false, veil: false, beanie: false,
+      },
+      pastor_jonas: {
+        bg: '#1B2634', bgLow: '#28384D', coat: '#3D5A73', trim: '#EFE4CE', accent: '#D9B45B',
+        skin: '#C8926B', skinShade: '#A26E49', hair: '#2D2B33', hairHi: '#6B6A75',
+        headband: null, glasses: true, veil: false, beanie: false,
+      },
+      ester_nogueira: {
+        bg: '#1C2C24', bgLow: '#274034', coat: '#4E7A5E', trim: '#EFE4CE', accent: '#E8C97A',
+        skin: '#D6A17C', skinShade: '#B07D5A', hair: '#2E2320', hairHi: '#52403A',
+        headband: null, glasses: false, veil: false, beanie: false,
+      },
+      gabriel_nogueira: {
+        bg: '#1F2A22', bgLow: '#2D3E32', coat: '#4B6E52', trim: '#EFE4CE', accent: '#D9B45B',
+        skin: '#CE9974', skinShade: '#A87552', hair: '#231D1A', hairHi: '#453A35',
+        headband: null, glasses: false, veil: false, beanie: false,
+      },
+      vitor_vasconcelos: {
+        bg: '#1A1A26', bgLow: '#28273A', coat: '#3B3A4D', trim: '#D9D3C4', accent: '#B84A4A',
+        skin: '#E4BC9D', skinShade: '#BF9678', hair: '#2C282B', hairHi: '#5A5458',
+        headband: null, glasses: true, veil: false, beanie: false,
+      },
+      monica_vasconcelos: {
+        bg: '#261C2C', bgLow: '#392942', coat: '#7D5482', trim: '#EFE4CE', accent: '#E8C97A',
+        skin: '#EBC4A6', skinShade: '#C79F82', hair: '#4A3128', hairHi: '#744F40',
+        headband: '#D9B45B', glasses: false, veil: false, beanie: false,
+      },
+      isabela_vasconcelos: {
+        bg: '#241B2E', bgLow: '#362845', coat: '#63477A', trim: '#EFE4CE', accent: '#3FE0A0',
+        skin: '#EBC2A4', skinShade: '#C59D80', hair: '#261D24', hairHi: '#4D3C4A',
+        headband: null, glasses: false, veil: false, beanie: false,
+      },
+      pedrinho_vasconcelos: {
+        bg: '#1D293A', bgLow: '#2B3E57', coat: '#4A7DB0', trim: '#EFE4CE', accent: '#E8C547',
+        skin: '#ECC5A8', skinShade: '#C8A184', hair: '#4E3629', hairHi: '#745442',
+        headband: null, glasses: false, veil: false, beanie: true,
+      },
+      tereza_ferraz: {
+        bg: '#29211B', bgLow: '#3D3127', coat: '#8C6747', trim: '#EFE4CE', accent: '#E8A849',
+        skin: '#BA8560', skinShade: '#966442', hair: '#2B221E', hairHi: '#594A43',
+        headband: '#A65238', glasses: false, veil: false, beanie: false,
+      },
+      caua_ferraz: {
+        bg: '#281F1A', bgLow: '#3C2E26', coat: '#7A4B35', trim: '#EFE4CE', accent: '#E8A849',
+        skin: '#B47E58', skinShade: '#8F5E3D', hair: '#1E1816', hairHi: '#3E332F',
+        headband: null, glasses: false, veil: false, beanie: false,
+      },
+      bia_ferraz: {
+        bg: '#2C1E26', bgLow: '#422D39', coat: '#D9829C', trim: '#EFE4CE', accent: '#E8C547',
+        skin: '#BD8862', skinShade: '#986644', hair: '#221B19', hairHi: '#453834',
+        headband: '#E8C547', glasses: false, veil: false, beanie: false,
+      },
+      raimundo_moreira: {
+        bg: '#182834', bgLow: '#233B4D', coat: '#3A667A', trim: '#EFE4CE', accent: '#E8A849',
+        skin: '#9C6846', skinShade: '#7A4D30', hair: '#3B393D', hairHi: '#7A7880',
+        headband: null, glasses: false, veil: false, beanie: true, mustache: '#4A484D',
+      },
+      lucia_moreira: {
+        bg: '#182B2A', bgLow: '#23403E', coat: '#3E8078', trim: '#EFE4CE', accent: '#E8C97A',
+        skin: '#A6714E', skinShade: '#845436', hair: '#261E1C', hairHi: '#4A3C38',
+        headband: '#E8C97A', glasses: false, veil: false, beanie: false,
+      },
+      taina_moreira: {
+        bg: '#162A30', bgLow: '#213F47', coat: '#2E7D82', trim: '#EFE4CE', accent: '#3FE0A0',
+        skin: '#A26D4A', skinShade: '#7F5032', hair: '#1E1918', hairHi: '#3F3634',
+        headband: '#3FE0A0', glasses: false, veil: false, beanie: false,
+      },
+      rildo_fernandes: {
+        bg: '#1D2532', bgLow: '#2C384A', coat: '#3E5570', trim: '#EFE4CE', accent: '#D9B45B',
+        skin: '#C48E68', skinShade: '#9E6C49', hair: '#262224', hairHi: '#4E484B',
+        headband: null, glasses: true, veil: false, beanie: false,
+      },
+      samuel_fernandes: {
+        bg: '#1A2036', bgLow: '#273052', coat: '#3C4E8A', trim: '#EFE4CE', accent: '#3FE0A0',
+        skin: '#C9946E', skinShade: '#A37250', hair: '#221D1D', hairHi: '#443B3B',
+        headband: null, glasses: false, veil: false, beanie: true,
+      },
+      matheus_henrique: {
+        bg: '#1D2B24', bgLow: '#2B4035', coat: '#4D8A62', trim: '#EFE4CE', accent: '#E8C547',
+        skin: '#CF9B75', skinShade: '#A97856', hair: '#28211E', hairHi: '#4E413C',
+        headband: null, glasses: false, veil: false, beanie: false,
       },
     }[speakerId];
 

@@ -33,7 +33,9 @@ import {
   computeEquipmentBonuses,
   DEFAULT_EQUIPMENT,
   DEFAULT_UNLOCKED_EXPANSIONS,
+  getItemMaxDurability,
   getToolDisplayName,
+  isDurableItem,
 } from './equipment';
 import { getInteriorDefinition } from './interiors';
 import { BlueprintsModal } from './components/BlueprintsModal';
@@ -51,6 +53,7 @@ import { FishingModal } from './components/FishingModal';
 import { GolemModal, PlacedMachineModal } from './components/GolemAndMachineModal';
 import { HotbarItemIcon } from './components/HotbarIcons';
 import { HouseChestModal } from './components/HouseChestModal';
+import { HouseTvModal } from './components/HouseTvModal';
 import { HouseWardrobeModal } from './components/HouseWardrobeModal';
 import { IntroCutsceneOverlay } from './components/IntroCutsceneOverlay';
 import { LedgerBookModal } from './components/LedgerBookModal';
@@ -139,6 +142,25 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     marcos: null,
     shadow_merchant: null,
     valdir: null,
+    otavio_alencar: null,
+    cecilia_alencar: null,
+    marina_alencar: null,
+    pastor_jonas: null,
+    ester_nogueira: null,
+    gabriel_nogueira: null,
+    vitor_vasconcelos: null,
+    monica_vasconcelos: null,
+    isabela_vasconcelos: null,
+    pedrinho_vasconcelos: null,
+    tereza_ferraz: null,
+    caua_ferraz: null,
+    bia_ferraz: null,
+    raimundo_moreira: null,
+    lucia_moreira: null,
+    taina_moreira: null,
+    rildo_fernandes: null,
+    samuel_fernandes: null,
+    matheus_henrique: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -379,12 +401,14 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   fishingAlbum: {},
   museumModalOpen: false,
   houseWardrobeOpen: false,
+  houseTvOpen: false,
   museumDonatedIds: [],
   museumClaimedMilestones: [],
   secretCookingRecipeUnlocked: false,
   attackCooldownRatio: 0,
   toolDurability: { ...DEFAULT_TOOL_DURABILITY },
   toolMaxDurability: { ...DEFAULT_TOOL_DURABILITY },
+  gearDurability: {},
   buildingLevels: { ...DEFAULT_BUILDING_LEVELS },
   constructionQueue: [],
   shippingBoxOpen: false,
@@ -571,6 +595,7 @@ export default function App() {
     snapshot.blueprintsModalOpen ||
     snapshot.museumModalOpen ||
     snapshot.houseWardrobeOpen ||
+    snapshot.houseTvOpen ||
     snapshot.shippingBoxOpen ||
     snapshot.activeCutsceneMode !== null;
 
@@ -1534,14 +1559,44 @@ export default function App() {
                         </div>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => engineRef.current?.debugAdvanceTime()}
-                        title={t.debugAdvanceTimeTitle}
-                        className="parchment-button cursor-pointer px-2.5 py-1 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#D9B45B] hover:text-[#EFE4CE] whitespace-nowrap shrink-0"
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        role="group"
+                        aria-label={snapshot.language === 'pt-BR' ? 'Acelerador de Tempo' : 'Time Accelerator'}
                       >
-                        {isXbox ? t.debugAdvanceTimeShortXbox : t.debugAdvanceTimeShort}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => engineRef.current?.advanceTimeByHour()}
+                          title={snapshot.language === 'pt-BR' ? 'Avançar +1 Hora (Tecla T)' : 'Advance +1 Hour (Key T)'}
+                          className="parchment-button cursor-pointer px-2 py-1 font-pixel text-[clamp(0.5rem,0.78vw,0.66rem)] text-[#D9B45B] hover:text-[#EFE4CE] whitespace-nowrap"
+                        >
+                          {isXbox ? '[RB] +1h' : '+1h'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => engineRef.current?.advanceTimeByDay()}
+                          title={
+                            snapshot.language === 'pt-BR'
+                              ? 'Avançar +1 Dia (simula ciclo completo de lavouras, árvores, ervas e clima)'
+                              : 'Advance +1 Day (runs full dawn cycle: crops, trees, weeds & weather)'
+                          }
+                          className="parchment-button cursor-pointer px-2 py-1 font-pixel text-[clamp(0.5rem,0.78vw,0.66rem)] text-[#3FE0A0] hover:text-[#EFE4CE] whitespace-nowrap"
+                        >
+                          {snapshot.language === 'pt-BR' ? '+1 Dia' : '+1 Day'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => engineRef.current?.advanceTimeBySeason()}
+                          title={
+                            snapshot.language === 'pt-BR'
+                              ? 'Avançar +1 Mês / Próxima Estação (Dia 1)'
+                              : 'Advance +1 Month / Next Season (Day 1)'
+                          }
+                          className="parchment-button cursor-pointer px-2 py-1 font-pixel text-[clamp(0.5rem,0.78vw,0.66rem)] text-[#F5CC58] hover:text-[#EFE4CE] whitespace-nowrap"
+                        >
+                          {snapshot.language === 'pt-BR' ? '+1 Mês' : '+1 Mo'}
+                        </button>
+                      </div>
 
                       {snapshot.showSafeArea && (
                         <>
@@ -1648,11 +1703,16 @@ export default function App() {
                       const isDepleted = qty !== null && qty <= 0;
                       const slotToolLevel = getToolLevelForItem(slot.id);
                       const isUpgradableTool = Boolean(slot.id && UPGRADABLE_TOOL_IDS.has(slot.id));
-                      const durCur = isUpgradableTool
-                        ? snapshot.toolDurability[slot.id as UpgradableToolId]
-                        : undefined;
+                      const isUniversalDurable = Boolean(slot.id && isDurableItem(slot.id));
                       const durMax = isUpgradableTool
                         ? snapshot.toolMaxDurability[slot.id as UpgradableToolId]
+                        : isUniversalDurable && slot.id
+                        ? getItemMaxDurability(slot.id)
+                        : undefined;
+                      const durCur = isUpgradableTool
+                        ? snapshot.toolDurability[slot.id as UpgradableToolId]
+                        : isUniversalDurable && slot.id && durMax !== undefined
+                        ? snapshot.gearDurability[slot.id] ?? durMax
                         : undefined;
                       const durRatio =
                         durCur !== undefined && durMax && durMax > 0
@@ -2121,6 +2181,14 @@ export default function App() {
                 />
               )}
 
+              {/* ================= FARMHOUSE INTERACTIVE TV MODAL (4 DAILY CHANNELS) ================= */}
+              {snapshot.houseTvOpen && (
+                <HouseTvModal
+                  snapshot={snapshot}
+                  onClose={() => engineRef.current?.closeHouseTv()}
+                />
+              )}
+
               {/* ================= SHOPS & FORGE ANVIL MODAL ================= */}
               {snapshot.shopOpen && (
                 <ShopModal
@@ -2136,6 +2204,7 @@ export default function App() {
                   onUpgradeTool={(toolId) => engineRef.current?.upgradeTool(toolId)}
                   onRepairTool={(toolId) => engineRef.current?.repairTool(toolId)}
                   onRepairAllTools={() => engineRef.current?.repairAllTools()}
+                  onRepairUniversalItem={(itemId) => engineRef.current?.repairUniversalItem(itemId)}
                 />
               )}
 

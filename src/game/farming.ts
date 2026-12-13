@@ -6,6 +6,7 @@ import {
   InventorySlotSnapshot,
   Language,
   PlacedSprinkler,
+  Rect,
   ShippedItemEntry,
   SprinklerTier,
   ToolLevel,
@@ -196,6 +197,9 @@ export type ItemId =
   | 'meat_game'
   | 'food_assado_cacador'
   | 'valdir_pamphlet'
+  // Bloco 1: 4-Stage Tree Seeds (grow daily without watering)
+  | 'seed_tree_common'
+  | 'seed_tree_fruit'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -2001,6 +2005,30 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 5,
     energyRestore: null,
   },
+  seed_tree_common: {
+    id: 'seed_tree_common',
+    kind: 'seed',
+    names: { 'pt-BR': 'Semente de Árvore Comum', en: 'Common Tree Seed' },
+    descriptions: {
+      'pt-BR':
+        'Plante no solo da Fazenda. Cresce automaticamente 1 estágio por dia (4 estágios) SEM precisar regar!',
+      en: 'Plant on Farm ground. Automatically grows 1 stage per day (4 stages) WITHOUT needing water!',
+    },
+    sellPrice: 12,
+    energyRestore: null,
+  },
+  seed_tree_fruit: {
+    id: 'seed_tree_fruit',
+    kind: 'seed',
+    names: { 'pt-BR': 'Semente de Árvore Frutífera', en: 'Fruit Tree Seed' },
+    descriptions: {
+      'pt-BR':
+        'Plante no solo da Fazenda. Cresce em 4 dias SEM rega e, no estágio 4, produz maçãs no revezamento diário (10%/dia)!',
+      en: 'Plant on Farm ground. Grows across 4 days WITHOUT water and bears apples at stage 4 in the daily fruit rotation (10%/day)!',
+    },
+    sellPrice: 25,
+    energyRestore: null,
+  },
 };
 
 export interface InventorySlot {
@@ -2048,12 +2076,31 @@ export interface FarmParticle {
   maxLife: number;
 }
 
+export interface PlantedTreeState {
+  id: string;
+  col: number;
+  row: number;
+  treeType: 'common' | 'fruit';
+  stage: 1 | 2 | 3 | 4;
+  hasFruit: boolean;
+  hp: number;
+  stump: boolean;
+  shakeTimer: number;
+}
+
+export interface FarmWeedState {
+  col: number;
+  row: number;
+  size: 'small' | 'large';
+}
+
 export interface UseActionResult {
   performed: boolean;
-  kind: 'till' | 'water' | 'plant' | 'eat' | 'fertilize' | 'none';
+  kind: 'till' | 'water' | 'plant' | 'eat' | 'fertilize' | 'weed' | 'plant_tree' | 'none';
   outOfEnergy: boolean;
   outOfWater?: boolean;
   alreadyFertilized?: boolean;
+  blockedByWeed?: boolean;
   energyRestored?: number;
   col: number;
   row: number;
@@ -2129,6 +2176,8 @@ export class FarmingSystem {
   public sprinklers: PlacedSprinkler[] = [];
   public greenhouseTiles: Map<string, ArableTileState> = new Map();
   public greenhouseSprinklers: PlacedSprinkler[] = [];
+  public plantedTrees: PlantedTreeState[] = [];
+  public weeds: FarmWeedState[] = [];
   public sprinklerSprayTimer = 0;
   public wateringCanWater = 20;
   public shippedItemsLog: ShippedItemEntry[] = [];
@@ -2253,10 +2302,159 @@ export class FarmingSystem {
 
     this.sprinklers = [];
     this.greenhouseSprinklers = [];
+    this.plantedTrees = [];
+    this.weeds = [
+      { col: 7, row: 11, size: 'small' },
+      { col: 15, row: 12, size: 'large' },
+      { col: 11, row: 14, size: 'small' },
+    ];
     this.sprinklerSprayTimer = 0;
     this.wateringCanWater = 20;
     this.floatingTexts = [];
     this.particles = [];
+  }
+
+  public getWeedAt(col: number, row: number): FarmWeedState | null {
+    return this.weeds.find((w) => w.col === col && w.row === row) ?? null;
+  }
+
+  public removeWeedAt(col: number, row: number): FarmWeedState | null {
+    const idx = this.weeds.findIndex((w) => w.col === col && w.row === row);
+    if (idx < 0) return null;
+    const [removed] = this.weeds.splice(idx, 1);
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+    this.spawnBurst(cx, cy, '#4C7E56', '#76A962', 9);
+    return removed;
+  }
+
+  /**
+   * Spawns periodic weeds on free tiles inside or adjacent to farm plots each new morning.
+   * Existing small weeds may also grow into large weeds if neglected.
+   */
+  public spawnDailyFarmWeeds(canPlaceOnTile: (col: number, row: number) => boolean): number {
+    // Mature some existing small weeds into large weeds
+    for (const w of this.weeds) {
+      if (w.size === 'small' && Math.random() < 0.35) {
+        w.size = 'large';
+      }
+    }
+
+    const MAX_WEEDS = 18;
+    if (this.weeds.length >= MAX_WEEDS) return 0;
+
+    // Candidate pool: tiles inside ARABLE_BOUNDS + 1-tile border AND tiles adjacent to any planted crop
+    const candidateKeys = new Set<string>();
+    for (let r = ARABLE_BOUNDS.MIN_ROW - 1; r <= ARABLE_BOUNDS.MAX_ROW + 1; r++) {
+      for (let c = ARABLE_BOUNDS.MIN_COL - 1; c <= ARABLE_BOUNDS.MAX_COL + 1; c++) {
+        candidateKeys.add(`${c},${r}`);
+      }
+    }
+    this.tiles.forEach((t) => {
+      if (t.tilled || t.crop) {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            candidateKeys.add(`${t.col + dc},${t.row + dr}`);
+          }
+        }
+      }
+    });
+
+    const validSpots: Array<{ col: number; row: number }> = [];
+    for (const key of candidateKeys) {
+      const [cStr, rStr] = key.split(',');
+      const col = Number(cStr);
+      const row = Number(rStr);
+      if (this.getWeedAt(col, row)) continue;
+      if (this.getPlantedTreeAt(col, row)) continue;
+      if (this.getSprinklerAt(col, row, false)) continue;
+      const tile = this.getTile(col, row, false);
+      // Do not overwrite an already growing mature crop tile; weeds spawn on free or empty tilled tiles adjacent to crops
+      if (tile?.crop) continue;
+      if (!canPlaceOnTile(col, row)) continue;
+      validSpots.push({ col, row });
+    }
+
+    if (validSpots.length === 0) return 0;
+    const shuffled = validSpots.sort(() => Math.random() - 0.5);
+    const toSpawn = Math.min(MAX_WEEDS - this.weeds.length, 2 + Math.floor(Math.random() * 4)); // 2–5 weeds/day
+    let spawned = 0;
+    for (let i = 0; i < toSpawn && i < shuffled.length; i++) {
+      const spot = shuffled[i];
+      this.weeds.push({
+        col: spot.col,
+        row: spot.row,
+        size: Math.random() < 0.32 ? 'large' : 'small',
+      });
+      spawned += 1;
+    }
+    return spawned;
+  }
+
+  public getPlantedTreeAt(col: number, row: number): PlantedTreeState | null {
+    return this.plantedTrees.find((t) => t.col === col && t.row === row) ?? null;
+  }
+
+  public plantTreeSeed(col: number, row: number, treeType: 'common' | 'fruit'): boolean {
+    if (this.getPlantedTreeAt(col, row)) return false;
+    if (this.getWeedAt(col, row)) return false;
+    if (this.getSprinklerAt(col, row, false)) return false;
+    const tile = this.getTile(col, row, false);
+    if (tile?.crop) return false;
+
+    this.plantedTrees.push({
+      id: `ptree-${col}-${row}-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+      col,
+      row,
+      treeType,
+      stage: 1,
+      hasFruit: false,
+      hp: 1,
+      stump: false,
+      shakeTimer: 0.22,
+    });
+    this.consumeOneFromSlot(this.selectedSlot);
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+    this.spawnBurst(cx, cy, '#4C7E56', '#D9B45B', 10);
+    return true;
+  }
+
+  public getPlantedTreeColliders(): Rect[] {
+    const out: Rect[] = [];
+    for (const t of this.plantedTrees) {
+      if (t.stump || t.stage < 3) continue;
+      const cx = t.col * WORLD.TILE_SIZE + 16;
+      const baseY = t.row * WORLD.TILE_SIZE + 26;
+      out.push({ x: cx - 8, y: baseY - 10, w: 16, h: 10 });
+    }
+    return out;
+  }
+
+  /**
+   * Advances all player-planted farm trees by +1 growth stage per day WITHOUT requiring water.
+   * Wipes yesterday's unharvested fruits first, then rolls ~10% daily fruit rotation on stage-4 fruit trees!
+   */
+  public advancePlantedTreesDay(): void {
+    const matureFruitTrees: PlantedTreeState[] = [];
+    for (const t of this.plantedTrees) {
+      if (t.stump) continue;
+      // Anti-exploit: unharvested fruit disappears on the next morning
+      t.hasFruit = false;
+      if (t.stage < 4) {
+        t.stage = (t.stage + 1) as 1 | 2 | 3 | 4;
+        t.hp = t.stage === 4 ? 4 : t.stage === 3 ? 2 : 1;
+      }
+      if (t.stage === 4 && t.treeType === 'fruit') {
+        matureFruitTrees.push(t);
+      }
+    }
+    // ~10% daily fruit rotation across mature planted fruit trees
+    for (const ft of matureFruitTrees) {
+      if (Math.random() < 0.1) {
+        ft.hasFruit = true;
+      }
+    }
   }
 
   public getSprinklerAt(col: number, row: number, inGreenhouse = false): PlacedSprinkler | null {
@@ -3211,8 +3409,45 @@ export class FarmingSystem {
     const cx = col * WORLD.TILE_SIZE + 16;
     const cy = row * WORLD.TILE_SIZE + 16;
 
+    const existingWeed = !inGreenhouse ? this.getWeedAt(col, row) : null;
+
+    // Scythe clears weeds immediately (0 energy cost!)
+    if (slot.id === 'scythe' && existingWeed) {
+      this.removeWeedAt(col, row);
+      return { performed: true, kind: 'weed', outOfEnergy: false, col, row };
+    }
+
+    // Tree Seeds: plant directly on Farm soil/grass without watering (blocked by weeds/crops/trees)
+    if (
+      !inGreenhouse &&
+      (slot.id === 'seed_tree_common' || slot.id === 'seed_tree_fruit') &&
+      (slot.quantity ?? 0) > 0
+    ) {
+      if (existingWeed) {
+        return { performed: false, kind: 'none', blockedByWeed: true, outOfEnergy: false, col, row };
+      }
+      const allowed = canTillFarmTile ? canTillFarmTile(col, row) : this.isArable(col, row, false);
+      if (allowed && this.plantTreeSeed(col, row, slot.id === 'seed_tree_fruit' ? 'fruit' : 'common')) {
+        return { performed: true, kind: 'plant_tree', outOfEnergy: false, col, row };
+      }
+      return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+    }
+
     if (slot.id === 'hoe') {
+      // Hoeing a tile with a weed removes the weed first!
+      if (existingWeed) {
+        const weedCost = Math.max(1, Math.round(1 * toolEnergyMultiplier));
+        if (this.energy <= 0 || this.energy < weedCost) {
+          return { performed: false, kind: 'none', outOfEnergy: true, col, row };
+        }
+        this.energy = Math.max(0, this.energy - weedCost);
+        this.removeWeedAt(col, row);
+        return { performed: true, kind: 'weed', outOfEnergy: false, col, row };
+      }
       if (this.getSprinklerAt(col, row, inGreenhouse)) {
+        return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+      }
+      if (!inGreenhouse && this.getPlantedTreeAt(col, row)) {
         return { performed: false, kind: 'none', outOfEnergy: false, col, row };
       }
       if (!inGreenhouse) {
@@ -3261,6 +3496,12 @@ export class FarmingSystem {
     }
 
     if (slot.kind === 'seed' && slot.cropId && (slot.quantity ?? 0) > 0) {
+      if (existingWeed) {
+        return { performed: false, kind: 'none', blockedByWeed: true, outOfEnergy: false, col, row };
+      }
+      if (!inGreenhouse && this.getPlantedTreeAt(col, row)) {
+        return { performed: false, kind: 'none', outOfEnergy: false, col, row };
+      }
       if (tile.tilled && !tile.crop) {
         tile.crop = {
           cropId: slot.cropId,
@@ -3452,9 +3693,10 @@ export class FarmingSystem {
 
     let grownCount = 0;
 
-    const advanceTileMap = (map: Map<string, ArableTileState>) => {
+    const advanceTileMap = (map: Map<string, ArableTileState>, checkWeeds: boolean) => {
       map.forEach((tile) => {
-        if (tile.watered && tile.crop) {
+        const hasWeed = checkWeeds && Boolean(this.getWeedAt(tile.col, tile.row));
+        if (tile.watered && tile.crop && !hasWeed) {
           const crop = tile.crop;
           const def = CROP_CATALOG[crop.cropId];
           const extraDays =
@@ -3476,8 +3718,9 @@ export class FarmingSystem {
       });
     };
 
-    advanceTileMap(this.tiles);
-    advanceTileMap(this.greenhouseTiles);
+    advanceTileMap(this.tiles, true);
+    advanceTileMap(this.greenhouseTiles, false);
+    this.advancePlantedTreesDay();
 
     // Stage 11B-2 / 11B-3: Morning Sprinkler Automation (Farm + Greenhouse)
     if (this.sprinklers.length > 0 || this.greenhouseSprinklers.length > 0) {
@@ -3641,6 +3884,14 @@ export class FarmingSystem {
     return this.greenhouseSprinklers.map((s) => ({ ...s }));
   }
 
+  public exportPlantedTrees(): PlantedTreeState[] {
+    return this.plantedTrees.map((t) => ({ ...t, shakeTimer: 0 }));
+  }
+
+  public exportWeeds(): FarmWeedState[] {
+    return this.weeds.map((w) => ({ ...w }));
+  }
+
   public restoreState(data: {
     gold: number;
     day: number;
@@ -3653,6 +3904,8 @@ export class FarmingSystem {
     chestSlots?: InventorySlotSnapshot[];
     sprinklers?: PlacedSprinkler[];
     greenhouseSprinklers?: PlacedSprinkler[];
+    plantedTrees?: PlantedTreeState[];
+    farmWeeds?: FarmWeedState[];
     greenhousePlots?: Array<{
       col: number;
       row: number;
@@ -3796,9 +4049,43 @@ export class FarmingSystem {
         )
         .map((s) => ({ col: s.col, row: s.row, tier: s.tier }));
     }
+    if (Array.isArray(data.plantedTrees)) {
+      this.plantedTrees = data.plantedTrees
+        .filter(
+          (t) =>
+            typeof t.col === 'number' &&
+            typeof t.row === 'number' &&
+            (t.treeType === 'common' || t.treeType === 'fruit')
+        )
+        .map((t) => ({
+          id: typeof t.id === 'string' ? t.id : `ptree-${t.col}-${t.row}`,
+          col: t.col,
+          row: t.row,
+          treeType: t.treeType,
+          stage: (Math.max(1, Math.min(4, Math.round(t.stage ?? 1))) as 1 | 2 | 3 | 4),
+          hasFruit: Boolean(t.hasFruit && t.treeType === 'fruit' && t.stage >= 4 && !t.stump),
+          hp: typeof t.hp === 'number' ? t.hp : t.stump ? 2 : 4,
+          stump: Boolean(t.stump),
+          shakeTimer: 0,
+        }));
+    }
+    if (Array.isArray(data.farmWeeds)) {
+      this.weeds = data.farmWeeds
+        .filter((w) => typeof w.col === 'number' && typeof w.row === 'number')
+        .map((w) => ({
+          col: w.col,
+          row: w.row,
+          size: w.size === 'large' ? 'large' : 'small',
+        }));
+    }
   }
 
   public updateEffects(dt: number): void {
+    for (const pt of this.plantedTrees) {
+      if (pt.shakeTimer > 0) {
+        pt.shakeTimer = Math.max(0, pt.shakeTimer - dt);
+      }
+    }
     if (this.sprinklerSprayTimer > 0) {
       this.sprinklerSprayTimer = Math.max(0, this.sprinklerSprayTimer - dt);
       // Emit gentle morning water droplet spray from every placed sprinkler

@@ -11,12 +11,10 @@ export type AssetCategory =
   | 'flowers'
   | 'animals'
   | 'machines'
-  | 'hair'
   | 'items'
   | 'tiles'
   | 'props'
-  | 'ui'
-  | 'xbox_store';
+  | 'ui';
 
 export interface AssetManifestEntry {
   path: string;
@@ -466,12 +464,6 @@ export const ASSET_MANIFEST = {
   },
   samiraSheet: {
     path: '/assets/sprites/npcs/samira_sheet.png',
-    category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  henriqueSheet: {
-    path: '/assets/sprites/npcs/dr_matheus_sheet.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
@@ -1117,6 +1109,61 @@ export const ASSET_MANIFEST = {
   natureCogumeloPantano: {
     path: '/assets/nature/cogumelo_pantano.png',
     category: 'nature',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  // ===== Bloco 1: 4-Stage Tree Growth, Farm Weeds, Tree Seeds & Farmhouse TV =====
+  natureTreeStage1: {
+    path: '/assets/nature/arvore_estagio1_arbusto.png',
+    category: 'nature',
+    frameWidth: 96,
+    frameHeight: 96,
+  },
+  natureTreeStage2: {
+    path: '/assets/nature/arvore_estagio2_pequena.png',
+    category: 'nature',
+    frameWidth: 112,
+    frameHeight: 128,
+  },
+  natureTreeStage3: {
+    path: '/assets/nature/arvore_estagio3_media.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 144,
+  },
+  natureTreeStage4Fruit: {
+    path: '/assets/nature/arvore_estagio4_grande_frutifera.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 160,
+  },
+  natureWeedSmall: {
+    path: '/assets/nature/erva_daninha_pequena.png',
+    category: 'nature',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  natureWeedLarge: {
+    path: '/assets/nature/erva_daninha_grande.png',
+    category: 'nature',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemSeedTreeCommon: {
+    path: '/assets/items/seeds/semente_arvore_comum.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemSeedTreeFruit: {
+    path: '/assets/items/seeds/semente_arvore_frutifera.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  furnitureHouseTv: {
+    path: '/assets/furniture/tv_casa_fazenda.png',
+    category: 'furniture',
     frameWidth: 96,
     frameHeight: 96,
   },
@@ -1969,20 +2016,20 @@ export const ASSET_MANIFEST = {
 
   // ===== Title Screen Atmospheric Hero Art & Opening Cutscene Illustrations =====
   heroArt16x9: {
-    path: '/assets/xbox_store/hero_art_16x9.jpg',
-    category: 'xbox_store',
+    path: '/assets/ui/hero_art_16x9.jpg',
+    category: 'ui',
   },
   introFalencia: {
     path: '/assets/intro/intro_01_falencia.jpg',
-    category: 'xbox_store',
+    category: 'ui',
   },
   introCartaHeranca: {
     path: '/assets/intro/intro_02_carta_heranca.jpg',
-    category: 'xbox_store',
+    category: 'ui',
   },
   introLembrancasSitio: {
     path: '/assets/intro/intro_03_lembrancas_sitio.jpg',
-    category: 'xbox_store',
+    category: 'ui',
   },
 
   // ===== Morality Night Apparitions, Secret Demon Cult & Evangelical Church HD Assets =====
@@ -2009,6 +2056,152 @@ export const ASSET_MANIFEST = {
   interiorIgrejaEvangelicaHd: {
     path: '/assets/interiors/interior_igreja_evangelica_hd.jpg',
     category: 'interiors',
+  },
+
+  // ===== Bloco 2: Reformed Landmark Buildings (1024x1024 HD) =====
+  buildingClockTowerReformed: {
+    path: '/assets/buildings/torre_relogio_reformada.png',
+    category: 'buildings',
+    frameWidth: 1024,
+    frameHeight: 1024,
+  },
+  buildingBandstandReformed: {
+    path: '/assets/buildings/palco_central_reformado.png',
+    category: 'buildings',
+    frameWidth: 1024,
+    frameHeight: 1024,
+  },
+
+  // ===== Bloco 2: Expanded Wild & Urban Fauna Sprites (512x512 HD) =====
+  faunaCervo: {
+    path: '/assets/sprites/wildlife/fauna_cervo.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+  faunaRaposa: {
+    path: '/assets/sprites/wildlife/fauna_raposa.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+  faunaEsquilo: {
+    path: '/assets/sprites/wildlife/fauna_esquilo.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+  faunaCoelho: {
+    path: '/assets/sprites/wildlife/fauna_coelho.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+  faunaPassaroAzul: {
+    path: '/assets/sprites/wildlife/fauna_passaro_azul.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+  faunaPatoRio: {
+    path: '/assets/sprites/wildlife/fauna_pato_rio.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+  faunaGatoVila: {
+    path: '/assets/sprites/wildlife/fauna_gato_vila.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+  faunaCaoCaramelo: {
+    path: '/assets/sprites/wildlife/fauna_cao_caramelo.png',
+    category: 'animals',
+    frameWidth: 512,
+    frameHeight: 512,
+  },
+
+  // ===== Bloco 2: 8 HD 1024x1024 Town Resident Spritesheets =====
+  citizenRildoSheet: {
+    path: '/assets/sprites/npcs/rildo_fernandes_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  citizenSamuelSheet: {
+    path: '/assets/sprites/npcs/samuel_fernandes_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  citizenCauaSheet: {
+    path: '/assets/sprites/npcs/caua_ferraz_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  citizenGabrielSheet: {
+    path: '/assets/sprites/npcs/gabriel_nogueira_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  citizenIsabelaSheet: {
+    path: '/assets/sprites/npcs/isabela_vasconcelos_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  citizenMarinaSheet: {
+    path: '/assets/sprites/npcs/marina_alencar_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  citizenMatheusHenriqueSheet: {
+    path: '/assets/sprites/npcs/matheus_henrique_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  citizenTainaSheet: {
+    path: '/assets/sprites/npcs/taina_moreira_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+
+  // ===== Bloco 4: 6 Residential Family Houses & Shared Family House Interior HD =====
+  buildingCasaAlencar: {
+    path: '/assets/buildings/casa_familia_alencar.png',
+    category: 'buildings',
+  },
+  buildingCasaNogueira: {
+    path: '/assets/buildings/casa_familia_nogueira.png',
+    category: 'buildings',
+  },
+  buildingCasaVasconcelos: {
+    path: '/assets/buildings/casa_familia_vasconcelos.png',
+    category: 'buildings',
+  },
+  buildingCasaFerraz: {
+    path: '/assets/buildings/casa_familia_ferraz.png',
+    category: 'buildings',
+  },
+  buildingCasaMoreira: {
+    path: '/assets/buildings/casa_familia_moreira.png',
+    category: 'buildings',
+  },
+  buildingCasaFernandes: {
+    path: '/assets/buildings/casa_familia_fernandes.png',
+    category: 'buildings',
+  },
+  interiorCasaFamilia: {
+    path: '/assets/interiors/interior_casa_familia.jpg',
+    category: 'buildings',
+    frameWidth: 1920,
+    frameHeight: 1080,
   },
 } as const satisfies Record<string, AssetManifestEntry>;
 

@@ -126,6 +126,8 @@ const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   gear_shadow_emerald_amulet: 'accAmuletoEsmeralda',
   gear_occult_amulet: 'accAmuletoEsmeralda',
   engagement_amulet: 'accAmuletoEsmeralda',
+  seed_tree_common: 'itemSeedTreeCommon',
+  seed_tree_fruit: 'itemSeedTreeFruit',
 };
 
 const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
