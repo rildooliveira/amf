@@ -2304,8 +2304,8 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
     ['food_torta_frutas', 'flower_lavanda_cinza', 'honey_wild'],
     'Professora das crianças de Cinzaverde · Família Nogueira',
     'Cinzaverde schoolteacher · Nogueira Family',
-    'Ensina Pedrinho, Bia e Matheus Henrique com carinho e acredita que a educação dissipa qualquer medo da Bruma.',
-    'Teaches Pedrinho, Bia, and Matheus Henrique with patience and believes curiosity dispels every fear of the Mist.'
+    'Ensina João Pedro, Bia e Matheus Henrique com carinho e acredita que a educação dissipa qualquer medo da Bruma.',
+    'Teaches João Pedro, Bia, and Matheus Henrique with patience and believes curiosity dispels every fear of the Mist.'
   ),
   gabriel_nogueira: createStandardNpcRecord(
     'gabriel_nogueira',
@@ -2342,10 +2342,10 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
   pedrinho_vasconcelos: createStandardNpcRecord(
     'pedrinho_vasconcelos',
     ['forage_apple', 'food_maca_mel', 'food_torta_frutas'],
-    'Garoto curioso de 8 anos · Família Vasconcelos',
-    'Curious 8-year-old boy · Vasconcelos Family',
-    'Corre ao redor da fonte da Praça Central à tarde imaginando aventuras épicas pelas Minas e pela Fazenda.',
-    'Races around Central Square’s fountain each afternoon imagining grand adventures through the Mines and Farm.'
+    'Fã de fliperama de 8 anos · Família Vasconcelos',
+    '8-year-old arcade fan · Vasconcelos Family',
+    'Corre entre a fonte da Praça Central e o Fliperama à tarde imaginando recordes épicos e aventuras pelas Minas.',
+    'Races between Central Square’s fountain and the Arcade each afternoon chasing high scores and imagining adventures in the Mines.'
   ),
   tereza_ferraz: createStandardNpcRecord(
     'tereza_ferraz',

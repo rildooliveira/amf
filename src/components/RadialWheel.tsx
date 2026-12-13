@@ -113,7 +113,8 @@ export function RadialWheel({
                   fill={isHovered ? '#D9B45B' : '#EFE4CE'}
                   opacity={isHovered ? 1 : 0.45}
                   fontSize="8"
-                  fontFamily="'Pixelify Sans', monospace"
+                  fontWeight="700"
+                  fontFamily="'Inter', 'Segoe UI', system-ui, sans-serif"
                 >
                   {idx + 1}
                 </text>
@@ -143,7 +144,7 @@ export function RadialWheel({
                     fill={slot.quantity > 0 ? '#EFE4CE' : '#9E2A2B'}
                     fontSize="9"
                     fontWeight="700"
-                    fontFamily="'Pixelify Sans', monospace"
+                    fontFamily="'Inter', 'Segoe UI', system-ui, sans-serif"
                   >
                     {slot.quantity}
                   </text>

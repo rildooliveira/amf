@@ -8,7 +8,8 @@ export type PlayerActionTool =
   | 'axe'
   | 'iron_pickaxe'
   | 'rusty_sword'
-  | 'fishing_rod';
+  | 'fishing_rod'
+  | 'unarmed';
 
 export type GroundSurfaceKind = 'grass' | 'soil' | 'stone' | 'wood' | 'sand';
 
@@ -151,14 +152,21 @@ export class Player {
     impactY?: number
   ): void {
     this.actionTool = tool;
-    this.actionDuration = tool === 'watering_can' ? 0.34 : tool === 'fishing_rod' ? 0.3 : 0.28;
+    this.actionDuration =
+      tool === 'watering_can'
+        ? 0.34
+        : tool === 'fishing_rod'
+        ? 0.3
+        : tool === 'unarmed'
+        ? 0.18
+        : 0.28;
     this.actionTimer = this.actionDuration;
     this.actionFacing = this.facing;
     this.waterDropCooldown = 0;
 
     const dirVec = this.getDirectionVector(this.facing);
-    const fx = impactX ?? this.x + dirVec.x * 22;
-    const fy = impactY ?? this.y - 6 + dirVec.y * 18;
+    const fx = impactX ?? this.x + dirVec.x * (tool === 'unarmed' ? 16 : 22);
+    const fy = impactY ?? this.y - 6 + dirVec.y * (tool === 'unarmed' ? 14 : 18);
 
     if (tool === 'hoe') {
       // Earth clods (#4A3528, #604534) & cream soil dust (#EFE4CE)
@@ -178,6 +186,9 @@ export class Player {
     } else if (tool === 'fishing_rod') {
       // Mist & water cast flecks
       this.spawnActionBurst(fx, fy - 8, ['#A8E8FF', '#EFE4CE', '#3FE0A0'], 6, 36, 95);
+    } else if (tool === 'unarmed') {
+      // Discreet short-range unarmed impact puff
+      this.spawnActionBurst(fx, fy - 6, ['#EFE4CE', '#D6C7B2'], 4, 28, 60);
     }
   }
 
@@ -193,7 +204,7 @@ export class Player {
     const p = this.getActionProgress();
     // Quick snap forward peaking around 40% of the animation, easing smoothly back
     const impulse = Math.sin(Math.pow(p, 0.72) * Math.PI);
-    const dist = this.actionTool === 'rusty_sword' ? 5.5 : 3.8;
+    const dist = this.actionTool === 'rusty_sword' ? 5.5 : this.actionTool === 'unarmed' ? 3.2 : 3.8;
     const vec = this.getDirectionVector(this.actionFacing);
     return {
       x: vec.x * impulse * dist,

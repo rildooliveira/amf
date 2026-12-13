@@ -5565,8 +5565,8 @@ export function buildFamilyResidentDialogue(
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'Olá, {name}! Que bom ver alguém jovem cuidando da terra com tanto carinho. O Pedrinho, a Bia e o Matheus Henrique sempre falam da sua fazenda na sala de aula!',
-          en: 'Hello, {name}! How lovely seeing someone care for the land so thoughtfully. Pedrinho, Bia, and Matheus Henrique talk about your farm in class all the time!',
+          'pt-BR': 'Olá, {name}! Que bom ver alguém jovem cuidando da terra com tanto carinho. O João Pedro, a Bia e o Matheus Henrique sempre falam da sua fazenda na sala de aula!',
+          en: 'Hello, {name}! How lovely seeing someone care for the land so thoughtfully. João Pedro, Bia, and Matheus Henrique talk about your farm in class all the time!',
         },
       },
       {
@@ -5626,8 +5626,8 @@ export function buildFamilyResidentDialogue(
       {
         expression: 'neutral',
         text: {
-          'pt-BR': 'O Vitor anda meio tenso com os livros fiscais ultimamente... ainda bem que o Pedrinho enche o Largo do Relógio de risadas toda tarde!',
-          en: 'Vitor has been rather tense over municipal ledgers lately... thankfully Pedrinho fills Clock Square with laughter every afternoon!',
+          'pt-BR': 'O Vitor anda meio tenso com os livros fiscais ultimamente... ainda bem que o João Pedro enche o Largo do Relógio de risadas toda tarde!',
+          en: 'Vitor has been rather tense over municipal ledgers lately... thankfully João Pedro fills Clock Square with laughter every afternoon!',
         },
       },
     ],
@@ -5657,15 +5657,15 @@ export function buildFamilyResidentDialogue(
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'Oi, {name}!! Você já viu um slime gigante lá nas minas?! Minha irmã Isabela disse que eles brilham no escuro!',
-          en: 'Hi, {name}!! Have you seen a giant slime in the mines?! My sister Isabela says they glow in the dark!',
+          'pt-BR': 'Oi, {name}!! Você já bateu meu recorde no Fliperama "Pixel & Vapor" ou viu um slime brilhante nas minas?!',
+          en: 'Hi, {name}!! Have you beaten my high score at the "Pixel & Steam" Arcade or spotted a glowing slime in the mines?!',
         },
       },
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'A professora Ester passou tarefa sobre plantas hoje! Posso ir visitar sua fazenda qualquer dia?!',
-          en: 'Teacher Ester gave us homework about plants today! Can I visit your farm sometime?!',
+          'pt-BR': 'A professora Ester passou tarefa sobre plantas hoje, mas depois quero ganhar uma pelúcia nova na máquina de garra! Posso visitar sua fazenda qualquer dia?!',
+          en: 'Teacher Ester gave us homework about plants today, and after that I want to win a new plushie from the claw machine! Can I visit your farm sometime?!',
         },
       },
     ],

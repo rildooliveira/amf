@@ -1,4 +1,9 @@
-import { AssetKey, AssetManager } from '../assetManager';
+import {
+  AssetKey,
+  AssetManager,
+  getBuildingVariantKey,
+  getInteriorVariantKey,
+} from '../assetManager';
 import { getBlueprintById } from '../data/blueprints';
 import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
 import { MUSEUM_DONATIONS_CATALOG } from '../data/museum';
@@ -28,6 +33,7 @@ import {
   CraftingStationSnapshot,
   Direction,
   GameState,
+  MapId,
   PALETTE,
   PlacedHousePlushie,
   PlacedSprinkler,
@@ -283,9 +289,13 @@ export class Renderer {
         if (tile === TileType.DarkForestFloor) {
           this.drawForestFloorTile(g, x, y, seed);
         } else if (tile === TileType.Grass || tile === TileType.GrassWild) {
-          this.drawGrassTile(g, x, y, seed, tile === TileType.GrassWild);
+          this.drawGrassTile(g, x, y, seed, tile === TileType.GrassWild, map, c, r);
         } else if (tile === TileType.Cobblestone) {
           this.drawCobblestoneTile(g, x, y, seed, map, c, r);
+        } else if (tile === TileType.Sidewalk) {
+          this.drawSidewalkTile(g, x, y, seed, map, c, r);
+        } else if (tile === TileType.DirtTrail) {
+          this.drawDirtTrailTile(g, x, y, seed, map, c, r);
         } else if (tile === TileType.Soil) {
           this.drawSoilTile(g, x, y, seed, map, c, r);
         } else if (tile === TileType.WoodFloor) {
@@ -764,13 +774,49 @@ export class Renderer {
     }
   }
 
+  private drawSeamlessMacroTile(
+    g: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    x: number,
+    y: number,
+    c: number,
+    r: number,
+    span = 2
+  ): void {
+    const subW = img.naturalWidth / span;
+    const subH = img.naturalHeight / span;
+    const sx = ((c % span) + span) % span * subW;
+    const sy = ((r % span) + span) % span * subH;
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, sx, sy, subW, subH, x, y, 32, 32);
+    g.restore();
+  }
+
   private drawGrassTile(
     g: CanvasRenderingContext2D,
     x: number,
     y: number,
     seed: number,
-    isWild: boolean
+    isWild: boolean,
+    map?: GameMap,
+    c = 0,
+    r = 0
   ): void {
+    const isTownMap = map?.id === 'square' || map?.id === 'church' || map?.id === 'gym';
+    const villageGrassImg = isTownMap ? this.assets.getImage('tileGramadoVila') : null;
+    if (villageGrassImg && villageGrassImg.naturalWidth > 0) {
+      this.drawSeamlessMacroTile(g, villageGrassImg, x, y, c, r, 2);
+      if (isWild && seed > 0.65) {
+        const fx = x + Math.floor((seed * 71) % 20) + 5;
+        const fy = y + Math.floor((seed * 89) % 20) + 5;
+        g.fillStyle = seed > 0.84 ? PALETTE.uiGold : '#EFE4CE';
+        g.fillRect(fx, fy, 2, 2);
+      }
+      return;
+    }
+
     g.fillStyle = PALETTE.grass;
     g.fillRect(x, y, 32, 32);
 
@@ -807,24 +853,20 @@ export class Renderer {
       g.fillStyle = PALETTE.grassDark;
       g.fillRect(fx - 1, fy + 1, 5, 2);
       if (seed > 0.88) {
-        // Cream meadow daisy with golden center
         g.fillStyle = PALETTE.uiText;
         g.fillRect(fx, fy - 1, 3, 3);
         g.fillStyle = PALETTE.uiGold;
         g.fillRect(fx + 1, fy, 1, 1);
       } else if (seed > 0.76) {
-        // Golden buttercup duo
         g.fillStyle = PALETTE.uiGold;
         g.fillRect(fx, fy, 2, 2);
         g.fillRect(fx + 5, fy + 3, 2, 2);
       } else if (seed > 0.64) {
-        // Dusk lavender / mist blossom
         g.fillStyle = '#9C8CC4';
         g.fillRect(fx, fy, 2, 2);
         g.fillStyle = PALETTE.uiText;
         g.fillRect(fx + 1, fy, 1, 1);
       } else if (isWild && seed < 0.24) {
-        // Terracotta berry-flower bud
         g.fillStyle = '#C4684B';
         g.fillRect(fx, fy, 2, 2);
         g.fillStyle = PALETTE.uiGold;
@@ -842,32 +884,36 @@ export class Renderer {
     c: number,
     r: number
   ): void {
-    // Base mortar
-    g.fillStyle = PALETTE.stoneDark;
-    g.fillRect(x, y, 32, 32);
-
-    // Hand-laid 3x2 stone pattern with deterministic subtle variation
-    const stones = [
-      { ox: 1, oy: 1, w: 9, h: 13 },
-      { ox: 12, oy: 1, w: 10, h: 13 },
-      { ox: 24, oy: 1, w: 7, h: 13 },
-      { ox: 1, oy: 16, w: 13, h: 14 },
-      { ox: 16, oy: 16, w: 15, h: 14 },
-    ];
-
-    for (let i = 0; i < stones.length; i++) {
-      const s = stones[i];
-      const shadeShift = ((Math.floor(seed * 100) + i * 17) % 3);
-      g.fillStyle = shadeShift === 0 ? PALETTE.stone : shadeShift === 1 ? '#3C4452' : '#323845';
-      g.fillRect(x + s.ox, y + s.oy, s.w, s.h);
-      // Top-left bevel highlight
-      g.fillStyle = PALETTE.stoneLight;
-      g.fillRect(x + s.ox + 1, y + s.oy + 1, s.w - 3, 1);
-      g.fillRect(x + s.ox + 1, y + s.oy + 1, 1, s.h - 4);
-      // Corner rounding notch
+    const isTownMap = map.id === 'square' || map.id === 'church' || map.id === 'gym';
+    const warmStoneImg = isTownMap ? this.assets.getImage('tileRuaPedraQuente') : null;
+    if (warmStoneImg && warmStoneImg.naturalWidth > 0) {
+      this.drawSeamlessMacroTile(g, warmStoneImg, x, y, c, r, 2);
+    } else {
+      // Base mortar
       g.fillStyle = PALETTE.stoneDark;
-      g.fillRect(x + s.ox, y + s.oy, 1, 1);
-      g.fillRect(x + s.ox + s.w - 1, y + s.oy + s.h - 1, 1, 1);
+      g.fillRect(x, y, 32, 32);
+
+      // Hand-laid 3x2 stone pattern with deterministic subtle variation
+      const stones = [
+        { ox: 1, oy: 1, w: 9, h: 13 },
+        { ox: 12, oy: 1, w: 10, h: 13 },
+        { ox: 24, oy: 1, w: 7, h: 13 },
+        { ox: 1, oy: 16, w: 13, h: 14 },
+        { ox: 16, oy: 16, w: 15, h: 14 },
+      ];
+
+      for (let i = 0; i < stones.length; i++) {
+        const s = stones[i];
+        const shadeShift = (Math.floor(seed * 100) + i * 17) % 3;
+        g.fillStyle = shadeShift === 0 ? PALETTE.stone : shadeShift === 1 ? '#3C4452' : '#323845';
+        g.fillRect(x + s.ox, y + s.oy, s.w, s.h);
+        g.fillStyle = PALETTE.stoneLight;
+        g.fillRect(x + s.ox + 1, y + s.oy + 1, s.w - 3, 1);
+        g.fillRect(x + s.ox + 1, y + s.oy + 1, 1, s.h - 4);
+        g.fillStyle = PALETTE.stoneDark;
+        g.fillRect(x + s.ox, y + s.oy, 1, 1);
+        g.fillRect(x + s.ox + s.w - 1, y + s.oy + s.h - 1, 1, 1);
+      }
     }
 
     // Soft grass edging where cobblestone borders grass
@@ -877,27 +923,84 @@ export class Renderer {
       return t === TileType.Grass || t === TileType.GrassWild;
     };
 
-    g.fillStyle = PALETTE.grassDark;
+    g.fillStyle = 'rgba(42, 68, 45, 0.55)';
     if (isGrass(c, r - 1)) {
       g.fillRect(x, y, 32, 2);
-      g.fillStyle = PALETTE.grass;
-      g.fillRect(x + 3, y, 5, 3);
-      g.fillRect(x + 19, y, 6, 2);
     }
-    g.fillStyle = PALETTE.grassDark;
     if (isGrass(c, r + 1)) {
       g.fillRect(x, y + 30, 32, 2);
-      g.fillStyle = PALETTE.grass;
-      g.fillRect(x + 7, y + 29, 6, 3);
-      g.fillRect(x + 22, y + 30, 5, 2);
     }
-    g.fillStyle = PALETTE.grassDark;
     if (isGrass(c - 1, r)) {
       g.fillRect(x, y, 2, 32);
     }
     if (isGrass(c + 1, r)) {
       g.fillRect(x + 30, y, 2, 32);
     }
+  }
+
+  private drawSidewalkTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    map: GameMap,
+    c: number,
+    r: number
+  ): void {
+    const sidewalkImg = this.assets.getImage('tileCalcadaMeioFio');
+    if (sidewalkImg && sidewalkImg.naturalWidth > 0) {
+      this.drawSeamlessMacroTile(g, sidewalkImg, x, y, c, r, 2);
+    } else {
+      g.fillStyle = '#B8A890';
+      g.fillRect(x, y, 32, 32);
+      g.fillStyle = seed > 0.5 ? '#C6B79F' : '#AE9E87';
+      g.fillRect(x + 1, y + 1, 14, 14);
+      g.fillRect(x + 17, y + 1, 14, 14);
+      g.fillRect(x + 1, y + 17, 14, 14);
+      g.fillRect(x + 17, y + 17, 14, 14);
+    }
+    // Crisp stone curb edge where sidewalk meets lower cobblestone street
+    if (r + 1 < map.rows && map.tiles[r + 1][c] === TileType.Cobblestone) {
+      g.fillStyle = 'rgba(239, 228, 206, 0.5)';
+      g.fillRect(x, y + 29, 32, 1);
+      g.fillStyle = 'rgba(34, 28, 24, 0.55)';
+      g.fillRect(x, y + 30, 32, 2);
+    }
+  }
+
+  private drawDirtTrailTile(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    seed: number,
+    map: GameMap,
+    c: number,
+    r: number
+  ): void {
+    const dirtImg = this.assets.getImage('tileTrilhaTerra');
+    if (dirtImg && dirtImg.naturalWidth > 0) {
+      this.drawSeamlessMacroTile(g, dirtImg, x, y, c, r, 2);
+    } else {
+      g.fillStyle = '#8F6C49';
+      g.fillRect(x, y, 32, 32);
+      g.fillStyle = '#7D5D3E';
+      const px = Math.floor((seed * 73) % 18);
+      const py = Math.floor((seed * 41) % 18);
+      g.fillRect(x + px, y + py, 10, 4);
+      g.fillStyle = '#A37E59';
+      g.fillRect(x + ((px + 12) % 22), y + ((py + 10) % 22), 7, 3);
+    }
+    // Subtle feathered grass transition along dirt trail borders
+    const isGrass = (nc: number, nr: number) => {
+      if (nc < 0 || nc >= map.cols || nr < 0 || nr >= map.rows) return false;
+      const t = map.tiles[nr][nc];
+      return t === TileType.Grass || t === TileType.GrassWild;
+    };
+    g.fillStyle = 'rgba(56, 89, 58, 0.45)';
+    if (isGrass(c, r - 1)) g.fillRect(x, y, 32, 2);
+    if (isGrass(c, r + 1)) g.fillRect(x, y + 30, 32, 2);
+    if (isGrass(c - 1, r)) g.fillRect(x, y, 2, 32);
+    if (isGrass(c + 1, r)) g.fillRect(x + 30, y, 2, 32);
   }
 
   private drawSoilTile(
@@ -1171,16 +1274,22 @@ export class Renderer {
     ctx.fillStyle = PALETTE.night;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
-    // 2. Draw dedicated 16:9 pixel-art interior background centered at 1:1 ratio OR HD scenarios OR baked ground
+    // 2. Draw dedicated 16:9 interior background (with automatic Lv.1 / Lv.2 / Lv.3 HD visual evolution!)
     const activeInteriorDef = isIndoor ? getInteriorDefinition(map.id) : null;
-    const isUpgradedHouse = map.id === 'house' && Boolean(stage11b2?.houseUpgraded);
-    const interiorBgImg = isUpgradedHouse
-      ? this.assets.getImage('interiorCasaUpgrade')
-      : activeInteriorDef
-      ? this.assets.getImage(activeInteriorDef.bgAssetKey)
+    const isUpgradedHouse =
+      map.id === 'house' &&
+      (Boolean(stage11b2?.houseUpgraded) || (this.currentBuildingLevels?.house ?? 1) >= 2);
+    const interiorUpgradeLevel = this.getInteriorUpgradeLevel(
+      map.id,
+      this.currentBuildingLevels,
+      Boolean(stage11b2?.houseUpgraded)
+    );
+    const interiorBgImg = activeInteriorDef
+      ? this.getEvolvedInteriorImage(activeInteriorDef.bgAssetKey, interiorUpgradeLevel, map.id)
       : null;
     if (interiorBgImg && interiorBgImg.naturalWidth > 0) {
       const isHdPhotoInterior =
+        interiorBgImg.naturalWidth >= 1000 ||
         isUpgradedHouse ||
         map.id === 'interior_museum' ||
         map.id === 'interior_cult_hall' ||
@@ -3241,7 +3350,7 @@ export class Renderer {
     if (farming.floatingTexts.length === 0) return;
 
     ctx.save();
-    ctx.font = 'bold 26px "Pixelify Sans", system-ui, sans-serif';
+    ctx.font = '700 26px "Inter", "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -3749,46 +3858,38 @@ export class Renderer {
         );
         break;
       case 'taberna':
-        this.drawHdBuildingProp(ctx, 'buildingTaberna', prop.x, prop.y, prop.w, prop.h);
+        this.drawHdBuildingProp(
+          ctx,
+          'buildingTaberna',
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h,
+          this.currentBuildingLevels?.village_shops ?? 1
+        );
         break;
       case 'atelie':
-        this.drawHdBuildingProp(ctx, 'buildingAtelie', prop.x, prop.y, prop.w, prop.h);
+        this.drawHdBuildingProp(
+          ctx,
+          'buildingAtelie',
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h,
+          this.currentBuildingLevels?.village_shops ?? 1
+        );
         break;
       case 'estufa':
         this.drawHdBuildingProp(ctx, 'buildingEstufa', prop.x, prop.y, prop.w, prop.h);
         break;
       case 'galinheiro': {
         const coopLvl = this.currentBuildingLevels?.coop ?? 1;
-        this.drawHdBuildingProp(
-          ctx,
-          coopLvl >= 2 ? 'buildingGalinheiroNv2' : 'buildingGalinheiro',
-          prop.x,
-          prop.y,
-          prop.w,
-          prop.h
-        );
-        if (coopLvl >= 3) {
-          ctx.fillStyle = '#F2C94C';
-          ctx.fillRect(Math.round(prop.x + prop.w * 0.5 - 10), Math.round(prop.y + 4), 20, 4);
-          ctx.fillStyle = '#3FE0A0';
-          ctx.fillRect(Math.round(prop.x + prop.w * 0.5 - 3), Math.round(prop.y + 2), 6, 4);
-        }
+        this.drawHdBuildingProp(ctx, 'buildingGalinheiro', prop.x, prop.y, prop.w, prop.h, coopLvl);
         break;
       }
       case 'estabulo': {
         const barnLvl = this.currentBuildingLevels?.barn ?? 1;
-        this.drawHdBuildingProp(
-          ctx,
-          barnLvl >= 2 ? 'buildingBarnNv2' : 'buildingEstabulo',
-          prop.x,
-          prop.y,
-          prop.w,
-          prop.h
-        );
-        if (barnLvl >= 3) {
-          ctx.fillStyle = '#F2C94C';
-          ctx.fillRect(Math.round(prop.x + prop.w * 0.5 - 14), Math.round(prop.y + 4), 28, 4);
-        }
+        this.drawHdBuildingProp(ctx, 'buildingEstabulo', prop.x, prop.y, prop.w, prop.h, barnLvl);
         break;
       }
       case 'cripta-alistair':
@@ -3845,7 +3946,15 @@ export class Renderer {
         this.drawGamerTrophy(ctx, prop.x, prop.y, time);
         break;
       case 'clinica':
-        this.drawHdBuildingProp(ctx, 'buildingClinica', prop.x, prop.y, prop.w, prop.h);
+        this.drawHdBuildingProp(
+          ctx,
+          'buildingClinica',
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h,
+          this.currentBuildingLevels?.civic_buildings ?? 1
+        );
         break;
       case 'henrique':
         this.drawNpcSheetSprite(
@@ -4013,48 +4122,46 @@ export class Renderer {
         break;
       }
       case 'loja-pets':
-        this.drawHdBuildingProp(ctx, 'buildingLojaPets', prop.x, prop.y, prop.w, prop.h);
+        this.drawHdBuildingProp(
+          ctx,
+          'buildingLojaPets',
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h,
+          this.currentBuildingLevels?.village_shops ?? 1
+        );
         break;
       case 'oficina-engenheiro':
-        this.drawHdBuildingProp(ctx, 'buildingOficinaEngenheiro', prop.x, prop.y, prop.w, prop.h);
+        this.drawHdBuildingProp(
+          ctx,
+          'buildingOficinaEngenheiro',
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h,
+          this.currentBuildingLevels?.workshop ?? 1
+        );
         break;
       case 'pet-display-dog': {
         const cx = Math.round(prop.x + prop.w * 0.5);
         const by = Math.round(prop.y + prop.h - 4);
-        const bob = Math.sin(time * 4.2) * 1.4;
-        ctx.fillStyle = 'rgba(20, 24, 32, 0.36)';
-        ctx.beginPath();
-        ctx.ellipse(cx, by, 12, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const dogSheet = this.assets.getImage('animalCachorroSheet');
-        const dogImg = this.assets.getImage('animalCachorro');
-        if (dogSheet && dogSheet.naturalWidth > 0) {
-          const fw = Math.floor(dogSheet.naturalWidth / 4);
-          const fh = Math.floor(dogSheet.naturalHeight / 4);
-          const frame = Math.floor(time * 2.2) % 2;
-          AssetManager.drawCrisp(ctx, dogSheet, frame * fw, 0, fw, fh, cx - 18, Math.round(by - 32 + bob), 36, 36);
-        } else if (dogImg && dogImg.naturalWidth > 0) {
-          AssetManager.drawCrisp(ctx, dogImg, 0, 0, dogImg.naturalWidth, dogImg.naturalHeight, cx - 17, Math.round(by - 32 + bob), 34, 34);
+        if (!this.drawAnimatedAnimalSheet(ctx, 'animalCachorroSheet', cx, by, 0, 0, time, 36, { fallbackDir: 'down' })) {
+          const dogImg = this.assets.getImage('animalCachorro');
+          if (dogImg && dogImg.naturalWidth > 0) {
+            AssetManager.drawCrisp(ctx, dogImg, 0, 0, dogImg.naturalWidth, dogImg.naturalHeight, cx - 17, Math.round(by - 30), 34, 34);
+          }
         }
         break;
       }
       case 'pet-display-cat': {
         const cx = Math.round(prop.x + prop.w * 0.5);
         const by = Math.round(prop.y + prop.h - 4);
-        const bob = Math.sin(time * 3.6 + 1.1) * 1.2;
-        ctx.fillStyle = 'rgba(20, 24, 32, 0.36)';
-        ctx.beginPath();
-        ctx.ellipse(cx, by, 11, 3.8, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const catSheet = this.assets.getImage('animalGatoSheet');
-        const catImg = this.assets.getImage('animalGatoFazenda');
-        if (catSheet && catSheet.naturalWidth > 0) {
-          const fw = Math.floor(catSheet.naturalWidth / 4);
-          const fh = Math.floor(catSheet.naturalHeight / 4);
-          const frame = Math.floor(time * 2) % 2;
-          AssetManager.drawCrisp(ctx, catSheet, frame * fw, 0, fw, fh, cx - 17, Math.round(by - 30 + bob), 34, 34);
-        } else if (catImg && catImg.naturalWidth > 0) {
-          AssetManager.drawCrisp(ctx, catImg, 0, 0, catImg.naturalWidth, catImg.naturalHeight, cx - 16, Math.round(by - 30 + bob), 32, 32);
+        if (!this.drawAnimatedAnimalSheet(ctx, 'animalGatoSheet', cx, by, 0, 0, time + 0.5, 34, { fallbackDir: 'down' })) {
+          const catImg = this.assets.getImage('animalGatoFazenda');
+          if (catImg && catImg.naturalWidth > 0) {
+            AssetManager.drawCrisp(ctx, catImg, 0, 0, catImg.naturalWidth, catImg.naturalHeight, cx - 16, Math.round(by - 28), 32, 32);
+          }
         }
         break;
       }
@@ -4126,7 +4233,7 @@ export class Renderer {
         this.drawNpcSheetSprite(ctx, 'citizenIsabelaSheet', 'citizenIsabelaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
         break;
       case 'pedrinho_vasconcelos':
-        this.drawNpcSheetSprite(ctx, 'citizenMatheusHenriqueSheet', 'citizenMatheusHenriqueSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#4A7DB0');
+        this.drawNpcSheetSprite(ctx, 'joaoPedroSheet', 'joaoPedroSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
         break;
       case 'tereza_ferraz':
         this.drawNpcSheetSprite(ctx, 'helenaSheet', 'helenaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#8C6747');
@@ -4257,7 +4364,7 @@ export class Renderer {
               : this.currentLanguage === 'pt-BR'
               ? 'Estaleiro do Rio'
               : 'River Shipyard';
-          ctx.font = 'bold 6.5px "Press Start 2P", monospace';
+          ctx.font = '700 7.5px "Inter", "Segoe UI", system-ui, sans-serif';
           const tw = ctx.measureText(shortTitle).width;
           const padX = 5;
           const pillW = tw + padX * 2;
@@ -4281,21 +4388,11 @@ export class Renderer {
         const dy = Math.round(prop.y);
         const dw = Math.round(prop.w);
         const dh = Math.round(prop.h);
-        const shipyardImg = this.assets.getImage('buildingEstaleiroRio');
+        const shipyardLvl = this.currentBuildingLevels?.shipyard ?? 1;
+        const shipyardImg = this.getEvolvedBuildingImage('buildingEstaleiroRio', shipyardLvl);
         ctx.save();
         if (shipyardImg && shipyardImg.naturalWidth > 0) {
-          AssetManager.drawCrisp(
-            ctx,
-            shipyardImg,
-            0,
-            0,
-            shipyardImg.naturalWidth,
-            shipyardImg.naturalHeight,
-            dx - 18,
-            dy - 46,
-            dw + 36,
-            dh + 48
-          );
+          this.drawBuildingAsset(ctx, shipyardImg, dx - 18, dy - 46, dw + 36, dh + 48);
         } else {
           // Cedar River Shipyard boathouse + timber jetty + warm harbor lantern
           ctx.fillStyle = '#4B3220';
@@ -4378,7 +4475,183 @@ export class Renderer {
         }
         break;
       }
+      case 'urban-retaining-wall':
+        this.drawLivingCityProp(ctx, 'propMuroArrimoEscada', prop.x, prop.y, prop.w, prop.h, '#6F685E');
+        break;
+      case 'urban-wood-fence':
+        this.drawLivingCityProp(ctx, 'propCercaMadeira', prop.x, prop.y, prop.w, prop.h, '#7A5434');
+        break;
+      case 'urban-hedge':
+        this.drawLivingCityProp(ctx, 'propCercaVivaSebe', prop.x, prop.y, prop.w, prop.h, '#376840');
+        break;
+      case 'urban-flowerbed':
+        this.drawLivingCityProp(ctx, 'propCanteiroJardim', prop.x, prop.y, prop.w, prop.h, '#4B7D4E');
+        break;
+      case 'urban-mailbox':
+        this.drawLivingCityProp(ctx, 'propCaixaCorreioVila', prop.x, prop.y, prop.w, prop.h, '#6B4E3D');
+        break;
+      case 'urban-pergola':
+        this.drawLivingCityProp(ctx, 'propPergoladoBanco', prop.x, prop.y, prop.w, prop.h, '#6E4B32');
+        break;
+      case 'urban-crates':
+        this.drawLivingCityProp(ctx, 'propBarrisCaixotesComercio', prop.x, prop.y, prop.w, prop.h, '#875B36');
+        break;
+      case 'urban-fountain': {
+        this.drawLivingCityProp(ctx, 'propFonteCanteiroCentral', prop.x, prop.y, prop.w, prop.h, '#788492');
+        const shimmer = 0.32 + 0.22 * Math.sin(time * 4.2);
+        ctx.fillStyle = `rgba(148, 224, 245, ${shimmer.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h * 0.5, 11, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
     }
+  }
+
+  private getInteriorUpgradeLevel(
+    mapId: MapId,
+    levels: BuildingLevels | null | undefined,
+    houseUpgraded: boolean
+  ): number {
+    if (mapId === 'house') {
+      return Math.max(levels?.house ?? 1, houseUpgraded ? 2 : 1);
+    }
+    if (mapId === 'interior_engineer') {
+      return levels?.workshop ?? 1;
+    }
+    if (
+      mapId === 'interior_townhall' ||
+      mapId === 'interior_clinic' ||
+      mapId === 'interior_church' ||
+      mapId === 'interior_evangelical_church' ||
+      mapId === 'interior_gym' ||
+      mapId === 'interior_museum'
+    ) {
+      return levels?.civic_buildings ?? 1;
+    }
+    if (
+      mapId === 'interior_general' ||
+      mapId === 'interior_furniture' ||
+      mapId === 'interior_tailor' ||
+      mapId === 'interior_bakery' ||
+      mapId === 'interior_helena' ||
+      mapId === 'interior_tavern' ||
+      mapId === 'interior_arcade' ||
+      mapId === 'interior_atelier' ||
+      mapId === 'interior_salon' ||
+      mapId === 'interior_petshop' ||
+      mapId === 'interior_silas'
+    ) {
+      return levels?.village_shops ?? 1;
+    }
+    return 1;
+  }
+
+  private getEvolvedBuildingImage(baseKey: AssetKey, level = 1): HTMLImageElement | null {
+    if (level >= 3) {
+      const nv3 = this.assets.getImage(getBuildingVariantKey(baseKey, 3));
+      if (nv3 && nv3.naturalWidth > 0) return nv3;
+    }
+    if (level >= 2) {
+      const nv2 = this.assets.getImage(getBuildingVariantKey(baseKey, 2));
+      if (nv2 && nv2.naturalWidth > 0) return nv2;
+    }
+    return this.assets.getImage(baseKey);
+  }
+
+  private getEvolvedInteriorImage(
+    baseKey: AssetKey,
+    level = 1,
+    interiorMapId?: string
+  ): HTMLImageElement | null {
+    if (level >= 3) {
+      const nv3 = this.assets.getImage(getInteriorVariantKey(baseKey, 3, interiorMapId));
+      if (nv3 && nv3.naturalWidth > 0) return nv3;
+    }
+    if (level >= 2) {
+      const nv2 = this.assets.getImage(getInteriorVariantKey(baseKey, 2, interiorMapId));
+      if (nv2 && nv2.naturalWidth > 0) return nv2;
+    }
+    return this.assets.getImage(baseKey);
+  }
+
+  private drawBuildingAsset(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number
+  ): void {
+    ctx.save();
+    if (img.naturalWidth >= 512 || img.naturalHeight >= 512) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+    } else {
+      ctx.imageSmoothingEnabled = false;
+    }
+    ctx.drawImage(
+      img,
+      0,
+      0,
+      img.naturalWidth,
+      img.naturalHeight,
+      Math.round(dx),
+      Math.round(dy),
+      Math.round(dw),
+      Math.round(dh)
+    );
+    ctx.restore();
+  }
+
+  private drawLivingCityProp(
+    ctx: CanvasRenderingContext2D,
+    assetKey: AssetKey,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    fallbackColor: string
+  ): void {
+    const img = this.assets.getImage(assetKey);
+    const isSeatedGroundBasin =
+      assetKey === 'propFonteCanteiroCentral' || assetKey === 'propCanteiroJardim';
+    const baseY = Math.round(y + h - (isSeatedGroundBasin ? 3 : 4));
+
+    if (img && img.naturalWidth > 0) {
+      const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      let drawW = w;
+      let drawH = drawW / aspect;
+      if (drawH > h * 1.18) {
+        drawH = h * 1.18;
+        drawW = drawH * aspect;
+      }
+      // Align grounded shadow strictly to the visual base of the object (zero floating gap!)
+      const padSink = isSeatedGroundBasin ? Math.round(drawH * 0.1) : Math.round(drawH * 0.04);
+      const dx = Math.round(x + (w - drawW) * 0.5);
+      const dy = Math.round(baseY - drawH + padSink);
+      const shadowRx = Math.round(drawW * (isSeatedGroundBasin ? 0.4 : 0.43));
+      const shadowRy = Math.max(3.5, Math.round(drawH * (isSeatedGroundBasin ? 0.11 : 0.12)));
+
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.3)';
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x + w * 0.5), baseY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, dx, dy, Math.round(drawW), Math.round(drawH));
+      ctx.restore();
+      return;
+    }
+
+    ctx.fillStyle = 'rgba(20, 28, 38, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(Math.round(x + w * 0.5), baseY, w * 0.42, Math.max(4, h * 0.12), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = fallbackColor;
+    ctx.fillRect(Math.round(x + 4), Math.round(y + 8), Math.round(w - 8), Math.round(h - 12));
   }
 
   private drawHdBuildingProp(
@@ -4387,22 +4660,12 @@ export class Renderer {
     x: number,
     y: number,
     w: number,
-    h: number
+    h: number,
+    level = 1
   ): void {
-    const img = this.assets.getImage(assetKey);
+    const img = this.getEvolvedBuildingImage(assetKey, level);
     if (img && img.naturalWidth > 0) {
-      AssetManager.drawCrisp(
-        ctx,
-        img,
-        0,
-        0,
-        img.naturalWidth,
-        img.naturalHeight,
-        Math.round(x),
-        Math.round(y),
-        Math.round(w),
-        Math.round(h)
-      );
+      this.drawBuildingAsset(ctx, img, x, y, w, h);
       return;
     }
     ctx.fillStyle = PALETTE.stoneDark;
@@ -4469,14 +4732,15 @@ export class Renderer {
     ctx.ellipse(x + 28, y + 48, 26, 8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Real HD 4x4 Shadow Merchant spritesheet standing behind the clandestine counter!
+    // Real unified 1024x1024 4x4 Shadow Merchant spritesheet matching unified adult scale (58px)
     if (sheetImg && sheetImg.naturalWidth > 0) {
       const fw = Math.floor(sheetImg.naturalWidth / 4);
       const fh = Math.floor(sheetImg.naturalHeight / 4);
       const idleCol = Math.floor(time * 1.6) % 2 === 0 ? 0 : 1;
+      const drawSize = 58;
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheetImg, idleCol * fw, 0, fw, fh, Math.round(x + 2), Math.round(y - 12 + bob), 52, 52);
+      this.configureSpriteSmoothing(ctx, fw, drawSize);
+      ctx.drawImage(sheetImg, idleCol * fw, 0, fw, fh, Math.round(x - 1), Math.round(y - 16 + bob), drawSize, drawSize);
       ctx.restore();
     } else {
       ctx.fillStyle = '#151B26';
@@ -4599,33 +4863,13 @@ export class Renderer {
   ): void {
     const bodyH = 4 * WORLD.TILE_SIZE; // 128
     const houseLvl = this.currentBuildingLevels?.house ?? 1;
-    const houseImg =
-      (houseLvl >= 2 ? this.assets.getImage('buildingFarmhouseNv2') : null) ??
-      this.assets.getImage('buildingFarmhouse');
+    const houseImg = this.getEvolvedBuildingImage('buildingFarmhouse', houseLvl);
     if (houseImg) {
-      const drawW = houseLvl >= 2 ? 206 : 196;
-      const drawH = houseLvl >= 2 ? 206 : 196;
+      const drawW = houseLvl >= 3 ? 214 : houseLvl >= 2 ? 206 : 196;
+      const drawH = houseLvl >= 3 ? 214 : houseLvl >= 2 ? 206 : 196;
       const drawX = Math.round(x + (w - drawW) * 0.5);
       const drawY = Math.round(y + bodyH + 14 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
-        houseImg,
-        0,
-        0,
-        houseImg.naturalWidth,
-        houseImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
-      if (houseLvl >= 3) {
-        // Nv.3 Mansão do Vale: gilded ridge crest & warm veranda lanterns
-        ctx.fillStyle = '#F2C94C';
-        ctx.fillRect(Math.round(x + w * 0.5 - 16), Math.round(drawY + 26), 32, 4);
-        ctx.fillStyle = '#3FE0A0';
-        ctx.fillRect(Math.round(x + w * 0.5 - 4), Math.round(drawY + 22), 8, 6);
-      }
+      this.drawBuildingAsset(ctx, houseImg, drawX, drawY, drawW, drawH);
       return;
     }
 
@@ -4828,30 +5072,13 @@ export class Renderer {
     const pulse = 0.65 + 0.35 * Math.sin(time * 2.2);
 
     const barnLvl = this.currentBuildingLevels?.barn ?? 1;
-    const barnImg =
-      (barnLvl >= 2 ? this.assets.getImage('buildingBarnNv2') : null) ??
-      this.assets.getImage('buildingBarn');
+    const barnImg = this.getEvolvedBuildingImage('buildingBarn', barnLvl);
     if (barnImg) {
-      const drawW = barnLvl >= 2 ? 196 : 186;
-      const drawH = barnLvl >= 2 ? 196 : 186;
+      const drawW = barnLvl >= 3 ? 204 : barnLvl >= 2 ? 196 : 186;
+      const drawH = barnLvl >= 3 ? 204 : barnLvl >= 2 ? 196 : 186;
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 8 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
-        barnImg,
-        0,
-        0,
-        barnImg.naturalWidth,
-        barnImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
-      if (barnLvl >= 3) {
-        ctx.fillStyle = '#F2C94C';
-        ctx.fillRect(Math.round(cx - 14), Math.round(drawY + 24), 28, 4);
-      }
+      this.drawBuildingAsset(ctx, barnImg, drawX, drawY, drawW, drawH);
       // Subtle emerald runic glint under the ancient barn door
       ctx.fillStyle = `rgba(63, 224, 160, ${(0.24 + 0.22 * pulse).toFixed(2)})`;
       ctx.fillRect(Math.round(cx - 16), Math.round(y + h - 4), 32, 4);
@@ -5117,29 +5344,19 @@ export class Renderer {
       ctx.fill();
 
       const dir = npc?.dir ?? 'down';
-      // New Samira Drag Queen spritesheet has Row 1 = Right and Row 2 = Left
-      const swapSideRows = sheetKey === 'samiraSheet';
-      const row =
-        dir === 'left'
-          ? swapSideRows
-            ? 2
-            : 1
-          : dir === 'right'
-          ? swapSideRows
-            ? 1
-            : 2
-          : dir === 'up'
-          ? 3
-          : 0;
+      // Standard unified 4x4 spritesheet row order: 0=down, 1=left, 2=right, 3=up
+      const row = dir === 'left' ? 1 : dir === 'right' ? 2 : dir === 'up' ? 3 : 0;
       const frame = npc?.isMoving ? npc.animFrame % 4 : 0;
       const frameW = Math.floor(rawSheetImg.naturalWidth / 4);
       const frameH = Math.floor(rawSheetImg.naturalHeight / 4);
+      const destH = drawSize;
+      const destW = Math.round(destH * (frameW / Math.max(1, frameH)));
 
-      const drawX = Math.round(footX - drawSize * 0.5);
-      const drawY = Math.round(footY - drawSize + 3);
+      const drawX = Math.round(footX - destW * 0.5);
+      const drawY = Math.round(footY - destH + 3);
 
       ctx.save();
-      this.configureSpriteSmoothing(ctx, frameW, drawSize);
+      this.configureSpriteSmoothing(ctx, frameW, destW);
       ctx.drawImage(
         sheetSource,
         frame * frameW,
@@ -5148,8 +5365,8 @@ export class Renderer {
         frameH,
         drawX,
         drawY,
-        drawSize,
-        drawSize
+        destW,
+        destH
       );
       ctx.restore();
       return true;
@@ -5864,24 +6081,14 @@ export class Renderer {
     const cx = x + w * 0.5;
     const flicker = 0.92 + 0.08 * Math.sin(time * 2.6);
 
-    const townHallImg = this.assets.getImage('buildingTownHall');
+    const civicLvl = this.currentBuildingLevels?.civic_buildings ?? 1;
+    const townHallImg = this.getEvolvedBuildingImage('buildingTownHall', civicLvl);
     if (townHallImg) {
       const drawW = Math.round(w + 22);
       const drawH = Math.round(h + 44);
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 6 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
-        townHallImg,
-        0,
-        0,
-        townHallImg.naturalWidth,
-        townHallImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
+      this.drawBuildingAsset(ctx, townHallImg, drawX, drawY, drawW, drawH);
       return;
     }
 
@@ -6262,24 +6469,14 @@ export class Renderer {
     const cx = x + w * 0.5;
     const flicker = 0.92 + 0.08 * Math.sin(time * 3.4);
 
-    const bakeryImg = this.assets.getImage('buildingBakery');
+    const shopLvl = this.currentBuildingLevels?.village_shops ?? 1;
+    const bakeryImg = this.getEvolvedBuildingImage('buildingBakery', shopLvl);
     if (bakeryImg) {
       const drawW = 192;
       const drawH = 192;
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + h + 8 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
-        bakeryImg,
-        0,
-        0,
-        bakeryImg.naturalWidth,
-        bakeryImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
+      this.drawBuildingAsset(ctx, bakeryImg, drawX, drawY, drawW, drawH);
       if (restored) {
         // Warm golden restored-bakery garland lanterns
         for (const lx of [drawX + 34, drawX + 96, drawX + 158]) {
@@ -6827,25 +7024,15 @@ export class Renderer {
     y: number,
     time: number
   ): void {
-    const forgeImg = this.assets.getImage('buildingWeaponsForge');
+    const shopLvl = this.currentBuildingLevels?.village_shops ?? 1;
+    const forgeImg = this.getEvolvedBuildingImage('buildingWeaponsForge', shopLvl);
     if (forgeImg) {
       const cx = x + 34;
       const drawW = 114;
       const drawH = 114;
       const drawX = Math.round(cx - drawW * 0.5);
       const drawY = Math.round(y + 46 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
-        forgeImg,
-        0,
-        0,
-        forgeImg.naturalWidth,
-        forgeImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
+      this.drawBuildingAsset(ctx, forgeImg, drawX, drawY, drawW, drawH);
       // Warm forge chimney smoke & ember flicker
       const phase = (time * 0.75) % 1;
       ctx.fillStyle = `rgba(232, 168, 73, ${(0.22 + 0.1 * Math.sin(time * 6)).toFixed(2)})`;
@@ -7363,24 +7550,14 @@ export class Renderer {
     isTwilightOrNight: boolean,
     time: number
   ): void {
-    const churchImg = this.assets.getImage('buildingChurch');
+    const civicLvl = this.currentBuildingLevels?.civic_buildings ?? 1;
+    const churchImg = this.getEvolvedBuildingImage('buildingChurch', civicLvl);
     if (churchImg) {
       const drawW = 208;
       const drawH = 208;
       const drawX = Math.round(x + (w - drawW) * 0.5);
       const drawY = Math.round(y + h + 6 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
-        churchImg,
-        0,
-        0,
-        churchImg.naturalWidth,
-        churchImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
+      this.drawBuildingAsset(ctx, churchImg, drawX, drawY, drawW, drawH);
       if (isTwilightOrNight) {
         const glow = 0.22 + 0.08 * Math.sin(time * 2.4);
         const grad = ctx.createRadialGradient(
@@ -7606,24 +7783,14 @@ export class Renderer {
       tailor: 'buildingTailorShop',
       beach: 'buildingBeachShack',
     };
-    const shopImg = this.assets.getImage(assetKeyMap[kind]);
+    const shopLvl = this.currentBuildingLevels?.village_shops ?? 1;
+    const shopImg = this.getEvolvedBuildingImage(assetKeyMap[kind], shopLvl);
     if (shopImg) {
       const drawW = Math.max(146, Math.round(w + 22));
       const drawH = Math.max(146, Math.round(h + 38));
       const drawX = Math.round(x + (w - drawW) * 0.5);
       const drawY = Math.round(y + h + 6 - drawH);
-      AssetManager.drawCrisp(
-        ctx,
-        shopImg,
-        0,
-        0,
-        shopImg.naturalWidth,
-        shopImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
+      this.drawBuildingAsset(ctx, shopImg, drawX, drawY, drawW, drawH);
       return;
     }
 
@@ -7687,20 +7854,10 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const gymImg = this.assets.getImage('buildingGym');
+    const civicLvl = this.currentBuildingLevels?.civic_buildings ?? 1;
+    const gymImg = this.getEvolvedBuildingImage('buildingGym', civicLvl);
     if (gymImg) {
-      AssetManager.drawCrisp(
-        ctx,
-        gymImg,
-        0,
-        0,
-        gymImg.naturalWidth,
-        gymImg.naturalHeight,
-        Math.round(x),
-        Math.round(y),
-        Math.round(w),
-        Math.round(h)
-      );
+      this.drawBuildingAsset(ctx, gymImg, x, y, w, h);
       // Warm doorway lantern shimmer
       const pulse = 0.14 + Math.sin(time * 2.6) * 0.04;
       ctx.fillStyle = `rgba(232, 168, 73, ${pulse.toFixed(3)})`;
@@ -8213,7 +8370,7 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Stage 3A: Load ONE 100% Complete 4x4 Protagonist Spritesheet directly (zero separate head/wig!)
+    // Prefer unified 1024x1024 protagonist sheets for default male/female look while keeping full 30-variant hair customization
     const completeKey = getCompletePlayerSheetKey(player.appearance);
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
@@ -8221,9 +8378,13 @@ export class Renderer {
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
-    const sheetImg =
-      this.assets.getImage(completeKey) ??
-      this.assets.getImage(fallbackGenderKey);
+    const useUnifiedDefault =
+      player.appearance.hairColor === 'chestnut' &&
+      ((player.appearance.gender === 'male' && player.appearance.hairStyle === 'short') ||
+        (player.appearance.gender === 'female' && player.appearance.hairStyle === 'long'));
+    const sheetImg = useUnifiedDefault
+      ? this.assets.getImage(fallbackGenderKey) ?? this.assets.getImage(completeKey)
+      : this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
 
     const facingNorthAction =
       player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
@@ -8239,58 +8400,53 @@ export class Renderer {
     const gallopBob = isMounted && player.isMoving ? Math.round(Math.abs(Math.sin(time * 12)) * -2) : 0;
 
     if (isMounted) {
-      const horseSheet = this.assets.getImage('animalCavaloSheet');
-      const horseFallback = this.assets.getImage('animalCavalo');
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
-      ctx.beginPath();
-      ctx.ellipse(footX, footY + 1, 21, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (horseSheet && horseSheet.naturalWidth > 0) {
-        const fw = Math.floor(horseSheet.naturalWidth / 4);
-        const fh = Math.floor(horseSheet.naturalHeight / 4);
-        const hRow =
-          player.facing === 'west'
-            ? 1
-            : player.facing === 'east'
-            ? 2
-            : player.facing === 'north'
-            ? 3
-            : 0;
-        const hCol = player.isMoving ? Math.floor(time * 10) % 4 : 0;
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(
-          horseSheet,
-          hCol * fw,
-          hRow * fh,
-          fw,
-          fh,
-          Math.round(footX - 33),
-          Math.round(footY - 56),
-          66,
-          60
-        );
-        ctx.restore();
-      } else if (horseFallback && horseFallback.naturalWidth > 0) {
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.translate(footX, footY + gallopBob);
-        if (player.facing === 'west') {
-          ctx.scale(-1, 1);
+      const mountDir: 'down' | 'left' | 'right' | 'up' =
+        player.facing === 'west'
+          ? 'left'
+          : player.facing === 'east'
+          ? 'right'
+          : player.facing === 'north'
+          ? 'up'
+          : 'down';
+      const hvx = player.isMoving ? (mountDir === 'left' ? -1 : mountDir === 'right' ? 1 : 0) : 0;
+      const hvy = player.isMoving ? (mountDir === 'up' ? -1 : mountDir === 'down' ? 1 : 0) : 0;
+      const drewHorse = this.drawAnimatedAnimalSheet(
+        ctx,
+        'animalCavaloSheet',
+        footX,
+        footY,
+        hvx,
+        hvy,
+        time,
+        64,
+        { fallbackDir: mountDir, walkFps: 9, shadowRx: 21, shadowRy: 6 }
+      );
+      if (!drewHorse) {
+        const horseFallback = this.assets.getImage('animalCavalo');
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
+        ctx.beginPath();
+        ctx.ellipse(footX, footY, 21, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (horseFallback && horseFallback.naturalWidth > 0) {
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.translate(footX, footY + gallopBob);
+          if (player.facing === 'west') {
+            ctx.scale(-1, 1);
+          }
+          ctx.drawImage(
+            horseFallback,
+            0,
+            0,
+            horseFallback.naturalWidth,
+            horseFallback.naturalHeight,
+            -30,
+            -52,
+            60,
+            56
+          );
+          ctx.restore();
         }
-        ctx.drawImage(
-          horseFallback,
-          0,
-          0,
-          horseFallback.naturalWidth,
-          horseFallback.naturalHeight,
-          -30,
-          -52,
-          60,
-          56
-        );
-        ctx.restore();
       }
     }
 
@@ -8357,7 +8513,7 @@ export class Renderer {
         ctx.fillRect(Math.round(footX + saddleShiftX - 5), saddleSeatY - 2, 10, 2);
 
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        this.configureSpriteSmoothing(ctx, frameW, dstSeatedH);
         ctx.drawImage(
           customSheet,
           col * frameW,
@@ -8746,6 +8902,30 @@ export class Renderer {
   }
 
   /**
+   * Returns true ONLY when the active hotbar item is an actual held tool or weapon.
+   * Empty slots (null/undefined), food, seeds, gifts, and materials render ZERO tool/weapon in hand.
+   */
+  private isVisualHandToolOrWeapon(item: ItemId | null | undefined): boolean {
+    if (!item) return false;
+    return (
+      item === 'rusty_sword' ||
+      item === 'gear_forest_bow' ||
+      item === 'gear_shadow_blade' ||
+      item === 'gear_solar_sword' ||
+      item === 'gear_sword_mist' ||
+      item === 'gear_mist_staff' ||
+      item === 'gear_war_hammer' ||
+      item === 'gear_sword_iron' ||
+      item === 'hoe' ||
+      item === 'axe' ||
+      item === 'iron_pickaxe' ||
+      item === 'watering_can' ||
+      item === 'fishing_rod_basic' ||
+      item === 'fishing_rod_fiber'
+    );
+  }
+
+  /**
    * Draws ONLY the active hotbar weapon/tool held in the player's hand while idle/walking,
    * aligned strictly to the character's 4 facing directions (south, north, east, west).
    */
@@ -8756,7 +8936,7 @@ export class Renderer {
     footY: number
   ): void {
     const item = this.currentEquippedItemId;
-    if (!item || player.isSeatedOnBench) return;
+    if (!item || !this.isVisualHandToolOrWeapon(item) || player.isSeatedOnBench) return;
     const lvMap = this.currentToolLevels;
 
     let key: AssetKey | null = null;
@@ -8884,10 +9064,12 @@ export class Renderer {
     footY: number
   ): void {
     const tool = player.actionTool;
-    if (!tool || player.actionTimer <= 0) return;
+    if (!tool || tool === 'unarmed' || player.actionTimer <= 0) return;
 
-    // Ensure the swinging tool matches the currently active hotbar item (never render stale weapon after switching slots!)
+    // Ensure the swinging tool strictly matches a real tool/weapon currently in the active hotbar slot
+    // (never render any tool or weapon when hands are empty or holding food/seeds/gifts!)
     const activeHand = this.currentEquippedItemId;
+    if (!activeHand || !this.isVisualHandToolOrWeapon(activeHand)) return;
     if (tool === 'hoe' && activeHand !== 'hoe') return;
     if (tool === 'axe' && activeHand !== 'axe') return;
     if (tool === 'iron_pickaxe' && activeHand !== 'iron_pickaxe') return;
@@ -9507,7 +9689,7 @@ export class Renderer {
     label: string
   ): void {
     ctx.save();
-    ctx.font = 'bold 24px "Pixelify Sans", system-ui, sans-serif';
+    ctx.font = '700 24px "Inter", "Segoe UI", system-ui, sans-serif';
     const textW = Math.ceil(ctx.measureText(label).width);
     const padX = 18;
     const boxW = textW + padX * 2;
@@ -9535,7 +9717,7 @@ export class Renderer {
     label: string
   ): void {
     ctx.save();
-    ctx.font = 'bold 25px "Pixelify Sans", system-ui, sans-serif';
+    ctx.font = '700 25px "Inter", "Segoe UI", system-ui, sans-serif';
     const textW = Math.ceil(ctx.measureText(label).width);
     const padX = 20;
     const boxW = textW + padX * 2;
@@ -9619,7 +9801,7 @@ export class Renderer {
     ctx.fillRect(SAFE_X + SAFE_W - 2, SAFE_Y + SAFE_H - b, 2, b);
 
     // Bottom-center safe area measurement tag inside the guide
-    ctx.font = 'bold 8px "Pixelify Sans", monospace';
+    ctx.font = '700 8px "Inter", "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = PALETTE.uiBg;
     ctx.fillRect(WIDTH / 2 - 64, SAFE_Y + SAFE_H - 13, 128, 11);
     ctx.fillStyle = PALETTE.uiGold;
@@ -10689,6 +10871,28 @@ export class Renderer {
     ctx.save();
     ctx.translate(Math.round(slash.x), Math.round(slash.y - 10));
 
+    if (slash.style === 'punch') {
+      // Discreet short-range unarmed impact puff & tiny radial shock ring (zero weapon trail)
+      const r = 4 + progress * 11;
+      ctx.strokeStyle = `rgba(239, 228, 206, ${(alpha * 0.72).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 245, 224, ${(alpha * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      for (let i = -1; i <= 1; i++) {
+        const a = angle + i * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r * 0.6), Math.sin(a) * (r * 0.6));
+        ctx.lineTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4));
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
     if (slash.style === 'hammer') {
       // Heavy War Hammer 360-degree golden-amber stun shockwave ring
       const radius = 16 + progress * 44;
@@ -11543,7 +11747,8 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const apothImg = this.assets.getImage('buildingApothecary');
+    const shopLvl = this.currentBuildingLevels?.village_shops ?? 1;
+    const apothImg = this.getEvolvedBuildingImage('buildingApothecary', shopLvl);
     if (apothImg) {
       const drawW = Math.max(146, Math.round(w + 22));
       const drawH = Math.max(146, Math.round(h + 36));
@@ -11551,18 +11756,7 @@ export class Renderer {
       const drawY = Math.round(y + h + 6 - drawH);
       ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
       ctx.fillRect(drawX + 14, drawY + drawH - 3, drawW - 28, 2);
-      AssetManager.drawCrisp(
-        ctx,
-        apothImg,
-        0,
-        0,
-        apothImg.naturalWidth,
-        apothImg.naturalHeight,
-        drawX,
-        drawY,
-        drawW,
-        drawH
-      );
+      this.drawBuildingAsset(ctx, apothImg, drawX, drawY, drawW, drawH);
       const pulse = 0.14 + 0.06 * Math.sin(time * 2.5);
       ctx.fillStyle = `rgba(63, 224, 160, ${pulse.toFixed(3)})`;
       ctx.beginPath();
@@ -12885,14 +13079,34 @@ export class Renderer {
     }
 
     const drawSize = Math.round(hostile.size * 1.12);
-    if (sheetImg && sheetImg.naturalWidth > 0) {
+    if (!isSpecter && hostile.sheetAssetKey === 'animalJacareSheet') {
+      const drewAlligator = this.drawAnimatedAnimalSheet(
+        ctx,
+        'animalJacareSheet',
+        footX,
+        footY,
+        hostile.isMoving ? hostile.vx : 0,
+        hostile.isMoving ? hostile.vy : 0,
+        time + hostile.homeX * 0.01,
+        drawSize,
+        {
+          fallbackDir: hostile.dir,
+          skipShadow: true,
+          filter: hostile.hitFlashTimer > 0 ? 'brightness(2.2) saturate(0.4)' : undefined,
+        }
+      );
+      if (!drewAlligator) {
+        ctx.fillStyle = '#3E6B48';
+        ctx.fillRect(footX - 14, footY - 32, 28, 28);
+      }
+    } else if (sheetImg && sheetImg.naturalWidth > 0) {
       const fw = Math.floor(sheetImg.naturalWidth / 4);
       const fh = Math.floor(sheetImg.naturalHeight / 4);
       const row =
         hostile.dir === 'left' ? 1 : hostile.dir === 'right' ? 2 : hostile.dir === 'up' ? 3 : 0;
-      const col = hostile.animFrame % 4;
+      const col = hostile.isMoving ? Math.floor(time * 7) % 4 : Math.floor(time * 2) % 2;
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      this.configureSpriteSmoothing(ctx, fw, drawSize);
       if (hostile.hitFlashTimer > 0) {
         ctx.filter = 'brightness(2.2) saturate(0.4)';
       }
@@ -12903,7 +13117,7 @@ export class Renderer {
         fw,
         fh,
         Math.round(footX - drawSize * 0.5),
-        Math.round(footY - drawSize + 8 + floatBob),
+        Math.round(footY - drawSize + Math.round(drawSize * 0.14) + floatBob),
         drawSize,
         drawSize
       );
@@ -12925,7 +13139,7 @@ export class Renderer {
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.fillStyle = '#FFE88A';
-      ctx.font = 'bold 9px "Press Start 2P", monospace';
+      ctx.font = '800 10px "Inter", "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('!', footX, ay + 0.5);
@@ -12947,6 +13161,88 @@ export class Renderer {
     }
   }
 
+  /**
+   * Unified 4x4 animated animal spritesheet renderer (512x512, 128x128/frame).
+   * Row order: 0 = down, 1 = left, 2 = right, 3 = up.
+   * Walking (|vx| + |vy| > 0.01): cycles smoothly through all 4 frames at 7 FPS.
+   * Idle: subtle breathing/motion alternating frames 0 and 1 at 2 FPS without sliding.
+   * Aligns elliptical shadow directly to foot base (by) with zero floating gap.
+   */
+  private drawAnimatedAnimalSheet(
+    ctx: CanvasRenderingContext2D,
+    sheetKey: AssetKey,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    time: number,
+    size: number,
+    opts?: {
+      fallbackDir?: 'down' | 'left' | 'right' | 'up';
+      yOffset?: number;
+      walkFps?: number;
+      shadowRx?: number;
+      shadowRy?: number;
+      skipShadow?: boolean;
+      filter?: string;
+    }
+  ): boolean {
+    const sheetImg = this.assets.getImage(sheetKey);
+    if (!sheetImg || sheetImg.naturalWidth <= 0) return false;
+
+    const footX = Math.round(x);
+    const by = Math.round(y);
+    const drawSize = Math.max(20, Math.round(size));
+    const speedMag = Math.abs(vx) + Math.abs(vy);
+    const isMoving = speedMag > 0.01;
+
+    let row = 0;
+    if (isMoving) {
+      if (Math.abs(vx) >= Math.abs(vy)) {
+        row = vx < 0 ? 1 : 2;
+      } else {
+        row = vy < 0 ? 3 : 0;
+      }
+    } else if (opts?.fallbackDir) {
+      row =
+        opts.fallbackDir === 'left'
+          ? 1
+          : opts.fallbackDir === 'right'
+          ? 2
+          : opts.fallbackDir === 'up'
+          ? 3
+          : 0;
+    }
+
+    const walkFps = opts?.walkFps ?? 7;
+    const col = isMoving ? Math.floor(time * walkFps) % 4 : Math.floor(time * 2) % 2;
+
+    if (!opts?.skipShadow) {
+      const shadowRx = opts?.shadowRx ?? Math.max(7, Math.round(drawSize * 0.25));
+      const shadowRy = opts?.shadowRy ?? Math.max(2.6, Math.round(drawSize * 0.085));
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(footX, by, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const fw = Math.floor(sheetImg.naturalWidth / 4);
+    const fh = Math.floor(sheetImg.naturalHeight / 4);
+    // Embed sprite bottom slightly past `by` to compensate for standard 128x128 frame foot margin
+    const footPadSink = Math.round(drawSize * 0.14);
+    const drawX = Math.round(footX - drawSize * 0.5);
+    const drawY = Math.round(by - drawSize + footPadSink + (opts?.yOffset ?? 0));
+
+    ctx.save();
+    this.configureSpriteSmoothing(ctx, fw, drawSize);
+    if (opts?.filter) {
+      ctx.filter = opts.filter;
+    }
+    ctx.drawImage(sheetImg, col * fw, row * fh, fw, fh, drawX, drawY, drawSize, drawSize);
+    ctx.restore();
+    return true;
+  }
+
   private drawWorldAnimal(
     ctx: CanvasRenderingContext2D,
     animal: WorldAnimalEntity,
@@ -12956,95 +13252,132 @@ export class Renderer {
     const footY = Math.round(animal.y);
     const isBabyPet = animal.role === 'pet' && animal.petStage === 'baby';
     const isParrot = animal.species === 'papagaio';
-    const sheetImg = !isParrot && animal.sheetAssetKey ? this.assets.getImage(animal.sheetAssetKey) : null;
-    const has4x4Sheet = Boolean(sheetImg && sheetImg.naturalWidth > 0);
-    const img = !isParrot ? this.assets.getImage(animal.assetKey) : null;
-    const babyHop = isBabyPet ? Math.abs(Math.sin(animal.animTime * 7.8 + animal.homeX)) * 3.4 : 0;
-    const hop =
-      babyHop +
-      (!has4x4Sheet && animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.5 : 0);
     const isFlyingBird =
       animal.species === 'gaivota' ||
       animal.species === 'corvo' ||
       animal.species === 'passaro_azul' ||
       isParrot;
-    const bob = isFlyingBird ? Math.sin(time * 3.6 + animal.homeX) * 1.4 : 0;
-
-    // Grounded elliptical shadow
-    const shadowRx = Math.max(7, Math.round(animal.size * 0.28));
-    const shadowRy = Math.max(2.5, Math.round(animal.size * 0.095));
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const babyHop = isBabyPet && animal.isMoving ? Math.abs(Math.sin(animal.animTime * 7.8 + animal.homeX)) * 2.4 : 0;
+    const bob = isFlyingBird ? Math.sin(time * 3.6 + animal.homeX) * 1.6 : 0;
+    const drawSize = Math.round(animal.size * 1.15);
+    const phaseTime = time + (animal.homeX * 0.013 + animal.homeY * 0.007);
 
     if (isParrot) {
+      const shadowRx = Math.max(7, Math.round(animal.size * 0.25));
+      const shadowRy = Math.max(2.5, Math.round(animal.size * 0.085));
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
       const parrotScale = isBabyPet ? 0.72 : 1.05;
       this.drawParrotSprite(
         ctx,
         footX,
-        footY - hop + bob,
+        footY - babyHop + bob,
         parrotScale,
         animal.facingLeft,
         time + animal.homeX,
         animal.isMoving
       );
-    } else if (has4x4Sheet && sheetImg) {
-      // Real 4x4 spritesheet frame-by-frame animation (512x512, 128x128/frame: Row 0=Down, 1=Left, 2=Right, 3=Up)
-      const fw = Math.floor(sheetImg.naturalWidth / 4);
-      const fh = Math.floor(sheetImg.naturalHeight / 4);
-      const row =
-        animal.dir === 'left'
-          ? 1
+    } else if (animal.sheetAssetKey) {
+      const vx = animal.isMoving
+        ? animal.vx !== 0 || animal.vy !== 0
+          ? animal.vx
+          : animal.dir === 'left'
+          ? -1
           : animal.dir === 'right'
-          ? 2
+          ? 1
+          : 0
+        : 0;
+      const vy = animal.isMoving
+        ? animal.vx !== 0 || animal.vy !== 0
+          ? animal.vy
           : animal.dir === 'up'
-          ? 3
-          : 0;
-      const col = animal.isMoving ? animal.animFrame % 4 : 0;
-      const drawSize = Math.round(animal.size * 1.15);
-      const flightOffset = (isFlyingBird && animal.isMoving ? Math.round(bob) : 0) - Math.round(babyHop);
-      ctx.save();
-      this.configureSpriteSmoothing(ctx, fw, drawSize);
-      ctx.drawImage(
-        sheetImg,
-        col * fw,
-        row * fh,
-        fw,
-        fh,
-        Math.round(footX - drawSize * 0.5),
-        Math.round(footY - drawSize + 6 + flightOffset),
+          ? -1
+          : animal.dir === 'down'
+          ? 1
+          : 0
+        : 0;
+      const yOffset = (isFlyingBird && animal.isMoving ? Math.round(bob) : 0) - Math.round(babyHop);
+      const drewSheet = this.drawAnimatedAnimalSheet(
+        ctx,
+        animal.sheetAssetKey,
+        footX,
+        footY,
+        vx,
+        vy,
+        phaseTime,
         drawSize,
-        drawSize
+        {
+          fallbackDir: animal.dir,
+          yOffset,
+        }
       );
-      ctx.restore();
-    } else if (img) {
-      ctx.save();
-      const drawW = animal.size;
-      const drawH = animal.size;
-      this.configureSpriteSmoothing(ctx, img.naturalWidth, drawW);
-      ctx.translate(footX, Math.round(footY - hop + bob));
-      // HD wildlife PNGs natively face LEFT (spriteFacesLeft = true), so flip when walking RIGHT!
-      const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
-      if (shouldFlipX) {
-        ctx.scale(-1, 1);
+      if (!drewSheet) {
+        const img = this.assets.getImage(animal.assetKey);
+        const shadowRx = Math.max(7, Math.round(animal.size * 0.25));
+        const shadowRy = Math.max(2.5, Math.round(animal.size * 0.085));
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (img && img.naturalWidth > 0) {
+          ctx.save();
+          this.configureSpriteSmoothing(ctx, img.naturalWidth, animal.size);
+          ctx.translate(footX, footY);
+          const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
+          if (shouldFlipX) ctx.scale(-1, 1);
+          ctx.drawImage(
+            img,
+            0,
+            0,
+            img.naturalWidth,
+            img.naturalHeight,
+            Math.round(-animal.size * 0.5),
+            Math.round(-animal.size + Math.round(animal.size * 0.14)),
+            animal.size,
+            animal.size
+          );
+          ctx.restore();
+        }
       }
-      ctx.drawImage(
-        img,
-        0,
-        0,
-        img.naturalWidth,
-        img.naturalHeight,
-        Math.round(-drawW * 0.5),
-        Math.round(-drawH + 6),
-        drawW,
-        drawH
-      );
-      ctx.restore();
     } else {
-      ctx.fillStyle = PALETTE.uiText;
-      ctx.fillRect(footX - 10, Math.round(footY - 22 - hop), 20, 18);
+      const img = this.assets.getImage(animal.assetKey);
+      const hop = animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.2 : 0;
+      const shadowRx = Math.max(7, Math.round(animal.size * 0.25));
+      const shadowRy = Math.max(2.5, Math.round(animal.size * 0.085));
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (img && img.naturalWidth > 0) {
+        ctx.save();
+        const drawW = animal.size;
+        const drawH = animal.size;
+        this.configureSpriteSmoothing(ctx, img.naturalWidth, drawW);
+        ctx.translate(footX, Math.round(footY - hop + bob));
+        const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
+        if (shouldFlipX) {
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(
+          img,
+          0,
+          0,
+          img.naturalWidth,
+          img.naturalHeight,
+          Math.round(-drawW * 0.5),
+          Math.round(-drawH + Math.round(drawH * 0.14)),
+          drawW,
+          drawH
+        );
+        ctx.restore();
+      } else {
+        ctx.fillStyle = PALETTE.uiText;
+        ctx.fillRect(footX - 10, Math.round(footY - 22 - hop), 20, 18);
+      }
     }
+    const hop = babyHop;
 
     // Subtle visual cue when livestock has daily produce ready OR farm pet hasn't been petted yet today
     const pulse = 0.6 + 0.4 * Math.sin(time * 4.2 + animal.homeY);
@@ -13199,9 +13532,10 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const img = this.assets.getImage('buildingSalao');
+    const shopLvl = this.currentBuildingLevels?.village_shops ?? 1;
+    const img = this.getEvolvedBuildingImage('buildingSalao', shopLvl);
     if (img && img.naturalWidth > 0) {
-      this.drawHdBuildingProp(ctx, 'buildingSalao', x, y, w, h);
+      this.drawBuildingAsset(ctx, img, x, y, w, h);
       return;
     }
     const rx = Math.round(x);
@@ -13245,9 +13579,16 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const img = this.assets.getImage('buildingFliperama');
+    const shopLvl = this.currentBuildingLevels?.village_shops ?? 1;
+    const img = this.getEvolvedBuildingImage('buildingFliperama', shopLvl);
     if (img && img.naturalWidth > 0) {
-      this.drawHdBuildingProp(ctx, 'buildingFliperama', x, y, w, h);
+      // Preserve natural 2D frontal orthographic aspect ratio (1024x768 = 4:3) anchored cleanly to doorway baseline
+      const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const drawW = Math.round(w + 10);
+      const drawH = Math.round(drawW / aspect);
+      const drawX = Math.round(x + (w - drawW) * 0.5);
+      const drawY = Math.round(y + h - drawH + 4);
+      this.drawBuildingAsset(ctx, img, drawX, drawY, drawW, drawH);
       return;
     }
     const rx = Math.round(x);
@@ -13502,7 +13843,8 @@ export class Renderer {
     isNight: boolean,
     time: number
   ): void {
-    const img = this.assets.getImage('buildingMuseuCinzaverde');
+    const civicLvl = this.currentBuildingLevels?.civic_buildings ?? 1;
+    const img = this.getEvolvedBuildingImage('buildingMuseuCinzaverde', civicLvl);
     const rx = Math.round(x);
     const ry = Math.round(y);
     const rw = Math.round(w);
@@ -13515,7 +13857,7 @@ export class Renderer {
     ctx.fill();
 
     if (img && img.naturalWidth > 0) {
-      AssetManager.drawCrisp(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, rx, ry - 18, rw, rh + 18);
+      this.drawBuildingAsset(ctx, img, rx, ry - 18, rw, rh + 18);
       return;
     }
 
@@ -13595,7 +13937,7 @@ export class Renderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(rx + Math.floor(rw / 2) - 44, ry + 56, 88, 14);
     ctx.fillStyle = '#EFE4CE';
-    ctx.font = 'bold 8px monospace';
+    ctx.font = '700 8px "Inter", "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       this.currentLanguage === 'pt-BR' ? 'MUSEU' : 'MUSEUM',
@@ -13988,7 +14330,7 @@ export class Renderer {
       } else {
         // Subtle empty plaque "?" marker
         ctx.fillStyle = 'rgba(239, 228, 206, 0.25)';
-        ctx.font = 'bold 10px monospace';
+        ctx.font = '700 10px "Inter", "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('?', cx, cy - 16);
         ctx.textAlign = 'left';
@@ -14405,7 +14747,8 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const img = this.assets.getImage('buildingIgrejaEvangelica');
+    const civicLvl = this.currentBuildingLevels?.civic_buildings ?? 1;
+    const img = this.getEvolvedBuildingImage('buildingIgrejaEvangelica', civicLvl);
     ctx.save();
     // Soft grounded shadow
     ctx.fillStyle = 'rgba(18, 24, 34, 0.36)';

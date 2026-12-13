@@ -2866,14 +2866,30 @@ export class FarmingSystem {
   }
 
   public getEquippedSlot(): InventorySlot {
+    if (this.selectedSlot < 0 || this.selectedSlot >= this.inventory.length) {
+      return {
+        index: -1,
+        id: null,
+        kind: null,
+        quantity: 0,
+      };
+    }
     return this.inventory[this.selectedSlot];
   }
 
   public selectSlot(index: number): void {
+    if (index === -1) {
+      this.selectedSlot = -1;
+      return;
+    }
     this.selectedSlot = ((index % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
   }
 
   public cycleSlot(delta: number): void {
+    if (this.selectedSlot < 0) {
+      this.selectedSlot = delta >= 0 ? 0 : HOTBAR_SIZE - 1;
+      return;
+    }
     this.selectSlot(this.selectedSlot + delta);
   }
 
@@ -2899,7 +2915,7 @@ export class FarmingSystem {
       return true;
     }
 
-    const activeIdx = this.selectedSlot;
+    const activeIdx = this.selectedSlot >= 0 && this.selectedSlot < HOTBAR_SIZE ? this.selectedSlot : 0;
     const targetSlot = this.inventory[inventoryIndex];
     const activeSlot = this.inventory[activeIdx];
 
@@ -3934,7 +3950,7 @@ export class FarmingSystem {
     this.day = Math.max(1, Math.round(data.day));
     this.maxEnergy = Math.max(ENERGY_CONFIG.MAX, Math.round(data.maxEnergy));
     this.energy = Math.max(0, Math.min(this.maxEnergy, Math.round(data.energy)));
-    this.selectedSlot = Math.max(0, Math.min(HOTBAR_SIZE - 1, data.selectedSlot));
+    this.selectedSlot = Math.max(-1, Math.min(HOTBAR_SIZE - 1, data.selectedSlot));
 
     const inferredTier: BackpackTier =
       data.backpackTier === 1 ||

@@ -287,14 +287,14 @@ export const ASSET_MANIFEST = {
   playerMaleSheet: {
     path: '/assets/sprites/player_male_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   playerFemaleSheet: {
     path: '/assets/sprites/player_female_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   playerOtherSheet: {
     path: '/assets/sprites/player_other_sheet.png',
@@ -405,8 +405,8 @@ export const ASSET_MANIFEST = {
   brunoSheet: {
     path: '/assets/sprites/bruno_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   tenorioSheet: {
     path: '/assets/sprites/tenorio_sheet.png',
@@ -465,38 +465,44 @@ export const ASSET_MANIFEST = {
   samiraSheet: {
     path: '/assets/sprites/npcs/samira_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   drMatheusSheet: {
     path: '/assets/sprites/npcs/dr_matheus_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   mercadorSombrasSheet: {
-    path: '/assets/sprites/npcs/mercador_sombras_sheet.png',
+    path: '/assets/sprites/shadow_merchant_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   joseliaSheet: {
     path: '/assets/sprites/npcs/joselia_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   bentoSheet: {
     path: '/assets/sprites/npcs/bento_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   vesperaSheet: {
     path: '/assets/sprites/npcs/bruxa_vespera_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  joaoPedroSheet: {
+    path: '/assets/sprites/joao_pedro_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
   },
   clariceSheet: {
     path: '/assets/sprites/npcs/clarice_sheet.png',
@@ -850,8 +856,8 @@ export const ASSET_MANIFEST = {
   buildingFliperama: {
     path: '/assets/buildings/fliperama.png',
     category: 'buildings',
-    frameWidth: 192,
-    frameHeight: 192,
+    frameWidth: 1024,
+    frameHeight: 768,
   },
   buildingClinica: {
     path: '/assets/buildings/clinica.png',
@@ -1730,14 +1736,14 @@ export const ASSET_MANIFEST = {
   npcMarcosSheet: {
     path: '/assets/sprites/npcs/engenheiro_marcos_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   npcValdirSheet: {
     path: '/assets/sprites/npcs/valdir_sheet.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
   npcValdirBirraSheet: {
     path: '/assets/sprites/npcs/valdir_birra_celular_sheet.png',
@@ -2199,13 +2205,219 @@ export const ASSET_MANIFEST = {
   },
   interiorCasaFamilia: {
     path: '/assets/interiors/interior_casa_familia.jpg',
-    category: 'buildings',
+    category: 'interiors',
     frameWidth: 1920,
     frameHeight: 1080,
   },
+
+  // ===== Prompt E: Living City Kit (4 Continuous Urban Tiles + 8 Urban Props) =====
+  tileRuaPedraQuente: {
+    path: '/assets/tiles/rua_pedra_quente.png',
+    category: 'tiles',
+  },
+  tileCalcadaMeioFio: {
+    path: '/assets/tiles/calcada_meio_fio.png',
+    category: 'tiles',
+  },
+  tileTrilhaTerra: {
+    path: '/assets/tiles/trilha_terra.png',
+    category: 'tiles',
+  },
+  tileGramadoVila: {
+    path: '/assets/tiles/gramado_vila.png',
+    category: 'tiles',
+  },
+  propMuroArrimoEscada: {
+    path: '/assets/props/muro_arrimo_escada.png',
+    category: 'props',
+  },
+  propCercaMadeira: {
+    path: '/assets/props/cerca_madeira.png',
+    category: 'props',
+  },
+  propCercaVivaSebe: {
+    path: '/assets/props/cerca_viva_sebe.png',
+    category: 'props',
+  },
+  propCanteiroJardim: {
+    path: '/assets/props/canteiro_jardim.png',
+    category: 'props',
+  },
+  propCaixaCorreioVila: {
+    path: '/assets/props/caixa_correio_vila.png',
+    category: 'props',
+  },
+  propPergoladoBanco: {
+    path: '/assets/props/pergolado_banco.png',
+    category: 'props',
+  },
+  propBarrisCaixotesComercio: {
+    path: '/assets/props/barris_caixotes_comercio.png',
+    category: 'props',
+  },
+  propFonteCanteiroCentral: {
+    path: '/assets/props/fonte_canteiro_central.png',
+    category: 'props',
+  },
+
+  // ===== Prompt E: Complete Lv.2 & Lv.3 Visual Evolution (Exteriors) =====
+  buildingFarmhouseNv3: { path: '/assets/buildings/farmhouse_nv3.png', category: 'buildings' },
+  buildingBarnNv3: { path: '/assets/buildings/barn_nv3.png', category: 'buildings' },
+  buildingGalinheiroNv3: { path: '/assets/buildings/galinheiro_nv3.png', category: 'buildings' },
+  buildingOficinaEngenheiroNv2: { path: '/assets/buildings/oficina_engenheiro_nv2.png', category: 'buildings' },
+  buildingOficinaEngenheiroNv3: { path: '/assets/buildings/oficina_engenheiro_nv3.png', category: 'buildings' },
+  buildingTownHallNv2: { path: '/assets/buildings/town_hall_nv2.png', category: 'buildings' },
+  buildingTownHallNv3: { path: '/assets/buildings/town_hall_nv3.png', category: 'buildings' },
+  buildingClinicaNv2: { path: '/assets/buildings/clinica_nv2.png', category: 'buildings' },
+  buildingClinicaNv3: { path: '/assets/buildings/clinica_nv3.png', category: 'buildings' },
+  buildingGeneralStoreNv2: { path: '/assets/buildings/general_store_nv2.png', category: 'buildings' },
+  buildingGeneralStoreNv3: { path: '/assets/buildings/general_store_nv3.png', category: 'buildings' },
+  buildingWeaponsForgeNv2: { path: '/assets/buildings/weapons_forge_nv2.png', category: 'buildings' },
+  buildingWeaponsForgeNv3: { path: '/assets/buildings/weapons_forge_nv3.png', category: 'buildings' },
+  buildingTabernaNv2: { path: '/assets/buildings/taberna_nv2.png', category: 'buildings' },
+  buildingTabernaNv3: { path: '/assets/buildings/taberna_nv3.png', category: 'buildings' },
+  buildingFliperamaNv2: { path: '/assets/buildings/fliperama_nv2.png', category: 'buildings' },
+  buildingFliperamaNv3: { path: '/assets/buildings/fliperama_nv3.png', category: 'buildings' },
+  buildingChurchNv2: { path: '/assets/buildings/church_nv2.png', category: 'buildings' },
+  buildingChurchNv3: { path: '/assets/buildings/church_nv3.png', category: 'buildings' },
+  buildingIgrejaEvangelicaNv2: { path: '/assets/buildings/igreja_evangelica_nv2.png', category: 'buildings' },
+  buildingIgrejaEvangelicaNv3: { path: '/assets/buildings/igreja_evangelica_nv3.png', category: 'buildings' },
+  buildingBakeryNv2: { path: '/assets/buildings/bakery_nv2.png', category: 'buildings' },
+  buildingBakeryNv3: { path: '/assets/buildings/bakery_nv3.png', category: 'buildings' },
+  buildingAtelieNv2: { path: '/assets/buildings/atelie_nv2.png', category: 'buildings' },
+  buildingAtelieNv3: { path: '/assets/buildings/atelie_nv3.png', category: 'buildings' },
+  buildingTailorShopNv2: { path: '/assets/buildings/tailor_shop_nv2.png', category: 'buildings' },
+  buildingTailorShopNv3: { path: '/assets/buildings/tailor_shop_nv3.png', category: 'buildings' },
+  buildingLojaPetsNv2: { path: '/assets/buildings/loja_pets_nv2.png', category: 'buildings' },
+  buildingLojaPetsNv3: { path: '/assets/buildings/loja_pets_nv3.png', category: 'buildings' },
+  buildingGymNv2: { path: '/assets/buildings/gym_nv2.png', category: 'buildings' },
+  buildingGymNv3: { path: '/assets/buildings/gym_nv3.png', category: 'buildings' },
+  buildingSalaoNv2: { path: '/assets/buildings/salao_nv2.png', category: 'buildings' },
+  buildingSalaoNv3: { path: '/assets/buildings/salao_nv3.png', category: 'buildings' },
+  buildingEstaleiroRioNv2: { path: '/assets/buildings/estaleiro_nv2.png', category: 'buildings' },
+  buildingEstaleiroRioNv3: { path: '/assets/buildings/estaleiro_nv3.png', category: 'buildings' },
+  buildingMuseuCinzaverdeNv2: { path: '/assets/buildings/museu_nv2.png', category: 'buildings' },
+  buildingMuseuCinzaverdeNv3: { path: '/assets/buildings/museu_nv3.png', category: 'buildings' },
+  buildingApothecaryNv2: { path: '/assets/buildings/apothecary_nv2.png', category: 'buildings' },
+  buildingApothecaryNv3: { path: '/assets/buildings/apothecary_nv3.png', category: 'buildings' },
+
+  // ===== Prompt E: Complete Lv.2 & Lv.3 Visual Evolution (Interiors) =====
+  interiorCasaNv3: { path: '/assets/interiors/interior_casa_nv3.jpg', category: 'interiors' },
+  interiorBarnNv2: { path: '/assets/interiors/interior_barn_nv2.jpg', category: 'interiors' },
+  interiorBarnNv3: { path: '/assets/interiors/interior_barn_nv3.jpg', category: 'interiors' },
+  interiorGalinheiroNv2: { path: '/assets/interiors/interior_galinheiro_nv2.jpg', category: 'interiors' },
+  interiorGalinheiroNv3: { path: '/assets/interiors/interior_galinheiro_nv3.jpg', category: 'interiors' },
+  interiorOficinaEngenheiroNv2: { path: '/assets/interiors/interior_oficina_engenheiro_nv2.jpg', category: 'interiors' },
+  interiorOficinaEngenheiroNv3: { path: '/assets/interiors/interior_oficina_engenheiro_nv3.jpg', category: 'interiors' },
+  interiorPrefeituraNv2: { path: '/assets/interiors/interior_prefeitura_nv2.jpg', category: 'interiors' },
+  interiorPrefeituraNv3: { path: '/assets/interiors/interior_prefeitura_nv3.jpg', category: 'interiors' },
+  interiorClinicaNv2: { path: '/assets/interiors/interior_clinica_nv2.jpg', category: 'interiors' },
+  interiorClinicaNv3: { path: '/assets/interiors/interior_clinica_nv3.jpg', category: 'interiors' },
+  interiorLojaNv2: { path: '/assets/interiors/interior_loja_nv2.jpg', category: 'interiors' },
+  interiorLojaNv3: { path: '/assets/interiors/interior_loja_nv3.jpg', category: 'interiors' },
+  interiorForjaNv2: { path: '/assets/interiors/interior_forja_nv2.jpg', category: 'interiors' },
+  interiorForjaNv3: { path: '/assets/interiors/interior_forja_nv3.jpg', category: 'interiors' },
+  interiorTabernaNv2: { path: '/assets/interiors/interior_taberna_nv2.jpg', category: 'interiors' },
+  interiorTabernaNv3: { path: '/assets/interiors/interior_taberna_nv3.jpg', category: 'interiors' },
+  interiorFliperamaNv2: { path: '/assets/interiors/interior_fliperama_nv2.jpg', category: 'interiors' },
+  interiorFliperamaNv3: { path: '/assets/interiors/interior_fliperama_nv3.jpg', category: 'interiors' },
+  interiorIgrejaNv2: { path: '/assets/interiors/interior_igreja_nv2.jpg', category: 'interiors' },
+  interiorIgrejaNv3: { path: '/assets/interiors/interior_igreja_nv3.jpg', category: 'interiors' },
+  interiorIgrejaEvangelicaNv2: { path: '/assets/interiors/interior_igreja_evangelica_nv2.jpg', category: 'interiors' },
+  interiorIgrejaEvangelicaNv3: { path: '/assets/interiors/interior_igreja_evangelica_nv3.jpg', category: 'interiors' },
+  interiorPadariaNv2: { path: '/assets/interiors/interior_padaria_nv2.jpg', category: 'interiors' },
+  interiorPadariaNv3: { path: '/assets/interiors/interior_padaria_nv3.jpg', category: 'interiors' },
+  interiorAtelieNv2: { path: '/assets/interiors/interior_atelie_nv2.jpg', category: 'interiors' },
+  interiorAtelieNv3: { path: '/assets/interiors/interior_atelie_nv3.jpg', category: 'interiors' },
+  interiorAlfaiatariaNv2: { path: '/assets/interiors/interior_alfaiataria_nv2.jpg', category: 'interiors' },
+  interiorAlfaiatariaNv3: { path: '/assets/interiors/interior_alfaiataria_nv3.jpg', category: 'interiors' },
+  interiorLojaPetsNv2: { path: '/assets/interiors/interior_loja_pets_nv2.jpg', category: 'interiors' },
+  interiorLojaPetsNv3: { path: '/assets/interiors/interior_loja_pets_nv3.jpg', category: 'interiors' },
+  interiorAcademiaNv2: { path: '/assets/interiors/interior_academia_nv2.jpg', category: 'interiors' },
+  interiorAcademiaNv3: { path: '/assets/interiors/interior_academia_nv3.jpg', category: 'interiors' },
+  interiorSalaoNv2: { path: '/assets/interiors/interior_salao_nv2.jpg', category: 'interiors' },
+  interiorSalaoNv3: { path: '/assets/interiors/interior_salao_nv3.jpg', category: 'interiors' },
+  interiorEstaleiroNv2: { path: '/assets/interiors/interior_estaleiro_nv2.jpg', category: 'interiors' },
+  interiorEstaleiroNv3: { path: '/assets/interiors/interior_estaleiro_nv3.jpg', category: 'interiors' },
+  interiorMuseuNv2: { path: '/assets/interiors/interior_museu_nv2.jpg', category: 'interiors' },
+  interiorMuseuNv3: { path: '/assets/interiors/interior_museu_nv3.jpg', category: 'interiors' },
+  interiorBoticaNv2: { path: '/assets/interiors/interior_botica_nv2.jpg', category: 'interiors' },
+  interiorBoticaNv3: { path: '/assets/interiors/interior_botica_nv3.jpg', category: 'interiors' },
 } as const satisfies Record<string, AssetManifestEntry>;
 
 export type AssetKey = keyof typeof ASSET_MANIFEST;
+
+/**
+ * Maps a Lv.1 exterior building AssetKey to its Lv.2 and Lv.3 evolved AssetKeys.
+ * Falls back safely to baseKey when level <= 1 or no higher variant exists.
+ */
+const BUILDING_EVOLUTION_MAP: Partial<Record<AssetKey, { nv2: AssetKey; nv3: AssetKey }>> = {
+  buildingFarmhouse: { nv2: 'buildingFarmhouseNv2', nv3: 'buildingFarmhouseNv3' },
+  buildingBarn: { nv2: 'buildingBarnNv2', nv3: 'buildingBarnNv3' },
+  buildingEstabulo: { nv2: 'buildingBarnNv2', nv3: 'buildingBarnNv3' },
+  buildingGalinheiro: { nv2: 'buildingGalinheiroNv2', nv3: 'buildingGalinheiroNv3' },
+  buildingOficinaEngenheiro: { nv2: 'buildingOficinaEngenheiroNv2', nv3: 'buildingOficinaEngenheiroNv3' },
+  buildingTownHall: { nv2: 'buildingTownHallNv2', nv3: 'buildingTownHallNv3' },
+  buildingClinica: { nv2: 'buildingClinicaNv2', nv3: 'buildingClinicaNv3' },
+  buildingGeneralStore: { nv2: 'buildingGeneralStoreNv2', nv3: 'buildingGeneralStoreNv3' },
+  buildingWeaponsForge: { nv2: 'buildingWeaponsForgeNv2', nv3: 'buildingWeaponsForgeNv3' },
+  buildingTaberna: { nv2: 'buildingTabernaNv2', nv3: 'buildingTabernaNv3' },
+  buildingFliperama: { nv2: 'buildingFliperamaNv2', nv3: 'buildingFliperamaNv3' },
+  buildingChurch: { nv2: 'buildingChurchNv2', nv3: 'buildingChurchNv3' },
+  buildingIgrejaEvangelica: { nv2: 'buildingIgrejaEvangelicaNv2', nv3: 'buildingIgrejaEvangelicaNv3' },
+  buildingBakery: { nv2: 'buildingBakeryNv2', nv3: 'buildingBakeryNv3' },
+  buildingAtelie: { nv2: 'buildingAtelieNv2', nv3: 'buildingAtelieNv3' },
+  buildingTailorShop: { nv2: 'buildingTailorShopNv2', nv3: 'buildingTailorShopNv3' },
+  buildingLojaPets: { nv2: 'buildingLojaPetsNv2', nv3: 'buildingLojaPetsNv3' },
+  buildingGym: { nv2: 'buildingGymNv2', nv3: 'buildingGymNv3' },
+  buildingSalao: { nv2: 'buildingSalaoNv2', nv3: 'buildingSalaoNv3' },
+  buildingEstaleiroRio: { nv2: 'buildingEstaleiroRioNv2', nv3: 'buildingEstaleiroRioNv3' },
+  buildingMuseuCinzaverde: { nv2: 'buildingMuseuCinzaverdeNv2', nv3: 'buildingMuseuCinzaverdeNv3' },
+  buildingApothecary: { nv2: 'buildingApothecaryNv2', nv3: 'buildingApothecaryNv3' },
+};
+
+/**
+ * Maps a Lv.1 interior background AssetKey (or interior map override) to Lv.2 & Lv.3 HD interior AssetKeys.
+ */
+const INTERIOR_EVOLUTION_MAP: Partial<Record<AssetKey, { nv2: AssetKey; nv3: AssetKey }>> = {
+  interiorCasa: { nv2: 'interiorCasaUpgrade', nv3: 'interiorCasaNv3' },
+  interiorOficinaEngenheiro: { nv2: 'interiorOficinaEngenheiroNv2', nv3: 'interiorOficinaEngenheiroNv3' },
+  interiorPrefeitura: { nv2: 'interiorPrefeituraNv2', nv3: 'interiorPrefeituraNv3' },
+  interiorClinica: { nv2: 'interiorClinicaNv2', nv3: 'interiorClinicaNv3' },
+  interiorLoja: { nv2: 'interiorLojaNv2', nv3: 'interiorLojaNv3' },
+  interiorForja: { nv2: 'interiorForjaNv2', nv3: 'interiorForjaNv3' },
+  interiorTaberna: { nv2: 'interiorTabernaNv2', nv3: 'interiorTabernaNv3' },
+  interiorFliperama: { nv2: 'interiorFliperamaNv2', nv3: 'interiorFliperamaNv3' },
+  interiorIgreja: { nv2: 'interiorIgrejaNv2', nv3: 'interiorIgrejaNv3' },
+  interiorIgrejaEvangelicaHd: { nv2: 'interiorIgrejaEvangelicaNv2', nv3: 'interiorIgrejaEvangelicaNv3' },
+  interiorPadaria: { nv2: 'interiorPadariaNv2', nv3: 'interiorPadariaNv3' },
+  interiorAtelie: { nv2: 'interiorAtelieNv2', nv3: 'interiorAtelieNv3' },
+  interiorLojaPets: { nv2: 'interiorLojaPetsNv2', nv3: 'interiorLojaPetsNv3' },
+  interiorAcademia: { nv2: 'interiorAcademiaNv2', nv3: 'interiorAcademiaNv3' },
+  interiorSalao: { nv2: 'interiorSalaoNv2', nv3: 'interiorSalaoNv3' },
+  interiorMuseu: { nv2: 'interiorMuseuNv2', nv3: 'interiorMuseuNv3' },
+  interiorAlquimia: { nv2: 'interiorBoticaNv2', nv3: 'interiorBoticaNv3' },
+};
+
+export function getBuildingVariantKey(baseKey: AssetKey, level: number): AssetKey {
+  const entry = BUILDING_EVOLUTION_MAP[baseKey];
+  if (!entry || level <= 1) return baseKey;
+  return level >= 3 ? entry.nv3 : entry.nv2;
+}
+
+export function getInteriorVariantKey(
+  baseKey: AssetKey,
+  level: number,
+  interiorMapId?: string
+): AssetKey {
+  if (level <= 1) return baseKey;
+  if (interiorMapId === 'interior_tailor') {
+    return level >= 3 ? 'interiorAlfaiatariaNv3' : 'interiorAlfaiatariaNv2';
+  }
+  const entry = INTERIOR_EVOLUTION_MAP[baseKey];
+  if (!entry) return baseKey;
+  return level >= 3 ? entry.nv3 : entry.nv2;
+}
 
 export interface AssetStats {
   loaded: number;
@@ -2322,7 +2534,8 @@ export class AssetManager {
     try {
       const w = img.naturalWidth;
       const h = img.naturalHeight;
-      if (w <= 0 || h <= 0 || w * h > 2048 * 2048) return null;
+      // Only run pixel-island cleanup on legacy small building cutouts (<= 512px) to keep 60 FPS on HD 1024px builds
+      if (w <= 0 || h <= 0 || w > 512 || h > 512) return null;
 
       const canvas = document.createElement('canvas');
       canvas.width = w;

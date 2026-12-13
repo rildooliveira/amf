@@ -480,14 +480,35 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
           en: 'Renovates the facades and stone arches of Town Hall, Medical Clinic, Gym, Churches, and the Cinzaverde Museum.',
         },
         benefitLabels: {
-          'pt-BR': 'Brilho arquitetônico na cidade · +15% desconto em serviços da Clínica e +1 Selo Cívico',
-          en: 'Civic architectural glow · 15% off Clinic services & +1 Civic Seal',
+          'pt-BR': 'Visual Nv. 2 (Exterior & Interior) · +15% desconto na Clínica e +1 Selo Cívico',
+          en: 'Lv. 2 Exterior & Interior Visual · 15% off Clinic services & +1 Civic Seal',
         },
         costGold: 2800,
         materials: [
           { itemId: 'wood', quantity: 75 },
           { itemId: 'stone', quantity: 75 },
           { itemId: 'marble_block', quantity: 10 },
+        ],
+      },
+      {
+        level: 3,
+        names: {
+          'pt-BR': 'Reforma Nv. 3 — Monumentos Imperiais de Mármore',
+          en: 'Lv. 3 Upgrade — Imperial Marble Landmarks',
+        },
+        descriptions: {
+          'pt-BR': 'Eleva a Prefeitura, Clínica, Igrejas, Academia e Museu ao esplendor máximo de mármore esculpido e vitrais dourados.',
+          en: 'Elevates Town Hall, Clinic, Churches, Gym, and Museum to sculpted marble and gilded stained-glass splendor.',
+        },
+        benefitLabels: {
+          'pt-BR': 'Visual Nv. 3 Imperial (Exterior & Interior) · -25% desconto na Clínica e prestígio cívico máximo',
+          en: 'Lv. 3 Imperial Exterior & Interior · 25% off Clinic services & peak civic prestige',
+        },
+        costGold: 4600,
+        materials: [
+          { itemId: 'marble_block', quantity: 16 },
+          { itemId: 'iron_ore', quantity: 12 },
+          { itemId: 'gold_ore', quantity: 8 },
         ],
       },
     ],

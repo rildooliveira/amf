@@ -288,6 +288,8 @@ export class InputManager {
       this.queuedActions.selectSlotIndex = 4;
     } else if (code === 'Digit6' || code === 'Numpad6') {
       this.queuedActions.selectSlotIndex = 5;
+    } else if (code === 'Digit0' || code === 'Numpad0' || code === 'Backquote') {
+      this.queuedActions.selectSlotIndex = -1;
     } else if (code === 'ArrowUp' || code === 'KeyW') {
       this.queuedActions.menuUp = true;
     } else if (code === 'ArrowDown' || code === 'KeyS') {

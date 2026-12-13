@@ -506,7 +506,7 @@ export class GameEngine {
     vitor_vasconcelos: { sheet: 'bartolomeuSheet', tintHex: '#3B3A4D' },
     monica_vasconcelos: { sheet: 'beatrizSheet', tintHex: '#7D5482' },
     isabela_vasconcelos: { sheet: 'citizenIsabelaSheet' },
-    pedrinho_vasconcelos: { sheet: 'citizenMatheusHenriqueSheet', tintHex: '#4A7DB0' },
+    pedrinho_vasconcelos: { sheet: 'joaoPedroSheet' },
     tereza_ferraz: { sheet: 'helenaSheet', tintHex: '#8C6747' },
     caua_ferraz: { sheet: 'citizenCauaSheet' },
     bia_ferraz: { sheet: 'citizenMarinaSheet', tintHex: '#D9829C' },
@@ -782,8 +782,18 @@ export class GameEngine {
       this.emitSnapshot(true);
     });
 
-    this.assets.subscribe(() => {
+    this.assets.subscribe((stats, loadedKey) => {
       this.sheetPortraitCache.clear();
+      if (
+        stats.ready ||
+        (loadedKey &&
+          (loadedKey === 'tileRuaPedraQuente' ||
+            loadedKey === 'tileCalcadaMeioFio' ||
+            loadedKey === 'tileTrilhaTerra' ||
+            loadedKey === 'tileGramadoVila'))
+      ) {
+        this.renderer.rebakeGround(this.map);
+      }
       this.emitSnapshot(true);
     });
 
@@ -1031,7 +1041,7 @@ export class GameEngine {
         vitor_vasconcelos: this.extractSheetFacePortrait('bartolomeuSheet', 'vitor_vasconcelos', '#3B3A4D'),
         monica_vasconcelos: this.extractSheetFacePortrait('beatrizSheet', 'monica_vasconcelos', '#7D5482'),
         isabela_vasconcelos: this.extractSheetFacePortrait('citizenIsabelaSheet', 'isabela_vasconcelos'),
-        pedrinho_vasconcelos: this.extractSheetFacePortrait('citizenMatheusHenriqueSheet', 'pedrinho_vasconcelos', '#4A7DB0'),
+        pedrinho_vasconcelos: this.extractSheetFacePortrait('joaoPedroSheet', 'pedrinho_vasconcelos'),
         tereza_ferraz: this.extractSheetFacePortrait('helenaSheet', 'tereza_ferraz', '#8C6747'),
         caua_ferraz: this.extractSheetFacePortrait('citizenCauaSheet', 'caua_ferraz'),
         bia_ferraz: this.extractSheetFacePortrait('citizenMarinaSheet', 'bia_ferraz', '#D9829C'),
@@ -3712,6 +3722,10 @@ export class GameEngine {
 
   public swapInventorySlots(idxA: number, idxB: number): void {
     if (this.farming.swapInventorySlots(idxA, idxB)) {
+      if (idxA === this.farming.selectedSlot || idxB === this.farming.selectedSlot) {
+        this.player.cancelAction();
+        this.mines.activeSlash = null;
+      }
       this.audio.playUiClick(1.05);
       this.emitSnapshot(true);
     }
@@ -5038,8 +5052,33 @@ export class GameEngine {
 
   public selectHotbarSlot(index: number): void {
     if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    if (index === -1) {
+      const emptyIdx = this.farming.inventory
+        .slice(0, HOTBAR_SIZE)
+        .findIndex((s) => s.id === null);
+      const nextSlot = emptyIdx !== -1 ? emptyIdx : -1;
+      this.farming.selectSlot(nextSlot);
+      this.player.cancelAction();
+      this.mines.activeSlash = null;
+      this.playTone(392, 0.04, 0.03);
+      this.emitSnapshot();
+      return;
+    }
     const clamped = ((index % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
-    if (this.farming.selectedSlot === clamped) return;
+    if (this.farming.selectedSlot === clamped) {
+      // Clicking the already-active occupied slot naturally puts the tool/weapon away (hands-free)
+      if (this.farming.getEquippedSlot().id !== null) {
+        const emptyIdx = this.farming.inventory
+          .slice(0, HOTBAR_SIZE)
+          .findIndex((s) => s.id === null);
+        this.farming.selectSlot(emptyIdx !== -1 ? emptyIdx : -1);
+        this.player.cancelAction();
+        this.mines.activeSlash = null;
+        this.playTone(392, 0.04, 0.03);
+        this.emitSnapshot();
+      }
+      return;
+    }
     this.farming.selectSlot(clamped);
     this.player.cancelAction();
     this.mines.activeSlash = null;
@@ -5392,6 +5431,9 @@ export class GameEngine {
         return;
       }
     }
+
+    // Mouse & keyboard swap items strictly via drag-and-drop; keep gamepad fallback for controller users
+    if (this.input.state.activeMode !== 'gamepad') return;
 
     const swapped = this.farming.equipOrSwapToActiveHotbar(index);
     if (swapped) {
@@ -7877,8 +7919,86 @@ export class GameEngine {
 
     const isHeavyTool = equipped.id === 'axe' || equipped.id === 'iron_pickaxe';
     const isHeldCombatItem = activeWeapon !== null || isHeavyTool;
-    // Strictly require a weapon or heavy combat tool (Axe/Pickaxe) in the active hand — NEVER spawn a ghost sword!
-    if (!isHeldCombatItem) return false;
+    if (!isHeldCombatItem) {
+      // Allow short-range unarmed punch (1-2 minimal damage, zero weapon/tool drawn) when empty-handed or holding a non-tool/non-edible/non-seed item
+      const isNonCombatUtility =
+        equipped.id !== null &&
+        (equipped.kind === 'tool' ||
+          equipped.id === 'hoe' ||
+          equipped.id === 'watering_can' ||
+          equipped.id === 'fishing_rod_basic' ||
+          equipped.id === 'fishing_rod_fiber' ||
+          equipped.id === 'mine_bomb' ||
+          equipped.kind === 'seed' ||
+          isEdibleItem(equipped.kind));
+      if (isNonCombatUtility) return false;
+
+      const nearbyAnimalForPunch = this.map.animals.some(
+        (a) =>
+          !a.hunted &&
+          !a.mountedHidden &&
+          a.role !== 'pet' &&
+          Math.hypot(a.x - this.player.x, a.y - this.player.y) <= 44
+      );
+      if (!hasHostilesHere && !nearbyAnimalForPunch) return false;
+      if (this.attackCooldown > 0) return true;
+
+      this.attackCooldownMax = 0.3;
+      this.attackCooldown = 0.3;
+      const punchDmg = Math.random() < 0.5 ? 1 : 2;
+      const punchRange = 36;
+      const dirVec = this.player.getDirectionVector(this.player.facing);
+      const px = this.player.x + dirVec.x * 18;
+      const py = this.player.y + dirVec.y * 16;
+
+      this.player.triggerAction('unarmed', px, py);
+      this.mines.activeSlash = {
+        x: px,
+        y: py,
+        facing: this.player.facing,
+        timer: 0.14,
+        duration: 0.14,
+        isCrit: false,
+        style: 'punch',
+      };
+
+      const hits = hasHostilesHere
+        ? this.map.strikeHostiles(this.player.x, this.player.y, this.player.facing, punchRange, punchDmg)
+        : [];
+      const animalHits = nearbyAnimalForPunch
+        ? this.map.strikeAnimals(this.player.x, this.player.y, this.player.facing, punchRange, punchDmg)
+        : [];
+
+      const totalHitCount = hits.length + animalHits.length;
+      this.playTone(totalHitCount > 0 ? 155 : 195, 0.055, totalHitCount > 0 ? 0.048 : 0.025);
+
+      if (animalHits.length > 0) {
+        this.processAnimalHuntingHits(animalHits, false);
+      }
+
+      const lang = this.i18n.getLanguage();
+      for (const hit of hits) {
+        const h = hit.hostile;
+        this.farming.spawnBurst(h.x, h.y - 12, '#EFE4CE', '#D6C7B2', 5);
+        this.farming.spawnFloatingText(h.x, h.y - 32, `-${hit.damage}`, '#EFE4CE');
+        if (hit.defeated) {
+          const goldGain = h.kind === 'espectro' ? 40 : 32;
+          this.farming.gold += goldGain;
+          this.farming.dailyGoldEarned += goldGain;
+          this.grantSkillXp('combat', 28);
+          this.farming.spawnFloatingText(h.x, h.y - 48, `+${goldGain}g`, '#D9B45B');
+          this.pushToast(
+            lang === 'pt-BR'
+              ? `👊 ${h.names['pt-BR']} derrotado! +${goldGain} Ouro`
+              : `👊 ${h.names.en} defeated! +${goldGain} Gold`,
+            'reward'
+          );
+          this.audio.playCoins();
+        }
+      }
+      this.emitSnapshot(true);
+      return true;
+    }
     // On the farm, only intercept heavy tools (Axe/Pickaxe) if a huntable animal is actually in strike range,
     // so chopping trees / breaking rocks still works cleanly when no animal is nearby!
     if (
@@ -8475,6 +8595,53 @@ export class GameEngine {
     const lang = this.i18n.getLanguage();
     for (const enemy of outcome.defeated) {
       // Spawn magnetic floor drops so the Magnet Ring visually pulls enemy loot too!
+      const qty = Math.max(1, enemy.dropQty ?? 1);
+      this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, qty, 0);
+      this.mines.spawnDrop(enemy.x + 6, enemy.y, null, 0, enemy.bonusGold);
+      this.grantSkillXp('combat', enemy.xp);
+      const dropName = ITEM_CATALOG[enemy.dropItem].names[lang];
+      this.farming.spawnBurst(enemy.x, enemy.y, '#3FE0A0', '#D9B45B', 14);
+      this.farming.spawnFloatingText(
+        enemy.x,
+        enemy.y - 16,
+        `+${qty > 1 ? `${qty}× ` : ''}${dropName} · +${enemy.bonusGold}g`,
+        '#D9B45B'
+      );
+      if (enemy.bonusFlowerItem) {
+        this.mines.spawnDrop(enemy.x, enemy.y - 8, enemy.bonusFlowerItem, 1, 0);
+        this.notifyGolemFlowerDrop(enemy.x, enemy.y, enemy.bonusFlowerItem);
+      }
+    }
+    this.emitSnapshot(true);
+  }
+
+  private performMineUnarmedPunch(): void {
+    if (this.attackCooldown > 0) return;
+    this.mines.setCurrentSeasonIndex(this.getCurrentSeasonIndex());
+    const outcome = this.mines.performUnarmedPunch(
+      this.player.x,
+      this.player.y,
+      this.player.facing
+    );
+    if (!outcome) return;
+
+    this.attackCooldownMax = 0.3;
+    this.attackCooldown = 0.3;
+    const dirVec = this.player.getDirectionVector(this.player.facing);
+    this.player.triggerAction(
+      'unarmed',
+      this.player.x + dirVec.x * 16,
+      this.player.y + dirVec.y * 14
+    );
+    this.playTone(outcome.hitCount > 0 ? 155 : 195, 0.055, outcome.hitCount > 0 ? 0.048 : 0.025);
+
+    if (outcome.hitCount > 0) {
+      this.farming.spawnBurst(outcome.hitX, outcome.hitY - 10, '#EFE4CE', '#D6C7B2', 5);
+      this.farming.spawnFloatingText(outcome.hitX, outcome.hitY - 26, `-${outcome.lastDamage}`, '#EFE4CE');
+    }
+
+    const lang = this.i18n.getLanguage();
+    for (const enemy of outcome.defeated) {
       const qty = Math.max(1, enemy.dropQty ?? 1);
       this.mines.spawnDrop(enemy.x - 6, enemy.y, enemy.dropItem, qty, 0);
       this.mines.spawnDrop(enemy.x + 6, enemy.y, null, 0, enemy.bonusGold);
@@ -9106,14 +9273,20 @@ export class GameEngine {
         this.eatSelectedInventoryItem(this.farming.selectedSlot);
         return;
       }
-      // Attempting to break a mine rock without Iron Pickaxe equipped
-      const mineRockNearby = fl.rocks.some(
-        (r) => Math.hypot(worldX - r.x, worldY - r.y) <= 34 || Math.hypot(this.player.x - r.x, this.player.y - r.y) <= 44
+      // Clicking directly on a mine rock without Iron Pickaxe equipped shows gentle reminder;
+      // otherwise execute a short-range unarmed punch (1-2 minimal damage, no tool drawn)
+      const clickedMineRock = fl.rocks.some(
+        (r) => Math.hypot(worldX - r.x, worldY - r.y) <= 28
       );
-      if (mineRockNearby) {
+      const enemyNearby = fl.enemies.some(
+        (e) => Math.hypot(this.player.x - e.x, this.player.y - e.y) <= 64
+      );
+      if (clickedMineRock && !enemyNearby) {
         this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
         this.playTone(210, 0.08, 0.045);
+        return;
       }
+      this.performMineUnarmedPunch();
       return;
     }
 
@@ -14720,7 +14893,7 @@ export class GameEngine {
     if (input.radialHeld) {
       if (!this.radialOpen) {
         this.radialOpen = true;
-        this.radialHoveredIndex = this.farming.selectedSlot;
+        this.radialHoveredIndex = Math.max(0, this.farming.selectedSlot);
         this.playTone(494, 0.045, 0.035);
       }
 
@@ -15227,12 +15400,18 @@ export class GameEngine {
           return;
         }
         const fl = this.mines.floorState;
+        const enemyNearby = Boolean(
+          fl && fl.enemies.some((e) => Math.hypot(this.player.x - e.x, this.player.y - e.y) <= 64)
+        );
         if (
+          !enemyNearby &&
           fl &&
-          fl.rocks.some((r) => Math.hypot(this.player.x - r.x, this.player.y - r.y) <= 48)
+          fl.rocks.some((r) => Math.hypot(this.player.x - r.x, this.player.y - r.y) <= 42)
         ) {
           this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
           this.playTone(210, 0.08, 0.045);
+        } else {
+          this.performMineUnarmedPunch();
         }
       } else if (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') {
         if (this.currentMap === 'farm' && this.tryAttackWorldHostiles()) {

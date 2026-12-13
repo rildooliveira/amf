@@ -29,7 +29,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 import { getLoadedAssetUrl } from '../assetManager';
 import { getCosmeticById } from '../cosmeticsRegistry';
 import { BUILDING_UPGRADE_CATALOG } from '../data/blueprints';
@@ -417,11 +417,146 @@ export function LedgerBookModal({
   onCraftMachine,
 }: LedgerBookModalProps) {
   const [activeCardChapter, setActiveCardChapter] = useState<number>(1);
-  const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
+  const [dragSourceIndex, setDragSourceIndex] = useState<number | null>(null);
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [dragOverEquip, setDragOverEquip] = useState<boolean>(false);
+  const dragMetaRef = useRef<{
+    sourceIndex: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    overIndex: number | null;
+    overEquip: boolean;
+  } | null>(null);
+  const suppressNextClickRef = useRef<boolean>(false);
+  const dragLatestRef = useRef({
+    onSwapInventorySlots,
+    onSelectInventorySlot,
+    onEquipItem,
+    inventorySlots: snapshot.inventorySlots,
+  });
+  dragLatestRef.current = {
+    onSwapInventorySlots,
+    onSelectInventorySlot,
+    onEquipItem,
+    inventorySlots: snapshot.inventorySlots,
+  };
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
   const [confirmClearBag, setConfirmClearBag] = useState<boolean>(false);
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
+
+  useEffect(() => {
+    if (dragSourceIndex === null) return;
+
+    const resetDrag = () => {
+      dragMetaRef.current = null;
+      setDragSourceIndex(null);
+      setDragPos(null);
+      setDragOverIndex(null);
+      setDragOverEquip(false);
+    };
+
+    const handlePointerMove = (ev: PointerEvent) => {
+      const meta = dragMetaRef.current;
+      if (!meta) return;
+      if (!meta.active) {
+        if (Math.hypot(ev.clientX - meta.startX, ev.clientY - meta.startY) < 5) {
+          return;
+        }
+        meta.active = true;
+      }
+
+      setDragPos({ x: ev.clientX, y: ev.clientY });
+
+      let hoveredSlot: number | null = null;
+      let hoveredEquip = false;
+      const srcSlot = dragLatestRef.current.inventorySlots[meta.sourceIndex];
+      const isGearSource = srcSlot?.kind === 'gear';
+
+      const elems = document.elementsFromPoint(ev.clientX, ev.clientY);
+      for (const el of elems) {
+        if (!(el instanceof HTMLElement)) continue;
+        const slotAttr = el.dataset.invSlotIndex;
+        if (slotAttr !== undefined) {
+          const parsed = Number.parseInt(slotAttr, 10);
+          if (!Number.isNaN(parsed)) {
+            hoveredSlot = parsed;
+            break;
+          }
+        }
+        if (isGearSource && el.dataset.equipDropZone === 'true') {
+          hoveredEquip = true;
+          break;
+        }
+      }
+
+      meta.overIndex = hoveredSlot;
+      meta.overEquip = hoveredEquip;
+      setDragOverIndex(hoveredSlot);
+      setDragOverEquip(hoveredEquip);
+    };
+
+    const handlePointerUp = () => {
+      const meta = dragMetaRef.current;
+      if (!meta) {
+        resetDrag();
+        return;
+      }
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 0);
+
+      const {
+        onSwapInventorySlots: swapFn,
+        onSelectInventorySlot: selectFn,
+        onEquipItem: equipFn,
+        inventorySlots: slots,
+      } = dragLatestRef.current;
+
+      if (meta.active) {
+        if (meta.overEquip && slots[meta.sourceIndex]?.kind === 'gear') {
+          equipFn(meta.sourceIndex);
+        } else if (meta.overIndex !== null && meta.overIndex !== meta.sourceIndex) {
+          swapFn?.(meta.sourceIndex, meta.overIndex);
+          selectFn(meta.overIndex);
+        }
+      } else {
+        setConfirmDiscardIndex(null);
+        selectFn(meta.sourceIndex);
+      }
+      resetDrag();
+    };
+
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        resetDrag();
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', resetDrag);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', resetDrag);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [dragSourceIndex]);
+
+  useEffect(() => {
+    if (snapshot.ledgerTab !== 'inventory' && dragSourceIndex !== null) {
+      dragMetaRef.current = null;
+      setDragSourceIndex(null);
+      setDragPos(null);
+      setDragOverIndex(null);
+      setDragOverEquip(false);
+    }
+  }, [snapshot.ledgerTab, dragSourceIndex]);
 
   const getToolLevelForItem = (itemId: ItemId | null): number | undefined => {
     if (!itemId || !UPGRADABLE_TOOL_IDS.has(itemId)) return undefined;
@@ -670,21 +805,38 @@ export function LedgerBookModal({
           const backpackUsedCount = backpackSlots.filter((s) => s.id !== null).length;
 
           const handleSlotClick = (idx: number) => {
+            if (suppressNextClickRef.current) return;
             setConfirmDiscardIndex(null);
-            if (swapSourceIndex !== null) {
-              if (swapSourceIndex !== idx) {
-                onSwapInventorySlots?.(swapSourceIndex, idx);
-              }
-              setSwapSourceIndex(null);
-              onSelectInventorySlot(idx);
-              return;
-            }
             onSelectInventorySlot(idx);
           };
 
+          const handleSlotPointerDown = (
+            e: ReactPointerEvent<HTMLButtonElement>,
+            idx: number,
+            hasItem: boolean
+          ) => {
+            if (!hasItem || e.button !== 0) return;
+            e.preventDefault();
+            dragMetaRef.current = {
+              sourceIndex: idx,
+              startX: e.clientX,
+              startY: e.clientY,
+              active: false,
+              overIndex: null,
+              overEquip: false,
+            };
+            setDragSourceIndex(idx);
+            setDragPos(null);
+            setDragOverIndex(null);
+            setDragOverEquip(false);
+          };
+
+          const isDraggingItem = dragSourceIndex !== null && dragPos !== null;
+
           const renderSlotTile = (slot: (typeof snapshot.inventorySlots)[number], idx: number) => {
             const isFocused = snapshot.inventorySelectedIndex === idx;
-            const isSwapSource = swapSourceIndex === idx;
+            const isBeingDragged = isDraggingItem && dragSourceIndex === idx;
+            const isDropTarget = isDraggingItem && dragOverIndex === idx && dragSourceIndex !== idx;
             const isInHotbar = idx < HOTBAR_SIZE;
             const isActiveHotbar = idx === snapshot.selectedSlot;
             const toolLvl = getToolLevelForItem(slot.id);
@@ -713,15 +865,24 @@ export function LedgerBookModal({
               <button
                 key={idx}
                 type="button"
+                data-inv-slot-index={idx}
+                onPointerDown={(e) => handleSlotPointerDown(e, idx, slot.id !== null)}
                 onClick={() => handleSlotClick(idx)}
-                onDoubleClick={() => onEquipItem(idx)}
-                className={`relative cursor-pointer p-2 min-h-[54px] sm:min-h-[64px] flex flex-col items-center justify-center transition-colors ${
-                  isBrokenTool
+                className={`relative select-none touch-none p-2 min-h-[54px] sm:min-h-[64px] flex flex-col items-center justify-center transition-all ${
+                  isDraggingItem
+                    ? 'cursor-grabbing'
+                    : slot.id
+                    ? 'cursor-grab active:cursor-grabbing'
+                    : 'cursor-pointer'
+                } ${
+                  isDropTarget
+                    ? 'bg-[#1D3228] border-2 border-[#3FE0A0] shadow-[inset_0_0_12px_rgba(63,224,160,0.48)] scale-[1.03] z-10'
+                    : isBeingDragged
+                    ? 'bg-[#221C18] border-2 border-dashed border-[#D9B45B]/75 opacity-40'
+                    : isBrokenTool
                     ? isFocused
                       ? 'bg-[#3A1717] border-2 border-[#FF4D4D] shadow-[inset_0_0_10px_rgba(255,77,77,0.45)]'
                       : 'bg-[#2B1414] border border-[#E85C5C] hover:border-[#FF7070]'
-                    : isSwapSource
-                    ? 'bg-[#1D3228] border-2 border-[#3FE0A0] shadow-[inset_0_0_10px_rgba(63,224,160,0.4)]'
                     : isFocused
                     ? 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.34)]'
                     : isInHotbar
@@ -831,7 +992,14 @@ export function LedgerBookModal({
             <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
               <div className="flex flex-col gap-2 min-h-0">
                 {/* COMPACT 6-SLOT EQUIPMENT BAR (CLICK TO UNEQUIP BACK TO BACKPACK) */}
-                <div className="bg-[#1B1614] border border-[#3FE0A0]/45 p-2 flex flex-col gap-1.5">
+                <div
+                  data-equip-drop-zone="true"
+                  className={`bg-[#1B1614] border p-2 flex flex-col gap-1.5 transition-all ${
+                    dragOverEquip
+                      ? 'border-[#3FE0A0] shadow-[0_0_12px_rgba(63,224,160,0.4)] bg-[#1A2822]'
+                      : 'border-[#3FE0A0]/45'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-pixel text-[10px] text-[#3FE0A0] font-bold">
                       {lang === 'pt-BR'
@@ -915,13 +1083,22 @@ export function LedgerBookModal({
                         ? 'Barra Rápida (Slots 1–6 · Protegidos)'
                         : 'Quick Hotbar (Slots 1–6 · Protected)'}
                     </span>
-                    {swapSourceIndex !== null && (
-                      <span className="font-pixel text-[9px] text-[#3FE0A0]">
-                        {lang === 'pt-BR'
-                          ? `Clique em outro slot para trocar com #${swapSourceIndex + 1}`
-                          : `Click destination slot to swap with #${swapSourceIndex + 1}`}
+                    <span
+                      className={`inline-flex items-center gap-1 font-pixel text-[9px] transition-colors ${
+                        isDraggingItem ? 'text-[#3FE0A0]' : 'text-[#EFE4CE]/60'
+                      }`}
+                    >
+                      <ArrowLeftRight className="w-2.5 h-2.5" aria-hidden="true" />
+                      <span>
+                        {isDraggingItem
+                          ? lang === 'pt-BR'
+                            ? 'Solte em outro slot para trocar'
+                            : 'Drop onto any slot to swap'
+                          : lang === 'pt-BR'
+                          ? 'Arraste para trocar'
+                          : 'Drag to swap'}
                       </span>
-                    )}
+                    </span>
                   </div>
                   <div className="grid grid-cols-6 gap-1.5">
                     {hotbarSlots.map((slot, idx) => renderSlotTile(slot, idx))}
@@ -1128,51 +1305,22 @@ export function LedgerBookModal({
                       </button>
                     )}
 
-                    {focusedItemDef && (
+                    {focusedItemDef && focusedItemDef.kind === 'gear' && (
                       <button
                         type="button"
                         onClick={() => onEquipItem(snapshot.inventorySelectedIndex)}
                         className="parchment-button cursor-pointer flex-1 py-1.5 px-2 flex items-center justify-center gap-1.5 font-pixel text-[11px] whitespace-nowrap"
                       >
                         <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-                        <span>
-                          {focusedItemDef.kind === 'gear' ? t.promptEquip : t.inventoryEquipAction}
-                        </span>
+                        <span>{t.promptEquip}</span>
                       </button>
                     )}
                   </div>
 
-                  {/* Swap Slot & Discard Item */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSwapSourceIndex(
-                          swapSourceIndex === snapshot.inventorySelectedIndex
-                            ? null
-                            : snapshot.inventorySelectedIndex
-                        )
-                      }
-                      className={`cursor-pointer flex-1 py-1.5 px-2 flex items-center justify-center gap-1 font-pixel text-[10px] whitespace-nowrap ${
-                        swapSourceIndex === snapshot.inventorySelectedIndex
-                          ? 'bg-[#1D3228] border border-[#3FE0A0] text-[#3FE0A0]'
-                          : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/85 hover:border-[#D9B45B]'
-                      }`}
-                    >
-                      <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
-                      <span>
-                        {swapSourceIndex === snapshot.inventorySelectedIndex
-                          ? lang === 'pt-BR'
-                            ? 'Cancelar Troca'
-                            : 'Cancel Swap'
-                          : lang === 'pt-BR'
-                          ? 'Trocar Posição'
-                          : 'Swap Slot'}
-                      </span>
-                    </button>
-
-                    {focusedItemDef &&
-                      (confirmDiscardIndex === snapshot.inventorySelectedIndex ? (
+                  {/* Discard Item (Swapping is strictly Drag & Drop) */}
+                  {focusedItemDef && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {confirmDiscardIndex === snapshot.inventorySelectedIndex ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -1198,10 +1346,37 @@ export function LedgerBookModal({
                           <Trash2 className="w-3 h-3" aria-hidden="true" />
                           <span>{lang === 'pt-BR' ? 'Descartar' : 'Discard'}</span>
                         </button>
-                      ))}
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {/* FLOATING DRAG GHOST */}
+              {isDraggingItem &&
+                dragSourceIndex !== null &&
+                snapshot.inventorySlots[dragSourceIndex]?.id && (() => {
+                  const draggedSlot = snapshot.inventorySlots[dragSourceIndex];
+                  if (!draggedSlot || !draggedSlot.id) return null;
+                  const draggedToolLvl = getToolLevelForItem(draggedSlot.id);
+                  return (
+                    <div
+                      className="pointer-events-none fixed z-[120] -translate-x-1/2 -translate-y-1/2 w-14 h-14 bg-[#2E2520]/95 border-2 border-[#D9B45B] shadow-[0_8px_24px_rgba(0,0,0,0.75)] flex items-center justify-center scale-105"
+                      style={{ left: dragPos.x, top: dragPos.y }}
+                    >
+                      <HotbarItemIcon
+                        itemId={draggedSlot.id}
+                        toolLevel={draggedToolLvl}
+                        className="w-9 h-9 pixel-canvas"
+                      />
+                      {draggedSlot.quantity !== null && draggedSlot.quantity >= 1 && (
+                        <span className="absolute bottom-1 right-1.5 font-num text-[11px] font-bold leading-none text-[#EFE4CE] tabular-nums drop-shadow">
+                          {draggedSlot.quantity}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
             </div>
           );
         })()}
@@ -3192,9 +3367,11 @@ export function LedgerBookModal({
             </span>
             {snapshot.ledgerTab === 'inventory' && (
               <>
-                <span className="inline-flex items-center gap-1">
-                  <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-                  <span>{t.promptEquip}</span>
+                <span className="inline-flex items-center gap-1 text-[#D9B45B]">
+                  <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    {lang === 'pt-BR' ? 'Arrastar: Trocar Itens' : 'Drag: Swap Items'}
+                  </span>
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <ControlPromptBadge isXbox={isXbox} xboxButton="X" keyboardKey="C" />

@@ -110,7 +110,7 @@ export interface SwordSlashEffect {
   timer: number;
   duration: number;
   isCrit: boolean;
-  style?: 'sword' | 'hammer' | 'dagger' | 'solar';
+  style?: 'sword' | 'hammer' | 'dagger' | 'solar' | 'punch';
 }
 
 export interface MineFloorState {
@@ -794,6 +794,91 @@ export class MinesSystem {
     };
 
     return { hitCount, critCount, objectiveCompletedNow, defeated };
+  }
+
+  /**
+   * Short-range unarmed punch when attacking without a weapon or tool equipped:
+   * deals strictly minimal base damage (1 or 2) with zero tool/weapon multipliers or crits.
+   */
+  public performUnarmedPunch(
+    px: number,
+    py: number,
+    facing: Direction
+  ): (SwordSwingOutcome & { lastDamage: number; hitX: number; hitY: number }) | null {
+    if (!this.floorState || this.swingCooldown > 0) return null;
+    const punchCd = 0.3;
+    this.swingCooldown = punchCd;
+    this.swingCooldownMax = punchCd;
+
+    const range = 32;
+    const offset = {
+      north: { x: 0, y: -18 },
+      south: { x: 0, y: 15 },
+      east: { x: 18, y: -2 },
+      west: { x: -18, y: -2 },
+    }[facing];
+
+    const cx = px + offset.x;
+    const cy = py + offset.y;
+
+    let hitCount = 0;
+    let lastDamage = 1;
+    let hitX = cx;
+    let hitY = cy;
+    const defeated: SwordSwingOutcome['defeated'] = [];
+
+    for (let i = this.floorState.enemies.length - 1; i >= 0; i--) {
+      const e = this.floorState.enemies[i];
+      if (e.invulnTimer > 0) continue;
+      if (Math.hypot(e.x - cx, e.y - cy) <= range) {
+        const dmg = Math.random() < 0.5 ? 1 : 2;
+        lastDamage = dmg;
+        hitX = e.x;
+        hitY = e.y;
+        e.hp -= dmg;
+        e.hitFlash = 0.16;
+        e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
+        hitCount += 1;
+
+        const kbMult = e.kind === 'golem' && e.isElite ? 0.15 : 0.45;
+        const dx = e.x - px;
+        const dy = e.y - py;
+        const mag = Math.max(1, Math.hypot(dx, dy));
+        e.vx = (dx / mag) * 85 * kbMult;
+        e.vy = (dy / mag) * 85 * kbMult;
+
+        if (e.hp <= 0) {
+          this.floorState.enemies.splice(i, 1);
+          if (e.kind === 'bat') this.floorState.batsDefeatedCount += 1;
+          if (e.kind === 'golem') this.floorState.golemsDefeatedCount += 1;
+          const drop = this.getEnemyDrop(e.kind);
+          defeated.push({
+            kind: e.kind,
+            xp: e.xpReward,
+            dropItem: drop.dropItem,
+            dropQty: drop.dropQty,
+            bonusGold: drop.bonusGold,
+            bonusFlowerItem: drop.bonusFlowerItem,
+            x: e.x,
+            y: e.y,
+          });
+        }
+      }
+    }
+
+    const objectiveCompletedNow = defeated.length > 0 ? this.checkAndUnlockFloorExit() : false;
+
+    this.activeSlash = {
+      x: cx,
+      y: cy,
+      facing,
+      timer: 0.14,
+      duration: 0.14,
+      isCrit: false,
+      style: 'punch',
+    };
+
+    return { hitCount, critCount: 0, objectiveCompletedNow, defeated, lastDamage, hitX, hitY };
   }
 
   /**

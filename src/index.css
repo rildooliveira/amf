@@ -10,6 +10,8 @@
     padding: 0;
     background-color: #1B2A38;
     color: #EFE4CE;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
@@ -23,32 +25,26 @@
   image-rendering: crisp-edges;
 }
 
-@font-face {
-  font-family: 'CleanSansDigits';
-  src: local('Inter'), local('Segoe UI'), local('Roboto'), local('Helvetica Neue'), local('Arial');
-  unicode-range: U+0030-0039, U+0025, U+002B, U+002D, U+002E, U+002F, U+003A;
-  font-weight: 400 800;
-}
-
 .font-gothic {
-  font-family: 'CleanSansDigits', 'Cinzel', Georgia, serif;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
 .font-pixel {
-  font-family: 'CleanSansDigits', 'Inter', 'Segoe UI', 'Roboto', 'DM Sans', system-ui, sans-serif;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.005em;
 }
 
 .font-ui {
-  font-family: 'Inter', 'Segoe UI', 'Roboto', 'DM Sans', system-ui, sans-serif;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
 .font-num,
 .tabular-nums {
-  font-family: 'Inter', 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif !important;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }

@@ -33,6 +33,8 @@ export enum TileType {
   WoodFloor = 5,
   Water = 6,
   Sand = 7,
+  Sidewalk = 8,
+  DirtTrail = 9,
 }
 
 export interface FarmPlotTile {
@@ -233,7 +235,16 @@ export type PropKind =
   | 'taina_moreira'
   | 'rildo_fernandes'
   | 'samuel_fernandes'
-  | 'matheus_henrique';
+  | 'matheus_henrique'
+  // Prompt E: Living City Kit Urban Props (8 HD assets)
+  | 'urban-retaining-wall'
+  | 'urban-wood-fence'
+  | 'urban-hedge'
+  | 'urban-flowerbed'
+  | 'urban-mailbox'
+  | 'urban-pergola'
+  | 'urban-crates'
+  | 'urban-fountain';
 
 export interface WorldArrowEntity {
   id: number;
@@ -543,6 +554,8 @@ export interface WorldAnimalEntity {
   names: Record<Language, string>;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   homeX: number;
   homeY: number;
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
@@ -619,9 +632,12 @@ const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
   cavalo: 'animalCavaloSheet',
   porco: 'animalPorcoSheet',
   cachorro: 'animalCachorroSheet',
+  cao_caramelo: 'animalCachorroSheet',
   gato: 'animalGatoSheet',
+  gato_vila: 'animalGatoSheet',
   papagaio: 'animalCorvoSheet',
   pato: 'animalPatoSheet',
+  pato_rio: 'animalPatoSheet',
   cabra: 'animalCabraSheet',
   coelho: 'animalCoelhoSheet',
   cervo: 'animalCervoSheet',
@@ -1483,6 +1499,11 @@ export class GameMap {
       else this.addRock(c * T + 6, 30 * T + 14, c % 2, false);
     }
 
+    // Continuous visual barriers sealing all non-exit Farm borders (no invisible walls!)
+    this.sealBorderVisuals('horizontal', 2.0 * T, 1.5, 45.5, 'rural', [[18.5, 22.3]], 'farm-n');
+    this.sealBorderVisuals('vertical', 0.9 * T, 6.0, 29.8, 'rural', [], 'farm-w');
+    this.sealBorderVisuals('vertical', 45.6 * T, 3.0, 29.8, 'rural', [[9.4, 12.6]], 'farm-e');
+
     // 11. Live Farm Animals: 2 Pets (Cat & Dog), 1 Mountable Horse, 6 Corral Livestock & 1 Meadow Crow!
     this.populateFarmAnimals();
   }
@@ -1546,8 +1567,12 @@ export class GameMap {
     this.fillRectTiles(5, 17, 2, 7, TileType.Cobblestone);
     this.fillRectTiles(24, 17, 2, 8, TileType.Cobblestone);
     this.fillRectTiles(36, 19, 5, 2, TileType.Cobblestone);
-    // Southeast trail along the riverbank heading directly to Mist Swamp (cols 36..38, rows 27..33)
-    this.fillRectTiles(36, 27, 3, 7, TileType.Cobblestone);
+    // Southeast rural dirt trail along the riverbank heading directly to Mist Swamp (cols 36..38, rows 27..33)
+    this.fillRectTiles(36, 27, 3, 7, TileType.DirtTrail);
+    // Rural dirt approach from Farm (west gate) & southern beach road edge
+    this.fillRectTiles(0, 10, 3, 2, TileType.DirtTrail);
+    this.fillRectTiles(14, 30, 2, 4, TileType.DirtTrail);
+    this.fillRectTiles(37, 19, 4, 2, TileType.DirtTrail);
     // Stage 2C: Continuous Navigable East River flowing north -> south along the east edge (cols 42..46)
     // Keep TileType.Water uninterrupted underneath both transparent wooden bridges so river current flows under the arches!
     this.fillRectTiles(42, 0, 5, 34, TileType.Water);
@@ -2374,6 +2399,180 @@ export class GameMap {
       nightOnly: true,
     });
 
+    // ===== Prompt E: Living City Sidewalks (calcada_meio_fio) & 8 Cohesive Urban Props =====
+    // Crisp stone sidewalks framing storefronts, Town Hall, Promenade, and Family Homes
+    this.fillRectTiles(3, 8, 7, 1, TileType.Sidewalk); // Town Hall frontage
+    this.fillRectTiles(19, 9, 6, 1, TileType.Sidewalk); // Dona Clara's Bakery frontage
+    this.fillRectTiles(3, 15, 3, 1, TileType.Sidewalk); // Tailor Shop frontage
+    this.fillRectTiles(8, 17, 3, 1, TileType.Sidewalk); // General Store frontage
+    this.fillRectTiles(21, 16, 4, 1, TileType.Sidewalk); // Carpentry Shop frontage
+    this.fillRectTiles(30, 16, 5, 1, TileType.Sidewalk); // Tavern frontage
+    this.fillRectTiles(34, 9, 5, 1, TileType.Sidewalk); // Atelier frontage
+    this.fillRectTiles(3, 23, 32, 1, TileType.Sidewalk); // Southern Promenade (Pets, Clinic, Arcade, Marcos, Salon)
+    this.fillRectTiles(7, 29, 6, 1, TileType.Sidewalk); // Casa Fernandes sidewalk
+    this.fillRectTiles(20, 29, 6, 1, TileType.Sidewalk); // Casa Vasconcelos sidewalk
+
+    // 1) Central Plaza Fountain & Garden Bed (fonte_canteiro_central.png) in the sunlit eastern plaza pocket
+    const fntX = 26 * T + 8;
+    const fntY = 11 * T + 4;
+    this.props.push({
+      id: 'sq-urban-fountain',
+      kind: 'urban-fountain',
+      x: fntX,
+      y: fntY,
+      w: 84,
+      h: 78,
+      sortY: fntY + 66,
+    });
+    this.colliders.push({ x: fntX + 12, y: fntY + 28, w: 60, h: 38 });
+
+    // 2) Retaining Walls with Stone Stairs (muro_arrimo_escada.png) along northern urban terraces
+    for (const [idx, rw] of [
+      { col: 10, row: 2 },
+      { col: 17, row: 2 },
+      { col: 30, row: 3 },
+    ].entries()) {
+      const x = rw.col * T;
+      const y = rw.row * T;
+      this.props.push({
+        id: `sq-retaining-${idx}`,
+        kind: 'urban-retaining-wall',
+        x,
+        y,
+        w: 76,
+        h: 48,
+        sortY: y + 40,
+      });
+      this.colliders.push({ x: x + 6, y: y + 18, w: 64, h: 22 });
+    }
+
+    // 3) Trimmed Living Hedges (cerca_viva_sebe.png) framing civic yards & park corners
+    for (const [idx, hg] of [
+      { col: 11, row: 9 },
+      { col: 17, row: 9 },
+      { col: 2, row: 18 },
+      { col: 13, row: 27 },
+      { col: 27, row: 18 },
+    ].entries()) {
+      const x = hg.col * T;
+      const y = hg.row * T;
+      this.props.push({
+        id: `sq-hedge-${idx}`,
+        kind: 'urban-hedge',
+        x,
+        y,
+        w: 44,
+        h: 34,
+        sortY: y + 28,
+      });
+      this.colliders.push({ x: x + 4, y: y + 14, w: 36, h: 14 });
+    }
+
+    // 4) Village Wood Fences (cerca_madeira.png) along rural farm entrance & residential side lots
+    for (const [idx, wf] of [
+      { col: 2, row: 9 },
+      { col: 2, row: 12 },
+      { col: 6, row: 26 },
+      { col: 26, row: 26 },
+    ].entries()) {
+      const x = wf.col * T;
+      const y = wf.row * T;
+      this.props.push({
+        id: `sq-wood-fence-${idx}`,
+        kind: 'urban-wood-fence',
+        x,
+        y,
+        w: 44,
+        h: 34,
+        sortY: y + 28,
+      });
+      this.colliders.push({ x: x + 4, y: y + 14, w: 36, h: 14 });
+    }
+
+    // 5) Colorful Urban Flowerbeds (canteiro_jardim.png) around Clock Tower, Gazebo & Homes
+    for (const [idx, fb] of [
+      { col: 12, row: 6 },
+      { col: 17, row: 6 },
+      { col: 11, row: 12 },
+      { col: 18, row: 12 },
+      { col: 18, row: 26 },
+      { col: 36, row: 17 },
+    ].entries()) {
+      const x = fb.col * T;
+      const y = fb.row * T;
+      this.props.push({
+        id: `sq-flowerbed-${idx}`,
+        kind: 'urban-flowerbed',
+        x,
+        y,
+        w: 42,
+        h: 34,
+        sortY: y + 28,
+      });
+      this.colliders.push({ x: x + 5, y: y + 14, w: 32, h: 14 });
+    }
+
+    // 6) Classic Village Mailboxes (caixa_correio_vila.png) beside residential homes & Town Hall
+    for (const [idx, mb] of [
+      { col: 10, row: 8 },
+      { col: 7, row: 16 },
+      { col: 6, row: 28 },
+      { col: 19, row: 28 },
+    ].entries()) {
+      const x = mb.col * T + 4;
+      const y = mb.row * T - 2;
+      this.props.push({
+        id: `sq-mailbox-${idx}`,
+        kind: 'urban-mailbox',
+        x,
+        y,
+        w: 28,
+        h: 36,
+        sortY: y + 32,
+      });
+      this.colliders.push({ x: x + 6, y: y + 20, w: 16, h: 12 });
+    }
+
+    // 7) Shaded Pergola Benches (pergolado_banco.png) in scenic park pockets
+    for (const [idx, pg] of [
+      { col: 37, row: 12 },
+      { col: 28, row: 27 },
+    ].entries()) {
+      const x = pg.col * T;
+      const y = pg.row * T;
+      this.props.push({
+        id: `sq-pergola-${idx}`,
+        kind: 'urban-pergola',
+        x,
+        y,
+        w: 68,
+        h: 58,
+        sortY: y + 50,
+      });
+      this.colliders.push({ x: x + 8, y: y + 26, w: 52, h: 24 });
+    }
+
+    // 8) Commercial Crates & Barrels (barris_caixotes_comercio.png) beside Shops, Bakery, Tavern & Workshop
+    for (const [idx, cr] of [
+      { col: 11, row: 15 },
+      { col: 25, row: 8 },
+      { col: 35, row: 14 },
+      { col: 27, row: 20 },
+    ].entries()) {
+      const x = cr.col * T;
+      const y = cr.row * T;
+      this.props.push({
+        id: `sq-crates-${idx}`,
+        kind: 'urban-crates',
+        x,
+        y,
+        w: 40,
+        h: 36,
+        sortY: y + 30,
+      });
+      this.colliders.push({ x: x + 5, y: y + 14, w: 30, h: 16 });
+    }
+
     // Stage 2C: Jardineiro Bento (unique NPC with bento_sheet.png) tending the Square botanical garden!
     this.addNpcEntity(
       'npc-bento',
@@ -2503,7 +2702,7 @@ export class GameMap {
         ],
       }
     );
-    // Pedrinho Vasconcelos (8yo child, 0.70 scale, plays near Central Square fountain/gazebo)
+    // João Pedro Vasconcelos (8yo child, 0.70 scale, plays near Central Square fountain/gazebo & Arcade)
     this.addNpcEntity(
       'npc-pedrinho-sq',
       'pedrinho_vasconcelos',
@@ -2557,6 +2756,22 @@ export class GameMap {
           { x: 14.5 * T, y: 11.2 * T },
         ],
       }
+    );
+
+    // Continuous civic stone walls, living hedges & fences sealing all non-exit Square borders
+    this.sealBorderVisuals('horizontal', 1.65 * T, 1.5, 41.2, 'civic', [[10.6, 13.3]], 'sq-n');
+    this.sealBorderVisuals('vertical', 1.05 * T, 2.4, 30.6, 'civic', [[9.4, 12.6]], 'sq-w');
+    this.sealBorderVisuals(
+      'horizontal',
+      30.75 * T,
+      1.8,
+      41.2,
+      'civic',
+      [
+        [13.6, 16.3],
+        [35.6, 39.2],
+      ],
+      'sq-s'
     );
 
     // Welcome NPCs (Bartolomeu, Dona Clara, Beatriz, Lucas & Helena) begin outdoors near their buildings
@@ -4946,6 +5161,25 @@ export class GameMap {
       }
     );
 
+    // Continuous civic hedges, stone walls & cypresses sealing all non-exit Church Square borders
+    // Leaves ONLY NE Quarry trail (cols 35..38), South Square exit (cols 13..16), East Graveyard exit (rows 11..13), Chapel & Museum open!
+    this.sealBorderVisuals(
+      'horizontal',
+      1.75 * T,
+      2.0,
+      45.2,
+      'civic',
+      [
+        [9.6, 18.4],
+        [22.1, 30.9],
+        [34.6, 39.2],
+      ],
+      'ch-n'
+    );
+    this.sealBorderVisuals('vertical', 1.55 * T, 2.4, 30.8, 'civic', [], 'ch-w');
+    this.sealBorderVisuals('vertical', 44.8 * T, 2.4, 30.8, 'civic', [[10.5, 14.3]], 'ch-e');
+    this.sealBorderVisuals('horizontal', 30.85 * T, 2.0, 44.8, 'civic', [[12.6, 17.3]], 'ch-s');
+
     this.populateChurchAnimals();
     this.populateChurchCitizens();
   }
@@ -5146,6 +5380,22 @@ export class GameMap {
     for (const c of [4, 8, 12, 16, 20, 24]) {
       this.addTree(c * T, 17 * T + 12, c % 3, false, c % 2 === 0 ? 'pine' : 'oak');
     }
+    // Continuous civic hedges, stone walls & fences sealing all non-exit Gym/Evangelical Church borders
+    this.sealBorderVisuals(
+      'horizontal',
+      2.65 * T,
+      2.6,
+      26.2,
+      'civic',
+      [
+        [5.6, 12.4],
+        [16.6, 24.1],
+      ],
+      'gym-n'
+    );
+    this.sealBorderVisuals('vertical', 2.25 * T, 3.2, 16.8, 'civic', [[8.5, 12.3]], 'gym-w');
+    this.sealBorderVisuals('vertical', 25.9 * T, 3.2, 16.8, 'civic', [], 'gym-e');
+    this.sealBorderVisuals('horizontal', 16.65 * T, 2.6, 26.0, 'civic', [], 'gym-s');
   }
 
   /**
@@ -5462,6 +5712,10 @@ export class GameMap {
     this.addDenseBush(37 * T + 6, 5 * T + 14, 1, false);
     this.addRock(40 * T + 4, 11 * T + 10, 1, false);
 
+    // Continuous coastal fences, rocks & dunes sealing North & West Beach borders (leaving cols 13..16 open)
+    this.sealBorderVisuals('horizontal', 2.65 * T, 2.6, 41.2, 'rural', [[12.6, 17.3]], 'beach-n');
+    this.sealBorderVisuals('vertical', 2.25 * T, 3.2, 13.4, 'rural', [], 'beach-w');
+
     this.populateBeachAnimals();
     this.populateBeachCitizens();
   }
@@ -5691,6 +5945,23 @@ export class GameMap {
       if (c % 4 === 1) this.addDenseBush(c * T + 4, 30 * T + 12, c % 2, false);
     }
 
+    // Continuous woodland rocks, bushes & pines sealing all non-exit Whispering Woods borders
+    this.sealBorderVisuals(
+      'horizontal',
+      2.35 * T,
+      2.0,
+      39.6,
+      'rural',
+      [
+        [12.4, 17.4],
+        [19.5, 25.0],
+      ],
+      'woods-n'
+    );
+    this.sealBorderVisuals('vertical', 1.65 * T, 3.0, 30.6, 'rural', [[13.5, 17.3]], 'woods-w');
+    this.sealBorderVisuals('vertical', 45.0 * T, 2.6, 30.6, 'rural', [], 'woods-e');
+    this.sealBorderVisuals('horizontal', 30.75 * T, 2.0, 39.6, 'rural', [[12.6, 17.3]], 'woods-s');
+
     // Spawn daily forageable nodes & wildlife (Woodland Rabbits + Mist Deer)
     this.respawnWoodsForage();
     this.populateWoodsAnimals();
@@ -5799,6 +6070,11 @@ export class GameMap {
       this.addTree(27 * T + 6, r * T, r % 3, false, 'pine');
       if (r < 8 || r > 12) this.addTree(0 * T + 6, r * T, r % 3, false, 'pine');
     }
+    // Continuous stone walls, hedges & cypresses sealing all non-exit Graveyard borders
+    this.sealBorderVisuals('horizontal', 1.65 * T, 1.8, 27.0, 'civic', [[11.6, 18.4]], 'grave-n');
+    this.sealBorderVisuals('vertical', 1.25 * T, 2.4, 16.8, 'civic', [[8.5, 12.3]], 'grave-w');
+    this.sealBorderVisuals('vertical', 26.8 * T, 2.4, 16.8, 'civic', [], 'grave-e');
+    this.sealBorderVisuals('horizontal', 16.85 * T, 1.8, 27.0, 'civic', [], 'grave-s');
   }
 
   public syncRestoredTombstones(restoredIds: Set<string>): void {
@@ -5909,6 +6185,23 @@ export class GameMap {
     }
     this.addIronLamp(12, 15, 0);
     this.addIronLamp(17, 15, 1);
+
+    // Continuous quarry cliff rocks & timber fences sealing all non-exit Quarry borders
+    this.sealBorderVisuals(
+      'horizontal',
+      1.65 * T,
+      2.0,
+      27.0,
+      'rural',
+      [
+        [11.4, 16.6],
+        [18.5, 25.6],
+      ],
+      'quarry-n'
+    );
+    this.sealBorderVisuals('vertical', 1.25 * T, 2.4, 16.8, 'rural', [[3.0, 8.2]], 'quarry-w');
+    this.sealBorderVisuals('vertical', 26.9 * T, 2.4, 16.8, 'rural', [], 'quarry-e');
+    this.sealBorderVisuals('horizontal', 16.85 * T, 2.0, 27.0, 'rural', [[12.6, 17.3]], 'quarry-s');
 
     this.respawnQuarryRocks();
   }
@@ -6073,6 +6366,22 @@ export class GameMap {
     for (let c = 3; c <= 25; c += 3) {
       this.addTree(c * T, 17 * T + 4, c % 3, false, c % 2 === 0 ? 'oak' : 'pine');
     }
+    // Continuous cliffs, dense bushes & woodland pines sealing all non-exit Waterfall borders
+    this.sealBorderVisuals('horizontal', 2.25 * T, 2.4, 27.0, 'rural', [[7.8, 22.2]], 'wf-n');
+    this.sealBorderVisuals('vertical', 2.25 * T, 3.0, 16.8, 'rural', [], 'wf-w');
+    this.sealBorderVisuals(
+      'vertical',
+      26.9 * T,
+      3.0,
+      16.8,
+      'rural',
+      [
+        [5.8, 10.2],
+        [11.5, 15.3],
+      ],
+      'wf-e'
+    );
+    this.sealBorderVisuals('horizontal', 16.85 * T, 2.4, 27.0, 'rural', [], 'wf-s');
 
     this.populateWaterfallAnimals();
   }
@@ -7295,6 +7604,10 @@ export class GameMap {
     for (let r = 3; r <= 29; r += 3) {
       this.addTree(45 * T + 6, r * T, r % 3, false, r % 2 === 0 ? 'cypress' : 'willow');
     }
+    // Continuous swamp cypresses, dense bushes & rocks sealing all non-exit Swamp borders
+    this.sealBorderVisuals('horizontal', 1.85 * T, 11.2, 44.8, 'rural', [[14.6, 20.3]], 'swamp-n');
+    this.sealBorderVisuals('vertical', 44.6 * T, 2.4, 30.8, 'rural', [], 'swamp-e');
+    this.sealBorderVisuals('horizontal', 30.75 * T, 11.2, 44.8, 'rural', [], 'swamp-s');
 
     // 8 Harvestable Swamp Mushrooms (cogumelo_pantano.png -> forage_swamp_mushroom)
     const mushSpots: Array<[number, number]> = [
@@ -7414,6 +7727,92 @@ export class GameMap {
       { x: 118, y: 206, radius: 104, color: 'lamp', intensity: 0.44, flickerSpeed: 2.0, phase: 1.5 },
       { x: 468, y: 180, radius: 96, color: 'lamp', intensity: 0.36, flickerSpeed: 1.8, phase: 2.4 }
     );
+  }
+
+  /**
+   * Stamps continuous, scenario-coherent visual border barriers strictly over blocked map edges
+   * (excluding open transition intervals & building footprints) so players never bump into invisible walls.
+   */
+  private sealBorderVisuals(
+    orientation: 'horizontal' | 'vertical',
+    fixedCoordPx: number,
+    startTile: number,
+    endTile: number,
+    style: 'civic' | 'rural',
+    openIntervals: Array<[number, number]>,
+    prefix: string
+  ): void {
+    const T = this.tileSize;
+    const step = style === 'civic' ? 1.25 : 1.35;
+    let idx = 0;
+
+    for (let pos = startTile; pos <= endTile; pos += step) {
+      let skipped = false;
+      for (const [a, b] of openIntervals) {
+        if (pos >= a && pos <= b) {
+          skipped = true;
+          break;
+        }
+      }
+      if (skipped) {
+        idx += 1;
+        continue;
+      }
+
+      const x = orientation === 'horizontal' ? Math.round(pos * T) : Math.round(fixedCoordPx);
+      const y = orientation === 'horizontal' ? Math.round(fixedCoordPx) : Math.round(pos * T);
+
+      if (style === 'civic') {
+        if (orientation === 'horizontal' && idx % 3 === 0) {
+          this.props.push({
+            id: `border-${prefix}-rw-${idx}`,
+            kind: 'urban-retaining-wall',
+            x: x - 6,
+            y: y - 10,
+            w: 56,
+            h: 36,
+            sortY: y + 22,
+          });
+        } else if (idx % 2 === 0) {
+          this.props.push({
+            id: `border-${prefix}-hg-${idx}`,
+            kind: 'urban-hedge',
+            x: x - 4,
+            y: y - 6,
+            w: 44,
+            h: 34,
+            sortY: y + 24,
+          });
+        } else {
+          this.props.push({
+            id: `border-${prefix}-wf-${idx}`,
+            kind: 'urban-wood-fence',
+            x: x - 4,
+            y: y - 6,
+            w: 44,
+            h: 34,
+            sortY: y + 24,
+          });
+        }
+      } else {
+        if (idx % 3 === 0) {
+          this.addMountainRock(x - 6, y - 8, idx % 3, false);
+        } else if (idx % 3 === 1) {
+          this.props.push({
+            id: `border-${prefix}-wf-${idx}`,
+            kind: 'urban-wood-fence',
+            x: x - 4,
+            y: y - 6,
+            w: 44,
+            h: 34,
+            sortY: y + 24,
+          });
+        } else {
+          this.addDenseBush(x - 2, y - 4, idx % 2, false);
+        }
+      }
+      idx += 1;
+    }
   }
 
   private addDenseBush(
@@ -7720,6 +8119,8 @@ export class GameMap {
       names,
       x,
       y,
+      vx: 0,
+      vy: 0,
       homeX: x,
       homeY: y,
       bounds,
@@ -8349,12 +8750,12 @@ export class GameMap {
         'animal-farm-wild-rabbit',
         'coelho',
         'wildlife',
-        'faunaCoelho',
+        'animalCoelhoSheet',
         { 'pt-BR': 'Coelho da Orla', en: 'Meadow Rabbit' },
         5 * T,
         24 * T,
         { minX: 3 * T, maxX: 11 * T, minY: 21 * T, maxY: 27 * T },
-        { speed: 32, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 32, size: 34 }
       ),
       this.createAnimal(
         'animal-farm-bluebird',
@@ -8377,23 +8778,23 @@ export class GameMap {
         'animal-sq-cao-caramelo',
         'cao_caramelo',
         'wildlife',
-        'faunaCaoCaramelo',
+        'animalCachorroSheet',
         { 'pt-BR': 'Cão Caramelo da Praça', en: 'Square Caramel Dog' },
         18 * T,
         15 * T,
         { minX: 10 * T, maxX: 25 * T, minY: 13 * T, maxY: 22 * T },
-        { speed: 30, size: 42, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 30, size: 40 }
       ),
       this.createAnimal(
         'animal-sq-gato-vila',
         'gato_vila',
         'wildlife',
-        'faunaGatoVila',
+        'animalGatoSheet',
         { 'pt-BR': 'Gato da Vila', en: 'Village Cat' },
         22 * T,
         9 * T,
         { minX: 18 * T, maxX: 28 * T, minY: 7 * T, maxY: 14 * T },
-        { speed: 24, size: 36, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 24, size: 34 }
       ),
       this.createAnimal(
         'animal-sq-passaro-azul',
@@ -8410,12 +8811,12 @@ export class GameMap {
         'animal-sq-pato-rio',
         'pato_rio',
         'wildlife',
-        'faunaPatoRio',
+        'animalPatoSheet',
         { 'pt-BR': 'Pato do Rio Cinzaverde', en: 'River Duck' },
         39 * T,
         18 * T,
         { minX: 37 * T, maxX: 41 * T, minY: 14 * T, maxY: 25 * T },
-        { speed: 22, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 22, size: 34 }
       ),
     ];
   }
@@ -8449,12 +8850,12 @@ export class GameMap {
         'animal-church-cat',
         'gato_vila',
         'wildlife',
-        'faunaGatoVila',
+        'animalGatoSheet',
         { 'pt-BR': 'Gato do Campanário', en: 'Bell-Tower Cat' },
         19 * T,
         13 * T,
         { minX: 14 * T, maxX: 24 * T, minY: 11 * T, maxY: 17 * T },
-        { speed: 22, size: 36, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 22, size: 34 }
       ),
     ];
   }
@@ -8466,12 +8867,12 @@ export class GameMap {
         'animal-woods-rabbit-1',
         'coelho',
         'wildlife',
-        'faunaCoelho',
+        'animalCoelhoSheet',
         { 'pt-BR': 'Coelho do Bosque', en: 'Woodland Rabbit' },
         27 * T,
         16 * T,
         { minX: 23 * T, maxX: 35 * T, minY: 12 * T, maxY: 22 * T },
-        { speed: 36, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 36, size: 34 }
       ),
       this.createAnimal(
         'animal-woods-fox-1',
@@ -8499,12 +8900,12 @@ export class GameMap {
         'animal-woods-deer',
         'cervo',
         'wildlife',
-        'faunaCervo',
+        'animalCervoSheet',
         { 'pt-BR': 'Cervo da Névoa', en: 'Mist Deer' },
         33 * T,
         20 * T,
         { minX: 27 * T, maxX: 38 * T, minY: 15 * T, maxY: 26 * T },
-        { speed: 26, size: 56, interactRadius: 56, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 26, size: 54, interactRadius: 56 }
       ),
     ];
   }
@@ -8544,23 +8945,23 @@ export class GameMap {
         'animal-waterfall-duck',
         'pato_rio',
         'wildlife',
-        'faunaPatoRio',
+        'animalPatoSheet',
         { 'pt-BR': 'Pato da Cachoeira', en: 'Waterfall Duck' },
         15 * T,
         11 * T,
         { minX: 11 * T, maxX: 19 * T, minY: 10 * T, maxY: 12 * T },
-        { speed: 22, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 22, size: 34 }
       ),
       this.createAnimal(
         'animal-waterfall-deer',
         'cervo',
         'wildlife',
-        'faunaCervo',
+        'animalCervoSheet',
         { 'pt-BR': 'Cervo da Nascente', en: 'Spring Deer' },
         13 * T,
         14 * T,
         { minX: 9 * T, maxX: 21 * T, minY: 12 * T, maxY: 16 * T },
-        { speed: 24, size: 54, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 24, size: 52 }
       ),
       this.createAnimal(
         'animal-waterfall-bluebird',
@@ -8583,7 +8984,7 @@ export class GameMap {
         'animal-beach-gull-1',
         'gaivota',
         'wildlife',
-        'animalGaivota',
+        'animalGaivotaSheet',
         { 'pt-BR': 'Gaivota do Cais', en: 'Pier Seagull' },
         28 * T,
         8 * T,
@@ -8594,7 +8995,7 @@ export class GameMap {
         'animal-beach-gull-2',
         'gaivota',
         'wildlife',
-        'animalGaivota',
+        'animalGaivotaSheet',
         { 'pt-BR': 'Gaivota Costeira', en: 'Coastal Seagull' },
         39 * T,
         9 * T,
@@ -8605,23 +9006,23 @@ export class GameMap {
         'animal-beach-duck',
         'pato_rio',
         'wildlife',
-        'faunaPatoRio',
+        'animalPatoSheet',
         { 'pt-BR': 'Pato da Foz', en: 'Estuary Duck' },
         16 * T,
         12 * T,
         { minX: 11 * T, maxX: 22 * T, minY: 10 * T, maxY: 14 * T },
-        { speed: 22, size: 34, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 22, size: 34 }
       ),
       this.createAnimal(
         'animal-beach-caramel-dog',
         'cao_caramelo',
         'wildlife',
-        'faunaCaoCaramelo',
+        'animalCachorroSheet',
         { 'pt-BR': 'Caramelo da Orla', en: 'Boardwalk Caramel Dog' },
         19 * T,
         8 * T,
         { minX: 13 * T, maxX: 26 * T, minY: 6 * T, maxY: 11 * T },
-        { speed: 30, size: 42, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 30, size: 40 }
       ),
     ];
   }
@@ -8654,6 +9055,8 @@ export class GameMap {
       a.shelteredHidden = shelterWildlife && a.role === 'wildlife';
       if (a.shelteredHidden) {
         a.isMoving = false;
+        a.vx = 0;
+        a.vy = 0;
         continue;
       }
       a.animTime += safeDt;
@@ -8661,6 +9064,8 @@ export class GameMap {
       if (a.invulnTimer > 0) a.invulnTimer = Math.max(0, a.invulnTimer - safeDt);
       if (frozen) {
         a.isMoving = false;
+        a.vx = 0;
+        a.vy = 0;
         a.animFrame = 0;
         a.animTimer = 0;
         continue;
@@ -8669,6 +9074,8 @@ export class GameMap {
       if (a.waitTimer > 0) {
         a.waitTimer -= safeDt;
         a.isMoving = false;
+        a.vx = 0;
+        a.vy = 0;
         a.animFrame = 0;
         a.animTimer = 0;
         if (a.waitTimer <= 0) {
@@ -8683,12 +9090,16 @@ export class GameMap {
       const dist = Math.hypot(dx, dy);
       if (dist <= 4) {
         a.isMoving = false;
+        a.vx = 0;
+        a.vy = 0;
         a.animFrame = 0;
         a.animTimer = 0;
         a.waitTimer = 1.8 + Math.random() * 3.2;
         continue;
       }
 
+      const prevX = a.x;
+      const prevY = a.y;
       const step = Math.min(dist, a.speed * safeDt);
       const nextX = a.x + (dx / dist) * step;
       const nextY = a.y + (dy / dist) * step;
@@ -8706,24 +9117,29 @@ export class GameMap {
       if (!moved) {
         // Blocked by fence, tree, building, or wall — pause cleanly and pick a fresh open target
         a.isMoving = false;
+        a.vx = 0;
+        a.vy = 0;
         a.animFrame = 0;
         a.animTimer = 0;
         a.waitTimer = 0.8 + Math.random() * 1.4;
         continue;
       }
 
-      a.isMoving = true;
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        a.dir = dx < 0 ? 'left' : 'right';
-        a.facingLeft = dx < 0;
+      const invDt = safeDt > 0.0001 ? 1 / safeDt : 0;
+      a.vx = (a.x - prevX) * invDt;
+      a.vy = (a.y - prevY) * invDt;
+      a.isMoving = Math.abs(a.vx) + Math.abs(a.vy) > 0.01;
+      if (Math.abs(a.vx) >= Math.abs(a.vy)) {
+        a.dir = a.vx < 0 ? 'left' : 'right';
+        a.facingLeft = a.vx < 0;
       } else {
-        a.dir = dy < 0 ? 'up' : 'down';
+        a.dir = a.vy < 0 ? 'up' : 'down';
       }
 
-      // Real 4x4 spritesheet walk cycle (~6.5 FPS)
+      // Real 4x4 spritesheet walk cycle (~7 FPS)
       a.animTimer += safeDt;
-      if (a.animTimer >= 1 / 6.5) {
-        a.animTimer -= 1 / 6.5;
+      if (a.animTimer >= 1 / 7) {
+        a.animTimer -= 1 / 7;
         a.animFrame = (a.animFrame + 1) % 4;
       }
     }

@@ -655,8 +655,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Esposa do Pastor Jonas e professora das crianças do vale. Incentiva Pedrinho, Bia e Matheus Henrique a lerem sobre ciências, natureza e história.',
-      en: 'Wife of Pastor Jonas and teacher to the valley’s children. Inspires Pedrinho, Bia, and Matheus Henrique to love reading, nature, and science.',
+        'Esposa do Pastor Jonas e professora das crianças do vale. Incentiva João Pedro, Bia e Matheus Henrique a lerem sobre ciências, natureza e história.',
+      en: 'Wife of Pastor Jonas and teacher to the valley’s children. Inspires João Pedro, Bia, and Matheus Henrique to love reading, nature, and science.',
     },
   },
   gabriel_nogueira: {
@@ -707,8 +707,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Esposa de Vitor e mãe de Isabela e Pedrinho. Cataloga relíquias e porcelanas antigas de Cinzaverde, sonhando em ver o Museu da vila repleto de peças restauradas.',
-      en: 'Wife of Vitor and mother of Isabela and Pedrinho. Catalogs vintage Cinzaverde relics and porcelain, dreaming of seeing the town Museum overflowing with restored treasures.',
+        'Esposa de Vitor e mãe de Isabela e João Pedro. Cataloga relíquias e porcelanas antigas de Cinzaverde, sonhando em ver o Museu da vila repleto de peças restauradas.',
+      en: 'Wife of Vitor and mother of Isabela and João Pedro. Catalogs vintage Cinzaverde relics and porcelain, dreaming of seeing the town Museum overflowing with restored treasures.',
     },
   },
   isabela_vasconcelos: {
@@ -734,15 +734,15 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     romanceEligible: false,
     churchAffiliation: 'catholic',
     ageGroup: 'child',
-    names: { 'pt-BR': 'Pedrinho Vasconcelos', en: 'Pedrinho Vasconcelos' },
+    names: { 'pt-BR': 'João Pedro Vasconcelos', en: 'João Pedro Vasconcelos' },
     roles: {
-      'pt-BR': 'Garoto Curioso (8 anos) · Família Vasconcelos',
-      en: 'Curious Boy (8 yrs) · Vasconcelos Family',
+      'pt-BR': 'Fã de Fliperama (8 anos) · Família Vasconcelos',
+      en: 'Arcade Fan (8 yrs) · Vasconcelos Family',
     },
     bio: {
       'pt-BR':
-        'Irmão caçula de Isabela, cheio de energia e imaginação. Passa as tardes brincando perto da fonte da Praça Central e adora maçãs frescas e pelúcias do fliperama.',
-      en: 'Isabela’s energetic 8-year-old brother with a boundless imagination. Spends sunny afternoons playing by Central Square’s fountain and loves crisp apples and arcade plushies.',
+        'Irmão caçula de Isabela, cheio de energia e apaixonado pelo fliperama "Pixel & Vapor". Passa as tardes entre a fonte da Praça Central e as máquinas de garra, adorando maçãs frescas e pelúcias.',
+      en: 'Isabela’s energetic 8-year-old brother who loves the "Pixel & Steam" arcade. Spends sunny afternoons between Central Square’s fountain and claw machines, loving crisp apples and plushies.',
     },
   },
   // ===== Família 4: Ferraz (Sem vínculo religioso fixo · Estrada da Pedreira) =====
