@@ -12,7 +12,7 @@ asarUnpack:
 publish:
   - provider: github
     owner: rildooliveira
-    repo: amf
+    repo: amf-releases
 win:
   target:
     - nsis

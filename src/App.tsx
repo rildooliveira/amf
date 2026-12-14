@@ -883,7 +883,7 @@ export default function App() {
                       type="button"
                       onClick={() =>
                         window.open(
-                          'https://github.com/rildooliveira/amf/releases/latest',
+                          'https://github.com/rildooliveira/amf-releases/releases/latest',
                           '_blank',
                           'noopener,noreferrer'
                         )
