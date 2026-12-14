@@ -31,7 +31,7 @@ jobs:
 
       - name: Compilar Web + Gerar e Publicar .exe
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
           npm run build
           npx electron-builder --win --publish always
