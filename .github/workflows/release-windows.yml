@@ -34,4 +34,4 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
           npm run build
-          npx electron-builder --win --publish always
+          npx electron-builder --win --publish always --config.publish.provider=github --config.publish.owner=rildooliveira --config.publish.repo=amf-releases
