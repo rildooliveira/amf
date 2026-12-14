@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aventura Mágica na Fazenda</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #12100e;
+        color: #efe4ce;
+        font-family: 'Segoe UI', Inter, Roboto, system-ui, -apple-system, sans-serif;
+      }
+
+      .frame {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        padding: 20px 24px 18px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background: radial-gradient(circle at 50% 0%, #2b221c 0%, #171311 58%, #100d0b 100%);
+        border: 2px solid #d9b45b;
+        box-shadow: inset 0 0 0 2px #4a3528, inset 0 0 36px rgba(0, 0, 0, 0.72);
+        -webkit-app-region: drag;
+      }
+
+      .corner {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-color: #d9b45b;
+        opacity: 0.85;
+      }
+      .corner.tl { top: 6px; left: 6px; border-top: 2px solid; border-left: 2px solid; }
+      .corner.tr { top: 6px; right: 6px; border-top: 2px solid; border-right: 2px solid; }
+      .corner.bl { bottom: 6px; left: 6px; border-bottom: 2px solid; border-left: 2px solid; }
+      .corner.br { bottom: 6px; right: 6px; border-bottom: 2px solid; border-right: 2px solid; }
+
+      .header {
+        text-align: center;
+      }
+
+      .eyebrow {
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #3fe0a0;
+        margin-bottom: 5px;
+      }
+
+      h1 {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 20px;
+        font-weight: 700;
+        color: #efe4ce;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+        letter-spacing: 0.02em;
+      }
+
+      .version-line {
+        margin-top: 4px;
+        font-size: 11px;
+        color: rgba(239, 228, 206, 0.62);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .status-area {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+
+      .status-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: #efe4ce;
+      }
+
+      .status-sub {
+        font-size: 10.5px;
+        color: rgba(239, 228, 206, 0.62);
+      }
+
+      .pct-text {
+        font-size: 12px;
+        font-weight: 700;
+        color: #d9b45b;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bar-track {
+        width: 100%;
+        height: 9px;
+        background: #0d0b0a;
+        border: 1px solid #5e4736;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .bar-fill {
+        height: 100%;
+        width: 28%;
+        background: linear-gradient(90deg, #3e6b48 0%, #3fe0a0 55%, #d9b45b 100%);
+        transition: width 180ms ease-out;
+      }
+
+      .bar-fill.indeterminate {
+        position: absolute;
+        width: 36%;
+        animation: glide 1.35s ease-in-out infinite;
+      }
+
+      @keyframes glide {
+        0% { left: -36%; }
+        100% { left: 100%; }
+      }
+
+      .actions {
+        display: none;
+        gap: 10px;
+        margin-top: 2px;
+        -webkit-app-region: no-drag;
+      }
+
+      .actions.visible {
+        display: flex;
+      }
+
+      button {
+        flex: 1;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid #d9b45b;
+        transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+      }
+
+      button:active {
+        transform: translateY(1px);
+      }
+
+      .btn-primary {
+        background: linear-gradient(180deg, #2d5a42 0%, #1d3c2c 100%);
+        border-color: #3fe0a0;
+        color: #efe4ce;
+      }
+
+      .btn-primary:hover {
+        background: linear-gradient(180deg, #377052 0%, #244b37 100%);
+      }
+
+      .btn-secondary {
+        background: #241e1c;
+        border-color: #6b523e;
+        color: rgba(239, 228, 206, 0.88);
+      }
+
+      .btn-secondary:hover {
+        border-color: #d9b45b;
+        color: #efe4ce;
+      }
+
+      .footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 10px;
+        color: rgba(239, 228, 206, 0.48);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame">
+      <span class="corner tl"></span>
+      <span class="corner tr"></span>
+      <span class="corner bl"></span>
+      <span class="corner br"></span>
+
+      <div class="header">
+        <div class="eyebrow">Cinzaverde · Forklabs</div>
+        <h1>Aventura Mágica na Fazenda</h1>
+        <div class="version-line" id="versionLine">v0.9.0</div>
+      </div>
+
+      <div class="status-area">
+        <div>
+          <div class="status-row">
+            <span id="statusPt">Verificando atualizações...</span>
+            <span class="pct-text" id="pctText"></span>
+          </div>
+          <div class="status-sub" id="statusEn">Checking for updates...</div>
+        </div>
+
+        <div class="bar-track" id="barTrack">
+          <div class="bar-fill indeterminate" id="barFill"></div>
+        </div>
+
+        <div class="actions" id="updateActions">
+          <button type="button" class="btn-primary" id="btnUpdateNow">
+            Atualizar agora
+          </button>
+          <button type="button" class="btn-secondary" id="btnContinue">
+            Continuar sem atualizar
+          </button>
+        </div>
+      </div>
+
+      <div class="footer">
+        <span>Windows Desktop Launcher</span>
+        <span>F11 · Tela Cheia</span>
+      </div>
+    </div>
+
+    <script>
+      const statusPt = document.getElementById('statusPt');
+      const statusEn = document.getElementById('statusEn');
+      const pctText = document.getElementById('pctText');
+      const barFill = document.getElementById('barFill');
+      const versionLine = document.getElementById('versionLine');
+      const updateActions = document.getElementById('updateActions');
+      const btnUpdateNow = document.getElementById('btnUpdateNow');
+      const btnContinue = document.getElementById('btnContinue');
+
+      let promptVisible = false;
+
+      if (window.amfUpdater) {
+        window.amfUpdater.getVersion().then((ver) => {
+          if (ver) versionLine.textContent = `v${ver}`;
+        });
+
+        window.amfUpdater.onStatus((info) => {
+          if (info.pt) statusPt.textContent = info.pt;
+          if (info.en) statusEn.textContent = info.en;
+          if (info.version) versionLine.textContent = `v${info.version}`;
+        });
+
+        window.amfUpdater.onUpdateAvailable((info) => {
+          promptVisible = true;
+          const nextVer = info.version ? `v${info.version}` : 'nova versão';
+          statusPt.textContent = `Nova atualização disponível (${nextVer})`;
+          statusEn.textContent = `New update available (${nextVer}) — Update now or continue`;
+          pctText.textContent = '';
+          barFill.classList.remove('indeterminate');
+          barFill.style.width = '100%';
+          updateActions.classList.add('visible');
+        });
+
+        window.amfUpdater.onProgress((p) => {
+          const pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
+          promptVisible = false;
+          updateActions.classList.remove('visible');
+          barFill.classList.remove('indeterminate');
+          barFill.style.width = `${pct}%`;
+          statusPt.textContent = `Baixando atualização: ${pct}%`;
+          statusEn.textContent = `Downloading update: ${pct}%`;
+          pctText.textContent = `${pct}%`;
+        });
+
+        window.amfUpdater.onDownloaded((info) => {
+          barFill.classList.remove('indeterminate');
+          barFill.style.width = '100%';
+          pctText.textContent = '100%';
+          statusPt.textContent = (info && info.pt) || 'Atualização concluída! Reiniciando...';
+          statusEn.textContent = (info && info.en) || 'Update downloaded! Restarting...';
+        });
+
+        btnUpdateNow.addEventListener('click', () => {
+          promptVisible = false;
+          updateActions.classList.remove('visible');
+          barFill.classList.remove('indeterminate');
+          barFill.style.width = '0%';
+          pctText.textContent = '0%';
+          statusPt.textContent = 'Baixando atualização: 0%';
+          statusEn.textContent = 'Downloading update: 0%';
+          window.amfUpdater.startDownload();
+        });
+
+        btnContinue.addEventListener('click', () => {
+          promptVisible = false;
+          updateActions.classList.remove('visible');
+          statusPt.textContent = 'Abrindo jogo...';
+          statusEn.textContent = 'Launching game...';
+          window.amfUpdater.continueWithoutUpdate();
+        });
+
+        window.addEventListener('keydown', (ev) => {
+          if (!promptVisible) return;
+          if (ev.key === 'Enter') {
+            btnUpdateNow.click();
+          } else if (ev.key === 'Escape') {
+            btnContinue.click();
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

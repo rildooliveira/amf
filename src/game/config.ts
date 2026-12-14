@@ -538,6 +538,8 @@ export interface GameSnapshot {
   totalGamerscore: number;
   activeSaveSlot: SaveSlotId;
   saveSlots: SaveSlotSummary[];
+  /** Temporary visible morality/karma (-100 max goodness to +100 max evil) — to be removed in future */
+  morality: number;
 }
 
 export type ActiveFoodBuffId =

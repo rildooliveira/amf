@@ -6,6 +6,7 @@ import {
   Cake,
   Calendar,
   Compass,
+  Download,
   Droplets,
   Flame,
   Footprints,
@@ -443,6 +444,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     { slot: 2, occupied: false, playerName: null, day: 1, season: 'spring', year: 1, gold: 0, savedAt: null },
     { slot: 3, occupied: false, playerName: null, day: 1, season: 'spring', year: 1, gold: 0, savedAt: null },
   ],
+  morality: 0,
 };
 
 export default function App() {
@@ -870,6 +872,32 @@ export default function App() {
                       {snapshot.totalGamerscore}/{MAX_GAMERSCORE}G
                     </span>
                   </button>
+
+                  {!(
+                    typeof window !== 'undefined' &&
+                    (navigator.userAgent.toLowerCase().includes('electron') ||
+                      Boolean((window as unknown as { electronAPI?: unknown }).electronAPI) ||
+                      Boolean((window as unknown as { amfUpdater?: unknown }).amfUpdater))
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.open(
+                          'https://github.com/rildooliveira/amf/releases/latest',
+                          '_blank',
+                          'noopener,noreferrer'
+                        )
+                      }
+                      className="cursor-pointer w-full py-1.5 px-4 min-h-[32px] bg-[#181412]/90 border border-[#D9B45B]/45 hover:border-[#D9B45B] hover:bg-[#241D18] text-[#EFE4CE]/90 hover:text-[#D9B45B] transition-colors flex items-center justify-center gap-2 font-pixel text-xs whitespace-nowrap shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#D9B45B] shrink-0" aria-hidden="true" />
+                      <span>
+                        {snapshot.language === 'pt-BR'
+                          ? 'Baixar Versão PC (.exe)'
+                          : 'Download Windows (.exe)'}
+                      </span>
+                    </button>
+                  )}
                 </div>
 
                 <p className="mt-3 font-pixel text-[#EFE4CE]/90 text-[clamp(0.65rem,1.05vw,0.82rem)] drop-shadow-[0_1px_4px_rgba(27,42,56,0.95)] tracking-wide">
@@ -1401,6 +1429,81 @@ export default function App() {
                         />
                       </svg>
                     </div>
+
+                    {/* Temporary Morality Bar (Bondade <-> Maldade) — kept visible for testing, to be removed in future */}
+                    {(() => {
+                      const m = Math.max(-100, Math.min(100, Math.round(snapshot.morality ?? 0)));
+                      const markerPct = (m + 100) / 2;
+                      const isGood = m < 0;
+                      const isEvil = m > 0;
+                      const fillX = isGood ? markerPct : 50;
+                      const fillW = Math.abs(m) / 2;
+                      const statusText = isGood
+                        ? snapshot.language === 'pt-BR'
+                          ? `Bondade ${Math.abs(m)}`
+                          : `Good ${Math.abs(m)}`
+                        : isEvil
+                        ? snapshot.language === 'pt-BR'
+                          ? `Maldade ${m}`
+                          : `Evil ${m}`
+                        : snapshot.language === 'pt-BR'
+                        ? 'Neutro 0'
+                        : 'Neutral 0';
+                      const statusColor = isGood
+                        ? 'text-[#3FE0A0]'
+                        : isEvil
+                        ? 'text-[#E85D5D]'
+                        : 'text-[#D9B45B]';
+                      return (
+                        <div className="mt-0.5 pt-1 border-t border-[#4A3528]/80 flex flex-col gap-1">
+                          <div className="flex items-center justify-between leading-none font-pixel text-[clamp(0.5rem,0.78vw,0.64rem)]">
+                            <span className="text-[#3FE0A0]/90">
+                              {snapshot.language === 'pt-BR' ? 'Bondade' : 'Good'}
+                            </span>
+                            <span className={`font-num font-bold tabular-nums ${statusColor}`}>
+                              {statusText}
+                            </span>
+                            <span className="text-[#E85D5D]/90">
+                              {snapshot.language === 'pt-BR' ? 'Maldade' : 'Evil'}
+                            </span>
+                          </div>
+                          <svg
+                            viewBox="0 0 100 8"
+                            preserveAspectRatio="none"
+                            role="progressbar"
+                            aria-label={
+                              snapshot.language === 'pt-BR'
+                                ? 'Nível de Bondade e Maldade'
+                                : 'Goodness and Evil Level'
+                            }
+                            aria-valuenow={m}
+                            aria-valuemin={-100}
+                            aria-valuemax={100}
+                            className="w-full h-2 block bg-[#191513] border border-[#4A3528]"
+                          >
+                            <rect x="0" y="0" width="50" height="8" fill="#17271F" />
+                            <rect x="50" y="0" width="50" height="8" fill="#2A1718" />
+                            {fillW > 0 && (
+                              <rect
+                                x={fillX}
+                                y="0"
+                                width={fillW}
+                                height="8"
+                                fill={isGood ? '#3FE0A0' : '#E85D5D'}
+                              />
+                            )}
+                            <rect x="49.5" y="0" width="1" height="8" fill="#EFE4CE" opacity="0.55" />
+                            <rect
+                              x={Math.max(0, Math.min(98, markerPct - 1))}
+                              y="0"
+                              width="2"
+                              height="8"
+                              fill="#D9B45B"
+                            />
+                          </svg>
+                        </div>
+                      );
+                    })()}
 
                     {/* Mines / Catacombs / Swamp HP Bar */}
                     {(snapshot.currentMap === 'mines' ||

@@ -2438,9 +2438,24 @@ export function getLoadedAssetUrl(key: AssetKey): string | null {
   return loadedAssetUrls.get(key) ?? null;
 }
 
+export type DrawableAsset = ImageBitmap | HTMLImageElement;
+
 export class AssetManager {
+  private static readonly INTERIOR_LRU_CAPACITY = 4;
+  private static readonly PREDECODE_CATEGORIES: ReadonlySet<AssetCategory> = new Set<AssetCategory>([
+    'sprites',
+    'animals',
+    'ui',
+    'enemies',
+    'portraits',
+  ]);
+
   private images = new Map<AssetKey, HTMLImageElement | null>();
+  private bitmaps = new Map<AssetKey, ImageBitmap>();
   private objectUrls = new Map<AssetKey, string>();
+  private pendingLoads = new Map<AssetKey, Promise<HTMLImageElement | null>>();
+  private failedLazyKeys = new Set<AssetKey>();
+  private interiorLruOrder: AssetKey[] = [];
   private listeners = new Set<AssetListener>();
   private ready = false;
   private destroyed = false;
@@ -2452,26 +2467,135 @@ export class AssetManager {
     }
   }
 
+  private isLazyInteriorKey(key: AssetKey): boolean {
+    const entry = ASSET_MANIFEST[key];
+    return (
+      entry.category === 'interiors' &&
+      entry.path.toLowerCase().includes('/assets/interiors/interior_') &&
+      entry.path.toLowerCase().endsWith('.jpg')
+    );
+  }
+
+  private shouldPredecodeBitmap(category: AssetCategory): boolean {
+    return AssetManager.PREDECODE_CATEGORIES.has(category);
+  }
+
+  private touchInteriorLru(key: AssetKey): void {
+    const idx = this.interiorLruOrder.indexOf(key);
+    if (idx >= 0) {
+      this.interiorLruOrder.splice(idx, 1);
+    }
+    this.interiorLruOrder.push(key);
+  }
+
+  private evictOldInteriorsIfNeeded(): void {
+    while (this.interiorLruOrder.length > AssetManager.INTERIOR_LRU_CAPACITY) {
+      const evictedKey = this.interiorLruOrder.shift();
+      if (!evictedKey) break;
+      const oldBmp = this.bitmaps.get(evictedKey);
+      if (oldBmp) {
+        try {
+          oldBmp.close();
+        } catch {
+          // Ignore already-closed bitmap
+        }
+        this.bitmaps.delete(evictedKey);
+      }
+      const oldUrl = this.objectUrls.get(evictedKey);
+      if (oldUrl) {
+        if (loadedAssetUrls.get(evictedKey) === oldUrl) {
+          loadedAssetUrls.delete(evictedKey);
+        }
+        URL.revokeObjectURL(oldUrl);
+        this.objectUrls.delete(evictedKey);
+      }
+      this.images.set(evictedKey, null);
+    }
+  }
+
+  private async predecodeBitmap(key: AssetKey, img: HTMLImageElement): Promise<void> {
+    if (this.destroyed || typeof createImageBitmap !== 'function') return;
+    try {
+      const bmp = await createImageBitmap(img);
+      if (this.destroyed || this.images.get(key) !== img) {
+        try {
+          bmp.close();
+        } catch {
+          // Ignore close error
+        }
+        return;
+      }
+      const prev = this.bitmaps.get(key);
+      if (prev && prev !== bmp) {
+        try {
+          prev.close();
+        } catch {
+          // Ignore close error
+        }
+      }
+      this.bitmaps.set(key, bmp);
+    } catch {
+      // Safe fallback to HTMLImageElement
+    }
+  }
+
   /**
-   * Loads every asset declared in ASSET_MANIFEST from /assets/...
-   * Missing or failed files silently resolve to null so procedural fallbacks remain seamless.
+   * Loads all eager assets declared in ASSET_MANIFEST from /assets/...
+   * Building interior JPGs (/assets/interiors/interior_*.jpg) are deferred to on-demand lazy loading
+   * with a 4-entry LRU cache to eliminate boot decode spikes and lower VRAM usage.
    */
   public async loadAll(): Promise<AssetStats> {
-    const keys = Object.keys(ASSET_MANIFEST) as AssetKey[];
-    await Promise.all(keys.map((key) => this.loadAsset(key)));
+    const keys = (Object.keys(ASSET_MANIFEST) as AssetKey[]).filter(
+      (key) => !this.isLazyInteriorKey(key)
+    );
+    const concurrency = 12;
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(concurrency, keys.length) }, async () => {
+      while (!this.destroyed) {
+        const idx = cursor++;
+        if (idx >= keys.length) break;
+        await this.loadAsset(keys[idx]);
+      }
+    });
+    await Promise.all(workers);
     this.ready = true;
     const stats = this.getStats();
     this.notify(stats);
     return stats;
   }
 
-  private async loadAsset(key: AssetKey): Promise<HTMLImageElement | null> {
+  /**
+   * Explicitly loads a lazy interior image on demand (deduplicated + LRU cached up to 4 interiors).
+   */
+  public preloadInterior(key: AssetKey): Promise<HTMLImageElement | null> {
+    const existing = this.images.get(key) ?? null;
+    if (existing) {
+      if (this.isLazyInteriorKey(key)) {
+        this.touchInteriorLru(key);
+      }
+      return Promise.resolve(existing);
+    }
+    if (this.failedLazyKeys.has(key)) {
+      return Promise.resolve(null);
+    }
+    const inflight = this.pendingLoads.get(key);
+    if (inflight) return inflight;
+
+    const promise = this.loadAsset(key, true).finally(() => {
+      this.pendingLoads.delete(key);
+    });
+    this.pendingLoads.set(key, promise);
+    return promise;
+  }
+
+  private async loadAsset(key: AssetKey, isLazy = false): Promise<HTMLImageElement | null> {
     const entry = ASSET_MANIFEST[key];
 
     try {
-      const response = await fetch(entry.path, { cache: 'no-cache' });
+      const response = await fetch(entry.path, { cache: 'default' });
       if (!response.ok) {
         this.images.set(key, null);
+        if (isLazy) this.failedLazyKeys.add(key);
         return null;
       }
 
@@ -2479,6 +2603,7 @@ export class AssetManager {
       const contentType = response.headers.get('content-type') ?? '';
       if (!contentType.toLowerCase().startsWith('image/')) {
         this.images.set(key, null);
+        if (isLazy) this.failedLazyKeys.add(key);
         return null;
       }
 
@@ -2493,6 +2618,7 @@ export class AssetManager {
       if (this.destroyed || !img || img.naturalWidth === 0 || img.naturalHeight === 0) {
         URL.revokeObjectURL(objectUrl);
         this.images.set(key, null);
+        if (isLazy) this.failedLazyKeys.add(key);
         return null;
       }
 
@@ -2514,10 +2640,22 @@ export class AssetManager {
       this.objectUrls.set(key, finalUrl);
       loadedAssetUrls.set(key, finalUrl);
       this.images.set(key, img);
+
+      if (this.isLazyInteriorKey(key)) {
+        this.touchInteriorLru(key);
+        this.evictOldInteriorsIfNeeded();
+      }
+
+      // Asynchronous off-thread ImageBitmap pre-decoding for sprites, animals, enemies, portraits & UI
+      if (this.shouldPredecodeBitmap(entry.category)) {
+        void this.predecodeBitmap(key, img);
+      }
+
       this.notify(this.getStats(), key);
       return img;
     } catch {
       this.images.set(key, null);
+      if (isLazy) this.failedLazyKeys.add(key);
       return null;
     }
   }
@@ -2626,14 +2764,63 @@ export class AssetManager {
     return new Promise((resolve) => {
       const img = new Image();
       img.decoding = 'async';
-      img.onload = () => resolve(img);
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().then(() => resolve(img)).catch(() => resolve(img));
+        } else {
+          resolve(img);
+        }
+      };
       img.onerror = () => resolve(null);
       img.src = src;
     });
   }
 
   public getImage(key: AssetKey): HTMLImageElement | null {
+    const img = this.images.get(key) ?? null;
+    if (img) {
+      if (this.isLazyInteriorKey(key)) {
+        this.touchInteriorLru(key);
+      }
+      return img;
+    }
+    if (this.isLazyInteriorKey(key) && !this.failedLazyKeys.has(key) && !this.pendingLoads.has(key)) {
+      void this.preloadInterior(key);
+    }
+    return null;
+  }
+
+  /**
+   * Reads a cached HTMLImageElement without triggering a lazy network fetch.
+   */
+  public peekImage(key: AssetKey): HTMLImageElement | null {
     return this.images.get(key) ?? null;
+  }
+
+  /**
+   * Returns a pre-decoded GPU-ready ImageBitmap when available, falling back seamlessly to HTMLImageElement.
+   */
+  public getDrawable(key: AssetKey): DrawableAsset | null {
+    const bmp = this.bitmaps.get(key);
+    if (bmp && bmp.width > 0) {
+      if (this.isLazyInteriorKey(key)) {
+        this.touchInteriorLru(key);
+      }
+      return bmp;
+    }
+    return this.getImage(key);
+  }
+
+  public getBitmap(key: AssetKey): ImageBitmap | null {
+    return this.bitmaps.get(key) ?? null;
+  }
+
+  public isPending(key: AssetKey): boolean {
+    return this.pendingLoads.has(key);
+  }
+
+  public hasFailed(key: AssetKey): boolean {
+    return this.failedLazyKeys.has(key);
   }
 
   public getImageUrl(key: AssetKey): string | null {
@@ -2645,9 +2832,11 @@ export class AssetManager {
   }
 
   public getStats(): AssetStats {
-    const total = this.images.size;
+    let total = 0;
     let loaded = 0;
-    this.images.forEach((img) => {
+    this.images.forEach((img, key) => {
+      if (this.isLazyInteriorKey(key)) return;
+      total += 1;
       if (img !== null) loaded += 1;
     });
     return {
@@ -2669,12 +2858,12 @@ export class AssetManager {
   }
 
   /**
-   * Draws an image with guaranteed pixel-perfect crispness (imageSmoothingEnabled = false)
-   * and integer coordinates.
+   * Draws an image or pre-decoded ImageBitmap with guaranteed pixel-perfect crispness
+   * (imageSmoothingEnabled = false) and integer coordinates.
    */
   public static drawCrisp(
     ctx: CanvasRenderingContext2D,
-    img: HTMLImageElement,
+    img: DrawableAsset | HTMLCanvasElement,
     sx: number,
     sy: number,
     sw: number,
@@ -2700,6 +2889,14 @@ export class AssetManager {
 
   public destroy(): void {
     this.destroyed = true;
+    this.bitmaps.forEach((bmp) => {
+      try {
+        bmp.close();
+      } catch {
+        // Ignore already closed bitmap
+      }
+    });
+    this.bitmaps.clear();
     this.objectUrls.forEach((url, key) => {
       if (loadedAssetUrls.get(key) === url) {
         loadedAssetUrls.delete(key);
@@ -2708,6 +2905,9 @@ export class AssetManager {
     });
     this.objectUrls.clear();
     this.images.clear();
+    this.interiorLruOrder = [];
+    this.pendingLoads.clear();
+    this.failedLazyKeys.clear();
     this.listeners.clear();
   }
 }

@@ -4565,12 +4565,20 @@ export class Renderer {
     interiorMapId?: string
   ): HTMLImageElement | null {
     if (level >= 3) {
-      const nv3 = this.assets.getImage(getInteriorVariantKey(baseKey, 3, interiorMapId));
-      if (nv3 && nv3.naturalWidth > 0) return nv3;
+      const k3 = getInteriorVariantKey(baseKey, 3, interiorMapId);
+      if (k3 !== baseKey && !this.assets.hasFailed(k3)) {
+        const nv3 = this.assets.getImage(k3);
+        if (nv3 && nv3.naturalWidth > 0) return nv3;
+        if (this.assets.isPending(k3)) return this.assets.peekImage(baseKey);
+      }
     }
     if (level >= 2) {
-      const nv2 = this.assets.getImage(getInteriorVariantKey(baseKey, 2, interiorMapId));
-      if (nv2 && nv2.naturalWidth > 0) return nv2;
+      const k2 = getInteriorVariantKey(baseKey, 2, interiorMapId);
+      if (k2 !== baseKey && !this.assets.hasFailed(k2)) {
+        const nv2 = this.assets.getImage(k2);
+        if (nv2 && nv2.naturalWidth > 0) return nv2;
+        if (this.assets.isPending(k2)) return this.assets.peekImage(baseKey);
+      }
     }
     return this.assets.getImage(baseKey);
   }
@@ -13187,8 +13195,13 @@ export class Renderer {
       filter?: string;
     }
   ): boolean {
-    const sheetImg = this.assets.getImage(sheetKey);
-    if (!sheetImg || sheetImg.naturalWidth <= 0) return false;
+    const sheetDrawable = this.assets.getDrawable(sheetKey);
+    if (!sheetDrawable) return false;
+    const sheetW =
+      sheetDrawable instanceof HTMLImageElement ? sheetDrawable.naturalWidth : sheetDrawable.width;
+    const sheetH =
+      sheetDrawable instanceof HTMLImageElement ? sheetDrawable.naturalHeight : sheetDrawable.height;
+    if (sheetW <= 0 || sheetH <= 0) return false;
 
     const footX = Math.round(x);
     const by = Math.round(y);
@@ -13226,8 +13239,8 @@ export class Renderer {
       ctx.fill();
     }
 
-    const fw = Math.floor(sheetImg.naturalWidth / 4);
-    const fh = Math.floor(sheetImg.naturalHeight / 4);
+    const fw = Math.floor(sheetW / 4);
+    const fh = Math.floor(sheetH / 4);
     // Embed sprite bottom slightly past `by` to compensate for standard 128x128 frame foot margin
     const footPadSink = Math.round(drawSize * 0.14);
     const drawX = Math.round(footX - drawSize * 0.5);
@@ -13238,7 +13251,7 @@ export class Renderer {
     if (opts?.filter) {
       ctx.filter = opts.filter;
     }
-    ctx.drawImage(sheetImg, col * fw, row * fh, fw, fh, drawX, drawY, drawSize, drawSize);
+    ctx.drawImage(sheetDrawable, col * fw, row * fh, fw, fh, drawX, drawY, drawSize, drawSize);
     ctx.restore();
     return true;
   }

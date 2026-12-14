@@ -1,4 +1,4 @@
-import { AssetKey, AssetManager } from '../assetManager';
+import { AssetKey, AssetManager, getInteriorVariantKey } from '../assetManager';
 import { AudioSettings, CozyGothicAudioEngine, MusicThemeId } from '../audio';
 import {
   BODY_TYPE_OPTIONS,
@@ -1248,6 +1248,7 @@ export class GameEngine {
       totalGamerscore: this.achievements.getTotalGamerscore(),
       activeSaveSlot: this.activeSaveSlot,
       saveSlots: this.saveSlots.map((s) => ({ ...s })),
+      morality: this.morality,
     };
   }
 
@@ -1367,6 +1368,7 @@ export class GameEngine {
       snap.radialHoveredIndex,
       dlgKey,
       relKey,
+      snap.morality,
       toastKey,
       snap.shopOpen ? '1' : '0',
       snap.activeShopId,
@@ -1743,6 +1745,57 @@ export class GameEngine {
     this.beginMapTransition(def.id, def.spawnX, def.spawnY, 'north', 8.0, false);
   }
 
+  private preloadTargetMapInterior(targetMapId: MapId): void {
+    if (targetMapId === 'sewers') {
+      void this.assets.preloadInterior('interiorEsgotoHd');
+      return;
+    }
+    if (targetMapId === 'catacombs') {
+      void this.assets.preloadInterior('interiorCatacumbasHd');
+      return;
+    }
+    if (targetMapId === 'mines') {
+      void this.assets.preloadInterior('interiorMinaAndar');
+      return;
+    }
+    const def = getInteriorDefinition(targetMapId);
+    if (!def) return;
+    let level = 1;
+    if (targetMapId === 'house') {
+      level = Math.max(
+        this.buildingLevels.house ?? 1,
+        this.builtBlueprints.has('house_upgrade') ? 2 : 1
+      );
+    } else if (targetMapId === 'interior_engineer') {
+      level = this.buildingLevels.workshop ?? 1;
+    } else if (
+      targetMapId === 'interior_townhall' ||
+      targetMapId === 'interior_clinic' ||
+      targetMapId === 'interior_church' ||
+      targetMapId === 'interior_evangelical_church' ||
+      targetMapId === 'interior_gym' ||
+      targetMapId === 'interior_museum'
+    ) {
+      level = this.buildingLevels.civic_buildings ?? 1;
+    } else if (
+      targetMapId === 'interior_general' ||
+      targetMapId === 'interior_furniture' ||
+      targetMapId === 'interior_tailor' ||
+      targetMapId === 'interior_bakery' ||
+      targetMapId === 'interior_helena' ||
+      targetMapId === 'interior_tavern' ||
+      targetMapId === 'interior_arcade' ||
+      targetMapId === 'interior_atelier' ||
+      targetMapId === 'interior_salon' ||
+      targetMapId === 'interior_petshop' ||
+      targetMapId === 'interior_silas'
+    ) {
+      level = this.buildingLevels.village_shops ?? 1;
+    }
+    const resolvedKey = getInteriorVariantKey(def.bgAssetKey, level, targetMapId);
+    void this.assets.preloadInterior(resolvedKey);
+  }
+
   private exitCurrentInterior(): void {
     const def = getInteriorDefinition(this.currentMap);
     if (!def) return;
@@ -1759,6 +1812,7 @@ export class GameEngine {
     playDefaultChime = true
   ): void {
     if (this.mapFadePhase !== 'none' || this.sleepFadePhase !== 'none') return;
+    this.preloadTargetMapInterior(targetMapId);
     this.radialOpen = false;
     this.npcActionMenu = null;
     this.pendingMapTarget = { mapId: targetMapId, spawnX, spawnY, facing };

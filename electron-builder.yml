@@ -1,0 +1,23 @@
+appId: com.forklabs.aventuramagicanafazenda
+productName: Aventura Magica na Fazenda
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+asar: true
+asarUnpack:
+  - dist/assets/**
+publish:
+  - provider: github
+    owner: rildooliveira
+    repo: amf
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  differentialPackage: true
