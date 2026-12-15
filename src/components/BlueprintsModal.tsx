@@ -144,34 +144,30 @@ export function BlueprintsModal({
           </div>
         </div>
 
-        {/* Active Construction Queue Banner (1 per morning) */}
+        {/* Active Construction Queue Banner (1 per morning at 06:00) */}
         {snapshot.constructionQueue.length > 0 && (
-          <div className="bg-[#182921] border border-[#3FE0A0]/60 px-3 py-1.5 flex flex-wrap items-center gap-2 font-pixel text-[10px]">
-            <span className="inline-flex items-center gap-1 text-[#3FE0A0] font-bold uppercase">
-              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+          <div className="bg-[#182921] border border-[#3FE0A0]/65 px-3 py-2 flex flex-wrap items-center gap-2 font-pixel text-[10px]">
+            <span className="inline-flex items-center gap-1.5 text-[#3FE0A0] font-bold">
+              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               {lang === 'pt-BR'
-                ? `Fila de Obras (${snapshot.constructionQueue.length} · 1/dia):`
-                : `Build Queue (${snapshot.constructionQueue.length} · 1/day):`}
+                ? `Obra em andamento: ${snapshot.constructionQueue[0].names[lang]} — conclusão amanhã às 06:00`
+                : `In progress: ${snapshot.constructionQueue[0].names[lang]} — ready tomorrow at 06:00`}
             </span>
-            {snapshot.constructionQueue.map((order, qIdx) => (
-              <span
-                key={order.id}
-                className="bg-[#241E1C] border border-[#D9B45B]/60 px-2 py-0.5 text-[#EFE4CE]"
-              >
-                #{qIdx + 1} {order.names[lang]}{' '}
-                <span className="text-[#D9B45B]">
-                  (
-                  {qIdx === 0
-                    ? lang === 'pt-BR'
-                      ? 'Amanhã'
-                      : 'Tomorrow'
-                    : lang === 'pt-BR'
-                    ? `em ${qIdx + 1} dias`
-                    : `in ${qIdx + 1}d`}
-                  )
-                </span>
-              </span>
-            ))}
+            {snapshot.constructionQueue.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 w-full pt-1 border-t border-[#3FE0A0]/25">
+                {snapshot.constructionQueue.slice(1).map((order, qIdx) => (
+                  <span
+                    key={order.id}
+                    className="bg-[#241E1C] border border-[#D9B45B]/60 px-2 py-0.5 text-[#EFE4CE]"
+                  >
+                    #{qIdx + 2} {order.names[lang]}{' '}
+                    <span className="text-[#D9B45B]">
+                      ({lang === 'pt-BR' ? `em ${qIdx + 2} dias às 06:00` : `in ${qIdx + 2}d at 06:00`})
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

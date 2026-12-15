@@ -365,6 +365,8 @@ export interface TranslationDictionary {
   npcSamuelTitle: string;
   npcMatheusHenriqueName: string;
   npcMatheusHenriqueTitle: string;
+  npcHeitorName: string;
+  npcHeitorTitle: string;
   locationCatacombsName: string;
   locationSwampName: string;
   locationWitchCabinName: string;
@@ -1014,6 +1016,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcSamuelTitle: 'Adolescente Gamer (13 anos) · Fliperama',
     npcMatheusHenriqueName: 'Matheus Henrique Fernandes',
     npcMatheusHenriqueTitle: 'Futuro Doutor (7 anos) · Família Fernandes',
+    npcHeitorName: 'Prof. Heitor',
+    npcHeitorTitle: 'Arqueólogo · Curador do Museu',
     locationCatacombsName: 'Catacumbas de Cinzaverde',
     locationSwampName: 'Pântano da Bruma',
     locationWitchCabinName: 'Cabana da Bruxa Vespera',
@@ -1657,6 +1661,8 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     npcSamuelTitle: 'Teen Gamer (13 yrs) · Arcade',
     npcMatheusHenriqueName: 'Matheus Henrique Fernandes',
     npcMatheusHenriqueTitle: 'Future Doctor (7 yrs) · Fernandes Family',
+    npcHeitorName: 'Prof. Heitor',
+    npcHeitorTitle: 'Archaeologist · Museum Curator',
     locationCatacombsName: 'Cinzaverde Catacombs',
     locationSwampName: 'Mist Swamp',
     locationWitchCabinName: "Witch Vespera's Cabin",

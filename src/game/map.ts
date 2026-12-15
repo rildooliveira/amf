@@ -21,7 +21,7 @@ import {
 } from '../relationships';
 import type { WeatherId } from '../time';
 import type { GymActivityId } from './characterStats';
-import { InteriorMapId, Language, MapId, OwnedPetState, Rect, WORLD } from './config';
+import { ConstructionOrder, InteriorMapId, Language, MapId, OwnedPetState, Rect, WORLD } from './config';
 import type { ItemId } from './farming';
 
 export enum TileType {
@@ -244,7 +244,9 @@ export type PropKind =
   | 'urban-mailbox'
   | 'urban-pergola'
   | 'urban-crates'
-  | 'urban-fountain';
+  | 'urban-fountain'
+  | 'heitor'
+  | 'construction-site';
 
 export interface WorldArrowEntity {
   id: number;
@@ -282,6 +284,10 @@ export interface WorldProp {
   stump?: boolean;
   shakeTimer?: number;
   colliderRef?: Rect;
+  /** True when Engineer Marcos is actively constructing/upgrading this site */
+  underConstruction?: boolean;
+  /** Bilingual label displayed above active construction scaffolding */
+  constructionLabel?: Record<Language, string>;
 }
 
 export type NpcDirection = 'down' | 'left' | 'right' | 'up';
@@ -334,7 +340,8 @@ export interface NpcEntity {
     | 'npcTainaName'
     | 'npcRildoName'
     | 'npcSamuelName'
-    | 'npcMatheusHenriqueName';
+    | 'npcMatheusHenriqueName'
+    | 'npcHeitorName';
   titleKey:
     | 'npcGideonTitle'
     | 'npcBartolomeuTitle'
@@ -378,7 +385,8 @@ export interface NpcEntity {
     | 'npcTainaTitle'
     | 'npcRildoTitle'
     | 'npcSamuelTitle'
-    | 'npcMatheusHenriqueTitle';
+    | 'npcMatheusHenriqueTitle'
+    | 'npcHeitorTitle';
   x: number;
   y: number;
   homeX: number;
@@ -587,6 +595,13 @@ export interface WorldAnimalEntity {
   hitFlashTimer: number;
   invulnTimer: number;
   hunted: boolean;
+  /** Periodic bird flight state (gaivota, corvo, passaro_azul, papagaio) */
+  isFlying?: boolean;
+  altitude?: number;
+  flightTimer?: number;
+  flightDuration?: number;
+  flightPeakAlt?: number;
+  flightCooldown?: number;
 }
 
 export interface HostileCreatureEntity {
@@ -1329,11 +1344,11 @@ export class GameMap {
     });
     this.colliders.push(
       { x: 0, y: 31 * T - 2, w: this.width, h: 3 * T + 4 },
-      // West organic forest/rock barrier (cols 0..1)
-      { x: 0, y: 3 * T, w: 1 * T + 18, h: 28 * T },
+      // West organic forest/rock barrier tightly matched to visual trees/bushes
+      { x: 0, y: 3 * T, w: 1 * T + 10, h: 28 * T },
       // East organic forest/rock barrier flanking the East road (rows 10..11)
-      { x: 46 * T, y: 0, w: 2 * T, h: 10 * T - 2 },
-      { x: 46 * T, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) }
+      { x: 46 * T + 4, y: 0, w: 2 * T, h: 10 * T - 2 },
+      { x: 46 * T + 4, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) }
     );
 
     // Cobblestone trail north to Whispering Woods (cols 19..21, rows 0..8)
@@ -1483,10 +1498,12 @@ export class GameMap {
     );
 
     // Organic West & East treeline, mountain rocks & dense bushes (keep Barn left wall r=3..5 clean!)
-    for (let r = 6; r <= 29; r += 3) {
-      this.addTree(-8, r * T - 4, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
-      if (r % 2 === 1) this.addDenseBush(12, r * T + 14, r % 2, false);
+    for (let r = 6; r <= 29; r += 2) {
+      this.addTree(-4, r * T - 4, r % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+      if (r % 2 === 1) this.addDenseBush(6, r * T + 10, r % 2, false);
     }
+    this.addDenseBush(17 * T + 14, 2 * T + 6, 0, false);
+    this.addDenseBush(22 * T + 14, 2 * T + 6, 1, false);
     for (let r = 3; r <= 28; r += 2) {
       if (r >= 9 && r <= 12) continue;
       this.addTree(46 * T + 10, r * T - 6, (r + 1) % 3, false, r % 2 === 0 ? 'pine' : 'oak');
@@ -2422,9 +2439,10 @@ export class GameMap {
       y: fntY,
       w: 84,
       h: 78,
-      sortY: fntY + 66,
+      sortY: fntY + 68,
     });
-    this.colliders.push({ x: fntX + 12, y: fntY + 28, w: 60, h: 38 });
+    // Exact stone-basin base collider so player can pass behind the upper rim cleanly
+    this.colliders.push({ x: fntX + 14, y: fntY + 38, w: 56, h: 28 });
 
     // 2) Retaining Walls with Stone Stairs (muro_arrimo_escada.png) along northern urban terraces
     for (const [idx, rw] of [
@@ -2443,7 +2461,7 @@ export class GameMap {
         h: 48,
         sortY: y + 40,
       });
-      this.colliders.push({ x: x + 6, y: y + 18, w: 64, h: 22 });
+      this.colliders.push({ x: x + 6, y: y + 22, w: 64, h: 18 });
     }
 
     // 3) Trimmed Living Hedges (cerca_viva_sebe.png) framing civic yards & park corners
@@ -2463,9 +2481,9 @@ export class GameMap {
         y,
         w: 44,
         h: 34,
-        sortY: y + 28,
+        sortY: y + 30,
       });
-      this.colliders.push({ x: x + 4, y: y + 14, w: 36, h: 14 });
+      this.colliders.push({ x: x + 6, y: y + 18, w: 32, h: 12 });
     }
 
     // 4) Village Wood Fences (cerca_madeira.png) along rural farm entrance & residential side lots
@@ -2484,9 +2502,9 @@ export class GameMap {
         y,
         w: 44,
         h: 34,
-        sortY: y + 28,
+        sortY: y + 30,
       });
-      this.colliders.push({ x: x + 4, y: y + 14, w: 36, h: 14 });
+      this.colliders.push({ x: x + 6, y: y + 18, w: 32, h: 12 });
     }
 
     // 5) Colorful Urban Flowerbeds (canteiro_jardim.png) around Clock Tower, Gazebo & Homes
@@ -3330,6 +3348,27 @@ export class GameMap {
       { x: 498, y: 156, radius: 110, color: 'rune', intensity: 0.34, flickerSpeed: 1.8, phase: 1.6 },
       { x: 488, y: 238, radius: 112, color: 'rune', intensity: 0.34, flickerSpeed: 2.1, phase: 2.4 }
     );
+
+    // Prof. Heitor — Resident Archaeologist & Curator of Museu de Cinzaverde
+    this.addNpcEntity(
+      'npc-heitor',
+      'heitor',
+      'heitor',
+      'npcHeitorName',
+      'npcHeitorTitle',
+      320,
+      154,
+      {
+        interactRadius: 68,
+        patrolSpeed: 18,
+        patrolWaypoints: [
+          { x: 256, y: 156 },
+          { x: 320, y: 154 },
+          { x: 386, y: 156 },
+          { x: 386, y: 196 },
+        ],
+      }
+    );
   }
 
   /**
@@ -3381,6 +3420,45 @@ export class GameMap {
       { x: 118, y: 174, radius: 88, color: 'lamp', intensity: 0.36, flickerSpeed: 3.5, phase: 0.9 },
       { x: 522, y: 174, radius: 88, color: 'lamp', intensity: 0.36, flickerSpeed: 3.2, phase: 2.1 }
     );
+
+    // Active Sanctuary Keeper patrolling beside the obsidian altar so the Cult Hall always feels alive
+    this.citizens.push({
+      id: 'citizen-cult-acolyte',
+      names: { 'pt-BR': 'Acólito Malakor (Zelador do Altar)', en: 'Acolyte Malakor (Altar Keeper)' },
+      sheetKey: 'mercadorSombrasSheet',
+      portraitNpcId: 'arthur',
+      tintHex: '#5B1A24',
+      x: 320,
+      y: 186,
+      dir: 'down',
+      isMoving: false,
+      animFrame: 0,
+      animTimer: 0,
+      patrolWaypoints: [
+        { x: 242, y: 186 },
+        { x: 320, y: 186 },
+        { x: 398, y: 186 },
+      ],
+      patrolIndex: 1,
+      patrolWaitTimer: 2.4,
+      patrolSpeed: 18,
+      interactRadius: 56,
+      lines: [
+        {
+          'pt-BR': 'Poucos atravessam o Portão do Pentagrama e mantêm a lucidez. O altar escuta cada escolha sombria que você faz na superfície.',
+          en: 'Few cross the Pentagram Gate with their wits intact. The altar listens to every dark choice you make above ground.',
+        },
+        {
+          'pt-BR': 'As velas vermelhas nunca se apagam aqui embaixo — nem mesmo quando a tempestade alaga os esgotos de Cinzaverde.',
+          en: 'The crimson candles never go out down here — not even when storms flood the sewers of Cinzaverde.',
+        },
+        {
+          'pt-BR': 'Aproxime-se do Altar de Obsidiana se desejar selar um pacto ou consultar os registros proibidos da bruma.',
+          en: 'Step toward the Obsidian Altar if you wish to seal a pact or consult the forbidden records of the mist.',
+        },
+      ],
+      nextLineIndex: 0,
+    });
   }
 
   /**
@@ -4423,6 +4501,45 @@ export class GameMap {
       { patrolSpeed: 22, patrolWaypoints: [{ x: 478, y: 184 }, { x: 454, y: 192 }] }
     );
     this.syncTavernEveningGuests(false);
+
+    // Permanent daytime & evening Tavern Host so "O Lampião Torto" is NEVER empty!
+    this.citizens.push({
+      id: 'citizen-tavern-keeper',
+      names: { 'pt-BR': 'Aldo (Taverneiro)', en: 'Aldo (Tavern Keeper)' },
+      sheetKey: 'mateusSheet',
+      portraitNpcId: 'mateus',
+      tintHex: '#7A4B2A',
+      x: 236,
+      y: 176,
+      dir: 'down',
+      isMoving: false,
+      animFrame: 0,
+      animTimer: 0,
+      patrolWaypoints: [
+        { x: 190, y: 176 },
+        { x: 236, y: 176 },
+        { x: 294, y: 176 },
+      ],
+      patrolIndex: 1,
+      patrolWaitTimer: 2.8,
+      patrolSpeed: 18,
+      interactRadius: 58,
+      lines: [
+        {
+          'pt-BR': 'Bem-vindo ao Lampião Torto! Durante o dia preparo os barris e tiro o pó da vitrola; depois das 18h a vila inteira aparece para prosear.',
+          en: 'Welcome to the Crooked Lantern! By day I prep the casks and dust the jukebox; after 18:00 half the village drops in for stories.',
+        },
+        {
+          'pt-BR': 'Quer apostar uma ficha? O alvo de dardos, a sinuca e a mesa de pôquer estão liberados a qualquer hora do dia!',
+          en: 'Fancy a friendly game? The dartboard, pool table, and poker table are open any hour of the day!',
+        },
+        {
+          'pt-BR': 'Se o trabalho na Fazenda Raiz-Funda cansou os ombros, um caldo quente ou uma caneca de cidra de cinza no balcão renovam o ânimo.',
+          en: 'If work on Deep-Root Farm wore your shoulders out, a hot stew or mug of ash cider at the counter will set you right.',
+        },
+      ],
+      nextLineIndex: 0,
+    });
   }
 
   public syncTavernEveningGuests(isEveningOrSaturday: boolean): void {
@@ -4781,11 +4898,28 @@ export class GameMap {
     this.fillRectTiles(24, 11, 24, 3, TileType.Cobblestone);
     // North-East stone trail leading to Northern Quarry (cols 35..38, rows 0..11)
     this.fillRectTiles(35, 0, 4, 12, TileType.Cobblestone);
-    // Serene eastern meditation garden & southern overlook walkways
+    // Serene eastern meditation garden & southern overlook walkways + wooden bridge across the river
     this.fillRectTiles(34, 14, 3, 13, TileType.Cobblestone);
-    this.fillRectTiles(16, 24, 20, 2, TileType.Cobblestone);
-    // Quiet hilltop reflective pond in the eastern garden
-    this.fillRectTiles(38, 17, 5, 5, TileType.Water);
+    this.fillRectTiles(16, 24, 23, 2, TileType.Cobblestone);
+    this.fillRectTiles(42, 24, 3, 2, TileType.Cobblestone);
+    // Continuous flowing Museum & Church Square Stream:
+    // Enters from the eastern cliffside (cols 42..47, rows 16..18), widens organically through the garden
+    // (cols 39..43, rows 17..22), flows beneath the wooden bridge (rows 24..25), and exits south (cols 39..41, rows 23..33)!
+    this.fillRectTiles(42, 16, 6, 3, TileType.Water);
+    this.fillRectTiles(40, 17, 5, 3, TileType.Water);
+    this.fillRectTiles(39, 18, 4, 5, TileType.Water);
+    this.fillRectTiles(39, 23, 3, 11, TileType.Water);
+    // Wooden pedestrian bridge over the Museum Square stream (rows 24..25)
+    this.bridgeZones.push({ x: 38 * T + 12, y: 24 * T + 8, w: 4 * T + 8, h: 42 });
+    // Scenic riverbank fishing spot beside the meditation garden
+    this.fishingZones.push({
+      x: 37 * T,
+      y: 19 * T,
+      w: 2 * T,
+      h: 4 * T,
+      waterX: 40 * T + 16,
+      waterY: 20 * T + 16,
+    });
 
     // Boundaries leaving South exit (cols 13..16), East Graveyard exit (rows 11..13) & NE Quarry exit (cols 35..38) open
     this.colliders.push(
@@ -4793,14 +4927,23 @@ export class GameMap {
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
       { x: 0, y: this.height, w: this.width, h: 16 },
-      { x: 0, y: 0, w: 35 * T - 2, h: 2 * T + 12 },
-      { x: 39 * T + 2, y: 0, w: this.width - (39 * T + 2), h: 2 * T + 12 },
-      { x: 0, y: 0, w: 2 * T + 8, h: this.height },
+      { x: 0, y: 0, w: 35 * T - 2, h: 2 * T + 10 },
+      { x: 39 * T + 2, y: 0, w: this.width - (39 * T + 2), h: 2 * T + 10 },
+      // West border tightly aligned with visual treeline
+      { x: 0, y: 0, w: 1 * T + 22, h: this.height },
+      // East border flanking Graveyard road (rows 11..13) & Eastern river inlet (rows 16..18)
       { x: 45 * T + 12, y: 0, w: 3 * T, h: 11 * T - 2 },
-      { x: 45 * T + 12, y: 14 * T + 2, w: 3 * T, h: this.height - (14 * T + 2) },
+      { x: 45 * T + 12, y: 14 * T + 2, w: 3 * T, h: 2 * T },
+      { x: 45 * T + 12, y: 19 * T, w: 3 * T, h: this.height - 19 * T },
+      // South border flanking Central Square avenue (cols 13..16)
       { x: 0, y: 31 * T + 8, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 31 * T + 8, w: this.width, h: 3 * T },
-      { x: 38 * T, y: 17 * T, w: 5 * T, h: 5 * T }
+      // Continuous River water colliders (leaving the wooden bridge deck at y: 24*T+6 .. 25*T+20 walkable!)
+      { x: 42 * T, y: 16 * T, w: 6 * T, h: 3 * T },
+      { x: 40 * T, y: 17 * T, w: 5 * T, h: 3 * T },
+      { x: 39 * T, y: 18 * T, w: 4 * T, h: 5 * T },
+      { x: 39 * T, y: 23 * T, w: 3 * T, h: 1 * T + 4 },
+      { x: 39 * T, y: 25 * T + 22, w: 3 * T, h: 9 * T }
     );
     this.southExitZone = { x: 13 * T, y: this.height - 24, w: 4 * T, h: 24 };
     this.eastExitZone = { x: this.width - 26, y: 11 * T - 4, w: 26, h: 3 * T + 8 };
@@ -4991,34 +5134,57 @@ export class GameMap {
       }
     );
 
-    // Organic Natural Hilltop Borders (leaving Chapel, Museum, NE Quarry trail & East Graveyard road open!)
+    // Organic Natural Hilltop Borders (every inch of border collider backed by visible rocks/hedges/trees!)
     for (let c = 0; c < this.cols; c += 3) {
-      if ((c >= 9 && c <= 19) || (c >= 21 && c <= 32) || (c >= 34 && c <= 39)) continue;
+      if ((c >= 10 && c <= 18) || (c >= 22 && c <= 30) || (c >= 35 && c <= 38)) continue;
       this.addMountainRock(c * T - 6, 1 * T + 4, c % 3, false);
     }
     for (let c = 0; c < this.cols; c += 2) {
-      if ((c >= 9 && c <= 19) || (c >= 21 && c <= 32) || (c >= 34 && c <= 39)) continue;
+      if ((c >= 10 && c <= 18) || (c >= 22 && c <= 30) || (c >= 35 && c <= 38)) continue;
       this.addTree(c * T, 1 * T, c % 3, false, c % 3 === 0 ? 'oak' : 'pine');
     }
+    // Visual stone/hedge seals in the narrow northern pockets between Chapel, Museum & Quarry trail
+    this.addDenseBush(19 * T + 4, 1 * T + 18, 0, false);
+    this.addDenseBush(20 * T + 14, 1 * T + 18, 1, false);
+    this.addDenseBush(31 * T + 10, 1 * T + 18, 0, false);
+    this.addDenseBush(33 * T + 2, 1 * T + 18, 1, false);
+
     for (let r = 3; r <= 30; r += 2) {
-      this.addTree(0 * T + 6, r * T, r % 3, false, r % 2 === 0 ? 'pine' : 'oak');
-      if (r % 4 === 1) this.addDenseBush(1 * T + 14, r * T + 8, r % 2, false);
-      if (r >= 10 && r <= 14) continue;
-      this.addTree(45 * T + 16, r * T, (r + 1) % 3, false, r % 2 === 0 ? 'oak' : 'pine');
+      this.addTree(0 * T + 4, r * T, r % 3, false, r % 2 === 0 ? 'pine' : 'oak');
+      if (r % 2 === 1) this.addDenseBush(1 * T + 2, r * T + 8, r % 2, false);
+      // Leave Graveyard road (rows 10..14) AND Eastern river inlet (rows 15..19) open
+      if ((r >= 10 && r <= 14) || (r >= 15 && r <= 19)) continue;
+      this.addTree(45 * T + 12, r * T, (r + 1) % 3, false, r % 2 === 0 ? 'oak' : 'pine');
       if (r % 4 === 3) this.addMountainRock(44 * T + 14, r * T + 4, r % 3, false);
-      else this.addDenseBush(44 * T + 18, r * T + 10, r % 2, false);
+      else this.addDenseBush(44 * T + 16, r * T + 10, r % 2, false);
     }
     for (let c = 2; c < this.cols - 2; c += 2) {
-      if (c >= 12 && c <= 17) continue;
+      // Leave South Square avenue (cols 12..17) AND Southern river outflow (cols 38..42) open
+      if ((c >= 12 && c <= 17) || (c >= 38 && c <= 42)) continue;
       this.addTree(c * T, 31 * T + 8, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
       if (c % 4 === 0) this.addDenseBush(c * T + 6, 30 * T + 14, c % 2, false);
     }
-    // Serene garden trees inside expanded east & south lawns (leaving Alencar & Ferraz house lots clear)
+    // Peaceful eastern river-overlook stone bench across the wooden bridge
+    this.props.push({
+      id: 'stone-bench-river-overlook',
+      kind: 'stone-bench',
+      x: 43 * T - 6,
+      y: 23 * T,
+      w: 52,
+      h: 24,
+      sortY: 23 * T + 20,
+    });
+    this.colliders.push({ x: 43 * T - 2, y: 23 * T + 10, w: 44, h: 10 });
+    // Riverbank ornamental stones & reeds framing the stream entry/bend
+    this.addMountainRock(43 * T + 10, 14 * T + 26, 1, false);
+    this.addDenseBush(37 * T + 8, 16 * T + 10, 0, false);
+    this.addDenseBush(37 * T + 8, 26 * T + 16, 1, false);
+    // Serene garden trees inside expanded east & south lawns (kept safely away from the flowing river!)
     for (const [tc, tr] of [
       [28, 7],
       [9, 27],
       [23, 28],
-      [39, 27],
+      [35, 28],
     ]) {
       this.addTree(tc * T, tr * T, (tc + tr) % 3, false, (tc + tr) % 2 === 0 ? 'oak' : 'pine');
     }
@@ -6797,12 +6963,18 @@ export class GameMap {
    * Synchronizes dynamically built Farm structures (Well/Silo, Coop, Barn/Stable, River Shipyard)
    * purchased from Engineer Marcos. Unbuilt sites show wooden surveyor plots.
    */
-  public syncFarmBlueprints(built: Iterable<FarmBlueprintId>): void {
+  public syncFarmBlueprints(
+    built: Iterable<FarmBlueprintId>,
+    activeQueue: ConstructionOrder[] = []
+  ): void {
     if (this.id !== 'farm') return;
     const T = this.tileSize;
     this.builtBlueprints = new Set(built);
 
-    // Remove previous dynamic blueprint props & colliders cleanly
+    const findOrder = (structureId: string): ConstructionOrder | undefined =>
+      activeQueue.find((q) => q.structureId === structureId);
+
+    // Remove previous dynamic blueprint & construction site props/colliders cleanly
     const dynamicIds = new Set([
       'stone-well',
       'plot-well-silo',
@@ -6812,6 +6984,11 @@ export class GameMap {
       'plot-barn',
       'farm-shipyard',
       'plot-shipyard',
+      'construction-site-house',
+      'construction-site-well_silo',
+      'construction-site-coop',
+      'construction-site-barn',
+      'construction-site-shipyard',
     ]);
     this.props = this.props.filter((p) => !dynamicIds.has(p.id));
     for (const col of this.blueprintDynamicColliders) {
@@ -6827,11 +7004,39 @@ export class GameMap {
       this.blueprintDynamicColliders.push(r);
     };
 
+    const addOverlaySite = (
+      id: string,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      order: ConstructionOrder
+    ): void => {
+      this.props.push({
+        id,
+        kind: 'construction-site',
+        x,
+        y,
+        w,
+        h,
+        sortY: y + h + 4,
+        underConstruction: true,
+        constructionLabel: order.names,
+      });
+    };
+
+    // 0) Farmhouse renovation scaffolding if house upgrade is queued
+    const houseOrder = findOrder('house');
+    if (houseOrder) {
+      addOverlaySite('construction-site-house', 8 * T + 4, 3 * T + 20, 6 * T - 8, 3.6 * T, houseOrder);
+    }
+
     // 1) Well & Silo (cols 16..17, rows 4..6)
     const wellX = 16 * T;
     const wellY = 4 * T + 18;
     const wellW = 2 * T;
     const wellH = 2 * T + 14;
+    const wellOrder = findOrder('well_silo');
     if (this.builtBlueprints.has('well_silo')) {
       this.props.push({
         id: 'stone-well',
@@ -6843,6 +7048,9 @@ export class GameMap {
         sortY: wellY + wellH - 12,
       });
       addDynCol({ x: wellX + 10, y: wellY + 42, w: wellW - 20, h: 26 });
+      if (wellOrder) {
+        addOverlaySite('construction-site-well_silo', wellX - 4, wellY + 12, wellW + 8, 56, wellOrder);
+      }
     } else {
       this.props.push({
         id: 'plot-well-silo',
@@ -6853,6 +7061,8 @@ export class GameMap {
         w: wellW,
         h: 48,
         sortY: wellY + 60,
+        underConstruction: Boolean(wellOrder),
+        constructionLabel: wellOrder?.names,
       });
     }
 
@@ -6861,6 +7071,7 @@ export class GameMap {
     const coopY = 5 * T + 18;
     const coopW = 4 * T;
     const coopH = 3.5 * T;
+    const coopOrder = findOrder('coop');
     if (this.builtBlueprints.has('coop')) {
       this.props.push({
         id: 'farm-coop',
@@ -6873,6 +7084,9 @@ export class GameMap {
       });
       addDynCol({ x: coopX + 10, y: coopY + 34, w: coopW - 20, h: coopH - 40 });
       this.coopZone = { x: coopX + coopW * 0.5, y: coopY + coopH + 10, radius: 56 };
+      if (coopOrder) {
+        addOverlaySite('construction-site-coop', coopX + 4, coopY + 20, coopW - 8, coopH - 22, coopOrder);
+      }
     } else {
       this.props.push({
         id: 'plot-coop',
@@ -6883,6 +7097,8 @@ export class GameMap {
         w: coopW - 16,
         h: coopH - 34,
         sortY: coopY + coopH - 8,
+        underConstruction: Boolean(coopOrder),
+        constructionLabel: coopOrder?.names,
       });
     }
 
@@ -6891,6 +7107,7 @@ export class GameMap {
     const stabY = 5 * T + 8;
     const stabW = 5 * T;
     const stabH = 4 * T;
+    const barnOrder = findOrder('barn');
     if (this.builtBlueprints.has('barn')) {
       this.props.push({
         id: 'farm-stable',
@@ -6903,6 +7120,9 @@ export class GameMap {
       });
       addDynCol({ x: stabX + 12, y: stabY + 42, w: stabW - 24, h: stabH - 48 });
       this.barnLivestockZone = { x: stabX + stabW * 0.5, y: stabY + stabH + 10, radius: 58 };
+      if (barnOrder) {
+        addOverlaySite('construction-site-barn', stabX + 6, stabY + 24, stabW - 12, stabH - 26, barnOrder);
+      }
     } else {
       this.props.push({
         id: 'plot-barn',
@@ -6913,6 +7133,8 @@ export class GameMap {
         w: stabW - 20,
         h: stabH - 42,
         sortY: stabY + stabH - 8,
+        underConstruction: Boolean(barnOrder),
+        constructionLabel: barnOrder?.names,
       });
     }
 
@@ -6921,6 +7143,7 @@ export class GameMap {
     const dockY = 29 * T + 10;
     const dockW = 4 * T;
     const dockH = 2.4 * T;
+    const shipOrder = findOrder('shipyard');
     if (this.builtBlueprints.has('shipyard')) {
       this.props.push({
         id: 'farm-shipyard',
@@ -6931,6 +7154,9 @@ export class GameMap {
         h: dockH,
         sortY: dockY + 28,
       });
+      if (shipOrder) {
+        addOverlaySite('construction-site-shipyard', dockX + 6, dockY - 12, dockW - 12, 52, shipOrder);
+      }
     } else {
       this.props.push({
         id: 'plot-shipyard',
@@ -6941,7 +7167,56 @@ export class GameMap {
         w: dockW - 16,
         h: 44,
         sortY: dockY + 30,
+        underConstruction: Boolean(shipOrder),
+        constructionLabel: shipOrder?.names,
       });
+    }
+  }
+
+  /**
+   * Synchronizes visual construction sites (scaffolding, hazard signs & banners) for queued
+   * village upgrades in Cinzaverde Square and Church/Museum Square immediately when hired!
+   */
+  public syncVillageConstructionSites(activeQueue: ConstructionOrder[]): void {
+    if (this.id !== 'square' && this.id !== 'church') return;
+    const T = this.tileSize;
+    this.props = this.props.filter((p) => !p.id.startsWith('village-construction-'));
+
+    const addSite = (key: string, x: number, y: number, w: number, h: number, order: ConstructionOrder) => {
+      this.props.push({
+        id: `village-construction-${key}`,
+        kind: 'construction-site',
+        x,
+        y,
+        w,
+        h,
+        sortY: y + h + 6,
+        underConstruction: true,
+        constructionLabel: order.names,
+      });
+    };
+
+    for (const order of activeQueue) {
+      if (this.id === 'square') {
+        if (order.structureId === 'clock_tower') {
+          addSite('clock_tower', 13 * T, 2.5 * T, 4 * T, 4 * T, order);
+        } else if (order.structureId === 'bandstand') {
+          addSite('bandstand', 13 * T, 10 * T, 4 * T, 3.6 * T, order);
+        } else if (order.structureId === 'workshop') {
+          addSite('workshop', 22 * T, 18.6 * T, 5 * T, 4 * T, order);
+        } else if (order.structureId === 'village_shops') {
+          addSite('shops-bakery', 19 * T, 5 * T, 6 * T, 4 * T, order);
+          addSite('shops-general', 7 * T, 13 * T, 4 * T, 3.8 * T, order);
+        } else if (order.structureId === 'civic_buildings') {
+          addSite('civic-townhall', 3 * T, 4 * T, 7 * T, 4 * T, order);
+          addSite('civic-clinic', 9 * T, 18.4 * T, 5 * T, 4 * T, order);
+        }
+      } else if (this.id === 'church') {
+        if (order.structureId === 'civic_buildings') {
+          addSite('civic-museum', 22.5 * T, 2.6 * T, 8 * T, 5.2 * T, order);
+          addSite('civic-chapel', 10 * T, 2.4 * T, 8 * T, 4.8 * T, order);
+        }
+      }
     }
   }
 
@@ -6956,13 +7231,13 @@ export class GameMap {
       y,
       w: T,
       h: T,
-      sortY: y + 26,
+      sortY: y + 28,
     });
     this.colliders.push({
-      x: x + 6,
-      y: y + 2,
-      w: 20,
-      h: T - 4,
+      x: x + 5,
+      y: y + 14,
+      w: 22,
+      h: 14,
     });
   }
 
@@ -7194,13 +7469,13 @@ export class GameMap {
 
     const resolvedStyle: 'oak' | 'pine' | 'pinecone' | 'apple' | 'willow' | 'cypress' =
       treeStyle ?? (variant % 2 === 0 ? 'oak' : 'pine');
-    // EVERY tree has a solid compact trunk-base collider so nobody walks through trunks,
+    // EVERY tree has a solid compact trunk-base collider matching the physical trunk,
     // while Y-sorting (sortY = y + 28) lets players walk naturally behind leafy canopies!
     const col: Rect = {
-      x: x + 12,
-      y: y + 16,
-      w: 20,
-      h: 13,
+      x: x + 14,
+      y: y + 18,
+      w: 16,
+      h: 10,
     };
     this.colliders.push(col);
 
@@ -7830,7 +8105,7 @@ export class GameMap {
     // Stage 2B: 100% of ALL berry bushes across every map are harvestable!
     let col: Rect | undefined;
     if (solid) {
-      col = { x: x + 10, y: y + 18, w: 36, h: 18 };
+      col = { x: x + 12, y: y + 22, w: 32, h: 14 };
       this.colliders.push(col);
     }
     this.props.push({
@@ -8155,6 +8430,12 @@ export class GameMap {
       hitFlashTimer: 0,
       invulnTimer: 0,
       hunted: false,
+      isFlying: false,
+      altitude: 0,
+      flightTimer: 0,
+      flightDuration: 0,
+      flightPeakAlt: 22,
+      flightCooldown: 2.2 + Math.random() * 4.5,
     };
   }
 
@@ -8178,7 +8459,7 @@ export class GameMap {
           `animal-adopted-horse-${count}`,
           'cavalo',
           'mount',
-          'animalCavalo',
+          'animalCavaloSheet',
           { 'pt-BR': 'Cavalo do Vale', en: 'Valley Horse' },
           35 * T + 16,
           13 * T + 16,
@@ -8194,7 +8475,7 @@ export class GameMap {
           `animal-adopted-chicken-${count}`,
           'galinha',
           'livestock',
-          'animalGalinha',
+          'animalGalinhaSheet',
           { 'pt-BR': 'Galinha Caipira', en: 'Farm Hen' },
           sx,
           sy,
@@ -8208,7 +8489,7 @@ export class GameMap {
           `animal-adopted-duck-${count}`,
           'pato',
           'livestock',
-          'animalPato',
+          'animalPatoSheet',
           { 'pt-BR': 'Pato do Riacho', en: 'Brook Duck' },
           sx,
           sy,
@@ -8227,7 +8508,7 @@ export class GameMap {
           `animal-adopted-goat-${count}`,
           'cabra',
           'livestock',
-          'animalCabra',
+          'animalCabraSheet',
           { 'pt-BR': 'Cabra Serrana', en: 'Hill Goat' },
           sx,
           sy,
@@ -8241,7 +8522,7 @@ export class GameMap {
           `animal-adopted-cow-${count}`,
           'vaca',
           'livestock',
-          'animalVaca',
+          'animalVacaSheet',
           { 'pt-BR': 'Vaca Malhada', en: 'Dairy Cow' },
           sx,
           sy,
@@ -8255,7 +8536,7 @@ export class GameMap {
           `animal-adopted-sheep-${count}`,
           'ovelha',
           'livestock',
-          'animalOvelha',
+          'animalOvelhaSheet',
           { 'pt-BR': 'Ovelha da Bruma', en: 'Mist Sheep' },
           sx,
           sy,
@@ -8269,7 +8550,7 @@ export class GameMap {
           `animal-adopted-pig-${count}`,
           'porco',
           'livestock',
-          'animalPorco',
+          'animalPorcoSheet',
           { 'pt-BR': 'Porco Trufeiro', en: 'Truffle Pig' },
           sx,
           sy,
@@ -8312,10 +8593,10 @@ export class GameMap {
       const sy = prev ? prev.y : (10.5 + Math.floor(idx / 4) * 2) * T;
       const assetKey: AssetKey =
         pet.species === 'cachorro'
-          ? 'animalCachorro'
+          ? 'animalCachorroSheet'
           : pet.species === 'gato'
           ? 'animalGatoSheet'
-          : 'animalCorvo';
+          : 'animalCorvoSheet';
       const stageSuffixPt = isBaby ? ' (Filhote)' : ' (Adulto)';
       const stageSuffixEn = isBaby ? ' (Baby)' : ' (Adult)';
       const entity = this.createAnimal(
@@ -8828,12 +9109,12 @@ export class GameMap {
         'animal-church-crow-1',
         'corvo',
         'wildlife',
-        'animalCorvo',
+        'animalCorvoSheet',
         { 'pt-BR': 'Corvo do Campanário', en: 'Belfry Crow' },
         29 * T,
         15 * T,
         { minX: 25 * T, maxX: 35 * T, minY: 11 * T, maxY: 20 * T },
-        { speed: 28, size: 30 }
+        { speed: 28, size: 32 }
       ),
       this.createAnimal(
         'animal-church-bluebird',
@@ -9049,12 +9330,20 @@ export class GameMap {
 
   public updateAnimals(dt: number, frozen = false, shelterWildlife = false): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.05);
+    const FLYING_BIRD_SPECIES = new Set<AnimalSpecies>([
+      'gaivota',
+      'corvo',
+      'passaro_azul',
+      'papagaio',
+    ]);
     for (const a of this.animals) {
       if (a.mountedHidden || a.hunted) continue;
       // Wild & urban fauna take cover during rain, storm, or night (domestic farm pets/livestock remain)
       a.shelteredHidden = shelterWildlife && a.role === 'wildlife';
       if (a.shelteredHidden) {
         a.isMoving = false;
+        a.isFlying = false;
+        a.altitude = 0;
         a.vx = 0;
         a.vy = 0;
         continue;
@@ -9071,6 +9360,29 @@ export class GameMap {
         continue;
       }
 
+      const isBird = FLYING_BIRD_SPECIES.has(a.species);
+      if (isBird) {
+        if (a.isFlying) {
+          a.flightTimer = (a.flightTimer ?? 0) + safeDt;
+          const dur = Math.max(1.6, a.flightDuration ?? 3.0);
+          const progress = Math.min(1, a.flightTimer / dur);
+          const peak = a.flightPeakAlt ?? 24;
+          a.altitude = Math.sin(progress * Math.PI) * peak;
+          if (progress >= 1) {
+            a.isFlying = false;
+            a.altitude = 0;
+            a.flightTimer = 0;
+            a.flightCooldown = 3.2 + Math.random() * 5.2;
+          }
+        } else {
+          a.altitude = 0;
+          a.flightCooldown = Math.max(0, (a.flightCooldown ?? 3.5) - safeDt);
+        }
+      } else {
+        a.isFlying = false;
+        a.altitude = 0;
+      }
+
       if (a.waitTimer > 0) {
         a.waitTimer -= safeDt;
         a.isMoving = false;
@@ -9081,6 +9393,16 @@ export class GameMap {
         if (a.waitTimer <= 0) {
           a.targetX = a.bounds.minX + Math.random() * Math.max(8, a.bounds.maxX - a.bounds.minX);
           a.targetY = a.bounds.minY + Math.random() * Math.max(8, a.bounds.maxY - a.bounds.minY);
+          // Birds periodically take off and soar across their territory between perches/trees!
+          if (isBird && (a.flightCooldown ?? 0) <= 0 && Math.hypot(a.targetX - a.x, a.targetY - a.y) > 42) {
+            a.isFlying = true;
+            a.flightTimer = 0;
+            const flightSpeed = a.speed * 1.8;
+            const flightDist = Math.hypot(a.targetX - a.x, a.targetY - a.y);
+            a.flightDuration = Math.max(2.0, Math.min(4.2, flightDist / Math.max(28, flightSpeed)));
+            a.flightPeakAlt = a.species === 'gaivota' ? 28 : 22;
+            a.altitude = 1;
+          }
         }
         continue;
       }
@@ -9088,28 +9410,33 @@ export class GameMap {
       const dx = a.targetX - a.x;
       const dy = a.targetY - a.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= 4) {
+      if (dist <= 5) {
         a.isMoving = false;
+        a.isFlying = false;
+        a.altitude = 0;
         a.vx = 0;
         a.vy = 0;
         a.animFrame = 0;
         a.animTimer = 0;
-        a.waitTimer = 1.8 + Math.random() * 3.2;
+        a.waitTimer = isBird ? 1.6 + Math.random() * 2.8 : 1.8 + Math.random() * 3.2;
+        if (isBird) a.flightCooldown = 2.6 + Math.random() * 4.5;
         continue;
       }
 
       const prevX = a.x;
       const prevY = a.y;
-      const step = Math.min(dist, a.speed * safeDt);
+      const moveSpeed = a.isFlying ? a.speed * 1.8 : a.speed;
+      const step = Math.min(dist, moveSpeed * safeDt);
       const nextX = a.x + (dx / dist) * step;
       const nextY = a.y + (dy / dist) * step;
 
       let moved = false;
-      if (!this.collidesWithWorld(nextX, a.y, 9, 10)) {
+      const airborne = Boolean(a.isFlying && (a.altitude ?? 0) > 4);
+      if (airborne || !this.collidesWithWorld(nextX, a.y, 9, 10)) {
         a.x = nextX;
         moved = true;
       }
-      if (!this.collidesWithWorld(a.x, nextY, 9, 10)) {
+      if (airborne || !this.collidesWithWorld(a.x, nextY, 9, 10)) {
         a.y = nextY;
         moved = true;
       }
@@ -9117,6 +9444,8 @@ export class GameMap {
       if (!moved) {
         // Blocked by fence, tree, building, or wall — pause cleanly and pick a fresh open target
         a.isMoving = false;
+        a.isFlying = false;
+        a.altitude = 0;
         a.vx = 0;
         a.vy = 0;
         a.animFrame = 0;
@@ -9136,10 +9465,11 @@ export class GameMap {
         a.dir = a.vy < 0 ? 'up' : 'down';
       }
 
-      // Real 4x4 spritesheet walk cycle (~7 FPS)
+      // Real 4x4 spritesheet walk/flight cycle (~7 FPS walking, ~10 FPS flying)
+      const frameStep = a.isFlying ? 1 / 10 : 1 / 7;
       a.animTimer += safeDt;
-      if (a.animTimer >= 1 / 7) {
-        a.animTimer -= 1 / 7;
+      if (a.animTimer >= frameStep) {
+        a.animTimer -= frameStep;
         a.animFrame = (a.animFrame + 1) % 4;
       }
     }

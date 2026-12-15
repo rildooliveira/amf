@@ -154,6 +154,7 @@ export class Renderer {
   private riverPatternImg: HTMLImageElement | null = null;
   private vignetteGrad: CanvasGradient | null = null;
   private vignetteGradKey = '';
+  private croppedBoundsCache = new Map<string, { sx: number; sy: number; sw: number; sh: number }>();
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -219,6 +220,66 @@ export class Renderer {
     }
     this.glowSpriteCache.set(cacheKey, off);
     return off;
+  }
+
+  /**
+   * Computes and caches the exact opaque pixel bounding box (alpha > 16) once per image
+   * so props/boats/hedges/fountains with large transparent margins sit flush on their shadows.
+   */
+  private getCroppedBounds(
+    cacheKey: string,
+    img: HTMLImageElement
+  ): { sx: number; sy: number; sw: number; sh: number } {
+    const cached = this.croppedBoundsCache.get(cacheKey);
+    if (cached) return cached;
+    const nw = Math.max(1, img.naturalWidth);
+    const nh = Math.max(1, img.naturalHeight);
+    const fallback = { sx: 0, sy: 0, sw: nw, sh: nh };
+    try {
+      const sampleW = Math.min(nw, 256);
+      const sampleH = Math.min(nh, 256);
+      const off = document.createElement('canvas');
+      off.width = sampleW;
+      off.height = sampleH;
+      const octx = off.getContext('2d', { willReadFrequently: true });
+      if (!octx) {
+        this.croppedBoundsCache.set(cacheKey, fallback);
+        return fallback;
+      }
+      octx.drawImage(img, 0, 0, sampleW, sampleH);
+      const data = octx.getImageData(0, 0, sampleW, sampleH).data;
+      let minX = sampleW;
+      let minY = sampleH;
+      let maxX = -1;
+      let maxY = -1;
+      for (let py = 0; py < sampleH; py++) {
+        const rowOff = py * sampleW * 4;
+        for (let px = 0; px < sampleW; px++) {
+          if (data[rowOff + px * 4 + 3] > 18) {
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) {
+        this.croppedBoundsCache.set(cacheKey, fallback);
+        return fallback;
+      }
+      const scaleX = nw / sampleW;
+      const scaleY = nh / sampleH;
+      const sx = Math.max(0, Math.floor(minX * scaleX));
+      const sy = Math.max(0, Math.floor(minY * scaleY));
+      const ex = Math.min(nw, Math.ceil((maxX + 1) * scaleX));
+      const ey = Math.min(nh, Math.ceil((maxY + 1) * scaleY));
+      const bounds = { sx, sy, sw: Math.max(1, ex - sx), sh: Math.max(1, ey - sy) };
+      this.croppedBoundsCache.set(cacheKey, bounds);
+      return bounds;
+    } catch {
+      this.croppedBoundsCache.set(cacheKey, fallback);
+      return fallback;
+    }
   }
 
   private drawCachedGlow(
@@ -2365,10 +2426,12 @@ export class Renderer {
       );
     }
 
-    // Brother Valdir periodic comical speech bubbles in Central Square (or tantrum huff mutter)
+    // Brother Valdir periodic comical speech bubbles in Central Square (NEVER shown when sheltered in rain/storm/night!)
     const valdirBubble = stage11b2?.valdirAnim;
     if (
       gameState === 'PLAYING' &&
+      !outdoorWeatherShelter &&
+      !outdoorNightCurfew &&
       valdirBubble?.bubbleText &&
       (!nearNpcPrompt || Math.hypot(nearNpcPrompt.x - valdirBubble.bubbleX, nearNpcPrompt.y - valdirBubble.bubbleY) > 48)
     ) {
@@ -3826,10 +3889,27 @@ export class Renderer {
       case 'house-tv': {
         const tvImg = this.assets.getImage('furnitureHouseTv');
         ctx.save();
-        ctx.fillStyle = 'rgba(18, 12, 8, 0.34)';
+        // Grounded floor shadow directly under TV legs
+        ctx.fillStyle = 'rgba(18, 12, 8, 0.36)';
         ctx.beginPath();
-        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h - 3, prop.w * 0.44, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h - 4, prop.w * 0.42, 5.2, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        // Warm ambient room light cast from the active CRT television onto the floor
+        const channelIdx = Math.floor(time / 5.5) % 3;
+        const glowRgb =
+          channelIdx === 0 ? '125,212,245' : channelIdx === 1 ? '255,198,118' : '155,196,255';
+        const roomGlowPulse = 0.2 + Math.sin(time * 4.4) * 0.04;
+        this.drawCachedGlow(
+          ctx,
+          prop.x + prop.w * 0.46,
+          prop.y + prop.h * 0.72,
+          prop.w * 0.82,
+          glowRgb,
+          roomGlowPulse,
+          0.35
+        );
+
         if (tvImg && tvImg.naturalWidth > 0) {
           AssetManager.drawCrisp(
             ctx,
@@ -3843,16 +3923,87 @@ export class Renderer {
             prop.w,
             prop.h
           );
-          // Subtle animated screen sheen so the farmhouse TV feels alive
-          const glowAlpha = 0.08 + Math.sin(time * 3.4) * 0.03;
-          ctx.fillStyle = `rgba(140, 224, 245, ${glowAlpha.toFixed(3)})`;
-          ctx.fillRect(prop.x + 11, prop.y + 15, prop.w - 24, prop.h - 31);
         } else {
           ctx.fillStyle = '#5A3A24';
           ctx.fillRect(prop.x + 5, prop.y + 8, prop.w - 10, prop.h - 12);
-          ctx.fillStyle = '#335266';
+          ctx.fillStyle = '#2A4050';
           ctx.fillRect(prop.x + 9, prop.y + 12, prop.w - 22, prop.h - 24);
         }
+
+        // Animated live CRT broadcast inside the exact glass screen window (32%..58% X, 46%..67% Y)
+        const sx = Math.round(prop.x + prop.w * 0.325);
+        const sy = Math.round(prop.y + prop.h * 0.465);
+        const sw = Math.max(12, Math.round(prop.w * 0.255));
+        const sh = Math.max(9, Math.round(prop.h * 0.21));
+        ctx.beginPath();
+        ctx.rect(sx, sy, sw, sh);
+        ctx.clip();
+
+        if (channelIdx === 0) {
+          // Channel 1: Weather Forecast (Previsão do Tempo) — sky, pulsing sun, drifting cloud, valley ridge
+          ctx.fillStyle = '#4E94B8';
+          ctx.fillRect(sx, sy, sw, sh);
+          ctx.fillStyle = '#3B6E47';
+          ctx.fillRect(sx, sy + sh - 3, sw, 3);
+          const sunPulse = Math.sin(time * 4.5) * 0.5;
+          ctx.fillStyle = '#FFE07D';
+          ctx.beginPath();
+          ctx.arc(sx + sw * 0.32, sy + sh * 0.36, 2.4 + sunPulse * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          const cloudX = sx + ((time * 6.5) % (sw + 6)) - 4;
+          ctx.fillStyle = '#EDF5FA';
+          ctx.fillRect(Math.round(cloudX), Math.round(sy + sh * 0.42), 6, 3);
+          ctx.fillRect(Math.round(cloudX + 1), Math.round(sy + sh * 0.42 - 1), 4, 2);
+          if (Math.sin(time * 3.2) > 0) {
+            ctx.fillStyle = '#B8E8FF';
+            ctx.fillRect(Math.round(cloudX + 1), Math.round(sy + sh * 0.65), 1, 2);
+            ctx.fillRect(Math.round(cloudX + 4), Math.round(sy + sh * 0.72), 1, 2);
+          }
+        } else if (channelIdx === 1) {
+          // Channel 2: Valley Cooking Show (Culinária) — warm kitchen, bubbling soup pot & rising steam
+          ctx.fillStyle = '#8C5230';
+          ctx.fillRect(sx, sy, sw, sh);
+          ctx.fillStyle = '#C98A4B';
+          ctx.fillRect(sx, sy + sh - 3, sw, 3);
+          ctx.fillStyle = '#2B303A';
+          ctx.fillRect(Math.round(sx + sw * 0.28), Math.round(sy + sh * 0.48), Math.round(sw * 0.44), Math.round(sh * 0.38));
+          ctx.fillStyle = '#E8A849';
+          ctx.fillRect(Math.round(sx + sw * 0.32), Math.round(sy + sh * 0.44), Math.round(sw * 0.36), 2);
+          const steamY = (time * 8) % 5;
+          ctx.fillStyle = 'rgba(255, 248, 232, 0.85)';
+          ctx.fillRect(Math.round(sx + sw * 0.42), Math.round(sy + sh * 0.38 - steamY), 1.5, 2);
+          ctx.fillRect(Math.round(sx + sw * 0.56), Math.round(sy + sh * 0.42 - ((steamY + 2.5) % 5)), 1.5, 2);
+        } else {
+          // Channel 3: Cinzaverde News (Notícias do Vale) — studio blue, anchor & scrolling red ticker
+          ctx.fillStyle = '#223D63';
+          ctx.fillRect(sx, sy, sw, sh);
+          // News desk & presenter silhouette
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(sx + 2, sy + sh - 5, sw - 4, 2);
+          const headBob = Math.sin(time * 6.0) > 0.3 ? -0.5 : 0;
+          ctx.fillStyle = '#EFE4CE';
+          ctx.fillRect(Math.round(sx + sw * 0.44), Math.round(sy + sh * 0.22 + headBob), 3, 3);
+          ctx.fillStyle = '#3B567A';
+          ctx.fillRect(Math.round(sx + sw * 0.36), Math.round(sy + sh * 0.44), 5, 4);
+          // Scrolling bottom news ticker
+          ctx.fillStyle = '#A82834';
+          ctx.fillRect(sx, sy + sh - 3, sw, 3);
+          const tickX = sx + sw - ((time * 14) % (sw + 10));
+          ctx.fillStyle = '#FFF5D6';
+          ctx.fillRect(Math.round(tickX), sy + sh - 2, 7, 1);
+          // Blinking LIVE indicator
+          if (Math.floor(time * 2.5) % 2 === 0) {
+            ctx.fillStyle = '#FF4D4D';
+            ctx.fillRect(sx + 2, sy + 2, 2, 2);
+          }
+        }
+
+        // Subtle animated CRT scanline + glass highlight reflection
+        const scanY = sy + Math.floor((time * 14) % sh);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.fillRect(sx, scanY, sw, 1);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.fillRect(sx + 1, sy + 1, Math.max(3, Math.round(sw * 0.3)), 1.5);
         ctx.restore();
         break;
       }
@@ -4371,6 +4522,45 @@ export class Renderer {
       case 'valdir':
         this.drawValdirSprite(ctx, prop.x, prop.y, time, npcEntity);
         break;
+      case 'heitor': {
+        // Prof. Heitor (Museum Archaeologist) — scholarly explorer outfit + signature pith hat & brass loupe
+        this.drawNpcSheetSprite(
+          ctx,
+          'bentoSheet',
+          'bentoSheet',
+          prop.x,
+          prop.y,
+          time,
+          prop.x * 0.03,
+          npcEntity,
+          '#8E6D43'
+        );
+        const footX = Math.round(prop.x + 18);
+        const footY = Math.round(prop.y + 47);
+        const bob = Math.round(Math.sin(time * 2.2) * 0.6);
+        const hatY = footY - (this.currentRenderIsIndoor ? 56 : 44) + bob;
+        ctx.save();
+        // Explorer pith/fedora hat brim & crown
+        ctx.fillStyle = '#6B4F30';
+        ctx.beginPath();
+        ctx.ellipse(footX, hatY + 3, 12, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#C8A878';
+        ctx.beginPath();
+        ctx.ellipse(footX, hatY + 2, 11, 2.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#B59362';
+        ctx.beginPath();
+        ctx.arc(footX, hatY + 1, 7.2, Math.PI, 0);
+        ctx.fill();
+        // Dark leather hatband with golden relic clasp
+        ctx.fillStyle = '#4B321C';
+        ctx.fillRect(footX - 7, hatY - 1, 14, 2);
+        ctx.fillStyle = '#E8C547';
+        ctx.fillRect(footX - 1.5, hatY - 1, 3, 2);
+        ctx.restore();
+        break;
+      }
       // Bloco 4: 6 Residential Families (19 Residents — 8 HD sheets + 11 distinct tinted sprite sheets)
       case 'otavio_alencar':
         this.drawNpcSheetSprite(ctx, 'bentoSheet', 'bentoSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#6E543E');
@@ -4464,13 +4654,109 @@ export class Renderer {
         }
         break;
       }
+      case 'construction-site':
       case 'build-plot': {
-        // Pre-3C: HD Reserved Construction Signpost (placa_terreno_reservado.png) + subtle ground perimeter & nameplate
         const bx = Math.round(prop.x);
         const by = Math.round(prop.y);
         const bw = Math.round(prop.w);
         const bh = Math.round(prop.h);
+        const isActiveWork = prop.kind === 'construction-site' || Boolean(prop.underConstruction);
         ctx.save();
+
+        if (isActiveWork) {
+          // Active Engineer Marcos Construction Site: dirt pad, wooden hoarding fences, scaffolding, timber stacks & glowing sign!
+          ctx.fillStyle = 'rgba(78, 56, 36, 0.34)';
+          ctx.fillRect(bx + 2, by + 4, bw - 4, bh - 6);
+
+          // Grounded perimeter shadow & hazard rope border
+          ctx.strokeStyle = '#E8B849';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 3]);
+          ctx.strokeRect(bx + 3, by + 5, bw - 6, bh - 8);
+          ctx.setLineDash([]);
+
+          // Timber scaffolding frame & diagonal cross-braces
+          ctx.fillStyle = '#4A2F1B';
+          ctx.fillRect(bx + 6, by + 4, 4, bh - 10);
+          ctx.fillRect(bx + bw - 10, by + 4, 4, bh - 10);
+          ctx.fillRect(bx + 6, by + 12, bw - 12, 3.5);
+          ctx.fillRect(bx + 6, by + bh - 14, bw - 12, 4);
+          ctx.fillStyle = '#9C6F44';
+          ctx.fillRect(bx + 7, by + 5, 2, bh - 12);
+          ctx.fillRect(bx + bw - 9, by + 5, 2, bh - 12);
+          ctx.fillRect(bx + 7, by + 13, bw - 14, 2);
+          ctx.fillRect(bx + 7, by + bh - 13, bw - 14, 2.5);
+
+          // Diagonal wooden scaffolding braces
+          ctx.strokeStyle = '#7D5532';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(bx + 10, by + 15);
+          ctx.lineTo(bx + Math.min(bw - 10, 44), by + bh - 14);
+          ctx.moveTo(bx + bw - 10, by + 15);
+          ctx.lineTo(bx + Math.max(10, bw - 44), by + bh - 14);
+          ctx.stroke();
+
+          // Stacked lumber planks + municipal barricade prop
+          const barImg = this.assets.getImage('propBarricadaObraPrefeitura');
+          const cx = Math.round(bx + bw * 0.5);
+          const cy = Math.round(by + bh * 0.62);
+          ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 12, 20, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (barImg && barImg.naturalWidth > 0) {
+            const crop = this.getCroppedBounds('propBarricadaObraPrefeitura', barImg);
+            const sw = 44;
+            const sh = Math.round((crop.sh / Math.max(1, crop.sw)) * sw);
+            AssetManager.drawCrisp(
+              ctx,
+              barImg,
+              crop.sx,
+              crop.sy,
+              crop.sw,
+              crop.sh,
+              Math.round(cx - sw * 0.5),
+              Math.round(cy + 12 - sh),
+              sw,
+              sh
+            );
+          } else {
+            ctx.fillStyle = '#8C5E3C';
+            ctx.fillRect(cx - 18, cy - 2, 36, 10);
+            ctx.fillStyle = '#E8B849';
+            ctx.fillRect(cx - 16, cy, 8, 6);
+            ctx.fillRect(cx + 2, cy, 8, 6);
+          }
+
+          // Animated work sparks / hammering bob above construction site
+          const hammerBob = Math.sin(time * 5.2 + bx) * 2.2;
+          const labelBase =
+            prop.constructionLabel?.[this.currentLanguage] ??
+            (this.currentLanguage === 'pt-BR' ? 'Em Construção' : 'Under Construction');
+          const statusLine =
+            this.currentLanguage === 'pt-BR'
+              ? `🔨 Em Construção: ${labelBase}`
+              : `🔨 Building: ${labelBase}`;
+          ctx.font = '700 7.5px "Inter", "Segoe UI", system-ui, sans-serif';
+          const tw = ctx.measureText(statusLine).width;
+          const pillW = tw + 12;
+          const pillX = Math.round(cx - pillW * 0.5);
+          const pillY = Math.round(by - 12 + hammerBob);
+          ctx.fillStyle = 'rgba(32, 24, 16, 0.9)';
+          ctx.fillRect(pillX, pillY, pillW, 13);
+          ctx.strokeStyle = '#F2C94C';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(pillX + 0.5, pillY + 0.5, pillW - 1, 12);
+          ctx.fillStyle = '#FFE49E';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(statusLine, cx, pillY + 7);
+          ctx.restore();
+          break;
+        }
+
+        // Pre-3C: HD Reserved Construction Signpost (placa_terreno_reservado.png) + subtle ground perimeter & nameplate
         ctx.fillStyle = 'rgba(74, 53, 40, 0.16)';
         ctx.fillRect(bx + 6, by + 6, bw - 12, bh - 12);
         ctx.strokeStyle = 'rgba(217, 180, 91, 0.45)';
@@ -4489,17 +4775,18 @@ export class Renderer {
         ctx.fill();
 
         if (signImg && signImg.naturalWidth > 0) {
-          const sw = 48;
-          const sh = 48;
+          const crop = this.getCroppedBounds('propPlacaTerrenoReservado', signImg);
+          const sw = 42;
+          const sh = Math.round((crop.sh / Math.max(1, crop.sw)) * sw);
           AssetManager.drawCrisp(
             ctx,
             signImg,
-            0,
-            0,
-            signImg.naturalWidth,
-            signImg.naturalHeight,
+            crop.sx,
+            crop.sy,
+            crop.sw,
+            crop.sh,
             Math.round(cx - sw * 0.5),
-            Math.round(cy - sh + 16),
+            Math.round(cy + 12 - sh),
             sw,
             sh
           );
@@ -4665,11 +4952,15 @@ export class Renderer {
         break;
       case 'urban-fountain': {
         this.drawLivingCityProp(ctx, 'propFonteCanteiroCentral', prop.x, prop.y, prop.w, prop.h, '#788492');
-        const shimmer = 0.32 + 0.22 * Math.sin(time * 4.2);
-        ctx.fillStyle = `rgba(148, 224, 245, ${shimmer.toFixed(2)})`;
+        const shimmer = 0.28 + 0.2 * Math.sin(time * 4.2);
+        const rippleR = 9 + Math.sin(time * 3.1) * 2.5;
+        ctx.save();
+        ctx.strokeStyle = `rgba(182, 238, 252, ${shimmer.toFixed(2)})`;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h * 0.5, 11, 4.5, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h * 0.48, rippleR, rippleR * 0.85, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
         break;
       }
     }
@@ -4789,39 +5080,60 @@ export class Renderer {
     fallbackColor: string
   ): void {
     const img = this.assets.getImage(assetKey);
-    const isSeatedGroundBasin =
-      assetKey === 'propFonteCanteiroCentral' || assetKey === 'propCanteiroJardim';
-    const baseY = Math.round(y + h - (isSeatedGroundBasin ? 3 : 4));
+    const isFountain = assetKey === 'propFonteCanteiroCentral';
+    const isHedgeOrFence = assetKey === 'propCercaVivaSebe' || assetKey === 'propCercaMadeira';
+    const isSeatedGroundBasin = isFountain || assetKey === 'propCanteiroJardim';
+    const baseY = Math.round(y + h - (isSeatedGroundBasin ? 4 : 3));
 
     if (img && img.naturalWidth > 0) {
-      const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      // Crop strictly to opaque pixels so large transparent bottom margins NEVER cause floating!
+      const crop = this.getCroppedBounds(assetKey, img);
+      const aspect = crop.sw / Math.max(1, crop.sh);
       let drawW = w;
       let drawH = drawW / aspect;
-      if (drawH > h * 1.18) {
-        drawH = h * 1.18;
+      const maxH = isFountain ? h * 1.04 : isHedgeOrFence ? h * 0.86 : h * 1.12;
+      if (drawH > maxH) {
+        drawH = maxH;
         drawW = drawH * aspect;
       }
-      // Align grounded shadow strictly to the visual base of the object (zero floating gap!)
-      const padSink = isSeatedGroundBasin ? Math.round(drawH * 0.1) : Math.round(drawH * 0.04);
+      if (isHedgeOrFence && drawW < w) {
+        drawW = w;
+        drawH = Math.min(h * 0.92, drawW / Math.max(1.2, aspect));
+      }
       const dx = Math.round(x + (w - drawW) * 0.5);
-      const dy = Math.round(baseY - drawH + padSink);
-      const shadowRx = Math.round(drawW * (isSeatedGroundBasin ? 0.4 : 0.43));
-      const shadowRy = Math.max(3.5, Math.round(drawH * (isSeatedGroundBasin ? 0.11 : 0.12)));
+      // Anchor exact opaque bottom edge directly onto baseY (+1px contact overlap)
+      const contactOverlap = isFountain ? 3 : 2;
+      const dy = Math.round(baseY - drawH + contactOverlap);
+      const shadowRx = Math.round(drawW * (isFountain ? 0.44 : isHedgeOrFence ? 0.48 : 0.43));
+      const shadowRy = isFountain
+        ? Math.max(6, Math.round(drawH * 0.14))
+        : Math.max(3, Math.round(drawH * 0.14));
+      const shadowCenterY = isFountain ? baseY - 2 : baseY;
 
-      ctx.fillStyle = 'rgba(20, 28, 38, 0.3)';
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.34)';
       ctx.beginPath();
-      ctx.ellipse(Math.round(x + w * 0.5), baseY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.ellipse(Math.round(x + w * 0.5), shadowCenterY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, dx, dy, Math.round(drawW), Math.round(drawH));
+      ctx.drawImage(
+        img,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        dx,
+        dy,
+        Math.round(drawW),
+        Math.round(drawH)
+      );
       ctx.restore();
       return;
     }
 
-    ctx.fillStyle = 'rgba(20, 28, 38, 0.28)';
+    ctx.fillStyle = 'rgba(20, 28, 38, 0.32)';
     ctx.beginPath();
     ctx.ellipse(Math.round(x + w * 0.5), baseY, w * 0.42, Math.max(4, h * 0.12), 0, 0, Math.PI * 2);
     ctx.fill();
@@ -6105,63 +6417,138 @@ export class Renderer {
     const y = prop.y;
     const rockImg = this.assets.getImage('naturePedraFazenda');
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+    // Grounded contact shadow right under rock base
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(x + 12, y + 14, 11, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 12, y + 15, 11.5, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Sculpted natural polygonal boulder silhouette (for marble or fallback) vs cropped HD rock PNG
+    if (prop.oreKind === 'marble') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + 2, y + 14);
+      ctx.lineTo(x + 4, y + 5);
+      ctx.lineTo(x + 11, y + 1);
+      ctx.lineTo(x + 19, y + 3);
+      ctx.lineTo(x + 23, y + 10);
+      ctx.lineTo(x + 21, y + 15);
+      ctx.lineTo(x + 6, y + 16);
+      ctx.closePath();
+      ctx.fillStyle = '#E4E2DB';
+      ctx.fill();
+      ctx.strokeStyle = '#6D7380';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Natural sunlit top facet & delicate diagonal marble veins (no blocky fillRect!)
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y + 6);
+      ctx.lineTo(x + 11, y + 2);
+      ctx.lineTo(x + 18, y + 4);
+      ctx.lineTo(x + 14, y + 9);
+      ctx.closePath();
+      ctx.fillStyle = '#F7F6F1';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(138, 152, 170, 0.72)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 6, y + 11);
+      ctx.quadraticCurveTo(x + 12, y + 8, x + 19, y + 11);
+      ctx.moveTo(x + 9, y + 5);
+      ctx.quadraticCurveTo(x + 14, y + 9, x + 16, y + 14);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     if (rockImg && rockImg.naturalWidth > 0) {
+      const crop = this.getCroppedBounds('naturePedraFazenda', rockImg);
+      const drawW = 26;
+      const drawH = Math.round((crop.sh / Math.max(1, crop.sw)) * drawW);
       AssetManager.drawCrisp(
         ctx,
         rockImg,
-        0,
-        0,
-        rockImg.naturalWidth,
-        rockImg.naturalHeight,
-        Math.round(x - 3),
-        Math.round(y - 7),
-        30,
-        26
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        Math.round(x + 12 - drawW * 0.5),
+        Math.round(y + 16 - drawH),
+        drawW,
+        drawH
       );
     } else {
-      ctx.fillStyle = PALETTE.stoneDark;
-      ctx.fillRect(x + 2, y + 4, 20, 12);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + 2, y + 14);
+      ctx.lineTo(x + 5, y + 5);
+      ctx.lineTo(x + 12, y + 2);
+      ctx.lineTo(x + 20, y + 5);
+      ctx.lineTo(x + 22, y + 13);
+      ctx.lineTo(x + 16, y + 16);
+      ctx.lineTo(x + 5, y + 16);
+      ctx.closePath();
       ctx.fillStyle = PALETTE.stone;
-      ctx.fillRect(x + 4, y + 2, 16, 11);
-      ctx.fillStyle = PALETTE.stoneLight;
-      ctx.fillRect(x + 5, y + 3, 8, 3);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.stoneDark;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // Metallic & mineral ore vein glints for Quarry stone/coal/copper/iron/gold/marble nodes
-    if (prop.oreKind === 'copper') {
-      ctx.fillStyle = '#D97B3A';
-      ctx.fillRect(x + 6, y + 5, 4, 3);
-      ctx.fillRect(x + 14, y + 8, 3, 3);
-    } else if (prop.oreKind === 'iron') {
-      ctx.fillStyle = '#C7D3E3';
-      ctx.fillRect(x + 7, y + 5, 4, 3);
-      ctx.fillRect(x + 13, y + 8, 4, 3);
-    } else if (prop.oreKind === 'gold') {
-      ctx.fillStyle = '#F2C94C';
-      ctx.fillRect(x + 6, y + 5, 4, 3);
-      ctx.fillRect(x + 13, y + 8, 5, 3);
-      ctx.fillStyle = '#FFF6C4';
-      ctx.fillRect(x + 14, y + 8, 2, 2);
-    } else if (prop.oreKind === 'coal') {
-      ctx.fillStyle = '#181A20';
-      ctx.fillRect(x + 5, y + 4, 6, 4);
-      ctx.fillRect(x + 13, y + 7, 5, 4);
-      ctx.fillStyle = '#4B5563';
-      ctx.fillRect(x + 6, y + 5, 2, 1);
-    } else if (prop.oreKind === 'marble') {
-      ctx.fillStyle = '#EDEBE4';
-      ctx.fillRect(x + 4, y + 3, 14, 10);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(x + 6, y + 4, 6, 3);
-      ctx.fillStyle = '#B8C4D4';
-      ctx.fillRect(x + 8, y + 8, 8, 1);
-      ctx.fillRect(x + 6, y + 10, 6, 1);
+    // Organic contoured mineral veins & faceted ore crystals integrated naturally into the boulder face
+    if (prop.oreKind && prop.oreKind !== 'stone') {
+      const orePalette: Record<string, { main: string; hi: string; dark: string }> = {
+        copper: { main: '#D4763B', hi: '#F5B576', dark: '#6E3416' },
+        iron: { main: '#B8C7D9', hi: '#EEF5FF', dark: '#4B596B' },
+        gold: { main: '#E8B838', hi: '#FFF5B8', dark: '#7A5410' },
+        coal: { main: '#232730', hi: '#545D6E', dark: '#101217' },
+      };
+      const pal = orePalette[prop.oreKind];
+      if (pal) {
+        ctx.save();
+        // Diagonal rocky mineral seam following the boulder curvature
+        ctx.strokeStyle = pal.dark;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + 10);
+        ctx.quadraticCurveTo(x + 11, y + 7, x + 17, y + 11);
+        ctx.stroke();
+
+        ctx.strokeStyle = pal.main;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x + 6.5, y + 9.5);
+        ctx.quadraticCurveTo(x + 11.5, y + 6.5, x + 17, y + 10.5);
+        ctx.stroke();
+
+        // Faceted embedded ore nuggets (diamond/polygon clusters, zero blocky fillRect!)
+        const nuggets = [
+          { nx: x + 8, ny: y + 7, r: 2.3 },
+          { nx: x + 15.5, ny: y + 10.5, r: 2.6 },
+          { nx: x + 12, ny: y + 5.5, r: 1.8 },
+        ];
+        for (const n of nuggets) {
+          ctx.beginPath();
+          ctx.moveTo(n.nx, n.ny - n.r);
+          ctx.lineTo(n.nx + n.r, n.ny);
+          ctx.lineTo(n.nx, n.ny + n.r * 0.85);
+          ctx.lineTo(n.nx - n.r * 0.9, n.ny + 0.3);
+          ctx.closePath();
+          ctx.fillStyle = pal.main;
+          ctx.fill();
+          ctx.strokeStyle = pal.dark;
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          // Tiny specular glint dot
+          ctx.fillStyle = pal.hi;
+          ctx.beginPath();
+          ctx.arc(n.nx - n.r * 0.25, n.ny - n.r * 0.25, 0.85, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
   }
 
@@ -6202,20 +6589,29 @@ export class Renderer {
   }
 
   private drawHedgeWall(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
-    ctx.fillRect(x + 6, y + 2, 22, 30);
-    // Low stone wall base + trimmed ivy hedge
+    // Grounded elliptical shadow directly beneath the stone/ivy base (zero floating gap!)
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(x + 16, y + 30, 11, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Low stone wall footing + lush sculpted ivy hedge
     ctx.fillStyle = PALETTE.stoneDark;
-    ctx.fillRect(x + 7, y, 18, 32);
+    ctx.fillRect(x + 7, y + 20, 18, 10);
     ctx.fillStyle = PALETTE.stone;
-    ctx.fillRect(x + 9, y + 2, 14, 28);
+    ctx.fillRect(x + 9, y + 21, 14, 8);
     ctx.fillStyle = PALETTE.grassDeep;
-    ctx.fillRect(x + 8, y, 16, 22);
+    ctx.beginPath();
+    ctx.ellipse(x + 16, y + 13, 10.5, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = PALETTE.grass;
-    ctx.fillRect(x + 10, y + 2, 12, 16);
+    ctx.beginPath();
+    ctx.ellipse(x + 15.5, y + 11.5, 8.5, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = PALETTE.grassLight;
-    ctx.fillRect(x + 11, y + 3, 4, 4);
-    ctx.fillRect(x + 16, y + 10, 4, 4);
+    ctx.beginPath();
+    ctx.arc(x + 13, y + 8, 2.5, 0, Math.PI * 2);
+    ctx.arc(x + 19, y + 13, 2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawIronStreetLamp(
@@ -8419,12 +8815,79 @@ export class Renderer {
   }
 
   private drawPierBollard(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    ctx.fillStyle = PALETTE.woodDark;
-    ctx.fillRect(x + 9, y + 10, 14, 20);
-    ctx.fillStyle = PALETTE.woodMid;
-    ctx.fillRect(x + 11, y + 8, 10, 18);
-    ctx.fillStyle = PALETTE.uiGold;
-    ctx.fillRect(x + 8, y + 18, 16, 4);
+    const cx = Math.round(x + 16);
+    const baseY = Math.round(y + 29);
+    ctx.save();
+    // Grounded dock contact shadow
+    ctx.fillStyle = 'rgba(18, 26, 36, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY, 10.5, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Iron mounting plate collar at timber base
+    ctx.fillStyle = '#2B323C';
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY - 1, 8.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Weathered cylindrical timber mooring post with left highlight & right shading
+    ctx.fillStyle = '#3D2719';
+    ctx.fillRect(cx - 7, baseY - 21, 14, 20);
+    ctx.fillStyle = '#6E492F';
+    ctx.fillRect(cx - 6, baseY - 21, 10, 20);
+    ctx.fillStyle = '#8F6343';
+    ctx.fillRect(cx - 5, baseY - 20, 4, 18);
+    // Vertical timber grain lines
+    ctx.fillStyle = '#4A2F1D';
+    ctx.fillRect(cx - 1, baseY - 19, 1, 16);
+    ctx.fillRect(cx + 3, baseY - 18, 1, 15);
+
+    // Wrought-iron mooring crossbar cleat
+    ctx.fillStyle = '#242A32';
+    ctx.fillRect(cx - 10, baseY - 16, 20, 3.5);
+    ctx.fillStyle = '#667585';
+    ctx.fillRect(cx - 9, baseY - 15.5, 18, 1.2);
+
+    // Coiled nautical hemp rope wrapped around the post with trailing knot
+    ctx.strokeStyle = '#6B522D';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 7.5, baseY - 10);
+    ctx.quadraticCurveTo(cx, baseY - 7, cx + 7.5, baseY - 10);
+    ctx.moveTo(cx - 7.5, baseY - 6.5);
+    ctx.quadraticCurveTo(cx, baseY - 3.5, cx + 7.5, baseY - 6.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#C9A76A';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, baseY - 10.2);
+    ctx.quadraticCurveTo(cx, baseY - 7.2, cx + 7, baseY - 10.2);
+    ctx.moveTo(cx - 7, baseY - 6.7);
+    ctx.quadraticCurveTo(cx, baseY - 3.7, cx + 7, baseY - 6.7);
+    ctx.stroke();
+    // Trailing rope loop resting on dock planks
+    ctx.strokeStyle = '#B89356';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx + 5, baseY - 6);
+    ctx.quadraticCurveTo(cx + 11, baseY - 2, cx + 8, baseY + 1);
+    ctx.stroke();
+
+    // Beveled brass-rimmed top cap
+    ctx.fillStyle = '#2B323C';
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY - 21, 7.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#B88D48';
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY - 21.5, 6.2, 2.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#E6C77E';
+    ctx.beginPath();
+    ctx.ellipse(cx - 1.5, baseY - 22, 2.8, 1.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   private drawStage08BNpc(
@@ -12934,38 +13397,47 @@ export class Renderer {
     h: number,
     time: number
   ): void {
-    const bob = Math.sin(time * 2.1) * 2.4;
+    const bob = Math.sin(time * 2.1) * 1.8;
     const boatImg = this.assets.getImage('vehicleBarcoLeste');
-
-    // Swirl of coastal mist & gentle wake around the moored hull
-    const mistAlpha = 0.22 + 0.12 * Math.sin(time * 1.7);
-    ctx.fillStyle = `rgba(166, 255, 224, ${mistAlpha.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.ellipse(x + w * 0.62, y + h - 6 + bob, 36, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     // 1. Municipal Pier Works Barricade (barricada_obra_prefeitura.png)
     this.drawMunicipalBarricadeHd(ctx, x - 24, y - 10, 56, 52, time);
 
-    if (false) {
-      // legacy placeholder kept unreachable
-    }
-
-    // 2. Moored East Boat (HD PNG barco_leste.png when present, or smooth sculpted curved coastal boat)
+    // 2. Moored East Boat (cropped HD PNG barco_leste.png with zero floating gap above its water reflection!)
     const bx = Math.round(x + 18);
-    const by = Math.round(y + 8 + bob);
+    const by = Math.round(y + 10 + bob);
     if (boatImg && boatImg.naturalWidth > 0) {
+      const crop = this.getCroppedBounds('vehicleBarcoLeste', boatImg);
+      const drawW = 72;
+      const drawH = Math.round((crop.sh / Math.max(1, crop.sw)) * drawW);
+      const hullCx = Math.round(bx + drawW * 0.48);
+      const hullBottomY = Math.round(by + drawH * 0.56);
+
+      // Dark hull contact shadow + subtle coastal water ripple immediately hugging the keel
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 28, 40, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(hullCx, hullBottomY, drawW * 0.44, Math.max(6, drawH * 0.22), 0, 0, Math.PI * 2);
+      ctx.fill();
+      const wakeAlpha = 0.28 + 0.12 * Math.sin(time * 2.2);
+      ctx.strokeStyle = `rgba(196, 245, 240, ${wakeAlpha.toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(hullCx, hullBottomY + 1, drawW * 0.48, Math.max(7, drawH * 0.25), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
       AssetManager.drawCrisp(
         ctx,
         boatImg,
-        0,
-        0,
-        boatImg.naturalWidth,
-        boatImg.naturalHeight,
-        bx - 4,
-        by - 12,
-        74,
-        56
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        Math.round(hullCx - drawW * 0.5),
+        Math.round(hullBottomY - drawH * 0.86),
+        drawW,
+        drawH
       );
       return;
     }
@@ -13150,30 +13622,44 @@ export class Renderer {
         ? Math.round(Math.sin(prop.shakeTimer * 48) * 2.5)
         : 0;
     const imgKey: AssetKey = prop.harvested ? 'natureArbustoSemFrutas' : 'natureArbustoComFrutas';
-    const img =
-      this.assets.getImage(imgKey) ??
-      this.assets.getImage(prop.harvested ? 'natureArbustoColhido' : 'natureArbustoDenso');
-    if (img) {
+    const fallbackKey: AssetKey = prop.harvested ? 'natureArbustoColhido' : 'natureArbustoDenso';
+    const loadedKey: AssetKey = this.assets.getImage(imgKey) ? imgKey : fallbackKey;
+    const img = this.assets.getImage(loadedKey);
+    const baseY = Math.round(y + h - 2);
+    if (img && img.naturalWidth > 0) {
+      const crop = this.getCroppedBounds(loadedKey, img);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const drawW = Math.round(w + 6);
+      const drawH = Math.min(Math.round(h + 8), Math.max(22, Math.round(drawW / Math.max(0.7, aspect))));
+      const dx = Math.round(x + (w - drawW) * 0.5 + shakeX);
+      const dy = Math.round(baseY - drawH + 2);
+
+      // Grounded elliptical contact shadow directly beneath foliage base
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x + w * 0.5 + shakeX), baseY, Math.round(drawW * 0.43), Math.max(3.5, Math.round(drawH * 0.14)), 0, 0, Math.PI * 2);
+      ctx.fill();
+
       AssetManager.drawCrisp(
         ctx,
         img,
-        0,
-        0,
-        img.naturalWidth,
-        img.naturalHeight,
-        Math.round(x - 4 + shakeX),
-        Math.round(y - 6),
-        Math.round(w + 8),
-        Math.round(h + 6)
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        dx,
+        dy,
+        drawW,
+        drawH
       );
       // Subtle sparkling berry glint on unharvested forageable berry bushes
       if (prop.harvestKind === 'berries' && !prop.harvested) {
         const pulse = Math.sin(time * 3.4 + x * 0.13);
         if (pulse > 0.35) {
           ctx.fillStyle = '#FFF0C9';
-          ctx.fillRect(Math.round(x + w * 0.35 + shakeX), Math.round(y + h * 0.25), 2, 2);
+          ctx.fillRect(Math.round(x + w * 0.35 + shakeX), Math.round(dy + drawH * 0.32), 2, 2);
           ctx.fillStyle = '#E04868';
-          ctx.fillRect(Math.round(x + w * 0.62 + shakeX), Math.round(y + h * 0.38), 2, 2);
+          ctx.fillRect(Math.round(x + w * 0.62 + shakeX), Math.round(dy + drawH * 0.45), 2, 2);
         }
       }
       return;
@@ -13513,6 +13999,7 @@ export class Renderer {
       walkFps?: number;
       shadowRx?: number;
       shadowRy?: number;
+      shadowAlpha?: number;
       skipShadow?: boolean;
       flash?: boolean;
     }
@@ -13555,7 +14042,8 @@ export class Renderer {
     if (!opts?.skipShadow) {
       const shadowRx = opts?.shadowRx ?? Math.max(7, Math.round(drawSize * 0.25));
       const shadowRy = opts?.shadowRy ?? Math.max(2.6, Math.round(drawSize * 0.085));
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      const shadowAlpha = opts?.shadowAlpha ?? 0.4;
+      ctx.fillStyle = `rgba(20, 30, 42, ${shadowAlpha.toFixed(2)})`;
       ctx.beginPath();
       ctx.ellipse(footX, by, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -13563,8 +14051,8 @@ export class Renderer {
 
     const fw = Math.floor(sheetW / 4);
     const fh = Math.floor(sheetH / 4);
-    // Embed sprite bottom slightly past `by` to compensate for standard 128x128 frame foot margin
-    const footPadSink = Math.round(drawSize * 0.14);
+    // Embed sprite bottom past `by` to compensate for standard 128x128 frame foot margin so paws/feet touch shadow directly
+    const footPadSink = Math.round(drawSize * 0.16);
     const drawX = Math.round(footX - drawSize * 0.5);
     const drawY = Math.round(by - drawSize + footPadSink + (opts?.yOffset ?? 0));
 
@@ -13594,15 +14082,21 @@ export class Renderer {
       animal.species === 'corvo' ||
       animal.species === 'passaro_azul' ||
       isParrot;
+    const altitude = isFlyingBird ? Math.max(0, animal.altitude ?? 0) : 0;
+    const airborne = isFlyingBird && (Boolean(animal.isFlying) || altitude > 0.6);
     const babyHop = isBabyPet && animal.isMoving ? Math.abs(Math.sin(animal.animTime * 7.8 + animal.homeX)) * 2.4 : 0;
-    const bob = isFlyingBird ? Math.sin(time * 3.6 + animal.homeX) * 1.6 : 0;
+    const wingBob = airborne ? Math.sin(time * 13.5 + animal.homeX) * 2.2 : 0;
+    const flightLift = Math.round(altitude + (airborne ? wingBob : 0));
+    // Shadow stays strictly anchored on ground at footY; only shrinks & softens when bird is actually airborne!
+    const shadowScale = airborne ? Math.max(0.45, 1 - altitude / 42) : 1;
+    const shadowAlpha = airborne ? Math.max(0.16, 0.38 - altitude / 95) : 0.4;
     const drawSize = Math.round(animal.size * 1.15);
     const phaseTime = time + (animal.homeX * 0.013 + animal.homeY * 0.007);
 
     if (isParrot) {
-      const shadowRx = Math.max(7, Math.round(animal.size * 0.25));
-      const shadowRy = Math.max(2.5, Math.round(animal.size * 0.085));
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      const shadowRx = Math.max(4, Math.round(animal.size * 0.24 * shadowScale));
+      const shadowRy = Math.max(1.8, Math.round(animal.size * 0.08 * shadowScale));
+      ctx.fillStyle = `rgba(20, 30, 42, ${shadowAlpha.toFixed(2)})`;
       ctx.beginPath();
       ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -13610,11 +14104,11 @@ export class Renderer {
       this.drawParrotSprite(
         ctx,
         footX,
-        footY - babyHop + bob,
+        footY - Math.round(babyHop) - flightLift,
         parrotScale,
         animal.facingLeft,
         time + animal.homeX,
-        animal.isMoving
+        animal.isMoving || airborne
       );
     } else if (animal.sheetAssetKey) {
       const vx = animal.isMoving
@@ -13635,7 +14129,7 @@ export class Renderer {
           ? 1
           : 0
         : 0;
-      const yOffset = (isFlyingBird && animal.isMoving ? Math.round(bob) : 0) - Math.round(babyHop);
+      const yOffset = -flightLift - Math.round(babyHop);
       const drewSheet = this.drawAnimatedAnimalSheet(
         ctx,
         animal.sheetAssetKey,
@@ -13648,20 +14142,52 @@ export class Renderer {
         {
           fallbackDir: animal.dir,
           yOffset,
+          walkFps: airborne ? 11 : 7,
+          shadowRx: Math.max(4.5, Math.round(drawSize * 0.24 * shadowScale)),
+          shadowRy: Math.max(1.8, Math.round(drawSize * 0.082 * shadowScale)),
+          shadowAlpha,
         }
       );
+      // Draw crisp flapping wing silhouette overlays when sheet birds (seagulls/crows) take flight!
+      if (drewSheet && airborne) {
+        const wingFlap = Math.sin(time * 16.5 + animal.homeX) * 7.5;
+        const wingColor = animal.species === 'corvo' ? '#1E2330' : '#F2F6FA';
+        const wingEdge = animal.species === 'corvo' ? '#0F121A' : '#8FA3B8';
+        const wy = footY - Math.round(drawSize * 0.45) + yOffset;
+        ctx.save();
+        ctx.strokeStyle = wingEdge;
+        ctx.fillStyle = wingColor;
+        ctx.lineWidth = 1.1;
+        // Left & right sweeping bird wings
+        ctx.beginPath();
+        ctx.moveTo(footX - 3, wy);
+        ctx.quadraticCurveTo(footX - 11, wy - 5 - wingFlap, footX - 17, wy - 1 - wingFlap * 0.8);
+        ctx.quadraticCurveTo(footX - 10, wy + 2 - wingFlap * 0.3, footX - 3, wy + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(footX + 3, wy);
+        ctx.quadraticCurveTo(footX + 11, wy - 5 - wingFlap, footX + 17, wy - 1 - wingFlap * 0.8);
+        ctx.quadraticCurveTo(footX + 10, wy + 2 - wingFlap * 0.3, footX + 3, wy + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
       if (!drewSheet) {
         const img = this.assets.getImage(animal.assetKey);
-        const shadowRx = Math.max(7, Math.round(animal.size * 0.25));
-        const shadowRy = Math.max(2.5, Math.round(animal.size * 0.085));
-        ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+        const shadowRx = Math.max(4.5, Math.round(animal.size * 0.24 * shadowScale));
+        const shadowRy = Math.max(1.8, Math.round(animal.size * 0.082 * shadowScale));
+        ctx.fillStyle = `rgba(20, 30, 42, ${shadowAlpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
         ctx.fill();
         if (img && img.naturalWidth > 0) {
           ctx.save();
           this.configureSpriteSmoothing(ctx, img.naturalWidth, animal.size);
-          ctx.translate(footX, footY);
+          ctx.translate(footX, footY - flightLift);
           const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
           if (shouldFlipX) ctx.scale(-1, 1);
           ctx.drawImage(
@@ -13671,7 +14197,7 @@ export class Renderer {
             img.naturalWidth,
             img.naturalHeight,
             Math.round(-animal.size * 0.5),
-            Math.round(-animal.size + Math.round(animal.size * 0.14)),
+            Math.round(-animal.size + Math.round(animal.size * 0.16)),
             animal.size,
             animal.size
           );
@@ -13680,41 +14206,67 @@ export class Renderer {
       }
     } else {
       const img = this.assets.getImage(animal.assetKey);
-      const hop = animal.isMoving ? Math.abs(Math.sin(animal.animTime * 9.5)) * 2.2 : 0;
-      const shadowRx = Math.max(7, Math.round(animal.size * 0.25));
-      const shadowRy = Math.max(2.5, Math.round(animal.size * 0.085));
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+      const stride = animal.isMoving ? Math.abs(Math.sin(animal.animTime * 10.5)) : 0;
+      const hop = airborne ? 0 : stride * 2.8;
+      const idleBreath = !animal.isMoving && !airborne ? Math.sin(phaseTime * 2.6) * 0.035 : 0;
+      const trotSquashX = animal.isMoving && !airborne ? 1 + (stride - 0.5) * 0.1 : 1 + idleBreath;
+      const trotSquashY = animal.isMoving && !airborne ? 1 - (stride - 0.5) * 0.09 : 1 - idleBreath;
+      const bankRot = airborne
+        ? Math.sin(time * 8 + animal.homeX) * 0.12 + (animal.facingLeft ? -0.08 : 0.08)
+        : animal.isMoving
+        ? Math.sin(animal.animTime * 10.5) * 0.06
+        : 0;
+      const shadowRx = Math.max(4.5, Math.round(animal.size * 0.24 * shadowScale));
+      const shadowRy = Math.max(1.8, Math.round(animal.size * 0.082 * shadowScale));
+      ctx.fillStyle = `rgba(20, 30, 42, ${shadowAlpha.toFixed(2)})`;
       ctx.beginPath();
       ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
       if (img && img.naturalWidth > 0) {
+        const crop = this.getCroppedBounds(animal.assetKey, img);
         ctx.save();
         const drawW = animal.size;
-        const drawH = animal.size;
-        this.configureSpriteSmoothing(ctx, img.naturalWidth, drawW);
-        ctx.translate(footX, Math.round(footY - hop + bob));
+        const drawH = Math.round((crop.sh / Math.max(1, crop.sw)) * drawW);
+        this.configureSpriteSmoothing(ctx, crop.sw, drawW);
+        ctx.translate(footX, Math.round(footY - hop - flightLift));
         const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
         if (shouldFlipX) {
           ctx.scale(-1, 1);
         }
+        ctx.rotate(bankRot);
+        ctx.scale(trotSquashX, trotSquashY);
         ctx.drawImage(
           img,
-          0,
-          0,
-          img.naturalWidth,
-          img.naturalHeight,
+          crop.sx,
+          crop.sy,
+          crop.sw,
+          crop.sh,
           Math.round(-drawW * 0.5),
-          Math.round(-drawH + Math.round(drawH * 0.14)),
+          Math.round(-drawH + 2),
           drawW,
           drawH
         );
+        // Animated flapping bluebird wings when soaring between trees/landmarks!
+        if (airborne && animal.species === 'passaro_azul') {
+          const wingFlap = Math.sin(time * 18.0 + animal.homeX) * 6.5;
+          ctx.fillStyle = '#3A8CE0';
+          ctx.strokeStyle = '#183C66';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(0, -drawH * 0.52);
+          ctx.quadraticCurveTo(-7, -drawH * 0.72 - wingFlap, -13, -drawH * 0.56 - wingFlap * 0.9);
+          ctx.quadraticCurveTo(-6, -drawH * 0.36 - wingFlap * 0.25, 0, -drawH * 0.42);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.restore();
       } else {
         ctx.fillStyle = PALETTE.uiText;
-        ctx.fillRect(footX - 10, Math.round(footY - 22 - hop), 20, 18);
+        ctx.fillRect(footX - 10, Math.round(footY - 22 - hop - flightLift), 20, 18);
       }
     }
-    const hop = babyHop;
+    const hop = babyHop + flightLift;
 
     // Subtle visual cue when livestock has daily produce ready OR farm pet hasn't been petted yet today
     const pulse = 0.6 + 0.4 * Math.sin(time * 4.2 + animal.homeY);
@@ -14751,7 +15303,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** Phase 3D: Pier Lighthouse at the southern coast (illuminated with sweeping golden beam once Project 4 is built) */
+  /** Phase 3D: Detailed Cozy-Gothic Coastal Lighthouse with stonework, cylindrical shading, iron gallery & sweeping beacon */
   private drawCoastalLighthouse(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -14762,56 +15314,191 @@ export class Renderer {
     const lx = Math.round(x);
     const ly = Math.round(y);
     ctx.save();
-    // Stone foundation
-    ctx.fillStyle = '#3B424A';
-    ctx.fillRect(lx - 18, ly + 42, 36, 14);
-    // Striped lighthouse tower
-    ctx.fillStyle = '#E8DFCC';
+
+    // Grounded coastal rock foundation shadow
+    ctx.fillStyle = 'rgba(14, 24, 34, 0.48)';
     ctx.beginPath();
-    ctx.moveTo(lx - 13, ly + 44);
-    ctx.lineTo(lx - 8, ly - 16);
-    ctx.lineTo(lx + 8, ly - 16);
-    ctx.lineTo(lx + 13, ly + 44);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#9E2A2B';
-    ctx.fillRect(lx - 11, ly + 18, 22, 10);
-    ctx.fillRect(lx - 9, ly - 4, 18, 9);
-    // Lantern room gallery & dome
-    ctx.fillStyle = '#241E1C';
-    ctx.fillRect(lx - 11, ly - 20, 22, 4);
-    ctx.fillStyle = lit ? '#F7D674' : '#4C5663';
-    ctx.fillRect(lx - 7, ly - 32, 14, 12);
-    ctx.fillStyle = '#2B3A42';
-    ctx.beginPath();
-    ctx.moveTo(lx - 10, ly - 32);
-    ctx.lineTo(lx, ly - 44);
-    ctx.lineTo(lx + 10, ly - 32);
-    ctx.closePath();
+    ctx.ellipse(lx, ly + 54, 27, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Tiered octagonal stone plinth foundation with ashlar brick courses
+    ctx.fillStyle = '#2E3640';
+    ctx.beginPath();
+    ctx.moveTo(lx - 22, ly + 53);
+    ctx.lineTo(lx - 19, ly + 39);
+    ctx.lineTo(lx + 19, ly + 39);
+    ctx.lineTo(lx + 22, ly + 53);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#4B5563';
+    ctx.fillRect(lx - 18, ly + 40, 36, 11);
+    ctx.fillStyle = '#687485';
+    ctx.fillRect(lx - 19, ly + 39, 38, 2.5);
+    // Stone masonry seams
+    ctx.fillStyle = '#28303A';
+    ctx.fillRect(lx - 18, ly + 45, 36, 1);
+    for (let sx = lx - 12; sx <= lx + 12; sx += 8) {
+      ctx.fillRect(sx, ly + 40, 1, 5);
+      ctx.fillRect(sx + 4, ly + 45, 1, 6);
+    }
+
+    // Tapered cylindrical lighthouse tower body with volumetric left-to-right shading
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(lx - 15, ly + 41);
+    ctx.lineTo(lx - 9.5, ly - 18);
+    ctx.lineTo(lx + 9.5, ly - 18);
+    ctx.lineTo(lx + 15, ly + 41);
+    ctx.closePath();
+    ctx.clip();
+
+    const towerGrad = ctx.createLinearGradient(lx - 15, ly, lx + 15, ly);
+    towerGrad.addColorStop(0, '#CFC4AE');
+    towerGrad.addColorStop(0.32, '#F4ECDA');
+    towerGrad.addColorStop(0.68, '#DCD1BC');
+    towerGrad.addColorStop(1, '#8D8373');
+    ctx.fillStyle = towerGrad;
+    ctx.fillRect(lx - 16, ly - 20, 32, 64);
+
+    // Classic deep crimson coastal bands with matching cylindrical shadow
+    const redGrad = ctx.createLinearGradient(lx - 14, ly, lx + 14, ly);
+    redGrad.addColorStop(0, '#782022');
+    redGrad.addColorStop(0.32, '#B83436');
+    redGrad.addColorStop(0.7, '#8E2426');
+    redGrad.addColorStop(1, '#4F1215');
+    ctx.fillStyle = redGrad;
+    ctx.fillRect(lx - 16, ly + 15, 32, 12);
+    ctx.fillRect(lx - 16, ly - 7, 32, 11);
+
+    // Subtle horizontal masonry brick courses across the tower shaft
+    ctx.fillStyle = 'rgba(34, 28, 24, 0.16)';
+    for (let rowY = ly - 14; rowY <= ly + 36; rowY += 5) {
+      ctx.fillRect(lx - 16, rowY, 32, 1);
+      const offset = (rowY % 10 === 0) ? 3 : 0;
+      for (let bx = lx - 12 + offset; bx <= lx + 12; bx += 6) {
+        ctx.fillRect(bx, rowY, 1, 5);
+      }
+    }
+    ctx.restore();
+
+    // Crisp architectural outline around tower shaft
+    ctx.strokeStyle = '#26211F';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(lx - 15, ly + 41);
+    ctx.lineTo(lx - 9.5, ly - 18);
+    ctx.lineTo(lx + 9.5, ly - 18);
+    ctx.lineTo(lx + 15, ly + 41);
+    ctx.stroke();
+
+    // Arched oak entrance door at base & warm circular porthole windows
+    ctx.fillStyle = '#2B1B12';
+    ctx.beginPath();
+    ctx.arc(lx, ly + 33, 4.2, Math.PI, 0);
+    ctx.lineTo(lx + 4.2, ly + 41);
+    ctx.lineTo(lx - 4.2, ly + 41);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#5E3B23';
+    ctx.fillRect(lx - 3, ly + 33, 6, 8);
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(lx + 1.2, ly + 36, 1.2, 1.4);
+
+    for (const wy of [ly + 20, ly + 9, ly - 2]) {
+      ctx.fillStyle = '#242A32';
+      ctx.beginPath();
+      ctx.arc(lx, wy, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = lit ? '#FFE182' : '#4E6275';
+      ctx.beginPath();
+      ctx.arc(lx, wy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Corbeled stone cornice + wrought-iron balcony gallery & railing
+    ctx.fillStyle = '#38414C';
+    ctx.fillRect(lx - 13, ly - 21, 26, 4);
+    ctx.fillStyle = '#5E6B7A';
+    ctx.fillRect(lx - 13, ly - 21, 26, 1.2);
+    // Iron balustrade posts & rail
+    ctx.strokeStyle = '#1E232B';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(lx - 13.5, ly - 26, 27, 5);
+    for (let rx = lx - 10; rx <= lx + 10; rx += 4) {
+      ctx.beginPath();
+      ctx.moveTo(rx, ly - 26);
+      ctx.lineTo(rx, ly - 21);
+      ctx.stroke();
+    }
+
+    // Multi-pane glass lantern room housing
+    ctx.fillStyle = lit ? '#FFF1A8' : '#586A7A';
+    ctx.fillRect(lx - 8, ly - 36, 16, 15);
     if (lit) {
-      // Sweeping golden lighthouse beacon beam across the sea & pier!
+      // Glowing Fresnel lens core
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(lx, ly - 28.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(210, 232, 248, 0.28)';
+      ctx.fillRect(lx - 6, ly - 35, 3, 12);
+    }
+    // Iron glass mullions
+    ctx.strokeStyle = '#1F242C';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(lx - 8, ly - 36, 16, 15);
+    ctx.beginPath();
+    ctx.moveTo(lx - 2.6, ly - 36);
+    ctx.lineTo(lx - 2.6, ly - 21);
+    ctx.moveTo(lx + 2.6, ly - 36);
+    ctx.lineTo(lx + 2.6, ly - 21);
+    ctx.moveTo(lx - 8, ly - 28.5);
+    ctx.lineTo(lx + 8, ly - 28.5);
+    ctx.stroke();
+
+    // Copper-verdigris cupola dome + brass weather finial
+    ctx.fillStyle = '#23383E';
+    ctx.beginPath();
+    ctx.moveTo(lx - 11, ly - 36);
+    ctx.quadraticCurveTo(lx, ly - 49, lx + 11, ly - 36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#3B646B';
+    ctx.beginPath();
+    ctx.moveTo(lx - 7, ly - 36.5);
+    ctx.quadraticCurveTo(lx - 2, ly - 45.5, lx + 1, ly - 36.5);
+    ctx.closePath();
+    ctx.fill();
+    // Brass ball & lightning rod
+    ctx.fillStyle = '#E6C260';
+    ctx.beginPath();
+    ctx.arc(lx, ly - 45.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(lx - 0.6, ly - 51, 1.2, 5.5);
+
+    if (lit) {
+      // Sweeping soft volumetric golden lighthouse beacon beam across sea & pier
       const angle = Math.sin(time * 0.85) * 0.65 + Math.PI * 0.62;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.translate(lx, ly - 26);
+      ctx.translate(lx, ly - 28.5);
       ctx.rotate(angle);
-      const beam = ctx.createLinearGradient(0, 0, 220, 0);
-      beam.addColorStop(0, 'rgba(255, 232, 148, 0.55)');
-      beam.addColorStop(0.55, 'rgba(232, 184, 78, 0.22)');
+      const beam = ctx.createLinearGradient(0, 0, 235, 0);
+      beam.addColorStop(0, 'rgba(255, 240, 170, 0.56)');
+      beam.addColorStop(0.45, 'rgba(240, 198, 96, 0.24)');
       beam.addColorStop(1, 'rgba(232, 184, 78, 0)');
       ctx.fillStyle = beam;
       ctx.beginPath();
-      ctx.moveTo(0, -4);
-      ctx.lineTo(220, -44);
-      ctx.lineTo(220, 44);
-      ctx.lineTo(0, 4);
+      ctx.moveTo(0, -3.5);
+      ctx.lineTo(235, -46);
+      ctx.lineTo(235, 46);
+      ctx.lineTo(0, 3.5);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
-      this.drawCachedGlow(ctx, lx, ly - 26, 34, '255,238,168', 0.85, 0.42);
+      this.drawCachedGlow(ctx, lx, ly - 28.5, 38, '255,238,168', 0.88, 0.42);
     }
     ctx.restore();
   }
@@ -14870,30 +15557,42 @@ export class Renderer {
     const boatImg = this.assets.getImage(spriteKey);
 
     ctx.save();
-    // Rippling reflection oval under the boat hull
     const isVert = facing === 'north' || facing === 'south';
-    ctx.strokeStyle = 'rgba(218, 246, 250, 0.52)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(bx, by + 11, isVert ? 15 : 26, isVert ? 20 : 9, 0, 0, Math.PI * 2);
-    ctx.stroke();
 
     if (boatImg && boatImg.naturalWidth > 0) {
-      const drawW = isVert ? 42 : 56;
-      const drawH = isVert ? 54 : 42;
+      const crop = this.getCroppedBounds(spriteKey, boatImg);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const drawW = isVert ? 34 : 56;
+      const drawH = Math.round(drawW / Math.max(0.45, aspect));
+      // Hull contact shadow & rippling reflection hugged directly beneath the cropped boat keel (zero floating gap!)
+      ctx.fillStyle = 'rgba(12, 28, 40, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(bx, by + Math.round(drawH * 0.36), Math.round(drawW * 0.46), Math.round(drawH * 0.24), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(218, 246, 250, 0.52)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(bx, by + Math.round(drawH * 0.38), Math.round(drawW * 0.5), Math.round(drawH * 0.28), 0, 0, Math.PI * 2);
+      ctx.stroke();
+
       AssetManager.drawCrisp(
         ctx,
         boatImg,
-        0,
-        0,
-        boatImg.naturalWidth,
-        boatImg.naturalHeight,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
         Math.round(bx - drawW / 2),
         Math.round(by - drawH / 2),
         drawW,
         drawH
       );
     } else {
+      ctx.strokeStyle = 'rgba(218, 246, 250, 0.52)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(bx, by + (isVert ? 10 : 7), isVert ? 15 : 26, isVert ? 20 : 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
       // Handcrafted curved cedar wooden river boat oriented in all 4 directions
       ctx.fillStyle = '#3B2314';
       ctx.beginPath();
@@ -15615,9 +16314,10 @@ export class Renderer {
   }
 
   /**
-   * Renders Brother Valdir using valdir_sheet.png (4x4) for normal walking/idle,
-   * and seamlessly switches to valdir_birra_celular_sheet.png (4-frame horizontal strip)
-   * when offering a pamphlet (frame 0) or throwing his 3x phone-slam tantrum (frames 1 -> 2 -> 3)!
+   * Renders Brother Valdir with a 100% unified appearance (valdir_sheet.png — older balding man
+   * with brown hair tufts on the sides, bald top, beige suit & maroon tie) across normal walking,
+   * idle, pamphlet offering, AND his 3x phone-slam tantrum (adding animated phone/pamphlets/steam overlays
+   * instead of swapping to an inconsistent character sprite).
    */
   private drawValdirSprite(
     ctx: CanvasRenderingContext2D,
@@ -15627,78 +16327,100 @@ export class Renderer {
     npc?: NpcEntity
   ): void {
     const birraFrame = this.currentValdirAnim?.birraFrame ?? null;
-    const birraImg = birraFrame !== null ? this.assets.getImage('npcValdirBirraSheet') : null;
-    if (birraFrame !== null && birraImg && birraImg.naturalWidth > 0) {
-      const drawSize = this.currentRenderIsIndoor ? 74 : 58;
-      const footX = Math.round(x + 18);
-      const footY = Math.round(y + 47);
+    const shakeX =
+      birraFrame === 1
+        ? Math.round(Math.sin(time * 48) * 1.8)
+        : birraFrame === 2
+        ? Math.round(Math.sin(time * 62) * 2.6)
+        : 0;
+    const jumpY = birraFrame === 1 ? -3 : birraFrame === 2 ? 2 : 0;
 
-      // Grounded shadow
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
-      ctx.beginPath();
-      ctx.ellipse(footX, footY, this.currentRenderIsIndoor ? 15 : 12.5, 4.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const frameW = Math.floor(birraImg.naturalWidth / 4);
-      const frameH = birraImg.naturalHeight;
-      const shakeX =
-        birraFrame === 1
-          ? Math.round(Math.sin(time * 48) * 1.8)
-          : birraFrame === 2
-          ? Math.round(Math.sin(time * 62) * 2.4)
-          : 0;
-      const drawX = Math.round(footX - drawSize * 0.5) + shakeX;
-      const drawY = Math.round(footY - drawSize + 3);
-
-      ctx.save();
-      this.configureSpriteSmoothing(ctx, frameW, drawSize);
-      ctx.drawImage(
-        birraImg,
-        birraFrame * frameW,
-        0,
-        frameW,
-        frameH,
-        drawX,
-        drawY,
-        drawSize,
-        drawSize
-      );
-
-      // Extra cartoon anger steam puffs rising from Valdir's head during Frame 3 (huff)
-      if (birraFrame === 3 || this.currentValdirAnim?.huffSteam) {
-        const puffPhase = (time * 2.4) % 1;
-        const puffAlpha = Math.max(0, 0.78 * (1 - puffPhase));
-        ctx.fillStyle = `rgba(245, 240, 232, ${puffAlpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(footX - 10, drawY + 6 - puffPhase * 16, 4 + puffPhase * 3, 0, Math.PI * 2);
-        ctx.arc(footX + 10, drawY + 8 - ((puffPhase + 0.5) % 1) * 16, 3.5 + puffPhase * 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-      return;
-    }
-
-    // Standard 4x4 walk/idle spritesheet (valdir_sheet.png)
+    // Always render canonical Valdir (valdir_sheet.png) so his face, bald crown & suit never change!
     const drewSheet = this.drawNpcSheetSprite(
       ctx,
       'npcValdirSheet',
       'npcValdirSheet',
-      x,
-      y,
+      x + shakeX,
+      y + jumpY,
       time,
       x * 0.04,
       npc
     );
+    const footX = Math.round(x + 18 + shakeX);
+    const footY = Math.round(y + 47 + jumpY);
+
     if (!drewSheet) {
-      // Crisp fallback sprite holding yellow pamphlets
-      const footX = Math.round(x + 18);
-      const footY = Math.round(y + 47);
-      ctx.fillStyle = '#354A66';
-      ctx.fillRect(footX - 8, footY - 26, 16, 20);
-      ctx.fillStyle = '#DEAC84';
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Beige suit & maroon tie matching valdir_sheet.png
+      ctx.fillStyle = '#B8A382';
+      ctx.fillRect(footX - 8, footY - 26, 16, 18);
+      ctx.fillStyle = '#4B433B';
+      ctx.fillRect(footX - 6, footY - 8, 12, 8);
+      ctx.fillStyle = '#782B32';
+      ctx.fillRect(footX - 1.5, footY - 24, 3, 10);
+      // Bald head with side hair tufts
+      ctx.fillStyle = '#E2B48E';
       ctx.fillRect(footX - 6, footY - 38, 12, 12);
+      ctx.fillStyle = '#5B4030';
+      ctx.fillRect(footX - 8, footY - 34, 3, 6);
+      ctx.fillRect(footX + 5, footY - 34, 3, 6);
       ctx.fillStyle = '#E8C547';
       ctx.fillRect(footX + 6, footY - 22, 6, 8);
+    }
+
+    if (birraFrame !== null) {
+      ctx.save();
+      if (birraFrame === 0) {
+        // Offering yellow pamphlet forward
+        ctx.fillStyle = '#F5DA72';
+        ctx.strokeStyle = '#7A5D1E';
+        ctx.lineWidth = 0.9;
+        ctx.fillRect(footX + 9, footY - 26, 8, 10);
+        ctx.strokeRect(footX + 9, footY - 26, 8, 10);
+      } else if (birraFrame === 1) {
+        // Raising smartphone overhead before slamming!
+        ctx.fillStyle = '#2B3442';
+        ctx.fillRect(footX - 4, footY - 52, 8, 11);
+        ctx.fillStyle = '#7AC4E8';
+        ctx.fillRect(footX - 2.5, footY - 50, 5, 7);
+      } else if (birraFrame === 2) {
+        // Phone slammed on cobblestones with golden impact sparks & flying flyers!
+        ctx.fillStyle = '#2B3442';
+        ctx.fillRect(footX + 4, footY - 5, 8, 5);
+        ctx.strokeStyle = '#FFAD33';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(footX + 8, footY - 3);
+        ctx.lineTo(footX + 15, footY - 8);
+        ctx.moveTo(footX + 8, footY - 3);
+        ctx.lineTo(footX + 16, footY);
+        ctx.moveTo(footX + 8, footY - 3);
+        ctx.lineTo(footX + 2, footY - 10);
+        ctx.stroke();
+        // Scattered yellow pamphlets fluttering in the air
+        ctx.fillStyle = '#F5DA72';
+        ctx.fillRect(footX - 18, footY - 28 + Math.round(Math.sin(time * 9) * 3), 6, 5);
+        ctx.fillRect(footX + 14, footY - 22 + Math.round(Math.cos(time * 8) * 3), 6, 5);
+      }
+
+      // Cartoon anger steam puffs rising from Valdir's bald head during Frame 3 (huff)
+      if (birraFrame === 3 || this.currentValdirAnim?.huffSteam) {
+        const puffPhase = (time * 2.4) % 1;
+        const puffAlpha = Math.max(0, 0.82 * (1 - puffPhase));
+        const headY = footY - (this.currentRenderIsIndoor ? 56 : 46);
+        ctx.fillStyle = `rgba(245, 240, 232, ${puffAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(footX - 10, headY - puffPhase * 15, 3.8 + puffPhase * 2.8, 0, Math.PI * 2);
+        ctx.arc(footX + 10, headY + 2 - ((puffPhase + 0.5) % 1) * 15, 3.4 + puffPhase * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        // Cracked phone smoking at his feet
+        ctx.fillStyle = '#2B3442';
+        ctx.fillRect(footX + 5, footY - 4, 8, 4);
+      }
+      ctx.restore();
     }
   }
 }

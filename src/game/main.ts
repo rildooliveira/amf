@@ -75,6 +75,7 @@ import {
   buildFestivalCelebrationDialogue,
   buildGideonBark,
   buildGiftReactionDialogue,
+  buildHeitorBark,
   buildHenriqueBark,
   buildMarcosBark,
   buildMariaCardHintDialogue,
@@ -493,6 +494,7 @@ export class GameEngine {
     rildo_fernandes: 0,
     samuel_fernandes: 0,
     matheus_henrique: 0,
+    heitor: 0,
   };
   private static readonly FAMILY_RESIDENT_PORTRAIT_SPECS: Partial<
     Record<NpcId, { sheet: AssetKey; tintHex?: string }>
@@ -752,7 +754,7 @@ export class GameEngine {
     this.waterfallMap = new GameMap('waterfall');
     this.sewersMap = new GameMap('sewers');
     this.swampMap = new GameMap('swamp');
-    this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+    this.syncAllConstructionSites();
     this.syncAllWelcomeNpcLocations();
     this.map = this.farmMap;
     this.player = new Player();
@@ -1051,6 +1053,7 @@ export class GameEngine {
         rildo_fernandes: this.extractSheetFacePortrait('citizenRildoSheet', 'rildo_fernandes'),
         samuel_fernandes: this.extractSheetFacePortrait('citizenSamuelSheet', 'samuel_fernandes'),
         matheus_henrique: this.extractSheetFacePortrait('citizenMatheusHenriqueSheet', 'matheus_henrique'),
+        heitor: null,
       },
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
@@ -2222,7 +2225,7 @@ export class GameEngine {
       this.seenStoryActDialogues.clear();
       this.farming.gold = 100;
       this.attackCooldown = 0;
-      this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+      this.syncAllConstructionSites();
       this.houseMap.setHouseUpgraded(false);
       this.adoptedAnimals = [];
       this.farmMap.syncOwnedFarmAnimals([]);
@@ -2573,10 +2576,19 @@ export class GameEngine {
 
     const isRainingNow = timeSnap.weather === 'rain' || timeSnap.weather === 'storm';
     const counterVal = this.barkCounters[npcId] ?? 0;
+    const timeOfDay: 'morning' | 'afternoon' | 'evening' =
+      timeSnap.minutes < 12 * 60
+        ? 'morning'
+        : timeSnap.minutes < 18 * 60
+        ? 'afternoon'
+        : 'evening';
+    const hasActiveMarcosBuild = npcId === 'marcos' && this.constructionQueue.length > 0;
     const shouldTriggerReactive =
       !blockReactiveForStory &&
+      !hasActiveMarcosBuild &&
+      npcId !== 'heitor' &&
       ((isRainingNow && counterVal % 2 === 1) ||
-        (counterVal % 3 === 2) ||
+        counterVal % 2 === 1 ||
         (Math.abs(this.morality) >= 25 && counterVal % 3 === 1));
 
     if (shouldTriggerReactive) {
@@ -2587,6 +2599,12 @@ export class GameEngine {
           season: timeSnap.season,
           morality: this.morality,
           isIndoors: isInteriorMap(this.currentMap),
+          timeOfDay,
+          hearts: this.relationships.getHearts(npcId),
+          museumDonatedCount: this.museumDonatedIds.size,
+          builtCount: this.builtBlueprints.size,
+          activeConstructionName: this.constructionQueue[0]?.names ?? null,
+          mineBestFloor: Math.max(1, ...this.mines.getUnlockedElevatorFloors()),
         },
         counterVal
       );
@@ -2648,8 +2666,25 @@ export class GameEngine {
     } else if (npcId === 'vespera') {
       const nodes = buildVesperaBark(this.barkCounters.vespera++);
       this.dialogue.start('vespera_bark', nodes, 'bark', this.getDialogueCallbacks());
+    } else if (npcId === 'heitor') {
+      const nodes = buildHeitorBark(
+        this.barkCounters.heitor++,
+        this.museumDonatedIds.size,
+        MUSEUM_DONATIONS_CATALOG.length
+      );
+      this.dialogue.start('heitor_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else if (npcId === 'marcos') {
-      const nodes = buildMarcosBark(this.barkCounters.marcos++);
+      const frontOrder = this.constructionQueue[0] ?? null;
+      const nodes = buildMarcosBark(
+        this.barkCounters.marcos++,
+        frontOrder
+          ? {
+              names: frontOrder.names,
+              targetLevel: frontOrder.targetLevel,
+              queuedCount: this.constructionQueue.length,
+            }
+          : null
+      );
       this.dialogue.start('marcos_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else if (npcId === 'valdir') {
       if (this.valdirTantrum.active) {
@@ -5715,7 +5750,7 @@ export class GameEngine {
     // Reset daily pet care flags & resolve Adult Pet passive morning perks
     this.pendingMorningPetToasts = [];
     const petLang = this.i18n.getLanguage();
-    // Process strictly 1 Construction/Upgrade order from Engineer Marcos's Build Queue each morning!
+    // Process strictly 1 Construction/Upgrade order from Engineer Marcos's Build Queue each morning at 06:00!
     if (this.constructionQueue.length > 0) {
       const completedOrder = this.constructionQueue.shift()!;
       this.buildingLevels[completedOrder.structureId] = completedOrder.targetLevel;
@@ -5725,13 +5760,13 @@ export class GameEngine {
         this.houseMap.setHouseUpgraded(true);
         this.farming.addMaxEnergy(completedOrder.targetLevel >= 3 ? 30 : 20);
         this.farming.energy = this.farming.maxEnergy;
-      } else if (completedOrder.structureId === 'coop' && completedOrder.targetLevel >= 2) {
+      } else if (completedOrder.structureId === 'coop' && completedOrder.targetLevel >= 1) {
         this.builtBlueprints.add('coop');
-      } else if (completedOrder.structureId === 'barn' && completedOrder.targetLevel >= 2) {
+      } else if (completedOrder.structureId === 'barn' && completedOrder.targetLevel >= 1) {
         this.builtBlueprints.add('barn');
-      } else if (completedOrder.structureId === 'well_silo' && completedOrder.targetLevel >= 2) {
+      } else if (completedOrder.structureId === 'well_silo' && completedOrder.targetLevel >= 1) {
         this.builtBlueprints.add('well_silo');
-      } else if (completedOrder.structureId === 'shipyard' && completedOrder.targetLevel >= 2) {
+      } else if (completedOrder.structureId === 'shipyard' && completedOrder.targetLevel >= 1) {
         this.builtBlueprints.add('shipyard');
         this.boatState.unlocked = true;
       } else if (
@@ -5741,12 +5776,12 @@ export class GameEngine {
       ) {
         this.civic.civicSeals += 1;
       }
-      this.farmMap.syncFarmBlueprints(this.builtBlueprints);
+      this.syncAllConstructionSites();
       const structName = line?.names[petLang] ?? completedOrder.structureId;
       this.pendingMorningPetToasts.push(
         petLang === 'pt-BR'
-          ? `🏗️ Engenheiro Marcos concluiu a obra: ${structName} → Nv.${completedOrder.targetLevel}!`
-          : `🏗️ Engineer Marcos finished construction: ${structName} → Lv.${completedOrder.targetLevel}!`
+          ? `🏗️ Obra concluída às 06:00: ${structName} (Nv.${completedOrder.targetLevel}) já está pronta no mapa!`
+          : `🏗️ Construction finished at 06:00: ${structName} (Lv.${completedOrder.targetLevel}) is now ready on the map!`
       );
       this.refreshStoryAct();
     }
@@ -6345,6 +6380,15 @@ export class GameEngine {
     this.constructionQueue = Array.isArray(data.constructionQueue)
       ? data.constructionQueue.map((c) => ({ ...c }))
       : [];
+    // Ensure older saves with buildingLevels >= 1 also reflect in builtBlueprints & show active construction sites
+    if (this.buildingLevels.coop >= 1) this.builtBlueprints.add('coop');
+    if (this.buildingLevels.barn >= 1) this.builtBlueprints.add('barn');
+    if (this.buildingLevels.well_silo >= 1) this.builtBlueprints.add('well_silo');
+    if (this.buildingLevels.shipyard >= 1) {
+      this.builtBlueprints.add('shipyard');
+      this.boatState.unlocked = true;
+    }
+    this.syncAllConstructionSites();
     this.discoveredNpcFavorites = Object.fromEntries(
       Object.entries(data.progression.discoveredNpcFavorites ?? {}).map(([k, v]) => [k, [...v]])
     );
@@ -6902,15 +6946,26 @@ export class GameEngine {
     });
     this.relationships.addAffinity('marcos', 20);
     this.characterStats.addAttribute('endurance', 3);
+    this.syncAllConstructionSites();
     this.playCardDiscoveryChime();
     const queuePos = this.constructionQueue.length;
     this.pushToast(
       lang === 'pt-BR'
-        ? `🏗️ Obra contratada: ${line.names['pt-BR']} Nv.${nextTier.level} (Fila #${queuePos} — fica pronta em ${queuePos} dia${queuePos > 1 ? 's' : ''})!`
-        : `🏗️ Upgrade ordered: ${line.names.en} Lv.${nextTier.level} (Queue #${queuePos} — ready in ${queuePos} day${queuePos > 1 ? 's' : ''})!`,
+        ? queuePos === 1
+          ? `🏗️ Obra iniciada: ${line.names['pt-BR']} (Nv.${nextTier.level}) — andaimes montados! Conclusão amanhã às 06:00.`
+          : `🏗️ Obra na fila (#${queuePos}): ${line.names['pt-BR']} (Nv.${nextTier.level}) — pronta em ${queuePos} dias às 06:00!`
+        : queuePos === 1
+        ? `🏗️ Construction started: ${line.names.en} (Lv.${nextTier.level}) — scaffolding is up! Ready tomorrow at 06:00.`
+        : `🏗️ Queued (#${queuePos}): ${line.names.en} (Lv.${nextTier.level}) — ready in ${queuePos} days at 06:00!`,
       'reward'
     );
     this.emitSnapshot(true);
+  }
+
+  private syncAllConstructionSites(): void {
+    this.farmMap.syncFarmBlueprints(this.builtBlueprints, this.constructionQueue);
+    this.squareMap.syncVillageConstructionSites(this.constructionQueue);
+    this.churchMap.syncVillageConstructionSites(this.constructionQueue);
   }
 
   public buildFarmBlueprint(blueprintId: FarmBlueprintId): void {
@@ -12144,16 +12199,30 @@ export class GameEngine {
     this.playTone(175, 0.12, 0.055);
   }
 
-  private syncValdirDailyRoutine(minutes: number): void {
+  private syncValdirDailyRoutine(minutes: number, weather: string = 'sunny'): void {
+    const isWeatherShelter = weather === 'rain' || weather === 'storm';
     const isAfternoonSquare =
-      minutes >= 13 * 60 && minutes < 18 * 60 && !this.valdirTantrumRetreatToday;
-    const mode = this.valdirTantrum.active
+      !isWeatherShelter &&
+      minutes >= 13 * 60 &&
+      minutes < 18 * 60 &&
+      !this.valdirTantrumRetreatToday;
+    const mode = isWeatherShelter
+      ? 'rain_church'
+      : this.valdirTantrum.active
       ? 'tantrum'
       : isAfternoonSquare
       ? 'square'
       : minutes >= 18 * 60 || this.valdirTantrumRetreatToday
       ? 'retreat_church'
       : 'morning_church';
+
+    if (isWeatherShelter) {
+      // Never allow floating Valdir bubbles or tantrum in the Square while he shelters from rain/storm
+      this.valdirBubbleText = null;
+      this.valdirBubbleDuration = 0;
+      this.valdirTantrum.active = false;
+      this.pendingValdirTantrum = false;
+    }
 
     if (this.lastValdirRoutineMode === mode) return;
     this.lastValdirRoutineMode = mode;
@@ -12162,7 +12231,7 @@ export class GameEngine {
     if (mode === 'square') {
       evMap?.syncValdirInChurch(false);
       this.squareMap.syncValdirInSquare(true, false);
-    } else if (mode === 'morning_church') {
+    } else if (mode === 'morning_church' || mode === 'rain_church') {
       evMap?.syncValdirInChurch(true);
       this.squareMap.syncValdirInSquare(false, false);
     } else if (mode === 'retreat_church') {
@@ -12277,8 +12346,13 @@ export class GameEngine {
       }
     }
 
+    const curTime = this.timeManager.getSnapshot();
+    const valdirShelteredFromWeather =
+      curTime.weather === 'rain' || curTime.weather === 'storm' || curTime.minutes >= 20 * 60;
+
     if (
       !worldFrozen &&
+      !valdirShelteredFromWeather &&
       this.currentMap === 'square' &&
       valdirEnt &&
       valdirEnt.routineState !== 'walkingToDoor' &&
@@ -12292,7 +12366,7 @@ export class GameEngine {
         this.valdirBubbleDuration = 3.6;
         this.valdirBubbleTimer = 5.8 + Math.random() * 2.4;
       }
-    } else if (this.currentMap !== 'square') {
+    } else if (this.currentMap !== 'square' || valdirShelteredFromWeather || !valdirEnt) {
       this.valdirBubbleText = null;
       this.valdirBubbleDuration = 0;
     }
@@ -12858,7 +12932,7 @@ export class GameEngine {
     const timeSnap = this.timeManager.getSnapshot();
     this.syncTavernEveningRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
     this.syncEvangelicalChurchRoutine(timeSnap.minutes, timeSnap.weekdayIndex);
-    this.syncValdirDailyRoutine(timeSnap.minutes);
+    this.syncValdirDailyRoutine(timeSnap.minutes, timeSnap.weather);
     this.syncSamuelArcadeRoutine(timeSnap.minutes);
     this.syncSecretCultLateNightRoutine(timeSnap.minutes, timeSnap.day);
     this.refreshFamilyBedroomLocksIfInside();
@@ -14234,6 +14308,15 @@ export class GameEngine {
         valdirAnim: (() => {
           const valdirEnt = this.map.getValdirEntity();
           if (!valdirEnt) return null;
+          // Never render floating Valdir bubbles/tantrum outdoors during rain/storm/night shelter
+          if (
+            !isInteriorMap(this.currentMap) &&
+            (timeSnap.weather === 'rain' ||
+              timeSnap.weather === 'storm' ||
+              timeSnap.minutes >= 20 * 60)
+          ) {
+            return null;
+          }
           let birraFrame: 0 | 1 | 2 | 3 | null = null;
           let huffSteam = false;
           if (this.valdirTantrum.active) {

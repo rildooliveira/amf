@@ -11,6 +11,7 @@ import {
   Flame,
   Footprints,
   Gamepad2,
+  Hammer,
   Heart,
   Keyboard,
   Moon,
@@ -162,6 +163,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     rildo_fernandes: null,
     samuel_fernandes: null,
     matheus_henrique: null,
+    heitor: null,
   },
   audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
   gold: 100,
@@ -1670,6 +1672,17 @@ export default function App() {
                         <div className="parchment-frame px-2.5 py-1 border border-[#3FE0A0]/70 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#3FE0A0] flex items-center gap-1 whitespace-nowrap shrink-0">
                           <Sparkles className="w-3 h-3 text-[#D9B45B]" aria-hidden="true" />
                           <span>{t.magnetRingHudBadge}</span>
+                        </div>
+                      )}
+
+                      {snapshot.constructionQueue.length > 0 && (
+                        <div className="parchment-frame px-2.5 py-1 border border-[#E8A849]/85 font-pixel text-[clamp(0.54rem,0.82vw,0.7rem)] text-[#F6D365] flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                          <Hammer className="w-3 h-3 text-[#E8A849] shrink-0" aria-hidden="true" />
+                          <span>
+                            {snapshot.language === 'pt-BR'
+                              ? `Obra em andamento: ${snapshot.constructionQueue[0].names['pt-BR']} — amanhã às 06:00`
+                              : `Building: ${snapshot.constructionQueue[0].names.en} — tomorrow 06:00`}
+                          </span>
                         </div>
                       )}
 

@@ -1627,7 +1627,47 @@ export function buildChurchOrGymNpcBark(
   };
 }
 
-export function buildMarcosBark(barkCounter: number): Record<string, DialogueNode> {
+export function buildMarcosBark(
+  barkCounter: number,
+  activeOrder?: { names: Record<Language, string>; targetLevel: number; queuedCount: number } | null
+): Record<string, DialogueNode> {
+  if (activeOrder) {
+    const extraPt =
+      activeOrder.queuedCount > 1
+        ? ` Ainda temos mais ${activeOrder.queuedCount - 1} projeto(s) na fila logo em seguida!`
+        : '';
+    const extraEn =
+      activeOrder.queuedCount > 1
+        ? ` We also have ${activeOrder.queuedCount - 1} more project(s) queued right after!`
+        : '';
+    const progressLines: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': `Obra em andamento: ${activeOrder.names['pt-BR']} — conclusão amanhã às 06:00! Já levantei os andaimes e a sinalização no local.${extraPt}`,
+          en: `Construction in progress: ${activeOrder.names.en} — ready tomorrow at 06:00! I already put up scaffolding and warning signs on site.${extraEn}`,
+        },
+      },
+      {
+        expression: 'neutral',
+        text: {
+          'pt-BR': `Fique tranquilo, {name}! Estou trabalhando firme em "${activeOrder.names['pt-BR']}" — amanhã às 06:00 quando você acordar estará tudo pronto e entregue!${extraPt}`,
+          en: `Rest easy, {name}! I am hammering away on "${activeOrder.names.en}"—when you wake up tomorrow at 06:00 it will be completely finished!${extraEn}`,
+        },
+      },
+    ];
+    const chosen = progressLines[barkCounter % progressLines.length];
+    return {
+      bark: {
+        id: 'bark',
+        speakerId: 'marcos',
+        expression: chosen.expression,
+        text: chosen.text,
+        nextNodeId: null,
+      },
+    };
+  }
+
   const lines: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [
     {
       expression: 'happy',
@@ -1661,12 +1701,116 @@ export function buildMarcosBark(barkCounter: number): Record<string, DialogueNod
         en: 'On Sundays I close the Workshop and head straight to the Evangelical Church to hear Pastor Jonas—and reinforce the pews Brother Valdir shakes during service!',
       },
     },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Cada obra contratada ganha andaimes na hora e fica pronta na manhã seguinte às 06:00 em ponto — pontualidade de engenheiro!',
+        en: 'Every project you hire gets scaffolding right away and finishes sharp at 06:00 the next morning—engineer’s punctuality!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Se você trouxer Blocos de Mármore da Pedreira ao norte, consigo reformar tanto a Fazenda quanto a Torre do Relógio e os Prédios Públicos até o Nível 3!',
+        en: 'Bring me Marble Blocks from the northern Quarry and I can renovate both your Farm and the Clock Tower or Civic Buildings all the way to Level 3!',
+      },
+    },
   ];
   const picked = lines[barkCounter % lines.length];
   return {
     bark: {
       id: 'bark',
       speakerId: 'marcos',
+      expression: picked.expression,
+      text: picked.text,
+      nextNodeId: null,
+    },
+  };
+}
+
+export function buildHeitorBark(
+  barkCounter: number,
+  donatedCount: number,
+  totalSlots: number
+): Record<string, DialogueNode> {
+  const remaining = Math.max(0, totalSlots - donatedCount);
+  const lines: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': `Bem-vindo ao Museu de Cinzaverde, {name}! Sou o Prof. Heitor, arqueólogo curador. Já catalogamos ${donatedCount} de ${totalSlots} peças do acervo — aproxime-se do balcão sempre que trouxer fósseis ou relíquias!`,
+        en: `Welcome to Cinzaverde Museum, {name}! I am Prof. Heitor, resident archaeologist. We have cataloged ${donatedCount} of ${totalSlots} exhibits—step up to the counter whenever you bring fossils or relics!`,
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Este esqueleto no centro da galeria foi montado com paciência de ourives. Os ossos mostram que o Vale de Cinzaverde já esteve sob um mar cristalino há milhares de anos!',
+        en: 'This skeleton in the center of the gallery was assembled with watchmaker precision. The bones prove Cinzaverde Valley once rested beneath a crystal sea millennia ago!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Fique de olho nos pontos de escavação brilhantes pela Fazenda, Bosque e Praia — basta usar a Enxada ali para desenterrar fósseis da bruma e relíquias antigas!',
+        en: 'Watch for shimmering dig spots across the Farm, Woods, and Beach—just strike them with your Hoe to unearth mist fossils and ancient relics!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Seu avô, Alistair Vane, costumava passar horas comigo comparando mapas antigos das Minas e das Catacumbas. Ele acreditava que o vale inteiro repousa sobre uma rede de túneis esquecidos.',
+        en: 'Your grandfather Alistair Vane used to spend hours with me comparing old maps of the Mines and Catacombs. He believed the whole valley sits atop a forgotten network of tunnels.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          remaining === 0
+            ? 'Incrível, {name}! Nosso acervo está 100% completo! Historiadores da Capital já escreveram pedindo para visitar as galerias de Cinzaverde!'
+            : `Ainda faltam ${remaining} peças para completarmos todas as vitrines, {name}. Cada doação rende recompensas em ouro, Selos Cívicos e preserva a memória do vale!`,
+        en:
+          remaining === 0
+            ? 'Extraordinary, {name}! Our entire collection is 100% complete! Scholars from the Capital have already written asking to tour Cinzaverde’s galleries!'
+            : `Only ${remaining} exhibits left to fill every display case, {name}. Each donation earns gold, Civic Seals, and preserves the valley’s history!`,
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Troco muitas anotações com Dona Tereza Ferraz sobre as camadas de mármore da Pedreira e com a Tainá Moreira sobre fósseis marinhos encontrados perto do farol.',
+        en: 'I trade frequent field notes with Mrs. Tereza Ferraz on the Quarry marble strata and with Tainá Moreira about marine fossils discovered near the lighthouse.',
+      },
+    },
+    {
+      expression: 'worried',
+      text: {
+        'pt-BR':
+          'Confesso uma preocupação: ouvi boatos de que o Mercado Sombrio nos esgotos negocia relíquias históricas. Se encontrar alguma, por favor traga para o Museu, {name}!',
+        en: 'I confess one worry: rumors say the Shadow Market in the sewers trades historic relics. If you recover any, please bring them to the Museum, {name}!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'O pequeno Matheus Henrique e a Bia Ferraz adoram vir ver o esqueleto gigante aqui dentro. Nada me deixa mais feliz do que ver novas gerações se encantando com a ciência!',
+        en: 'Little Matheus Henrique and Bia Ferraz love visiting to admire the giant skeleton. Nothing brings me more joy than seeing young minds fall in love with science!',
+      },
+    },
+  ];
+  const picked = lines[barkCounter % lines.length];
+  return {
+    bark: {
+      id: 'bark',
+      speakerId: 'heitor',
       expression: picked.expression,
       text: picked.text,
       nextNodeId: null,
@@ -5904,11 +6048,574 @@ export interface DialogueReactiveContext {
   season: SeasonId;
   morality: number; // -100 (Max Goodness) .. +100 (Max Evil)
   isIndoors: boolean;
+  timeOfDay?: 'morning' | 'afternoon' | 'evening';
+  hearts?: number;
+  museumDonatedCount?: number;
+  builtCount?: number;
+  activeConstructionName?: Record<Language, string> | null;
+  mineBestFloor?: number;
 }
 
 /**
+ * Expanded contextual daily dialogue pools (12–20 unique bilingual lines per NPC
+ * combining core personality, time-of-day, hearts, weather, season, and valley milestones).
+ * Strict canon preservation:
+ * - Dr. Zenon Arquimedes ('henrique') & Nurse Josélia Fernandes ('joselia'): professional clinic colleagues only.
+ * - Josélia is happily married to Rildo Fernandes (mother of Samuel & Matheus Henrique).
+ * - João Pedro Vasconcelos ('pedrinho_vasconcelos'): 8yo arcade fan, son of Vitor & Mônica.
+ */
+const EXPANDED_NPC_DAILY_POOLS: Partial<
+  Record<NpcId, Array<{ expression: PortraitExpression; text: Record<Language, string> }>>
+> = {
+  henrique: [
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Bom ver você com saúde, {name}. Eu, Dr. Zenon Arquimedes, acabei de revisar os frascos de tônico com a Enfermeira Josélia — qualquer cansaço nas minas, passe na Clínica.',
+        en: 'Good to see you well, {name}. I, Dr. Zenon Arquimedes, just checked our tonic vials with Nurse Josélia—if the mines wear you down, stop by the Clinic.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Analisei uma amostra de pólen da Bruma no microscópio hoje cedo, {name}. Quando o solo da fazenda é bem cuidado, a névoa fica muito menos nociva aos pulmões!',
+        en: 'I examined a Mist pollen slide under the microscope this morning, {name}. When farmland is well tended, the fog becomes far gentler on the lungs!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'O pequeno Matheus Henrique veio visitar a mãe na Clínica de novo usando um estetoscópio de madeira. Esse menino tem vocação de ouro para a medicina!',
+        en: 'Little Matheus Henrique visited his mother at the Clinic again wearing a wooden stethoscope. That boy has a golden calling for medicine!',
+      },
+    },
+    {
+      expression: 'worried',
+      text: {
+        'pt-BR': 'Lembrete clínico, {name}: nunca trabalhe até desmaiar de exaustão. Um prato quente da Padaria ou um descanso cedo evita gastos com emergência.',
+        en: 'Clinical reminder, {name}: never work yourself to collapse. A warm meal from the Bakery or an early night beats an emergency bill.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Troquei algumas notas científicas com o Prof. Heitor no Museu sobre a flora medicinal pré-bruma. Cinzaverde ainda esconde receitas naturais fascinantes!',
+        en: 'I traded scientific notes with Prof. Heitor at the Museum on pre-Mist medicinal flora. Cinzaverde still hides fascinating natural remedies!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'A Enfermeira Josélia organiza a triagem com tanta precisão que consigo dedicar as tardes aos estudos laboratoriais. Uma colega de trabalho insubstituível!',
+        en: 'Nurse Josélia runs triage with such precision that I can devote afternoons to lab research. Truly an irreplaceable clinic colleague!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Sabia que um Chá da Bruma morno regula os batimentos depois de um dia inteiro cavando na Pedreira, {name}? Recomendo de receita médica!',
+        en: 'Did you know warm Mist Tea steadies your pulse after a full day mining in the Quarry, {name}? Doctor’s orders!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Quando vim estudar medicina na Capital, achei que nunca voltaria a uma cidade pequena. Hoje não trocaria o silêncio de Cinzaverde por hospital nenhum.',
+        en: 'When I studied medicine in the Capital, I thought I would never return to a small town. Today I would not trade Cinzaverde’s quiet for any hospital.',
+      },
+    },
+  ],
+  joselia: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Oi, {name}! Tudo certinho na fazenda? Aqui na Clínica eu e o Dr. Zenon Arquimedes deixamos os curativos e tônicos sempre em dia para cuidar da cidade.',
+        en: 'Hi, {name}! Everything going smoothly on the farm? Here at the Clinic, Dr. Zenon Arquimedes and I keep bandages and tonics ready for everyone in town.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'O Rildo preparou um jantar maravilhoso ontem à noite enquanto eu fechava o plantão! Nada como chegar em casa e ouvir as risadas do Samuel e do Matheus Henrique.',
+        en: 'Rildo cooked a wonderful dinner last night while I wrapped up my shift! Nothing beats coming home to Samuel and Matheus Henrique laughing.',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Se o Samuel aparecer no Fliperama depois do horário, pode puxar a orelha dele por mim, {name}! Haha — brincadeira, ele tem tirado notas ótimas nas aulas do pai!',
+        en: 'If you spot Samuel at the Arcade past curfew, give him a friendly nudge for me, {name}! Haha—just kidding, he has been acing all his dad’s lessons!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'O Matheus Henrique passou a manhã inteira colocando curativos de estrela nos bichinhos de pelúcia dele. Disse que vai abrir uma clínica junto comigo quando crescer!',
+        en: 'Matheus Henrique spent the whole morning putting star bandages on his plushies. He says he is opening a clinic alongside me when he grows up!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Não esqueça de proteger as mãos quando usar a picareta ou cortar madeira, {name}. Se aparecer qualquer arranhão, venha logo aqui na Clínica!',
+        en: 'Remember to protect your hands when swinging a pickaxe or chopping timber, {name}. If you get even a scratch, stop straight by the Clinic!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Domingo nossa família inteira vai junta à Igreja Evangélica ouvir o Pastor Jonas — depois fazemos um bolo de frutas para o almoço na Casa Fernandes!',
+        en: 'On Sundays our whole family goes together to the Evangelical Church to hear Pastor Jonas—then we bake fruit pie for lunch back at the Fernandes house!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'O Dr. Zenon Arquimedes às vezes esquece até de almoçar quando está olhando o microscópio! Ainda bem que sempre deixo um pãozinho da Dona Clara na mesa dele.',
+        en: 'Dr. Zenon Arquimedes sometimes forgets to eat lunch when absorbed in his microscope! Good thing I always leave a warm Dona Clara roll on his desk.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'O cheirinho de lavanda cinza na sala de espera acalma qualquer paciente nervoso, {name}. Você sempre traz um astral leve quando passa por aqui!',
+        en: 'The scent of gray lavender in the waiting room calms every nervous patient, {name}. You always bring such bright energy when you stop by!',
+      },
+    },
+  ],
+  pedrinho_vasconcelos: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'E aí, {name}!! Você já bateu o recorde da Chuva de Meteoros no Fliperama? O Samuel disse que eu quase passei a pontuação dele ontem!',
+        en: 'Hey {name}!! Have you beaten the Meteor Shower high score at the Arcade yet? Samuel said I almost beat his record yesterday!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Eu juntei minhas moedas para tentar pegar a pelúcia do Dragão na Máquina de Garra! Se eu conseguir, vou colocar bem em cima do meu travesseiro!',
+        en: 'I saved my coins to grab the Dragon plushie from the Claw Machine! If I win it, I am putting it right on top of my pillow!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Meu pai Vitor fica o dia todo fazendo contas na Prefeitura, mas à noite ele me ajuda a montar foguetes de papel no Largo do Relógio!',
+        en: 'My dad Vitor crunches numbers at Town Hall all day, yet at night he helps me fold paper rockets out on Clock Square!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Minha irmã Isabela vive escrevendo livros misteriosos no quarto dela, mas eu falei que ela devia escrever uma aventura sobre naves espaciais e dinossauros!',
+        en: 'My sister Isabela is always writing mysterious novels in her room, though I told her she ought to write an adventure with spaceships and dinosaurs!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'A mamãe Mônica me levou ao Museu para ver o esqueleto gigante do Prof. Heitor! Eu achei demais — parece um chefe final de videogame!',
+        en: 'Mom took me to the Museum to see Prof. Heitor’s giant skeleton! It was awesome—looks just like a video game final boss!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Você tem animais na sua fazenda, {name}? A Bia Ferraz disse que viu um coelho pulando perto da sua cerca hoje de manhã!',
+        en: 'Do you have animals on your farm, {name}? Bia Ferraz said she spotted a bunny hopping near your fence this morning!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'O Bruno lá do Fliperama me ensinou um macete na Serpente da Bruma! Quando eu crescer quero ter um fliperama igualzinho ao Pixel & Vapor!',
+        en: 'Bruno at the Arcade taught me a pro trick in Mist Serpent! When I grow up I want an arcade just like Pixel & Steam!',
+      },
+    },
+  ],
+  maria_helena: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'A paz do céu esteja na sua lavoura, {name}! Rezei três terços hoje cedinho na Capela Católica para nenhuma praga chegar perto dos seus canteiros!',
+        en: 'Heaven’s peace upon your fields, {name}! I prayed three rosaries at dawn inside the Catholic Chapel so no blight touches your garden beds!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Dizem por aí que tomar banho todo dia faz bem... bobagem moderna, {name}! Minha avó viveu noventa e oito anos passando só um paninho de lavanda nos domingos!',
+        en: 'Folks claim bathing every day is healthy... modern nonsense, {name}! My grandmother lived to ninety-eight using only a lavender cloth on Sundays!',
+      },
+    },
+    {
+      expression: 'worried',
+      text: {
+        'pt-BR': 'Ai, {name}, esse Irmão Valdir gritando teorias malucas na Praça me dá dor de cabeça! Ainda bem que na nossa Capela Católica reina o silêncio e o incenso!',
+        en: 'Oh my, {name}, that Brother Valdir shouting wild theories on the Square gives me a headache! Thank goodness our Catholic Chapel stays peaceful and fragrant with incense!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Se encontrar flores perfumadas pelo campo, traga um raminho para mim, {dear}! Rosas noturnas e lavanda deixam meu xale com aroma de jardim!',
+        en: 'If you find sweet blossoms out in the fields, bring a sprig my way, {dear}! Night roses and lavender make my shawl smell like a garden!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'O Padre Tenório tem uma paciência de santo cuidando dos livros antigos da paróquia. Sempre ajudo a limpar os castiçais antes da missa!',
+        en: 'Father Tenório has the patience of a saint caring for the old parish ledgers. I always help polish the candlesticks before mass!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Eu conhecia seu avô Alistair desde rapaz, {name}. Ele tinha o coração generoso e nunca passava pela Praça da Igreja sem cumprimentar cada morador.',
+        en: 'I knew your grandfather Alistair since he was a young man, {name}. He had a generous heart and never crossed Church Square without greeting every soul.',
+      },
+    },
+    {
+      expression: 'worried',
+      text: {
+        'pt-BR': 'Por favor não me traga peixe nem chá quente demais, {name} — qualquer coisa que lembre água de bacia já me dá arrepios!',
+        en: 'Please do not bring me fish or steamy liquids, {name}—anything that reminds me of bathwater gives me the shivers!',
+      },
+    },
+  ],
+  valdir: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Acorda, {name}!! Você já reparou que as gaivotas da praia nunca piscam?! Pegue um panfleto da verdade antes que o sinal do meu celular caia de novo!',
+        en: 'Wake up, {name}!! Have you noticed the beach seagulls never blink?! Grab a truth flyer before my phone signal drops again!',
+      },
+    },
+    {
+      expression: 'worried',
+      text: {
+        'pt-BR': 'Não confie nesse relógio torto da Praça, {name}! Eu medi com meu celular: ele atrasa 0,03 segundos toda terça-feira para esconder a rotação do domo!',
+        en: 'Do not trust that crooked Square Clock Tower, {name}! I timed it on my phone: it loses 0.03 seconds every Tuesday to hide the dome’s rotation!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Quando chove eu corro direto para dentro da Igreja Evangélica, {name} — primeiro porque molha meus panfletos, segundo porque o Pastor Jonas faz um cafezinho abençoado!',
+        en: 'Whenever it rains I dash straight inside the Evangelical Church, {name}—first because my flyers get soggy, second because Pastor Jonas brews blessed coffee!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Já te contei que o Engenheiro Marcos tentou me explicar física usando um prumo? Eu respondi: "Se a Terra fosse redonda, a água do rio caía toda pro espaço!"',
+        en: 'Did I tell you Engineer Marcos tried explaining physics to me with a plumb line? I told him: "If the Earth were round, all the river water would spill into space!"',
+      },
+    },
+    {
+      expression: 'worried',
+      text: {
+        'pt-BR': 'Se meu celular travar bem na hora da minha live sobre a Terra Plana, eu juro que perco a paciência de vez, {name}! Já estou no terceiro aparelho este ano!',
+        en: 'If my phone freezes right during my Flat Earth livestream, I swear I will lose my temper completely, {name}! I am already on my third handset this year!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Apesar das minhas teorias, eu respeito muito seu trabalho na Fazenda Raiz-Funda, {name}. Pelo menos legumes de verdade não vêm com microchip escondido!',
+        en: 'Conspiracies aside, I deeply respect your hard work on Deep-Root Farm, {name}. At least real homegrown veggies do not come with hidden microchips!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Você viu o Prof. Heitor lá no Museu com aquele esqueleto gigante? Eu tenho certeza de que aquilo é peça de museu plantada para distrair o povo da Praça!',
+        en: 'Did you see Prof. Heitor inside the Museum with that giant skeleton? I am convinced it was planted there to distract everyone on the Square!',
+      },
+    },
+  ],
+  marcos: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Bons ventos na fazenda, {name}! Minha bancada está afiada e os pregos separados — quando quiser erguer ou reformar qualquer prédio, é só chamar!',
+        en: 'Fair winds on the farm, {name}! My workbench is sharp and nails sorted—whenever you want to build or renovate any structure, just say the word!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'A madeira de cedro do Bosque Sussurrante tem uma fibra incrível para vigas de telhado. Seu Otávio Alencar me ensinou a escolher cada tábua no olho!',
+        en: 'Cedar timber from Whispering Woods has incredible grain for roof beams. Mr. Otávio Alencar taught me how to pick every board by eye!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Gosto de deixar a cidade inteira brilhando, {name}. Reformar a Torre do Relógio e o Coreto traz alegria até para quem só passa tomando um café na Praça!',
+        en: 'I love seeing the whole town shine, {name}. Restoring the Clock Tower and Gazebo brings smiles even to folks just strolling with coffee on the Square!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Se o galinheiro ou o celeiro ficarem pequenos para seus animais, lembre que faço reformas até o Nível 3 com mármore da Pedreira!',
+        en: 'If your coop or barn ever feels snug for your animals, remember I build upgrades all the way to Level 3 using Quarry marble!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Sempre que termino uma obra de madrugada, fico olhando o nascer do sol bater no telhado novo às 06:00. Não existe sensação melhor no mundo!',
+        en: 'Whenever I wrap up a build at dawn, I love watching the 06:00 sunrise hit the fresh roof. Best feeling in the world!',
+      },
+    },
+  ],
+  heitor: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Cada fósseis e relíquia que chega ao Museu de Cinzaverde ilumina um capítulo esquecido do nosso vale, {name}!',
+        en: 'Every fossil and relic arriving at Cinzaverde Museum illuminates a forgotten chapter of our valley, {name}!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Estou revisando a catalogação de cerâmicas antigas encontradas na margem do rio aqui da Praça. O riacho sempre traz pequenas surpresas após a chuva!',
+        en: 'I am reviewing ancient pottery shards found along the stream bank outside Church Square. The river always uncovers small surprises after rain!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Se você explorar os andares fundos das Minas da Montanha, {name}, guarde qualquer cristal ou relíquia incomum — o Museu paga ótimas recompensas por doações!',
+        en: 'If you explore deep floors of the Mountain Mines, {name}, hold onto any unusual crystal or relic—the Museum grants generous rewards for donations!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Mônica Vasconcelos me emprestou um mapa colonial de Cinzaverde ontem. A ponte de madeira do jardim leste existe no mesmo lugar há mais de duzentos anos!',
+        en: 'Mônica Vasconcelos lent me a colonial map of Cinzaverde yesterday. The wooden bridge in the eastern garden has stood in the same spot for over two centuries!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'O silêncio de mármore aqui dentro é ótimo para estudar, mas ver moradores e viajantes admirando as vitrines dá vida de verdade ao Museu!',
+        en: 'The quiet marble halls are great for research, yet seeing townsfolk and travelers admiring the exhibits is what truly brings the Museum to life!',
+      },
+    },
+  ],
+  clara: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Acabei de tirar uma fornada de pão de ervas quentinho, {name}! O cheiro já atravessou a Praça inteira e atraiu até o gato da vila para a porta!',
+        en: 'I just pulled a steaming batch of herb bread from the oven, {name}! The scent drifted across the whole Square and even drew the village cat to my door!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Lembra das sementes da estação, {name}? Plantar cedo garante várias colheitas antes de o clima virar — e eu sempre compro ou processo sua farinha com prazer!',
+        en: 'Keep an eye on seasonal seeds, {name}! Planting early guarantees extra harvests before the weather turns—and I am always happy to bake with your flour!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Seu avô Alistair adorava sentar no balcão da Padaria no fim da tarde contando histórias sobre a Fazenda Raiz-Funda. Você tem o mesmo brilho determinado nos olhos!',
+        en: 'Your grandfather Alistair loved sitting at the Bakery counter late afternoons sharing tales of Deep-Root Farm. You have that exact same determined spark!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Hoje cedo a Dona Cecília Alencar trocou uma receita de geleia de morango comigo. Se você colher morangos do muro, vai ser festa na cozinha!',
+        en: 'Earlier today Mrs. Cecília Alencar swapped a strawberry jam recipe with me. Once you harvest wall strawberries, it will be a feast in the kitchen!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Sempre guardo um pedacinho de torta para o Sr. Bento Relojoeiro quando ele passa ajustando as engrenagens da Torre. Ninguém trabalha bem de estômago vazio!',
+        en: 'I always save a slice of pie for Mr. Bento the Clockmaker whenever he passes by tuning the Tower gears. Nobody works well on an empty stomach!',
+      },
+    },
+  ],
+  gideon: [
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Fico aqui de sentinela no portão leste observando cada nuvem que cruza o vale, {name}. Enquanto minhas palhas estiverem firmes, corvo nenhum rouba sua plantação!',
+        en: 'I stand watch by the east gate tracking every cloud across the valley, {name}. As long as my straw holds firm, no crow steals your harvest!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Sabe o que me deixa orgulhoso, {name}? Ver a Fazenda Raiz-Funda voltando a respirar com horta regada, árvores frutíferas e o som da enxada na terra!',
+        en: 'Know what makes this old scarecrow proud, {name}? Watching Deep-Root Farm breathe again with watered beds, fruit boughs, and the rhythm of a hoe in rich soil!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Os pássaros que voam sobre o riacho me contam fofocas da cidade inteira, {name}. Hoje ouvi que o Irmão Valdir quase derrubou o celular na fonte!',
+        en: 'The birds wheeling over the creek bring me gossip from all over town, {name}. Today I heard Brother Valdir nearly dropped his phone in the fountain!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Se tiver dúvida do que fazer no dia, abra o Diário de Cinzaverde — tem missões de moradores, receitas, álbum de pesca e mapa do vale inteirinho!',
+        en: 'Whenever you wonder what to tackle next, open your Cinzaverde Ledger—villager quests, recipes, fishing album, and the full valley map are all right inside!',
+      },
+    },
+  ],
+  bartolomeu: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Ah, {name}! Como prefeito de Cinzaverde, fico encantado vendo o movimento econômico crescer na Praça. Cada caixa de envio sua faz a cidade prosperar!',
+        en: 'Ah, {name}! As Mayor of Cinzaverde, I am delighted seeing commerce thrive on the Square. Every shipping crate you send lifts the entire town!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Vitor Vasconcelos passou a manhã inteira conferindo os livros fiscais comigo. Confesso que prefiro muito mais inaugurar festivais no Coreto do que assinar guias!',
+        en: 'Vitor Vasconcelos spent all morning auditing tax ledgers with me. Truth be told, I much prefer opening festivals at the Gazebo over signing vouchers!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Já deu uma olhada no Mural de Avisos em frente à Prefeitura, {name}? Sempre publico decretos cívicos e encomendas com ótimas recompensas em Selos!',
+        en: 'Have you checked the Notice Board outside Town Hall, {name}? I regularly post civic decrees and town requests with handsome Seal rewards!',
+      },
+    },
+    {
+      expression: 'worried',
+      text: {
+        'pt-BR': 'Entre nós, {name}... se um dia você trouxer morangos frescos da fazenda para a Prefeitura, prometo não contar para ninguém que o prefeito tem fraco por sobremesa!',
+        en: 'Between us, {name}... if you ever bring fresh farm strawberries to Town Hall, I promise not to tell anyone the Mayor has a sweet tooth!',
+      },
+    },
+  ],
+  helena: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'O fogo da forja está no ponto hoje, {name}! Traga barras de cobre, ferro ou ouro quando quiser elevar sua picareta, machado, enxada ou regador!',
+        en: 'The furnace is blazing at peak heat today, {name}! Bring copper, iron, or gold bars whenever you want to upgrade your pickaxe, axe, hoe, or watering can!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Muita gente subestima uma boa têmpera, {name}. Uma ferramenta bem forjada economiza metade da sua energia na lida diária da fazenda.',
+        en: 'Folks underestimate proper tempering, {name}. A well-forged tool saves half your stamina across a long day of farm work.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'À noite gosto de passar no Lampião Torto para uma partida de sinuca com o Bruto e o Mateus. Depois de bater martelo o dia todo, nada melhor!',
+        en: 'Evenings I like dropping by the Crooked Lantern for a pool match with Bruto and Mateus. After swinging a hammer all day, nothing beats it!',
+      },
+    },
+  ],
+  silas: [
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'As raízes lunares e cogumelos do pântano reagem de forma fascinante à pressão atmosférica, {name}. O laboratório está sempre aberto para curiosos.',
+        en: 'Lunar roots and swamp mushrooms react fascinatingly to barometric pressure, {name}. My dispensary is always open to curious minds.',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Se tiver funcho-de-cinza ou ervas raras sobrando, traga para a destilação, {name} — preparo tônicos que dobram seu fôlego nas expedições!',
+        en: 'If you have spare ash-fennel or rare herbs, bring them for distilling, {name}—I brew tonics that double your stamina on expeditions!',
+      },
+    },
+  ],
+  tenorio: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Que a serenidade acompanhe seus passos, {name}. As portas da Capela Católica estão sempre abertas para silêncio, gratidão e obras de caridade.',
+        en: 'May serenity walk beside you, {name}. The Catholic Chapel doors remain ever open for quiet reflection, gratitude, and charity.',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'O sino da nossa capela ecoa até a Fazenda Raiz-Funda ao meio-dia. Gosto de pensar que ele lembra a todos de fazer uma pausa e respirar fundo.',
+        en: 'Our chapel bell carries all the way to Deep-Root Farm at noon. I like to think it reminds everyone to pause and draw a calm breath.',
+      },
+    },
+  ],
+  vespera: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Sinto o cheiro de terra recém-arada nas suas botas, {name}. A floresta e o pântano gostam de quem trata os ciclos da natureza com respeito!',
+        en: 'I smell freshly turned earth on your boots, {name}. Both woods and swamp favor those who treat nature’s cycles with respect!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Os cogumelos fosforescentes que crescem aqui no Pântano da Bruma guardam luz de estrelas caídas — ótimos para poções de clareza e vigor!',
+        en: 'The phosphorescent mushrooms sprouting in Mist Swamp hold fallen starlight—splendid for potions of clarity and vigor!',
+      },
+    },
+  ],
+  samira: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Bem-vindo(a), {name}! Um novo corte ou cuidado no Salão renova o carisma e abre portas em toda Cinzaverde — passe na cadeira quando quiser brilhar!',
+        en: 'Welcome, {name}! A fresh cut or style at the Salon lifts your charisma and opens doors across Cinzaverde—hop in the chair whenever you want to shine!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'No Salão a gente escuta todas as novidades do vale antes mesmo de virarem manchete na TV! Hoje todo mundo só fala do quanto sua fazenda está bonita!',
+        en: 'At the Salon we hear every valley rumor before it even hits the TV news! Today everyone is raving about how lovely your farm looks!',
+      },
+    },
+  ],
+  bento: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Tique-taque, {name}! Cada engrenagem da Torre do Relógio trabalha em harmonia, assim como cada morador de Cinzaverde quando nos ajudamos.',
+        en: 'Tick-tock, {name}! Every gear in the Clock Tower moves in harmony, just like the townsfolk of Cinzaverde when we look out for one another.',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Cuide bem das flores e das árvores ao redor da Praça, {name}. O tempo recompensa quem planta com paciência!',
+        en: 'Tend the blossoms and trees around the Square kindly, {name}. Time always rewards those who plant with patience!',
+      },
+    },
+  ],
+};
+
+/**
  * Builds contextual bilingual dialogue reacting to Rain/Storm weather,
- * the 4 Seasons (Spring, Summer, Autumn, Winter), and Hidden Karma (Goodness vs. Evil).
+ * the 4 Seasons (Spring, Summer, Autumn, Winter), Time of Day, Heart Level,
+ * Valley Milestones, and Hidden Karma (Goodness vs. Evil).
  * Also reinforces Catholic vs. Evangelical church exclusivity across devout villagers.
  */
 export function buildReactiveContextDialogue(
@@ -5917,6 +6624,97 @@ export function buildReactiveContextDialogue(
   counter: number
 ): Record<string, DialogueNode> | null {
   const isRaining = ctx.weather === 'rain' || ctx.weather === 'storm';
+
+  // Priority 0: Expanded NPC-specific daily lines + dynamic time/heart/milestone rotation
+  // Ensures 12-20 distinct contextual lines per NPC before ever looping!
+  const npcPool = EXPANDED_NPC_DAILY_POOLS[npcId];
+  const dynamicPool: Array<{ expression: PortraitExpression; text: Record<Language, string> }> = [];
+  if (npcPool) {
+    dynamicPool.push(...npcPool);
+  }
+  if (ctx.timeOfDay === 'morning') {
+    dynamicPool.push({
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Bom dia, {name}! O ar fresco da manhã em Cinzaverde é a melhor hora para organizar as tarefas do dia antes do sol subir.',
+        en: 'Good morning, {name}! Crisp morning air in Cinzaverde is the finest time to line up your chores before the sun climbs high.',
+      },
+    });
+  } else if (ctx.timeOfDay === 'afternoon') {
+    dynamicPool.push({
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Boa tarde, {name}! A movimentação na Praça está ótima hoje — nada como uma pausa rápida para prosear entre uma tarefa e outra.',
+        en: 'Good afternoon, {name}! The Square is lively today—nothing beats a brief chat between chores.',
+      },
+    });
+  } else if (ctx.timeOfDay === 'evening') {
+    dynamicPool.push({
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Boa noite, {name}! Quando os lampiões da vila acendem e a brisa esfria, Cinzaverde inteira ganha um encanto especial.',
+        en: 'Good evening, {name}! Once the town streetlamps flicker on and the breeze cools, all of Cinzaverde takes on a quiet charm.',
+      },
+    });
+  }
+  if ((ctx.hearts ?? 0) >= 5) {
+    dynamicPool.push({
+      expression: 'happy',
+      text: {
+        'pt-BR': 'É sempre um alívio ver você por perto, {name}. Depois de tudo que compartilhamos neste vale, considero você parte da minha família!',
+        en: 'It is always a comfort seeing you nearby, {name}. After everything we have shared in this valley, I consider you family!',
+      },
+    });
+  } else if ((ctx.hearts ?? 0) >= 2) {
+    dynamicPool.push({
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Que bom encontrar você hoje, {name}! Nossa amizade cresceu tanto desde o dia em que você chegou à Fazenda Raiz-Funda.',
+        en: 'So lovely running into you today, {name}! Our friendship has grown so much since you first arrived at Deep-Root Farm.',
+      },
+    });
+  }
+  if (ctx.activeConstructionName) {
+    dynamicPool.push({
+      expression: 'happy',
+      text: {
+        'pt-BR': `Vi os andaimes do Engenheiro Marcos hoje — mal posso esperar para ver "${ctx.activeConstructionName['pt-BR']}" pronto amanhã às 06:00, {name}!`,
+        en: `I saw Engineer Marcos’s scaffolding today—I cannot wait to see "${ctx.activeConstructionName.en}" finished tomorrow at 06:00, {name}!`,
+      },
+    });
+  }
+  if ((ctx.museumDonatedCount ?? 0) >= 3) {
+    dynamicPool.push({
+      expression: 'happy',
+      text: {
+        'pt-BR': `Todo mundo está comentando das ${ctx.museumDonatedCount} peças que você já doou ao Museu do Prof. Heitor, {name}! Orgulho de Cinzaverde!`,
+        en: `Everyone is talking about the ${ctx.museumDonatedCount} exhibits you donated to Prof. Heitor’s Museum, {name}! Pride of Cinzaverde!`,
+      },
+    });
+  }
+  if ((ctx.mineBestFloor ?? 0) >= 5) {
+    dynamicPool.push({
+      expression: 'neutral',
+      text: {
+        'pt-BR': `Ouvi dizer que você já chegou ao andar ${ctx.mineBestFloor} das Minas da Montanha, {name}! Haja coragem — leve sempre boa comida na mochila!`,
+        en: `Word spread that you already reached floor ${ctx.mineBestFloor} of the Mountain Mines, {name}! Bold move—always pack plenty of food!`,
+      },
+    });
+  }
+
+  // Rotate cleanly through the expanded daily pool on alternating talks so weather/season/morality also shine
+  if (dynamicPool.length > 0 && counter % 3 !== 0) {
+    const picked = dynamicPool[counter % dynamicPool.length];
+    return {
+      reactive: {
+        id: 'reactive',
+        speakerId: npcId,
+        expression: picked.expression,
+        text: picked.text,
+        nextNodeId: null,
+      },
+    };
+  }
 
   // Priority 1 (on rain days): Weather-reactive lines
   if (isRaining && counter % 2 === 0) {

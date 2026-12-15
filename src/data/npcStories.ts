@@ -2419,6 +2419,114 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
     'Filho caçula de Rildo e Josélia; admira a mãe e o Dr. Zenon Arquimedes, adora brincar de estetoscópio e visitar a Clínica.',
     'Youngest son of Rildo and Josélia; admires his mom and Dr. Zenon Arquimedes, loves toy stethoscopes, and loves visiting the Clinic.'
   ),
+  heitor: {
+    npcId: 'heitor',
+    secretFavorites: ['relic_fossil_bruma', 'clandestine_relic', 'marble_block'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: { 'pt-BR': 'Cap. I — O Curador das Eras Esquecidas', en: 'Ch. I — Curator of Forgotten Ages' },
+        body: {
+          'pt-BR':
+            'Prof. Heitor assumiu a curadoria do Museu de Cinzaverde após descobrir estratos de fósseis pré-bruma sob a Praça da Igreja. Ele passa os dias limpando vitrines, datando relíquias e aguardando escavações corajosas.',
+          en: 'Prof. Heitor became curator of Cinzaverde Museum after uncovering pre-Mist fossil strata beneath Church Square. He spends his days tending display cases, dating relics, and awaiting brave excavators.',
+        },
+        connectionTag: { 'pt-BR': 'Museu de Cinzaverde · Arqueologia', en: 'Cinzaverde Museum · Archaeology' },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 3,
+        title: { 'pt-BR': 'Cap. II — O Esqueleto da Galeria Central', en: 'Ch. II — Skeleton of the Central Gallery' },
+        body: {
+          'pt-BR':
+            'Heitor revela que o imenso fóssil no centro do Museu foi montado osso por osso com ajuda de Dona Tereza Ferraz e de seu avô, Alistair Vane, que insistia que a Bruma guarda uma civilização submersa.',
+          en: 'Heitor reveals the towering fossil at the Museum center was assembled bone by bone with Dona Tereza Ferraz and your grandfather Alistair Vane, who insisted the Mist hides a sunken civilization.',
+        },
+        connectionTag: { 'pt-BR': 'Ligação: Alistair Vane & Dona Tereza', en: 'Link: Alistair Vane & Mrs. Tereza' },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 7,
+        title: { 'pt-BR': 'Cap. III — Símbolos nas Catacumbas', en: 'Ch. III — Glyphs of the Catacombs' },
+        body: {
+          'pt-BR':
+            'Comparando relíquias trazidas das Minas e Catacumbas, Prof. Heitor confirma que o vale já foi um porto antigo antes do recuo das águas — e alerta que o Mercado Sombrio trafica peças que pertencem à história de Cinzaverde.',
+          en: 'Comparing relics from the Mines and Catacombs, Prof. Heitor confirms the valley was once an ancient harbor before the waters receded—and warns that the Shadow Market trades pieces belonging to Cinzaverde’s heritage.',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: { 'pt-BR': 'Cap. IV — Guardião da Memória do Vale', en: 'Ch. IV — Keeper of the Valley’s Memory' },
+        body: {
+          'pt-BR':
+            'Prof. Heitor dedica uma placa de bronze na galeria principal ao seu nome: graças às suas doações e descobertas, o Museu de Cinzaverde voltou a ser referência cultural para todo o reino.',
+          en: 'Prof. Heitor dedicates a bronze plaque in the main hall in your honor: thanks to your donations and finds, Cinzaverde Museum stands once again as a cultural beacon across the realm.',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_heitor_2',
+        npcId: 'heitor',
+        minHearts: 2,
+        title: { 'pt-BR': 'Fóssil da Bruma para Datação', en: 'Mist Fossil for Dating' },
+        description: {
+          'pt-BR': 'Entregue 1 Fóssil da Bruma ao Prof. Heitor para concluir a linha do tempo geológica do Museu.',
+          en: 'Deliver 1 Mist Fossil to Prof. Heitor to complete the Museum’s geological timeline.',
+        },
+        requiredItemId: 'relic_fossil_bruma',
+        requiredQty: 1,
+        rewardGold: 320,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Prof. Heitor ajusta os óculos emocionado: "Preservação impecável! Isso muda toda a datação do vale!"',
+          en: 'Prof. Heitor adjusts his spectacles in awe: "Impeccable preservation! This rewrites the valley’s timeline!"',
+        },
+      },
+      {
+        id: 'quest_heitor_4',
+        npcId: 'heitor',
+        minHearts: 4,
+        title: { 'pt-BR': 'Mármore para Pedestal Novo', en: 'Marble for a New Pedestal' },
+        description: {
+          'pt-BR': 'Traga 1 Bloco de Mármore da Pedreira para o Prof. Heitor restaurar a vitrine principal.',
+          en: 'Bring 1 Marble Block from the Quarry so Prof. Heitor can restore the main display case.',
+        },
+        requiredItemId: 'marble_block',
+        requiredQty: 1,
+        rewardGold: 420,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Prof. Heitor agradece: "Com este mármore da Pedreira, nossas relíquias resistirão mais quinhentos anos!"',
+          en: 'Prof. Heitor beams: "With Quarry marble like this, our relics will endure another five hundred years!"',
+        },
+      },
+      {
+        id: 'quest_heitor_6',
+        npcId: 'heitor',
+        minHearts: 6,
+        title: { 'pt-BR': 'Relíquia Resgatada das Sombras', en: 'Relic Rescued from Shadows' },
+        description: {
+          'pt-BR': 'Entregue 1 Relíquia Clandestina ao Prof. Heitor para devolvê-la ao acervo público do Museu.',
+          en: 'Deliver 1 Clandestine Relic to Prof. Heitor to return it to the Museum’s public collection.',
+        },
+        requiredItemId: 'clandestine_relic',
+        requiredQty: 1,
+        rewardGold: 620,
+        rewardSeals: 2,
+        completionNote: {
+          'pt-BR': 'Prof. Heitor ergue a peça com reverência: "O lugar da história é sob a luz de todos, não escondida nos esgotos!"',
+          en: 'Prof. Heitor lifts the piece with reverence: "History belongs in the light for all to see, never hidden in the sewers!"',
+        },
+      },
+    ],
+  },
 };
 
 function createStandardNpcRecord(

@@ -283,6 +283,8 @@ export function PortraitView({
       stripedVest?: boolean;
       clerical?: boolean;
       hat?: string | null;
+      balding?: boolean;
+      tieColor?: string | null;
     };
 
     const configs: TownsfolkPortraitCfg = {
@@ -533,19 +535,21 @@ export function PortraitView({
         beanie: false,
       },
       valdir: {
-        bg: '#232836',
-        bgLow: '#363C4E',
-        coat: '#354A66',
-        trim: '#E8C547',
-        accent: '#E8C547',
+        bg: '#2A2520',
+        bgLow: '#3D352B',
+        coat: '#B8A382',
+        trim: '#EFE4CE',
+        accent: '#782B32',
         skin: '#DEAC84',
         skinShade: '#BA8760',
-        hair: '#4B3E36',
-        hairHi: '#75665B',
+        hair: '#5A3B28',
+        hairHi: '#7D583F',
         headband: null,
-        glasses: true,
+        glasses: false,
         veil: false,
         beanie: false,
+        balding: true,
+        tieColor: '#782B32',
       },
       otavio_alencar: {
         bg: '#26201B', bgLow: '#3B3028', coat: '#6E543E', trim: '#EFE4CE', accent: '#D9B45B',
@@ -642,6 +646,12 @@ export function PortraitView({
         skin: '#CF9B75', skinShade: '#A97856', hair: '#28211E', hairHi: '#4E413C',
         headband: null, glasses: false, veil: false, beanie: false,
       },
+      heitor: {
+        bg: '#24201A', bgLow: '#3A3126', coat: '#7D5C38', trim: '#EFE4CE', accent: '#D9B45B',
+        skin: '#DFAF89', skinShade: '#B88964', hair: '#5A4332', hairHi: '#8A6F5A',
+        headband: null, glasses: true, veil: false, beanie: false,
+        hat: '#C8A878', mustache: '#6B523E', tieColor: '#2E6A52',
+      },
     }[speakerId];
 
     return (
@@ -673,22 +683,52 @@ export function PortraitView({
                   <rect x="31" y="52" width="2" height="9" fill="#D9B45B" />
                   <rect x="28" y="54" width="8" height="2" fill="#D9B45B" />
                 </>
+              ) : configs.tieColor ? (
+                <>
+                  <rect x="29" y="47" width="6" height="4" fill={configs.tieColor} />
+                  <rect x="30" y="51" width="4" height="11" fill={configs.tieColor} />
+                  <rect x="31" y="52" width="2" height="8" fill="#A03D46" opacity="0.45" />
+                </>
               ) : (
                 <rect x="28" y="50" width="8" height="4" fill={configs.accent} />
               )}
             </>
           )}
 
-          {/* Hair / Veil silhouette */}
-          <rect x="14" y="14" width="36" height="32" fill={configs.veil ? '#2A3347' : configs.hair} />
-          {configs.veil && <rect x="17" y="16" width="30" height="5" fill="#EFE4CE" />}
+          {/* Hair / Veil / Balding silhouette */}
+          {configs.balding ? (
+            <>
+              {/* Canonical balding crown with brown side hair tufts matching valdir_sheet.png */}
+              <rect x="15" y="23" width="6" height="15" fill={configs.hair} />
+              <rect x="43" y="23" width="6" height="15" fill={configs.hair} />
+              <rect x="16" y="24" width="3" height="5" fill={configs.hairHi} />
+              <rect x="45" y="24" width="3" height="5" fill={configs.hairHi} />
+            </>
+          ) : (
+            <>
+              <rect x="14" y="14" width="36" height="32" fill={configs.veil ? '#2A3347' : configs.hair} />
+              {configs.veil && <rect x="17" y="16" width="30" height="5" fill="#EFE4CE" />}
+            </>
+          )}
 
-          {/* Face */}
+          {/* Face (rounded forehead crown when balding) */}
+          {configs.balding && (
+            <>
+              <rect x="20" y="16" width="24" height="7" fill={configs.skin} />
+              <rect x="22" y="15" width="20" height="3" fill={configs.skin} />
+              <rect x="25" y="17" width="9" height="2" fill="#F6D8BE" opacity="0.7" />
+            </>
+          )}
           <rect x="19" y="21" width="26" height="25" fill={configs.skinShade} />
           <rect x="20" y="22" width="24" height="23" fill={configs.skin} />
 
-          {/* Hair bangs / beanie / hat / headband */}
-          {configs.beanie ? (
+          {/* Hair bangs / beanie / hat / headband / balding crown */}
+          {configs.balding ? (
+            <>
+              <rect x="17" y="22" width="3" height="10" fill={configs.hair} />
+              <rect x="44" y="22" width="3" height="10" fill={configs.hair} />
+            </>
+          ) : configs.beanie ? (
             <>
               <rect x="16" y="10" width="32" height="10" fill="#A65238" />
               <rect x="15" y="17" width="34" height="4" fill="#C46B4D" />

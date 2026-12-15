@@ -47,7 +47,8 @@ export type NpcId =
   | 'taina_moreira'
   | 'rildo_fernandes'
   | 'samuel_fernandes'
-  | 'matheus_henrique';
+  | 'matheus_henrique'
+  | 'heitor';
 
 export type ReputationKind = 'benefactor' | 'tycoon';
 export type CivicProfile = 'balanced' | 'benefactor' | 'tycoon';
@@ -901,6 +902,23 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
       en: 'Youngest son of Rildo and Nurse Josélia Fernandes. At age 7 he already dreams of becoming a doctor like his mom and Dr. Zenon Arquimedes—always talking about stethoscopes, bandages, and checkups!',
     },
   },
+  heitor: {
+    id: 'heitor',
+    gender: 'male',
+    romanceEligible: false,
+    churchAffiliation: 'none',
+    ageGroup: 'adult',
+    names: { 'pt-BR': 'Prof. Heitor', en: 'Prof. Heitor' },
+    roles: {
+      'pt-BR': 'Arqueólogo · Curador do Museu de Cinzaverde',
+      en: 'Archaeologist · Curator of Cinzaverde Museum',
+    },
+    bio: {
+      'pt-BR':
+        'Arqueólogo apaixonado pela história pré-bruma do Vale de Cinzaverde. Passa os dias catalogando fósseis, relíquias ancestrais e os registros deixados por Alistair Vane no Museu da Praça.',
+      en: 'An archaeologist devoted to the pre-Mist history of Cinzaverde Valley. He spends his days cataloging fossils, ancestral relics, and Alistair Vane’s records inside the Square Museum.',
+    },
+  },
 };
 
 export interface FamilyBedroomMeta {
@@ -1194,6 +1212,7 @@ export function evaluateGiftPreference(
     rildo_fernandes: ['food_mist_coffee', 'food_clara_bread', 'proc_artisan_cheese'],
     samuel_fernandes: ['food_maca_mel', 'food_torta_frutas', 'crop_wall_strawberry'],
     matheus_henrique: ['forage_apple', 'food_maca_mel', 'flower_lavanda_cinza'],
+    heitor: ['relic_fossil_bruma', 'clandestine_relic', 'marble_block', 'food_cha_bruma'],
   };
 
   // Maria Helena comic quirk: reacts poorly to anything watery/bath-like/slippery!
@@ -1270,6 +1289,7 @@ function createZeroNpcRecord<T>(value: T): Record<NpcId, T> {
     rildo_fernandes: value,
     samuel_fernandes: value,
     matheus_henrique: value,
+    heitor: value,
   };
 }
 
