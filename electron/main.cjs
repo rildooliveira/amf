@@ -151,6 +151,22 @@ function isAllowedGameUrl(rawUrl) {
   }
 }
 
+function resolveAppIcon() {
+  const icoPath = path.join(__dirname, '../build/icon.ico');
+  const pngPath = path.join(__dirname, '../build/icon.png');
+  const asarMarker = `${path.sep}app.asar${path.sep}`;
+
+  for (const candidate of [icoPath, pngPath]) {
+    if (candidate.includes(asarMarker)) {
+      const unpacked = candidate.replace(asarMarker, `${path.sep}app.asar.unpacked${path.sep}`);
+      if (fs.existsSync(unpacked)) return unpacked;
+    }
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  return icoPath;
+}
+
 function createMainWindow() {
   if (gameLaunched && mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.focus();
@@ -165,6 +181,7 @@ function createMainWindow() {
     minWidth: 960,
     minHeight: 540,
     title: 'Aventura Mágica na Fazenda',
+    icon: resolveAppIcon(),
     backgroundColor: '#0e1116',
     autoHideMenuBar: true,
     show: false,
@@ -233,6 +250,7 @@ function createSplashAndCheckUpdates() {
   splashWindow = new BrowserWindow({
     width: 420,
     height: 245,
+    icon: resolveAppIcon(),
     frame: false,
     resizable: false,
     movable: true,

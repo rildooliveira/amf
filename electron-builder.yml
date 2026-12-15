@@ -5,16 +5,20 @@ directories:
 files:
   - dist/**/*
   - electron/**/*
+  - build/**/*
   - package.json
 asar: true
 asarUnpack:
   - dist/assets/**
+  - build/**
+generateUpdatesFilesForAllChannels: true
 publish:
   - provider: github
     owner: rildooliveira
     repo: amf-releases
     releaseType: release
 win:
+  icon: build/icon.ico
   target:
     - nsis
 nsis:
@@ -22,3 +26,6 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   differentialPackage: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
