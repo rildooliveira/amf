@@ -130,6 +130,28 @@
         100% { left: 100%; }
       }
 
+      .error-box {
+        display: none;
+        padding: 6px 9px;
+        background: rgba(138, 34, 34, 0.24);
+        border: 1px solid rgba(232, 106, 98, 0.65);
+        color: #f6c2bc;
+        font-size: 10.5px;
+        line-height: 1.35;
+        word-break: break-word;
+        max-height: 46px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .error-box.visible {
+        display: block;
+      }
+
+      .bar-fill.error {
+        background: linear-gradient(90deg, #8a2222 0%, #d9534f 100%);
+      }
+
       .actions {
         display: none;
         gap: 10px;
@@ -149,6 +171,11 @@
         cursor: pointer;
         border: 1px solid #d9b45b;
         transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+      }
+
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
       }
 
       button:active {
@@ -211,6 +238,8 @@
           <div class="bar-fill indeterminate" id="barFill"></div>
         </div>
 
+        <div class="error-box" id="errorBox" role="alert"></div>
+
         <div class="actions" id="updateActions">
           <button type="button" class="btn-primary" id="btnUpdateNow">
             Atualizar agora
@@ -232,12 +261,14 @@
       const statusEn = document.getElementById('statusEn');
       const pctText = document.getElementById('pctText');
       const barFill = document.getElementById('barFill');
+      const errorBox = document.getElementById('errorBox');
       const versionLine = document.getElementById('versionLine');
       const updateActions = document.getElementById('updateActions');
       const btnUpdateNow = document.getElementById('btnUpdateNow');
       const btnContinue = document.getElementById('btnContinue');
 
       let promptVisible = false;
+      let canRetryUpdate = false;
 
       if (window.amfUpdater) {
         window.amfUpdater.getVersion().then((ver) => {
@@ -252,47 +283,88 @@
 
         window.amfUpdater.onUpdateAvailable((info) => {
           promptVisible = true;
+          canRetryUpdate = true;
           const nextVer = info.version ? `v${info.version}` : 'nova versão';
           statusPt.textContent = `Nova atualização disponível (${nextVer})`;
           statusEn.textContent = `New update available (${nextVer}) — Update now or continue`;
           pctText.textContent = '';
-          barFill.classList.remove('indeterminate');
+          errorBox.textContent = '';
+          errorBox.classList.remove('visible');
+          barFill.classList.remove('indeterminate', 'error');
           barFill.style.width = '100%';
+          btnUpdateNow.style.display = '';
+          btnUpdateNow.disabled = false;
+          btnUpdateNow.textContent = 'Atualizar agora';
+          btnContinue.disabled = false;
           updateActions.classList.add('visible');
         });
 
         window.amfUpdater.onProgress((p) => {
           const pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
           promptVisible = false;
+          errorBox.textContent = '';
+          errorBox.classList.remove('visible');
           updateActions.classList.remove('visible');
-          barFill.classList.remove('indeterminate');
+          barFill.classList.remove('indeterminate', 'error');
           barFill.style.width = `${pct}%`;
-          statusPt.textContent = `Baixando atualização: ${pct}%`;
-          statusEn.textContent = `Downloading update: ${pct}%`;
+          statusPt.textContent = `Baixando atualização... ${pct}%`;
+          statusEn.textContent = `Downloading update... ${pct}%`;
           pctText.textContent = `${pct}%`;
         });
 
         window.amfUpdater.onDownloaded((info) => {
-          barFill.classList.remove('indeterminate');
+          promptVisible = false;
+          errorBox.textContent = '';
+          errorBox.classList.remove('visible');
+          updateActions.classList.remove('visible');
+          barFill.classList.remove('indeterminate', 'error');
           barFill.style.width = '100%';
           pctText.textContent = '100%';
-          statusPt.textContent = (info && info.pt) || 'Atualização concluída! Reiniciando...';
-          statusEn.textContent = (info && info.en) || 'Update downloaded! Restarting...';
+          statusPt.textContent = (info && info.pt) || 'Atualização concluída! Instalando...';
+          statusEn.textContent = (info && info.en) || 'Update downloaded! Installing...';
+        });
+
+        window.amfUpdater.onError((info) => {
+          promptVisible = true;
+          canRetryUpdate = Boolean(info && info.canRetry);
+          statusPt.textContent = (info && info.pt) || 'Falha na atualização';
+          statusEn.textContent = (info && info.en) || 'Update failed — you can continue without updating';
+          pctText.textContent = '';
+          barFill.classList.remove('indeterminate');
+          barFill.classList.add('error');
+          barFill.style.width = '100%';
+          errorBox.textContent = (info && info.message) || 'Erro desconhecido ao baixar a atualização.';
+          errorBox.classList.add('visible');
+          if (canRetryUpdate) {
+            btnUpdateNow.style.display = '';
+            btnUpdateNow.disabled = false;
+            btnUpdateNow.textContent = 'Tentar novamente';
+          } else {
+            btnUpdateNow.style.display = 'none';
+          }
+          btnContinue.disabled = false;
+          updateActions.classList.add('visible');
         });
 
         btnUpdateNow.addEventListener('click', () => {
           promptVisible = false;
+          btnUpdateNow.disabled = true;
+          errorBox.textContent = '';
+          errorBox.classList.remove('visible');
           updateActions.classList.remove('visible');
-          barFill.classList.remove('indeterminate');
+          barFill.classList.remove('indeterminate', 'error');
           barFill.style.width = '0%';
           pctText.textContent = '0%';
-          statusPt.textContent = 'Baixando atualização: 0%';
-          statusEn.textContent = 'Downloading update: 0%';
+          statusPt.textContent = 'Baixando atualização... 0%';
+          statusEn.textContent = 'Downloading update... 0%';
           window.amfUpdater.startDownload();
         });
 
         btnContinue.addEventListener('click', () => {
           promptVisible = false;
+          btnContinue.disabled = true;
+          btnUpdateNow.disabled = true;
+          errorBox.classList.remove('visible');
           updateActions.classList.remove('visible');
           statusPt.textContent = 'Abrindo jogo...';
           statusEn.textContent = 'Launching game...';
@@ -301,9 +373,9 @@
 
         window.addEventListener('keydown', (ev) => {
           if (!promptVisible) return;
-          if (ev.key === 'Enter') {
+          if (ev.key === 'Enter' && canRetryUpdate && !btnUpdateNow.disabled) {
             btnUpdateNow.click();
-          } else if (ev.key === 'Escape') {
+          } else if (ev.key === 'Escape' && !btnContinue.disabled) {
             btnContinue.click();
           }
         });

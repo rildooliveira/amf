@@ -26,4 +26,9 @@ contextBridge.exposeInMainWorld('amfUpdater', {
     ipcRenderer.on('updater:downloaded', handler);
     return () => ipcRenderer.removeListener('updater:downloaded', handler);
   },
+  onError: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('updater:error', handler);
+    return () => ipcRenderer.removeListener('updater:error', handler);
+  },
 });

@@ -246,10 +246,16 @@ function createMainWindow() {
   }
 }
 
+function formatUpdaterError(err) {
+  const raw = err && err.message ? String(err.message) : String(err || 'Erro desconhecido');
+  const firstLine = raw.split(/\r?\n/)[0].trim();
+  return firstLine.length > 180 ? `${firstLine.slice(0, 177)}...` : firstLine;
+}
+
 function createSplashAndCheckUpdates() {
   splashWindow = new BrowserWindow({
-    width: 420,
-    height: 245,
+    width: 440,
+    height: 280,
     icon: resolveAppIcon(),
     frame: false,
     resizable: false,
@@ -290,6 +296,27 @@ function createSplashAndCheckUpdates() {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
 
+  let updateAvailableFound = false;
+  let errorShownForCurrentAttempt = false;
+
+  const notifySplashError = (err) => {
+    clearCheckTimeout();
+    downloadStarted = false;
+    updatePromptActive = true;
+    if (gameLaunched) return;
+    if (errorShownForCurrentAttempt) return;
+    errorShownForCurrentAttempt = true;
+
+    const message = formatUpdaterError(err);
+    sendToSplash('updater:error', {
+      pt: 'Falha na atualização',
+      en: 'Update failed',
+      message,
+      canRetry: updateAvailableFound,
+      version: app.getVersion(),
+    });
+  };
+
   autoUpdater.on('checking-for-update', () => {
     sendToSplash('updater:status', {
       pt: 'Verificando atualizações...',
@@ -300,7 +327,9 @@ function createSplashAndCheckUpdates() {
 
   autoUpdater.on('update-available', (info) => {
     clearCheckTimeout();
+    updateAvailableFound = true;
     updatePromptActive = true;
+    errorShownForCurrentAttempt = false;
     sendToSplash('updater:available', {
       version: info && info.version ? info.version : '',
       currentVersion: app.getVersion(),
@@ -328,62 +357,56 @@ function createSplashAndCheckUpdates() {
   });
 
   autoUpdater.on('update-downloaded', () => {
+    clearCheckTimeout();
     sendToSplash('updater:downloaded', {
-      pt: 'Atualização pronta! Reiniciando...',
-      en: 'Update ready! Restarting...',
+      pt: 'Atualização pronta! Instalando e reiniciando...',
+      en: 'Update ready! Installing and restarting...',
     });
-    setTimeout(() => {
-      autoUpdater.quitAndInstall(true, true);
-    }, 500);
+    setImmediate(() => {
+      autoUpdater.quitAndInstall(false, true);
+    });
   });
 
-  autoUpdater.on('error', () => {
-    clearCheckTimeout();
-    if (!gameLaunched) {
-      sendToSplash('updater:status', {
-        pt: 'Modo offline — iniciando jogo...',
-        en: 'Offline mode — launching game...',
-        version: app.getVersion(),
-      });
-      setTimeout(() => createMainWindow(), 300);
-    }
+  autoUpdater.on('error', (err) => {
+    notifySplashError(err);
   });
 
   ipcMain.handle('updater:get-version', () => app.getVersion());
 
   ipcMain.on('updater:download-now', () => {
-    if (!updatePromptActive || downloadStarted) return;
+    if (downloadStarted || gameLaunched) return;
+    clearCheckTimeout();
     updatePromptActive = false;
     downloadStarted = true;
-    sendToSplash('updater:status', {
-      pt: 'Baixando atualização: 0%',
-      en: 'Downloading update: 0%',
-      version: app.getVersion(),
+    errorShownForCurrentAttempt = false;
+    sendToSplash('updater:progress', {
+      percent: 0,
+      transferred: 0,
+      total: 0,
+      bytesPerSecond: 0,
     });
-    autoUpdater.downloadUpdate().catch(() => {
-      downloadStarted = false;
-      createMainWindow();
+    autoUpdater.downloadUpdate().catch((err) => {
+      notifySplashError(err);
     });
   });
 
   ipcMain.on('updater:continue-without-update', () => {
-    if (downloadStarted) return;
+    clearCheckTimeout();
+    downloadStarted = false;
     updatePromptActive = false;
     createMainWindow();
   });
 
-  // Maximum 3.5s timeout if offline or GitHub unreachable
+  // Maximum 3.5s timeout if offline or GitHub unreachable during initial check
   checkTimeoutHandle = setTimeout(() => {
-    if (!updatePromptActive && !gameLaunched) {
+    if (!updatePromptActive && !downloadStarted && !gameLaunched) {
       createMainWindow();
     }
   }, CHECK_TIMEOUT_MS);
 
   splashWindow.webContents.once('did-finish-load', () => {
-    autoUpdater.checkForUpdates().catch(() => {
-      if (!updatePromptActive && !gameLaunched) {
-        createMainWindow();
-      }
+    autoUpdater.checkForUpdates().catch((err) => {
+      notifySplashError(err);
     });
   });
 }

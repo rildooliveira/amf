@@ -19,6 +19,7 @@ publish:
     releaseType: release
 win:
   icon: build/icon.ico
+  artifactName: "Aventura-Magica-na-Fazenda-Setup-${version}.${ext}"
   target:
     - nsis
 nsis:
@@ -26,6 +27,7 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   differentialPackage: true
+  artifactName: "Aventura-Magica-na-Fazenda-Setup-${version}.${ext}"
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico
