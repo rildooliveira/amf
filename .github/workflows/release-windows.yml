@@ -29,9 +29,18 @@ jobs:
       - name: Aplicar versão escolhida
         run: npm version ${{ github.event.inputs.version }} --no-git-tag-version --allow-same-version
 
-      - name: Compilar Web + Gerar e Publicar .exe
+      - name: Compilar Web e Gerar Instalador .exe
+        run: |
+          npm run build
+          npx electron-builder --win --x64 --publish never
+
+      - name: Publicar Release em amf-releases
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          npm run build
-          npx electron-builder --win --publish always --config.publish.provider=github --config.publish.owner=rildooliveira --config.publish.repo=amf-releases
+          $ver = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = "v$ver"
+          gh release delete $tag --repo rildooliveira/amf-releases --yes 2>$null
+          $files = Get-ChildItem release\*.exe, release\*.blockmap, release\latest.yml | ForEach-Object { $_.FullName }
+          gh release create $tag @files --repo rildooliveira/amf-releases --target main --title "$ver" --notes "Versão $ver"
