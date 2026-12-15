@@ -6,7 +6,7 @@ on:
       version:
         description: 'Versão da release (ex: 0.9.0)'
         required: true
-        default: '0.9.0'
+        default: '0.9.4'
 
 permissions:
   contents: write
