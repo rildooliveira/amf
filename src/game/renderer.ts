@@ -135,6 +135,26 @@ export class Renderer {
     huffSteam: boolean;
   } | null = null;
 
+  // Performance caches (eliminates per-frame createPattern, createRadialGradient, ctx.clip, and ctx.filter bottlenecks)
+  private glowSpriteCache: Map<string, HTMLCanvasElement> = new Map();
+  private tintedToolCache: Map<string, HTMLCanvasElement> = new Map();
+  private seaMaskCanvas: HTMLCanvasElement | null = null;
+  private seaMaskMapKey = '';
+  private seaLayerCanvas: HTMLCanvasElement | null = null;
+  private seaLayerCtx: CanvasRenderingContext2D | null = null;
+  private seaPattern: CanvasPattern | null = null;
+  private seaPatternImg: HTMLImageElement | null = null;
+  private seaDepthGrad: CanvasGradient | null = null;
+  private seaDepthGradKey = '';
+  private riverMaskCanvas: HTMLCanvasElement | null = null;
+  private riverMaskMapKey = '';
+  private riverLayerCanvas: HTMLCanvasElement | null = null;
+  private riverLayerCtx: CanvasRenderingContext2D | null = null;
+  private riverPattern: CanvasPattern | null = null;
+  private riverPatternImg: HTMLImageElement | null = null;
+  private vignetteGrad: CanvasGradient | null = null;
+  private vignetteGradKey = '';
+
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
     this.assets = assets;
@@ -175,18 +195,117 @@ export class Renderer {
   }
 
   /**
+   * Returns a cached 128x128 offscreen radial glow sprite for the given RGB color & falloff.
+   * Baked once per color and reused at 60 FPS with a single GPU-accelerated drawImage().
+   */
+  private getGlowSprite(rgbKey: string, midAlpha = 0.42): HTMLCanvasElement {
+    const cacheKey = `${rgbKey}|${midAlpha}`;
+    const existing = this.glowSpriteCache.get(cacheKey);
+    if (existing) return existing;
+
+    const size = 128;
+    const half = size * 0.5;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    if (octx) {
+      const grad = octx.createRadialGradient(half, half, 4, half, half, half);
+      grad.addColorStop(0, `rgba(${rgbKey}, 1)`);
+      grad.addColorStop(0.52, `rgba(${rgbKey}, ${midAlpha})`);
+      grad.addColorStop(1, `rgba(${rgbKey}, 0)`);
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, size, size);
+    }
+    this.glowSpriteCache.set(cacheKey, off);
+    return off;
+  }
+
+  private drawCachedGlow(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    radius: number,
+    rgbKey: string,
+    alpha: number,
+    midAlpha = 0.42
+  ): void {
+    if (alpha <= 0.004 || radius <= 0.5) return;
+    const sprite = this.getGlowSprite(rgbKey, midAlpha);
+    const prevAlpha = ctx.globalAlpha;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.globalAlpha = Math.max(0, Math.min(1, prevAlpha * alpha));
+    ctx.imageSmoothingEnabled = true;
+    const d = Math.round(radius * 2);
+    ctx.drawImage(sprite, Math.round(cx - radius), Math.round(cy - radius), d, d);
+    ctx.globalAlpha = prevAlpha;
+    ctx.imageSmoothingEnabled = prevSmooth;
+  }
+
+  private drawCachedGlowRect(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rgbKey: string,
+    alpha: number,
+    midAlpha = 0.45
+  ): void {
+    if (alpha <= 0.004 || w <= 1 || h <= 1) return;
+    const sprite = this.getGlowSprite(rgbKey, midAlpha);
+    const prevAlpha = ctx.globalAlpha;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.globalAlpha = Math.max(0, Math.min(1, prevAlpha * alpha));
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(sprite, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    ctx.globalAlpha = prevAlpha;
+    ctx.imageSmoothingEnabled = prevSmooth;
+  }
+
+  /**
+   * Pre-bakes a tinted tool/weapon sprite once into an offscreen canvas cache so the 60 FPS
+   * render loop never invokes software-rasterized ctx.filter.
+   */
+  private getCachedTintedTool(
+    assetKey: string,
+    img: HTMLImageElement,
+    filterCss: string
+  ): HTMLImageElement | HTMLCanvasElement {
+    if (!filterCss || filterCss === 'none') return img;
+    const cacheKey = `${assetKey}|${filterCss}`;
+    const cached = this.tintedToolCache.get(cacheKey);
+    if (cached) return cached;
+
+    const w = Math.max(1, img.naturalWidth);
+    const h = Math.max(1, img.naturalHeight);
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext('2d');
+    if (octx) {
+      octx.imageSmoothingEnabled = false;
+      octx.filter = filterCss;
+      octx.drawImage(img, 0, 0, w, h);
+      octx.filter = 'none';
+    }
+    this.tintedToolCache.set(cacheKey, off);
+    return off;
+  }
+
+  /**
    * True Widescreen Viewport: fills 100% of the monitor/window maintaining exact 1:1 square pixels
    * with ZERO stretching or distortion, expanding horizontal FOV naturally on wide & ultrawide screens.
    */
   public resizeViewport(cssW: number, cssH: number): void {
     const safeCssW = Math.max(320, Math.round(cssW));
     const safeCssH = Math.max(200, Math.round(cssH));
-    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    // Cap DPR at 1.5 and backing resolution at 2560x1440 to prevent wasteful 4K pixel-art over-rendering
+    const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
     let targetW = Math.round(safeCssW * dpr);
     let targetH = Math.round(safeCssH * dpr);
-    // Cap backing resolution cleanly at 4K UHD while preserving exact aspect ratio for locked 60 FPS
-    const maxW = 3840;
-    const maxH = 2160;
+    const maxW = 2560;
+    const maxH = 1440;
     if (targetW > maxW || targetH > maxH) {
       const clampRatio = Math.min(maxW / targetW, maxH / targetH);
       targetW = Math.max(640, Math.round(targetW * clampRatio));
@@ -2411,72 +2530,105 @@ export class Renderer {
     }
 
     if (waterCells.length > 0) {
-      // 1. Continuous world-coordinate CanvasPattern fill (North -> South current) with ZERO grid seams!
-      ctx.save();
-      ctx.beginPath();
-      for (const cell of waterCells) {
-        ctx.rect(cell.x, cell.y, T, T);
-      }
-      ctx.clip();
-
-      if (waterImg && waterImg.naturalWidth > 0) {
-        const pattern = ctx.createPattern(waterImg, 'repeat');
-        if (pattern) {
-          const texScale = 0.5; // crisp 64x64 world pattern repeat across tiles with zero seams
-          const driftY = (time * (isSwamp ? 16 : 26)) % (waterImg.naturalHeight * texScale);
-          const swayX = Math.sin(time * 0.8) * 3.5;
-          ctx.imageSmoothingEnabled = true;
-          ctx.translate(swayX, driftY);
-          ctx.scale(texScale, texScale);
-          ctx.fillStyle = pattern;
-          const pad = 128;
-          ctx.fillRect(
-            (this.camX - pad - swayX) / texScale,
-            (this.camY - pad - driftY) / texScale,
-            (this.viewW + pad * 2) / texScale,
-            (this.viewH + pad * 2) / texScale
-          );
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
+      // 1. Offscreen masked river water (ZERO per-frame ctx.clip() & cached CanvasPattern!)
+      const riverKey = `${map.id}:${map.width}x${map.height}`;
+      if (!this.riverMaskCanvas || this.riverMaskMapKey !== riverKey) {
+        const mask = document.createElement('canvas');
+        mask.width = Math.max(1, map.width);
+        mask.height = Math.max(1, map.height);
+        const mCtx = mask.getContext('2d');
+        if (mCtx) {
+          mCtx.fillStyle = '#FFFFFF';
+          for (let r = 0; r < map.rows; r++) {
+            if (isBeach && r >= 14) continue;
+            for (let c = 0; c < map.cols; c++) {
+              if (isBeach && c < 41) continue;
+              if (map.tiles[r]?.[c] === TileType.Water) {
+                mCtx.fillRect(c * T, r * T, T, T);
+              }
+            }
+          }
         }
+        this.riverMaskCanvas = mask;
+        this.riverMaskMapKey = riverKey;
       }
 
-      // Restore world camera transform is preserved automatically on ctx.restore()
-      ctx.restore();
+      const drawX = Math.max(0, Math.floor(this.camX));
+      const drawY = Math.max(0, Math.floor(this.camY));
+      const drawW = Math.min(map.width, Math.ceil(this.camX + this.viewW)) - drawX;
+      const drawH = Math.min(map.height, Math.ceil(this.camY + this.viewH)) - drawY;
 
-      // Subtle dynamic shimmer streaks + swamp moss tint inside the clipped water body
-      ctx.save();
-      ctx.beginPath();
-      for (const cell of waterCells) {
-        ctx.rect(cell.x, cell.y, T, T);
-      }
-      ctx.clip();
-
-      if (isSwamp) {
-        ctx.fillStyle = 'rgba(22, 68, 50, 0.24)';
-        ctx.fillRect(this.camX - 16, this.camY - 16, this.viewW + 32, this.viewH + 32);
-      }
-
-      // Soft organic animated specular current glints (world-space continuous, no tile grid!)
-      const glintColor = isSwamp ? 'rgba(176, 245, 206, 0.22)' : 'rgba(232, 248, 252, 0.26)';
-      ctx.fillStyle = glintColor;
-      const speed = isSwamp ? 16 : 26;
-      for (let i = 0; i < 24; i++) {
-        const gx = ((i * 89 + 37) % Math.max(64, map.width));
-        const gy = ((i * 71 + time * speed) % Math.max(64, map.height));
+      if (drawW > 0 && drawH > 0) {
         if (
-          gx < this.camX - 24 ||
-          gx > this.camX + this.viewW + 24 ||
-          gy < this.camY - 24 ||
-          gy > this.camY + this.viewH + 24
+          !this.riverLayerCanvas ||
+          this.riverLayerCanvas.width < drawW ||
+          this.riverLayerCanvas.height < drawH
         ) {
-          continue;
+          const layer = document.createElement('canvas');
+          layer.width = Math.max(drawW, Math.ceil(this.viewW) + 4);
+          layer.height = Math.max(drawH, Math.ceil(this.viewH) + 4);
+          this.riverLayerCanvas = layer;
+          this.riverLayerCtx = layer.getContext('2d');
         }
-        const waveW = 5 + Math.sin(time * 2.3 + i) * 2.5;
-        ctx.beginPath();
-        ctx.ellipse(gx, gy, waveW, 1.4, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const rlCtx = this.riverLayerCtx;
+        if (rlCtx && this.riverLayerCanvas) {
+          rlCtx.save();
+          rlCtx.globalCompositeOperation = 'source-over';
+          rlCtx.clearRect(0, 0, drawW, drawH);
+
+          if (waterImg && waterImg.naturalWidth > 0) {
+            if (this.riverPatternImg !== waterImg || !this.riverPattern) {
+              this.riverPattern = rlCtx.createPattern(waterImg, 'repeat');
+              this.riverPatternImg = waterImg;
+            }
+            if (this.riverPattern) {
+              const texScale = 0.5;
+              const driftY = (time * (isSwamp ? 16 : 26)) % (waterImg.naturalHeight * texScale);
+              const swayX = Math.sin(time * 0.8) * 3.5;
+              rlCtx.save();
+              rlCtx.imageSmoothingEnabled = true;
+              rlCtx.translate(swayX - drawX, driftY - drawY);
+              rlCtx.scale(texScale, texScale);
+              rlCtx.fillStyle = this.riverPattern;
+              const pad = 64;
+              rlCtx.fillRect(
+                (drawX - pad - swayX) / texScale,
+                (drawY - pad - driftY) / texScale,
+                (drawW + pad * 2) / texScale,
+                (drawH + pad * 2) / texScale
+              );
+              rlCtx.restore();
+            }
+          }
+
+          if (isSwamp) {
+            rlCtx.fillStyle = 'rgba(22, 68, 50, 0.24)';
+            rlCtx.fillRect(0, 0, drawW, drawH);
+          }
+
+          // Soft organic animated specular current glints (world-space continuous, no tile grid!)
+          rlCtx.fillStyle = isSwamp ? 'rgba(176, 245, 206, 0.22)' : 'rgba(232, 248, 252, 0.26)';
+          const speed = isSwamp ? 16 : 26;
+          for (let i = 0; i < 24; i++) {
+            const gx = (i * 89 + 37) % Math.max(64, map.width);
+            const gy = (i * 71 + time * speed) % Math.max(64, map.height);
+            if (gx < drawX - 16 || gx > drawX + drawW + 16 || gy < drawY - 16 || gy > drawY + drawH + 16) {
+              continue;
+            }
+            const waveW = 5 + Math.sin(time * 2.3 + i) * 2.5;
+            rlCtx.beginPath();
+            rlCtx.ellipse(gx - drawX, gy - drawY, waveW, 1.4, 0, 0, Math.PI * 2);
+            rlCtx.fill();
+          }
+
+          // Mask to exact river water shape in a single composite pass
+          rlCtx.globalCompositeOperation = 'destination-in';
+          rlCtx.drawImage(this.riverMaskCanvas, drawX, drawY, drawW, drawH, 0, 0, drawW, drawH);
+          rlCtx.restore();
+
+          ctx.drawImage(this.riverLayerCanvas, 0, 0, drawW, drawH, drawX, drawY, drawW, drawH);
+        }
       }
-      ctx.restore();
 
       // 2. Smooth HD Riverbanks (organic northern grass lip + vertical east/west riverbanks with zero 90° clipping)
       for (const cell of waterCells) {
@@ -5830,23 +5982,18 @@ export class Renderer {
     ctx.ellipse(cx, y + 36, 12, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Warm amber (or spectral emerald) radial lantern halo with gentle flame flicker
+    // Warm amber (or spectral emerald) radial lantern halo with gentle flame flicker (cached glow sprite)
     if (lit) {
       const flicker = 0.78 + 0.22 * Math.sin(time * 5.2 + x * 0.13 + y * 0.07);
-      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 28);
-      if (isRune) {
-        grad.addColorStop(0, `rgba(166, 255, 224, ${(0.52 * flicker).toFixed(2)})`);
-        grad.addColorStop(0.55, `rgba(63, 224, 160, ${(0.22 * flicker).toFixed(2)})`);
-        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-      } else {
-        grad.addColorStop(0, `rgba(255, 232, 152, ${(0.56 * flicker).toFixed(2)})`);
-        grad.addColorStop(0.55, `rgba(232, 168, 73, ${(0.24 * flicker).toFixed(2)})`);
-        grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
-      }
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 28, 0, Math.PI * 2);
-      ctx.fill();
+      this.drawCachedGlow(
+        ctx,
+        cx,
+        cy,
+        28,
+        isRune ? '63,224,160' : '255,222,128',
+        (isRune ? 0.52 : 0.56) * flicker,
+        0.42
+      );
     }
 
     if (lanternImg && lanternImg.naturalWidth > 0) {
@@ -6014,13 +6161,7 @@ export class Renderer {
     if (lampImg && lampImg.naturalWidth > 0) {
       if (lit) {
         const pulse = 0.24 + 0.08 * Math.sin(time * 4.2 + x * 0.1);
-        const grad = ctx.createRadialGradient(x + 16, y + 10, 2, x + 16, y + 10, 28);
-        grad.addColorStop(0, `rgba(255, 224, 130, ${(pulse * 2.25).toFixed(2)})`);
-        grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(x + 16, y + 10, 28, 0, Math.PI * 2);
-        ctx.fill();
+        this.drawCachedGlow(ctx, x + 16, y + 10, 28, '255,224,130', pulse * 2.25, 0.42);
       }
 
       AssetManager.drawCrisp(
@@ -8663,7 +8804,7 @@ export class Renderer {
         ctx.save();
         ctx.translate(cx, cy);
         if (flipX === -1) ctx.scale(-1, 1);
-        if (dir === 'north') ctx.filter = 'brightness(0.88)';
+        if (dir === 'north') ctx.globalAlpha = 0.9;
         AssetManager.drawCrisp(
           ctx,
           hatImg,
@@ -8686,13 +8827,7 @@ export class Renderer {
       if (accDef.accessoryKind === 'emerald_aura' || accDef.accessoryKind === 'emerald_shadow_amulet') {
         const pulse = 0.45 + 0.35 * Math.sin(time * 3.8);
         ctx.save();
-        const grad = ctx.createRadialGradient(footX, footY - 22, 4, footX, footY - 22, 28);
-        grad.addColorStop(0, `rgba(63, 224, 160, ${(0.3 * pulse).toFixed(2)})`);
-        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(footX, footY - 22, 28, 0, Math.PI * 2);
-        ctx.fill();
+        this.drawCachedGlow(ctx, footX, footY - 22, 28, '63,224,160', 0.3 * pulse, 0.42);
         ctx.fillStyle = `rgba(180, 255, 225, ${(0.88 * pulse).toFixed(2)})`;
         const orbitX = Math.round(footX + Math.cos(time * 2.8) * 16);
         const orbitY = Math.round(footY - 24 + Math.sin(time * 2.8) * 6);
@@ -8795,13 +8930,7 @@ export class Renderer {
           : '#F2C94C';
         const pulse = 0.55 + 0.4 * Math.sin(time * 4.4);
         if (isEmeraldShadow) {
-          const glow = ctx.createRadialGradient(footX, torsoY + 3, 1, footX, torsoY + 3, 16);
-          glow.addColorStop(0, `rgba(63, 224, 160, ${(0.42 * pulse).toFixed(2)})`);
-          glow.addColorStop(1, 'rgba(63, 224, 160, 0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(footX, torsoY + 3, 16, 0, Math.PI * 2);
-          ctx.fill();
+          this.drawCachedGlow(ctx, footX, torsoY + 3, 16, '63,224,160', 0.42 * pulse, 0.42);
         }
         ctx.fillStyle = amColor;
         ctx.globalAlpha = pulse;
@@ -9041,14 +9170,14 @@ export class Renderer {
       rot = 0.22;
     }
 
+    const toolDrawable = this.getCachedTintedTool(key, img, filter);
     ctx.save();
     ctx.translate(Math.round(hx), Math.round(hy));
     if (flipX === -1) ctx.scale(-1, 1);
     ctx.rotate(rot);
-    if (filter !== 'none') ctx.filter = filter;
     AssetManager.drawCrisp(
       ctx,
-      img,
+      toolDrawable,
       0,
       0,
       img.naturalWidth,
@@ -9257,12 +9386,10 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Draw real tool PNG anchored at handle grip (bottom-left of icon)
-    if (materialFilter !== 'none') {
-      ctx.filter = materialFilter;
-    }
+    // Draw real tool PNG anchored at handle grip (bottom-left of icon) using cached tinted sprite
+    const toolDrawable = this.getCachedTintedTool(resolvedKey, img, materialFilter);
     ctx.drawImage(
-      img,
+      toolDrawable,
       0,
       0,
       img.naturalWidth,
@@ -9272,7 +9399,6 @@ export class Renderer {
       toolSize,
       toolSize
     );
-    ctx.filter = 'none';
 
     // Animated water stream droplets pouring directly from watering can spout
     if (tool === 'watering_can' && p > 0.15 && p < 0.88) {
@@ -9301,14 +9427,8 @@ export class Renderer {
     const glowPulse = 0.78 + 0.22 * Math.sin(time * 4.2);
     const flicker = Math.sin(time * 7.2) > -0.2;
 
-    // Warm oscillating amber halo around the lantern
-    ctx.save();
-    const grad = ctx.createRadialGradient(lx + 3, ly + 4, 1, lx + 3, ly + 4, 13 * glowPulse);
-    grad.addColorStop(0, `rgba(255, 240, 184, ${(0.34 * glowPulse).toFixed(2)})`);
-    grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(lx - 11, ly - 10, 28, 28);
-    ctx.restore();
+    // Warm oscillating amber halo around the lantern (cached glow sprite)
+    this.drawCachedGlow(ctx, lx + 3, ly + 4, 13 * glowPulse, '255,232,164', 0.36 * glowPulse, 0.42);
 
     ctx.fillStyle = PALETTE.stoneDark;
     ctx.fillRect(lx, ly, 6, 8);
@@ -9588,20 +9708,19 @@ export class Renderer {
       lCtx.fillStyle = `rgba(${tintR}, ${tintG}, ${tintB}, ${darknessAlpha.toFixed(3)})`;
       lCtx.fillRect(0, 0, this.lightCanvas.width, this.lightCanvas.height);
 
-      // Carve soft light holes through twilight, night, or subterranean mines darkness
+      // Carve soft light holes through twilight, night, or subterranean mines darkness (cached sprite)
       if (minutes >= 17 * 60 || isMines) {
         lCtx.globalCompositeOperation = 'destination-out';
+        const cutoutSprite = this.getGlowSprite('0,0,0', 0.45);
+        lCtx.imageSmoothingEnabled = true;
         for (const sl of activeLights) {
-          const cutGrad = lCtx.createRadialGradient(sl.sx, sl.sy, 4, sl.sx, sl.sy, sl.radius);
           const punch = Math.min(0.92, 0.55 + 0.37 * nightBoost) * sl.intensity;
-          cutGrad.addColorStop(0, `rgba(0, 0, 0, ${punch.toFixed(3)})`);
-          cutGrad.addColorStop(0.55, `rgba(0, 0, 0, ${(punch * 0.45).toFixed(3)})`);
-          cutGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          lCtx.fillStyle = cutGrad;
-          lCtx.beginPath();
-          lCtx.arc(sl.sx, sl.sy, sl.radius, 0, Math.PI * 2);
-          lCtx.fill();
+          lCtx.globalAlpha = punch;
+          const d = Math.round(sl.radius * 2);
+          lCtx.drawImage(cutoutSprite, Math.round(sl.sx - sl.radius), Math.round(sl.sy - sl.radius), d, d);
         }
+        lCtx.globalAlpha = 1;
+        lCtx.imageSmoothingEnabled = false;
       }
     }
     lCtx.restore();
@@ -9611,29 +9730,24 @@ export class Renderer {
       ctx.drawImage(this.lightCanvas, 0, 0);
     }
 
-    // 3. Soft additive warm (#E8A849) & runic emerald (#3FE0A0) blooms
+    // 3. Soft additive warm (#E8A849) & runic emerald (#3FE0A0) blooms (cached glow sprites)
     const bloomStrength = minutes >= 17 * 60 ? 0.42 + 0.58 * nightBoost : 0.25;
+    const runeGlow = this.getGlowSprite('63,224,160', 0.38);
+    const warmGlow = this.getGlowSprite('232,168,73', 0.38);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = true;
     for (const sl of activeLights) {
-      const grad = ctx.createRadialGradient(sl.sx, sl.sy, 2, sl.sx, sl.sy, sl.radius);
       const a0 = (sl.color === 'rune' ? 0.36 : 0.3) * sl.intensity * bloomStrength;
-      const a1 = a0 * 0.38;
-      if (sl.color === 'rune') {
-        grad.addColorStop(0, `rgba(63, 224, 160, ${a0.toFixed(3)})`);
-        grad.addColorStop(0.5, `rgba(63, 224, 160, ${a1.toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-      } else {
-        grad.addColorStop(0, `rgba(232, 168, 73, ${a0.toFixed(3)})`);
-        grad.addColorStop(0.5, `rgba(232, 168, 73, ${a1.toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(232, 168, 73, 0)');
-      }
-      ctx.fillStyle = grad;
-      ctx.fillRect(
+      if (a0 <= 0.004) continue;
+      ctx.globalAlpha = Math.min(1, a0);
+      const d = Math.round(sl.radius * 2);
+      ctx.drawImage(
+        sl.color === 'rune' ? runeGlow : warmGlow,
         Math.round(sl.sx - sl.radius),
         Math.round(sl.sy - sl.radius),
-        Math.round(sl.radius * 2),
-        Math.round(sl.radius * 2)
+        d,
+        d
       );
     }
     ctx.restore();
@@ -9645,7 +9759,7 @@ export class Renderer {
     time: number,
     fogMultiplier: number
   ): void {
-    // Low drifting Cozy-Gothic fog (#5B587A) intensifying gently during twilight & night
+    // Low drifting Cozy-Gothic fog (#5B587A) using cached glow sprite (zero per-frame gradients)
     ctx.save();
     for (const band of this.fogBands) {
       const span = map.width + band.w;
@@ -9653,21 +9767,7 @@ export class Renderer {
       if (bx < -band.w) bx += span;
       const by = band.y + Math.sin(time * 0.45 + band.phase) * 5;
       const alpha = Math.min(0.46, band.alpha * fogMultiplier);
-
-      const grad = ctx.createRadialGradient(
-        bx + band.w * 0.5,
-        by + band.h * 0.5,
-        band.h * 0.12,
-        bx + band.w * 0.5,
-        by + band.h * 0.5,
-        band.w * 0.52
-      );
-      grad.addColorStop(0, `rgba(91, 88, 122, ${alpha.toFixed(3)})`);
-      grad.addColorStop(0.6, `rgba(91, 88, 122, ${(alpha * 0.45).toFixed(3)})`);
-      grad.addColorStop(1, 'rgba(91, 88, 122, 0)');
-
-      ctx.fillStyle = grad;
-      ctx.fillRect(Math.round(bx), Math.round(by), Math.round(band.w), Math.round(band.h));
+      this.drawCachedGlowRect(ctx, bx, by, band.w, band.h, '91,88,122', alpha, 0.45);
     }
     ctx.restore();
   }
@@ -9755,17 +9855,22 @@ export class Renderer {
   }
 
   private drawVignette(ctx: CanvasRenderingContext2D): void {
-    const grad = ctx.createRadialGradient(
-      this.viewW * 0.5,
-      this.viewH * 0.5,
-      this.viewH * 0.42,
-      this.viewW * 0.5,
-      this.viewH * 0.5,
-      this.viewW * 0.62
-    );
-    grad.addColorStop(0, 'rgba(27, 42, 56, 0)');
-    grad.addColorStop(1, 'rgba(27, 42, 56, 0.34)');
-    ctx.fillStyle = grad;
+    const key = `${this.viewW}x${this.viewH}`;
+    if (!this.vignetteGrad || this.vignetteGradKey !== key) {
+      const grad = ctx.createRadialGradient(
+        this.viewW * 0.5,
+        this.viewH * 0.5,
+        this.viewH * 0.42,
+        this.viewW * 0.5,
+        this.viewH * 0.5,
+        this.viewW * 0.62
+      );
+      grad.addColorStop(0, 'rgba(27, 42, 56, 0)');
+      grad.addColorStop(1, 'rgba(27, 42, 56, 0.34)');
+      this.vignetteGrad = grad;
+      this.vignetteGradKey = key;
+    }
+    ctx.fillStyle = this.vignetteGrad;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
   }
 
@@ -9845,82 +9950,145 @@ export class Renderer {
   ): void {
     const T = map.tileSize;
     const seaImg = this.assets.getImage('tileMarAgua');
+    const waterY0 = 14 * T;
+    const waterH = Math.max(1, map.height - waterY0);
     ctx.save();
 
-    // 0. Seamless World-Space Sea Water Pattern (mar_agua_ondas.png) across all ocean tiles (row >= 14) with ZERO grid seams!
-    const minC = Math.max(0, Math.floor(this.camX / T) - 1);
-    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + this.viewW) / T) + 1);
-    const minR = Math.max(14, Math.floor(this.camY / T) - 1);
-    const maxR = Math.min(map.rows - 1, Math.ceil((this.camY + this.viewH) / T) + 1);
-
-    if (minR <= maxR) {
-      ctx.save();
-      ctx.beginPath();
-      for (let r = minR; r <= maxR; r++) {
-        for (let c = minC; c <= maxC; c++) {
-          if (map.tiles[r]?.[c] !== TileType.Water) continue;
-          ctx.rect(c * T, r * T, T, T);
+    // 0. Offscreen masked ocean rendering: ZERO per-frame ctx.clip(), cached seaPattern & seaDepthGrad!
+    const maskKey = `${map.id}:${map.width}x${map.height}`;
+    if (!this.seaMaskCanvas || this.seaMaskMapKey !== maskKey) {
+      const mask = document.createElement('canvas');
+      mask.width = Math.max(1, map.width);
+      mask.height = waterH;
+      const mCtx = mask.getContext('2d');
+      if (mCtx) {
+        mCtx.fillStyle = '#FFFFFF';
+        for (let r = 14; r < map.rows; r++) {
+          for (let c = 0; c < map.cols; c++) {
+            if (map.tiles[r]?.[c] === TileType.Water) {
+              mCtx.fillRect(c * T, (r - 14) * T, T, T);
+            }
+          }
         }
       }
-      ctx.clip();
-
-      if (seaImg && seaImg.naturalWidth > 0) {
-        const pattern = ctx.createPattern(seaImg, 'repeat');
-        if (pattern) {
-          const texScale = 0.65;
-          const swayX = Math.sin(time * 0.85) * 10 + ((time * 6) % (seaImg.naturalWidth * texScale));
-          const swayY = Math.cos(time * 0.72) * 4.5;
-          ctx.imageSmoothingEnabled = true;
-          ctx.translate(swayX, swayY);
-          ctx.scale(texScale, texScale);
-          ctx.fillStyle = pattern;
-          const pad = 128;
-          ctx.fillRect(
-            (this.camX - pad - swayX) / texScale,
-            (this.camY - pad - swayY) / texScale,
-            (this.viewW + pad * 2) / texScale,
-            (this.viewH + pad * 2) / texScale
-          );
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-        }
-      }
-      ctx.restore();
-
-      // Smooth continuous vertical ocean depth shading (shallow shore -> deep coastal sea, zero harsh horizontal lines)
-      ctx.save();
-      ctx.beginPath();
-      for (let r = minR; r <= maxR; r++) {
-        for (let c = minC; c <= maxC; c++) {
-          if (map.tiles[r]?.[c] !== TileType.Water) continue;
-          ctx.rect(c * T, r * T, T, T);
-        }
-      }
-      ctx.clip();
-      const depthGrad = ctx.createLinearGradient(0, 14 * T, 0, map.height);
-      depthGrad.addColorStop(0, 'rgba(92, 188, 200, 0.16)');
-      depthGrad.addColorStop(0.35, 'rgba(24, 86, 112, 0.10)');
-      depthGrad.addColorStop(1, 'rgba(10, 32, 52, 0.36)');
-      ctx.fillStyle = depthGrad;
-      ctx.fillRect(this.camX - 16, 14 * T, this.viewW + 32, map.height - 14 * T);
-      ctx.restore();
+      this.seaMaskCanvas = mask;
+      this.seaMaskMapKey = maskKey;
     }
 
-    // 1. Animated white shoreline wave foam advancing & receding smoothly along row 14
-    const shoreY = 14 * T;
+    const drawX = Math.max(0, Math.floor(this.camX));
+    const drawY = Math.max(waterY0, Math.floor(this.camY));
+    const drawRight = Math.min(map.width, Math.ceil(this.camX + this.viewW));
+    const drawBottom = Math.min(map.height, Math.ceil(this.camY + this.viewH));
+    const drawW = drawRight - drawX;
+    const drawH = drawBottom - drawY;
+
+    if (drawW > 0 && drawH > 0) {
+      if (
+        !this.seaLayerCanvas ||
+        this.seaLayerCanvas.width < drawW ||
+        this.seaLayerCanvas.height < drawH
+      ) {
+        const layer = document.createElement('canvas');
+        layer.width = Math.max(drawW, Math.ceil(this.viewW) + 4);
+        layer.height = Math.max(drawH, Math.ceil(this.viewH) + 4);
+        this.seaLayerCanvas = layer;
+        this.seaLayerCtx = layer.getContext('2d');
+        this.seaPattern = null;
+        this.seaPatternImg = null;
+        this.seaDepthGrad = null;
+        this.seaDepthGradKey = '';
+      }
+
+      const slCtx = this.seaLayerCtx;
+      if (slCtx && this.seaLayerCanvas && this.seaMaskCanvas) {
+        slCtx.save();
+        slCtx.globalCompositeOperation = 'source-over';
+        slCtx.clearRect(0, 0, drawW, drawH);
+
+        // Cached repeating ocean pattern
+        if (seaImg && seaImg.naturalWidth > 0) {
+          if (this.seaPatternImg !== seaImg || !this.seaPattern) {
+            this.seaPattern = slCtx.createPattern(seaImg, 'repeat');
+            this.seaPatternImg = seaImg;
+          }
+          if (this.seaPattern) {
+            const texScale = 0.65;
+            const swayX = Math.sin(time * 0.85) * 10 + ((time * 6) % (seaImg.naturalWidth * texScale));
+            const swayY = Math.cos(time * 0.72) * 4.5;
+            slCtx.save();
+            slCtx.imageSmoothingEnabled = true;
+            slCtx.translate(swayX - drawX, swayY - drawY);
+            slCtx.scale(texScale, texScale);
+            slCtx.fillStyle = this.seaPattern;
+            const pad = 64;
+            slCtx.fillRect(
+              (drawX - pad - swayX) / texScale,
+              (drawY - pad - swayY) / texScale,
+              (drawW + pad * 2) / texScale,
+              (drawH + pad * 2) / texScale
+            );
+            slCtx.restore();
+          }
+        }
+
+        // Cached continuous vertical ocean depth gradient
+        const depthKey = `${waterY0}:${map.height}`;
+        if (!this.seaDepthGrad || this.seaDepthGradKey !== depthKey) {
+          const depthGrad = slCtx.createLinearGradient(0, 0, 0, waterH);
+          depthGrad.addColorStop(0, 'rgba(92, 188, 200, 0.16)');
+          depthGrad.addColorStop(0.35, 'rgba(24, 86, 112, 0.10)');
+          depthGrad.addColorStop(1, 'rgba(10, 32, 52, 0.36)');
+          this.seaDepthGrad = depthGrad;
+          this.seaDepthGradKey = depthKey;
+        }
+        slCtx.save();
+        slCtx.translate(0, waterY0 - drawY);
+        slCtx.fillStyle = this.seaDepthGrad;
+        slCtx.fillRect(0, drawY - waterY0, drawW, drawH);
+        slCtx.restore();
+
+        // Single GPU composite mask against cached ocean silhouette
+        slCtx.globalCompositeOperation = 'destination-in';
+        slCtx.drawImage(this.seaMaskCanvas, drawX, drawY - waterY0, drawW, drawH, 0, 0, drawW, drawH);
+        slCtx.restore();
+
+        // Single blit to main canvas
+        ctx.drawImage(this.seaLayerCanvas, 0, 0, drawW, drawH, drawX, drawY, drawW, drawH);
+      }
+    }
+
+    // 1. Animated white shoreline wave foam advancing & receding smoothly along row 14 (batched fillStyle)
+    const minC = Math.max(0, Math.floor(this.camX / T) - 1);
+    const maxC = Math.min(map.cols - 1, Math.ceil((this.camX + this.viewW) / T) + 1);
+    const shoreY = waterY0;
+    const shoreItems: Array<{ sx: number; fy: number; alpha: number }> = [];
     for (let c = minC; c <= maxC; c++) {
       if (map.tiles[14]?.[c] !== TileType.Water) continue;
-      const sx = c * T;
-      const surge = Math.sin(time * 1.9 + c * 0.65) * 3.8;
-      const fy = Math.round(shoreY + surge);
-      const foamAlpha = 0.52 + 0.24 * Math.sin(time * 1.9 + c * 0.65);
-
-      ctx.fillStyle = `rgba(116, 198, 210, ${(foamAlpha * 0.4).toFixed(2)})`;
-      ctx.fillRect(sx, fy - 2, T, 6);
-      ctx.fillStyle = `rgba(244, 248, 245, ${foamAlpha.toFixed(2)})`;
-      ctx.fillRect(sx, fy, T, 3);
-      ctx.fillStyle = `rgba(255, 255, 255, ${(foamAlpha * 0.85).toFixed(2)})`;
-      ctx.fillRect(sx + 5, fy - 1, 10, 2);
-      ctx.fillRect(sx + 19, fy, 8, 2);
+      const wave = Math.sin(time * 1.9 + c * 0.65);
+      shoreItems.push({
+        sx: c * T,
+        fy: Math.round(shoreY + wave * 3.8),
+        alpha: 0.52 + 0.24 * wave,
+      });
+    }
+    if (shoreItems.length > 0) {
+      ctx.fillStyle = '#74C6D2';
+      for (const s of shoreItems) {
+        ctx.globalAlpha = s.alpha * 0.4;
+        ctx.fillRect(s.sx, s.fy - 2, T, 6);
+      }
+      ctx.fillStyle = '#F4F8F5';
+      for (const s of shoreItems) {
+        ctx.globalAlpha = s.alpha;
+        ctx.fillRect(s.sx, s.fy, T, 3);
+      }
+      ctx.fillStyle = '#FFFFFF';
+      for (const s of shoreItems) {
+        ctx.globalAlpha = s.alpha * 0.85;
+        ctx.fillRect(s.sx + 5, s.fy - 1, 10, 2);
+        ctx.fillRect(s.sx + 19, s.fy, 8, 2);
+      }
+      ctx.globalAlpha = 1;
     }
 
     // 2. Sturdy weathered timber pilings supporting the four jetties in the water
@@ -9937,7 +10105,8 @@ export class Renderer {
       ctx.fillRect(Math.round(px + 5 - ringW * 0.5), py + 9, ringW, 2);
     }
 
-    // 3. Soft sunlit/moonlit wave glints scattered organically across the sea
+    // 3. Soft sunlit/moonlit wave glints scattered organically across the sea (single fillStyle)
+    ctx.fillStyle = '#DCF6FA';
     for (let i = 0; i < 24; i++) {
       const band = i % 3;
       const speed = band === 0 ? 10 : band === 1 ? 7 : 5;
@@ -9947,24 +10116,19 @@ export class Renderer {
       const tileRow = Math.floor(wy / T);
       if (map.tiles[tileRow]?.[tileCol] !== TileType.Water) continue;
 
-      const alpha = 0.24 + 0.22 * Math.sin(time * 2.4 + i * 1.3);
-      ctx.fillStyle = `rgba(220, 246, 250, ${alpha.toFixed(2)})`;
+      ctx.globalAlpha = 0.24 + 0.22 * Math.sin(time * 2.4 + i * 1.3);
       ctx.beginPath();
       ctx.ellipse(wx, wy, 7 - band, 1.3, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
 
-    // 4. Ghost Ship Card #10 emerald shimmer in water off the main pier (night >=18:00 or Sunday)
+    // 4. Ghost Ship Card #10 emerald shimmer in water off the main pier (cached glow sprite)
     if (showGhostShipShimmer && map.ghostShipWaterSpot) {
       const gx = Math.round(map.ghostShipWaterSpot.x);
       const gy = Math.round(map.ghostShipWaterSpot.y);
       const pulse = 0.6 + 0.4 * Math.sin(time * 3.4);
-      const grad = ctx.createRadialGradient(gx, gy, 3, gx, gy, 24);
-      grad.addColorStop(0, `rgba(166, 255, 224, ${(0.65 * pulse).toFixed(2)})`);
-      grad.addColorStop(0.55, `rgba(63, 224, 160, ${(0.35 * pulse).toFixed(2)})`);
-      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(gx - 24, gy - 24, 48, 48);
+      this.drawCachedGlow(ctx, gx, gy, 24, '63,224,160', 0.65 * pulse, 0.52);
 
       // Rippling spectral rings
       ctx.strokeStyle = `rgba(166, 255, 224, ${(0.7 * pulse).toFixed(2)})`;
@@ -10354,22 +10518,13 @@ export class Renderer {
 
     if (glowSpec) {
       const pulse = 0.65 + 0.35 * Math.sin(time * 3.6 + cx * 0.1 + cy * 0.05);
-      ctx.save();
-      const grad = ctx.createRadialGradient(cx, cy - 2, 2, cx, cy - 2, glowSpec.rad);
-      grad.addColorStop(0, `rgba(${glowSpec.rgba}, ${(glowSpec.base * pulse).toFixed(2)})`);
-      grad.addColorStop(1, `rgba(${glowSpec.rgba}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(cx - glowSpec.rad, cy - 2 - glowSpec.rad, glowSpec.rad * 2, glowSpec.rad * 2);
-      ctx.restore();
+      this.drawCachedGlow(ctx, cx, cy - 2, glowSpec.rad, glowSpec.rgba, glowSpec.base * pulse, 0.42);
     }
 
     // Use HD pedra_fazenda.png sprite base when loaded, else handcrafted pixel rock
     const rockImg = this.assets.getImage('naturePedraFazenda');
     if (rockImg && rockImg.naturalWidth > 0) {
       ctx.save();
-      if (flash) {
-        ctx.filter = 'brightness(2.3)';
-      }
       AssetManager.drawCrisp(
         ctx,
         rockImg,
@@ -10382,6 +10537,22 @@ export class Renderer {
         28,
         26
       );
+      if (flash) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.85;
+        AssetManager.drawCrisp(
+          ctx,
+          rockImg,
+          0,
+          0,
+          rockImg.naturalWidth,
+          rockImg.naturalHeight,
+          cx - 14,
+          cy - 16,
+          28,
+          26
+        );
+      }
       ctx.restore();
     } else {
       ctx.fillStyle = flash ? PALETTE.uiText : PALETTE.stoneDark;
@@ -10455,14 +10626,7 @@ export class Renderer {
     const cy = Math.round(y);
     if (!opened) {
       const pulse = 0.6 + 0.4 * Math.sin(time * 3.5);
-      ctx.save();
-      const grad = ctx.createRadialGradient(cx, cy - 4, 2, cx, cy - 4, 26);
-      grad.addColorStop(0, `rgba(217, 180, 91, ${(0.55 * pulse).toFixed(2)})`);
-      grad.addColorStop(0.6, `rgba(63, 224, 160, ${(0.25 * pulse).toFixed(2)})`);
-      grad.addColorStop(1, 'rgba(217, 180, 91, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(cx - 26, cy - 30, 52, 52);
-      ctx.restore();
+      this.drawCachedGlow(ctx, cx, cy - 4, 26, '217,180,91', 0.55 * pulse, 0.45);
     }
 
     ctx.fillStyle = PALETTE.woodDark;
@@ -10518,19 +10682,7 @@ export class Renderer {
       const rawY = 232 + (i % 3) * 38 + Math.sin(time * 0.7 + i * 1.4) * 6;
       const alpha = 0.16 + 0.05 * Math.sin(time * 0.6 + i);
 
-      const fGrad = ctx.createRadialGradient(
-        rawX + bandW * 0.5,
-        rawY + bandH * 0.5,
-        6,
-        rawX + bandW * 0.5,
-        rawY + bandH * 0.5,
-        bandW * 0.52
-      );
-      fGrad.addColorStop(0, `rgba(91, 88, 122, ${alpha.toFixed(3)})`);
-      fGrad.addColorStop(0.6, `rgba(91, 88, 122, ${(alpha * 0.45).toFixed(3)})`);
-      fGrad.addColorStop(1, 'rgba(91, 88, 122, 0)');
-      ctx.fillStyle = fGrad;
-      ctx.fillRect(Math.round(rawX), Math.round(rawY), bandW, bandH);
+      this.drawCachedGlowRect(ctx, rawX, rawY, bandW, bandH, '91,88,122', alpha, 0.45);
     }
 
     // Gentle floating amber & emerald fireflies over the mist
@@ -10676,17 +10828,16 @@ export class Renderer {
 
     if (enemy.kind === 'slime' || enemy.isElite) {
       const pulse = 0.55 + 0.45 * Math.sin(time * 4.5 + enemy.hopPhase);
-      ctx.save();
-      const auraColor = enemy.isElite
-        ? `rgba(242, 201, 76, ${(0.42 * pulse).toFixed(2)})`
-        : `rgba(63, 224, 160, ${(0.36 * pulse).toFixed(2)})`;
       const auraR = enemy.isElite ? 32 : 22;
-      const aura = ctx.createRadialGradient(cx, footY - 14 - hop, 2, cx, footY - 14 - hop, auraR);
-      aura.addColorStop(0, auraColor);
-      aura.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = aura;
-      ctx.fillRect(cx - auraR, footY - 14 - auraR - hop, auraR * 2, auraR * 2);
-      ctx.restore();
+      this.drawCachedGlow(
+        ctx,
+        cx,
+        footY - 14 - hop,
+        auraR,
+        enemy.isElite ? '242,201,76' : '63,224,160',
+        (enemy.isElite ? 0.42 : 0.36) * pulse,
+        0.42
+      );
     }
 
     if (animSheet && animSheet.naturalWidth >= 128 && animSheet.naturalHeight >= 128) {
@@ -10703,9 +10854,6 @@ export class Renderer {
         enemy.kind === 'golem' ? (enemy.isElite ? 60 : 52) : enemy.kind === 'bat' ? 40 : 38;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      if (flash) {
-        ctx.filter = 'brightness(2.5) contrast(1.1)';
-      }
       ctx.translate(cx, footY - hop);
       ctx.rotate(tilt);
       ctx.scale(scaleX, scaleY);
@@ -10720,6 +10868,21 @@ export class Renderer {
         size,
         size
       );
+      if (flash) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(
+          animSheet,
+          col * fw,
+          row * fh,
+          fw,
+          fh,
+          -size * 0.5,
+          -size + 4,
+          size,
+          size
+        );
+      }
       ctx.restore();
 
       const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
@@ -10748,9 +10911,6 @@ export class Renderer {
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      if (flash) {
-        ctx.filter = 'brightness(2.4) contrast(1.1)';
-      }
       ctx.translate(cx, footY - hop);
       ctx.rotate(tilt);
       ctx.scale((flipLeft ? -1 : 1) * scaleX, scaleY);
@@ -10765,6 +10925,21 @@ export class Renderer {
         size,
         size
       );
+      if (flash) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(
+          enemyImg,
+          0,
+          0,
+          enemyImg.naturalWidth,
+          enemyImg.naturalHeight,
+          -size * 0.5,
+          -size + 3,
+          size,
+          size
+        );
+      }
       ctx.restore();
 
       // Crisp enemy HP bar floating smoothly above head
@@ -10986,9 +11161,8 @@ export class Renderer {
     const scale = 1 + urgency * 0.18 * (blink ? 1 : -0.35);
     if (bombImg) {
       const size = Math.round(26 * scale);
-      if (blink && urgency > 0.55) {
-        ctx.filter = 'brightness(1.75)';
-      }
+      const bx = Math.round(cx - size * 0.5);
+      const by = Math.round(cy - size + 6);
       AssetManager.drawCrisp(
         ctx,
         bombImg,
@@ -10996,12 +11170,29 @@ export class Renderer {
         0,
         bombImg.naturalWidth,
         bombImg.naturalHeight,
-        Math.round(cx - size * 0.5),
-        Math.round(cy - size + 6),
+        bx,
+        by,
         size,
         size
       );
-      ctx.filter = 'none';
+      if (blink && urgency > 0.55) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.72;
+        AssetManager.drawCrisp(
+          ctx,
+          bombImg,
+          0,
+          0,
+          bombImg.naturalWidth,
+          bombImg.naturalHeight,
+          bx,
+          by,
+          size,
+          size
+        );
+        ctx.restore();
+      }
     } else {
       ctx.fillStyle = blink ? '#D9534F' : '#2A2F3A';
       ctx.beginPath();
@@ -11032,12 +11223,7 @@ export class Renderer {
     const cy = Math.round(proj.y - 8);
     const pulse = 0.8 + 0.2 * Math.sin(time * 24);
     ctx.save();
-    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 13 * pulse);
-    grad.addColorStop(0, 'rgba(166, 255, 224, 0.95)');
-    grad.addColorStop(0.5, 'rgba(63, 224, 160, 0.6)');
-    grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(cx - 14, cy - 14, 28, 28);
+    this.drawCachedGlow(ctx, cx, cy, 13 * pulse, '63,224,160', 0.92, 0.58);
 
     // Core bolt + brief tail
     ctx.fillStyle = '#A6FFE0';
@@ -11409,15 +11595,9 @@ export class Renderer {
       ctx.fillRect(cx - 14, ty, 28, 2);
     }
 
-    // Glowing hanging emerald crystal lantern & warm sconce
+    // Glowing hanging emerald crystal lantern & warm sconce (cached glow sprite)
     const pulse = 0.65 + 0.35 * Math.sin(time * 3.4);
-    ctx.save();
-    const grad = ctx.createRadialGradient(cx, baseY - 46, 3, cx, baseY - 46, 32);
-    grad.addColorStop(0, `rgba(63, 224, 160, ${(0.5 * pulse).toFixed(2)})`);
-    grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(cx - 32, baseY - 78, 64, 64);
-    ctx.restore();
+    this.drawCachedGlow(ctx, cx, baseY - 46, 32, '63,224,160', 0.5 * pulse, 0.42);
 
     ctx.fillStyle = '#D9B45B';
     ctx.fillRect(cx - 3, baseY - 51, 6, 2);
@@ -11515,13 +11695,7 @@ export class Renderer {
     if (machine.status === 'processing') {
       if (machine.kind === 'ore_furnace') {
         const pulse = 0.55 + 0.45 * Math.sin(time * 10 + machine.col);
-        ctx.save();
-        const grad = ctx.createRadialGradient(cx, cy - 6, 2, cx, cy - 6, 18);
-        grad.addColorStop(0, `rgba(255, 148, 56, ${(0.55 * pulse).toFixed(2)})`);
-        grad.addColorStop(1, 'rgba(255, 148, 56, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(cx - 18, cy - 24, 36, 36);
-        ctx.restore();
+        this.drawCachedGlow(ctx, cx, cy - 6, 18, '255,148,56', 0.55 * pulse, 0.42);
       }
       // Rising smoke / fermentation puffs
       for (let i = 0; i < 3; i++) {
@@ -11548,13 +11722,7 @@ export class Renderer {
       // Luminous pulsing ready beacon above machine!
       const bob = Math.round(Math.sin(time * 5.2 + machine.col) * 2.5);
       const by = cy - 42 + bob;
-      ctx.save();
-      const grad = ctx.createRadialGradient(cx, by, 2, cx, by, 14);
-      grad.addColorStop(0, 'rgba(63, 224, 160, 0.75)');
-      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(cx - 14, by - 14, 28, 28);
-      ctx.restore();
+      this.drawCachedGlow(ctx, cx, by, 14, '63,224,160', 0.75, 0.42);
 
       ctx.fillStyle = '#1B2A38';
       ctx.fillRect(cx - 7, by - 7, 14, 14);
@@ -11586,13 +11754,7 @@ export class Renderer {
     ctx.fill();
 
     const pulse = 0.55 + 0.45 * Math.sin(time * 3.4);
-    ctx.save();
-    const aura = ctx.createRadialGradient(cx, footY - 14, 2, cx, footY - 14, 20);
-    aura.addColorStop(0, `rgba(63, 224, 160, ${(0.28 * pulse).toFixed(2)})`);
-    aura.addColorStop(1, 'rgba(63, 224, 160, 0)');
-    ctx.fillStyle = aura;
-    ctx.fillRect(cx - 20, footY - 34, 40, 40);
-    ctx.restore();
+    this.drawCachedGlow(ctx, cx, footY - 14, 20, '63,224,160', 0.28 * pulse, 0.42);
 
     const sheet = this.assets.getImage('helperGolemMusgoSheet');
     if (sheet && sheet.naturalWidth >= 128 && sheet.naturalHeight >= 128) {
@@ -13075,15 +13237,9 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Subtle spectral emerald aura for Catacomb Specters
+    // Subtle spectral emerald aura for Catacomb Specters (cached glow sprite)
     if (isSpecter) {
-      const aura = ctx.createRadialGradient(footX, footY - 24 + floatBob, 4, footX, footY - 24 + floatBob, 32);
-      aura.addColorStop(0, 'rgba(63, 224, 160, 0.34)');
-      aura.addColorStop(1, 'rgba(63, 224, 160, 0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(footX, footY - 24 + floatBob, 32, 0, Math.PI * 2);
-      ctx.fill();
+      this.drawCachedGlow(ctx, footX, footY - 24 + floatBob, 32, '63,224,160', 0.34, 0.42);
     }
 
     const drawSize = Math.round(hostile.size * 1.12);
@@ -13100,7 +13256,7 @@ export class Renderer {
         {
           fallbackDir: hostile.dir,
           skipShadow: true,
-          filter: hostile.hitFlashTimer > 0 ? 'brightness(2.2) saturate(0.4)' : undefined,
+          flash: hostile.hitFlashTimer > 0,
         }
       );
       if (!drewAlligator) {
@@ -13113,22 +13269,16 @@ export class Renderer {
       const row =
         hostile.dir === 'left' ? 1 : hostile.dir === 'right' ? 2 : hostile.dir === 'up' ? 3 : 0;
       const col = hostile.isMoving ? Math.floor(time * 7) % 4 : Math.floor(time * 2) % 2;
+      const dx = Math.round(footX - drawSize * 0.5);
+      const dy = Math.round(footY - drawSize + Math.round(drawSize * 0.14) + floatBob);
       ctx.save();
       this.configureSpriteSmoothing(ctx, fw, drawSize);
+      ctx.drawImage(sheetImg, col * fw, row * fh, fw, fh, dx, dy, drawSize, drawSize);
       if (hostile.hitFlashTimer > 0) {
-        ctx.filter = 'brightness(2.2) saturate(0.4)';
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(sheetImg, col * fw, row * fh, fw, fh, dx, dy, drawSize, drawSize);
       }
-      ctx.drawImage(
-        sheetImg,
-        col * fw,
-        row * fh,
-        fw,
-        fh,
-        Math.round(footX - drawSize * 0.5),
-        Math.round(footY - drawSize + Math.round(drawSize * 0.14) + floatBob),
-        drawSize,
-        drawSize
-      );
       ctx.restore();
     } else {
       ctx.fillStyle = isSpecter ? '#3FE0A0' : '#3E6B48';
@@ -13192,7 +13342,7 @@ export class Renderer {
       shadowRx?: number;
       shadowRy?: number;
       skipShadow?: boolean;
-      filter?: string;
+      flash?: boolean;
     }
   ): boolean {
     const sheetDrawable = this.assets.getDrawable(sheetKey);
@@ -13248,10 +13398,12 @@ export class Renderer {
 
     ctx.save();
     this.configureSpriteSmoothing(ctx, fw, drawSize);
-    if (opts?.filter) {
-      ctx.filter = opts.filter;
-    }
     ctx.drawImage(sheetDrawable, col * fw, row * fh, fw, fh, drawX, drawY, drawSize, drawSize);
+    if (opts?.flash) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(sheetDrawable, col * fw, row * fh, fw, fh, drawX, drawY, drawSize, drawSize);
+    }
     ctx.restore();
     return true;
   }
@@ -14487,13 +14639,7 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
 
-      const halo = ctx.createRadialGradient(lx, ly - 26, 3, lx, ly - 26, 34);
-      halo.addColorStop(0, 'rgba(255, 238, 168, 0.85)');
-      halo.addColorStop(1, 'rgba(255, 238, 168, 0)');
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(lx, ly - 26, 34, 0, Math.PI * 2);
-      ctx.fill();
+      this.drawCachedGlow(ctx, lx, ly - 26, 34, '255,238,168', 0.85, 0.42);
     }
     ctx.restore();
   }

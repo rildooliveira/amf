@@ -6,9 +6,13 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
 
-// GPU rasterization flags for smooth 60 FPS Canvas rendering
+// Force DirectX 11 hardware GPU acceleration & zero-copy rasterization for locked 60 FPS Canvas
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('use-gl', 'angle');
+app.commandLine.appendSwitch('use-angle', 'd3d11');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 // Custom app:// protocol to serve dist/ straight from local SSD with zero HTTP server overhead
 protocol.registerSchemesAsPrivileged([
