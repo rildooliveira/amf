@@ -648,8 +648,14 @@ export default function App() {
                 <div className="parchment-frame w-full max-w-[min(100%,460px)] p-3.5 sm:p-4 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between text-[#D9B45B] font-pixel tracking-wide text-xs sm:text-sm">
                     <span>{t.selectLanguage}</span>
-                    <span className="text-[#EFE4CE]/75 font-pixel text-[11px] sm:text-xs">
-                      {isXbox ? t.inputXbox : t.inputKeyboard}
+                    <span className="inline-flex items-center gap-1.5 text-[#EFE4CE]/75 font-pixel text-[11px] sm:text-xs">
+                      <span className="text-[#D9B45B]/85 tabular-nums">
+                        v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0'}
+                      </span>
+                      <span className="text-[#D9B45B]/45" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>{isXbox ? t.inputXbox : t.inputKeyboard}</span>
                     </span>
                   </div>
 
@@ -1032,29 +1038,34 @@ export default function App() {
                 {/* Top-Left: Location Name + Compact System Controls & Discreet Affinity/Reputation Toasts */}
                 <div className="flex flex-col items-start gap-1.5">
                   <div className="parchment-frame px-3 py-1.5 sm:px-3.5 sm:py-2 pointer-events-auto flex flex-col gap-1.5">
-                    <span className="font-gothic font-bold text-[#EFE4CE] tracking-wide whitespace-nowrap block leading-none text-[clamp(0.74rem,1.25vw,0.98rem)]">
-                      {(() => {
-                        const interiorDef = getInteriorDefinition(snapshot.currentMap);
-                        if (interiorDef) {
-                          return interiorDef.names[snapshot.language];
-                        }
-                        if (snapshot.currentMap === 'square') return t.locationSquareName;
-                        if (snapshot.currentMap === 'church') return t.locationChurchName;
-                        if (snapshot.currentMap === 'gym') return t.locationGymName;
-                        if (snapshot.currentMap === 'beach') return t.locationBeachName;
-                        if (snapshot.currentMap === 'woods') return t.locationWoodsName;
-                        if (snapshot.currentMap === 'graveyard') return t.locationGraveyardName;
-                        if (snapshot.currentMap === 'quarry') return t.locationQuarryName;
-                        if (snapshot.currentMap === 'waterfall') return t.locationWaterfallName;
-                        if (snapshot.currentMap === 'sewers') return t.locationSewersName;
-                        if (snapshot.currentMap === 'swamp') return t.locationSwampName;
-                        if (snapshot.currentMap === 'catacombs') return t.locationCatacombsName;
-                        if (snapshot.currentMap === 'mines') {
-                          return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}/5`;
-                        }
-                        return t.locationName;
-                      })()}
-                    </span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-gothic font-bold text-[#EFE4CE] tracking-wide whitespace-nowrap block leading-none text-[clamp(0.74rem,1.25vw,0.98rem)]">
+                        {(() => {
+                          const interiorDef = getInteriorDefinition(snapshot.currentMap);
+                          if (interiorDef) {
+                            return interiorDef.names[snapshot.language];
+                          }
+                          if (snapshot.currentMap === 'square') return t.locationSquareName;
+                          if (snapshot.currentMap === 'church') return t.locationChurchName;
+                          if (snapshot.currentMap === 'gym') return t.locationGymName;
+                          if (snapshot.currentMap === 'beach') return t.locationBeachName;
+                          if (snapshot.currentMap === 'woods') return t.locationWoodsName;
+                          if (snapshot.currentMap === 'graveyard') return t.locationGraveyardName;
+                          if (snapshot.currentMap === 'quarry') return t.locationQuarryName;
+                          if (snapshot.currentMap === 'waterfall') return t.locationWaterfallName;
+                          if (snapshot.currentMap === 'sewers') return t.locationSewersName;
+                          if (snapshot.currentMap === 'swamp') return t.locationSwampName;
+                          if (snapshot.currentMap === 'catacombs') return t.locationCatacombsName;
+                          if (snapshot.currentMap === 'mines') {
+                            return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}/5`;
+                          }
+                          return t.locationName;
+                        })()}
+                      </span>
+                      <span className="font-pixel text-[clamp(0.48rem,0.72vw,0.62rem)] text-[#D9B45B]/75 tabular-nums leading-none shrink-0">
+                        v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0'}
+                      </span>
+                    </div>
 
                     <div className="flex items-center gap-1.5 sm:gap-2 font-pixel text-[#EFE4CE]/90 leading-none text-[clamp(0.54rem,0.85vw,0.72rem)] whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 shrink-0">

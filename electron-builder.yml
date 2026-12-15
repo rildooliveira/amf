@@ -13,6 +13,7 @@ publish:
   - provider: github
     owner: rildooliveira
     repo: amf-releases
+    releaseType: release
 win:
   target:
     - nsis

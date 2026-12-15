@@ -392,9 +392,14 @@ export function PauseMenuModal({
         {/* Header + View Switcher (Menu | Conquistas 1000G) */}
         <div className="flex items-start justify-between gap-2 border-b border-[#4A3528] pb-2">
           <div className="min-w-0">
-            <h2 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
-              {t.pauseTitle}
-            </h2>
+            <div className="flex items-baseline gap-2">
+              <h2 className="font-gothic font-bold text-[#D9B45B] text-sm sm:text-base leading-tight">
+                {t.pauseTitle}
+              </h2>
+              <span className="font-pixel text-[10px] text-[#EFE4CE]/55 tabular-nums">
+                v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0'}
+              </span>
+            </div>
             <p className="font-ui text-[11px] sm:text-xs text-[#EFE4CE]/75 mt-0.5">
               {t.pauseSubtitle}
             </p>

@@ -264,16 +264,20 @@ export class Renderer {
   }
 
   /**
-   * Pre-bakes a tinted tool/weapon sprite once into an offscreen canvas cache so the 60 FPS
-   * render loop never invokes software-rasterized ctx.filter.
+   * Pre-bakes a tinted (and orientation-normalized) tool/weapon sprite once into an offscreen
+   * canvas cache so the 60 FPS render loop never invokes software-rasterized ctx.filter.
+   * Also transposes inverted hoe PNGs (enxada_madeira / enxada_dourada) so every tool shares
+   * canonical grip-bottom-left / blade-top-right geometry.
    */
   private getCachedTintedTool(
     assetKey: string,
     img: HTMLImageElement,
     filterCss: string
   ): HTMLImageElement | HTMLCanvasElement {
-    if (!filterCss || filterCss === 'none') return img;
-    const cacheKey = `${assetKey}|${filterCss}`;
+    const needsHoeTranspose =
+      assetKey === 'toolEnxadaMadeira' || assetKey === 'toolEnxadaDourada';
+    if (!needsHoeTranspose && (!filterCss || filterCss === 'none')) return img;
+    const cacheKey = `${assetKey}|${filterCss}|${needsHoeTranspose ? 'T' : 'N'}`;
     const cached = this.tintedToolCache.get(cacheKey);
     if (cached) return cached;
 
@@ -285,8 +289,19 @@ export class Renderer {
     const octx = off.getContext('2d');
     if (octx) {
       octx.imageSmoothingEnabled = false;
-      octx.filter = filterCss;
-      octx.drawImage(img, 0, 0, w, h);
+      if (filterCss && filterCss !== 'none') {
+        octx.filter = filterCss;
+      }
+      if (needsHoeTranspose) {
+        // Exact diagonal transpose (u, v) -> (v, u): maps top-right handle -> bottom-left grip,
+        // and bottom-left blade -> top-right head facing up & forward away from body.
+        octx.translate(w * 0.5, h * 0.5);
+        octx.scale(1, -1);
+        octx.rotate(-Math.PI * 0.5);
+        octx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+      } else {
+        octx.drawImage(img, 0, 0, w, h);
+      }
       octx.filter = 'none';
     }
     this.tintedToolCache.set(cacheKey, off);
@@ -5692,25 +5707,41 @@ export class Renderer {
     const cx = Math.round(x + 22);
     const trunkBaseY = Math.round(prop.sortY);
 
-    // Chopped tree stump left cleanly on the ground after 4/3/2 axe hits
+    // Chopped tree stump left cleanly on the ground after 4/3/2 axe hits (real HD stump sprite)
     if (prop.stump) {
-      // Bark cylinder & roots planted directly on ground
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(cx, trunkBaseY + 1, 13, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const stumpImg = this.assets.getImage('natureGalhosTocoFazenda');
+      if (stumpImg && stumpImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          stumpImg,
+          0,
+          0,
+          stumpImg.naturalWidth,
+          stumpImg.naturalHeight,
+          Math.round(cx - 17),
+          Math.round(trunkBaseY - 26),
+          34,
+          30
+        );
+        return;
+      }
+      // Outlined organic stump fallback
       ctx.fillStyle = PALETTE.woodDark;
-      ctx.fillRect(cx - 9, trunkBaseY - 12, 18, 12);
-      ctx.fillRect(cx - 11, trunkBaseY - 5, 4, 5);
-      ctx.fillRect(cx + 7, trunkBaseY - 5, 4, 5);
-      ctx.fillStyle = PALETTE.soil;
-      ctx.fillRect(cx - 7, trunkBaseY - 10, 14, 9);
-      // Fresh cut top wood ring
+      ctx.beginPath();
+      ctx.roundRect(cx - 9, trunkBaseY - 12, 18, 12, 3);
+      ctx.fill();
       ctx.fillStyle = '#C99E68';
-      ctx.fillRect(cx - 8, trunkBaseY - 13, 16, 5);
+      ctx.beginPath();
+      ctx.ellipse(cx, trunkBaseY - 11, 8.5, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#E5C392';
-      ctx.fillRect(cx - 5, trunkBaseY - 12, 10, 3);
-      ctx.fillStyle = '#8C623D';
-      ctx.fillRect(cx - 2, trunkBaseY - 11, 4, 1);
-      // Small emerald moss tuft on the stump base
-      ctx.fillStyle = PALETTE.grassLight;
-      ctx.fillRect(cx - 8, trunkBaseY - 4, 4, 2);
+      ctx.beginPath();
+      ctx.ellipse(cx, trunkBaseY - 11, 5, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
       return;
     }
 
@@ -5821,6 +5852,12 @@ export class Renderer {
     const cx = col * WORLD.TILE_SIZE + 16;
     const baseY = row * WORLD.TILE_SIZE + 27;
     const sway = Math.round(Math.sin(time * 2.4 + col * 1.3 + row * 0.7) * 0.9);
+    // Grounded elliptical shadow directly beneath the weed tuft
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY + 1, size === 'large' ? 12 : 9, size === 'large' ? 4 : 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     const img = this.assets.getImage(size === 'large' ? 'natureWeedLarge' : 'natureWeedSmall');
     if (img && img.naturalWidth > 0) {
       const drawW = size === 'large' ? 34 : 26;
@@ -5833,17 +5870,27 @@ export class Renderer {
         img.naturalWidth,
         img.naturalHeight,
         Math.round(cx - drawW * 0.5 + sway),
-        Math.round(baseY - drawH + 4),
+        Math.round(baseY - drawH + 5),
         drawW,
         drawH
       );
       return;
     }
-    // Crisp fallback weed tuft
-    ctx.fillStyle = '#2F5638';
-    ctx.fillRect(cx - 7 + sway, baseY - 10, 14, 10);
-    ctx.fillStyle = '#4C7E56';
-    ctx.fillRect(cx - 5 + sway, baseY - 13, 10, 8);
+    // Outlined organic leaf-blade fallback
+    ctx.save();
+    ctx.strokeStyle = '#1B2A20';
+    ctx.lineWidth = 1.4;
+    ctx.fillStyle = '#3F6F49';
+    ctx.beginPath();
+    ctx.moveTo(cx + sway, baseY);
+    ctx.quadraticCurveTo(cx - 9 + sway, baseY - 6, cx - 7 + sway, baseY - 12);
+    ctx.quadraticCurveTo(cx - 2 + sway, baseY - 8, cx + sway, baseY - 15);
+    ctx.quadraticCurveTo(cx + 3 + sway, baseY - 8, cx + 8 + sway, baseY - 11);
+    ctx.quadraticCurveTo(cx + 9 + sway, baseY - 5, cx + sway, baseY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawPlantedFarmTree(
@@ -5855,12 +5902,34 @@ export class Renderer {
     const baseY = ptree.row * WORLD.TILE_SIZE + 26;
 
     if (ptree.stump) {
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 1, 12, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const stumpImg = this.assets.getImage('natureGalhosTocoFazenda');
+      if (stumpImg && stumpImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          stumpImg,
+          0,
+          0,
+          stumpImg.naturalWidth,
+          stumpImg.naturalHeight,
+          Math.round(cx - 16),
+          Math.round(baseY - 24),
+          32,
+          28
+        );
+        return;
+      }
       ctx.fillStyle = PALETTE.woodDark;
-      ctx.fillRect(cx - 8, baseY - 11, 16, 11);
+      ctx.beginPath();
+      ctx.roundRect(cx - 8, baseY - 11, 16, 11, 3);
+      ctx.fill();
       ctx.fillStyle = '#C99E68';
-      ctx.fillRect(cx - 7, baseY - 12, 14, 4);
-      ctx.fillStyle = '#E5C392';
-      ctx.fillRect(cx - 4, baseY - 11, 8, 2);
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY - 10, 7.5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
       return;
     }
 
@@ -9139,7 +9208,8 @@ export class Renderer {
     if (!img || img.naturalWidth <= 0) return;
 
     const dir = player.facing;
-    const wSize = this.currentRenderIsIndoor ? 21 : 17;
+    const isSwingTool = item === 'hoe' || item === 'axe' || item === 'iron_pickaxe';
+    const wSize = this.currentRenderIsIndoor ? (isSwingTool ? 23 : 21) : isSwingTool ? 19 : 17;
     const torsoY = footY - (this.currentRenderIsIndoor ? 26 : 19);
     const bob = player.isMoving ? Math.sin(player.walkTimer * 2) * 1.1 : 0;
 
@@ -9147,7 +9217,31 @@ export class Renderer {
     let hy = torsoY + bob;
     let flipX = 1;
     let rot = 0.12;
-    if (dir === 'west') {
+    if (isSwingTool) {
+      // Handle grip anchored cleanly in protagonist's hand with head/blade raised up & forward
+      if (dir === 'west') {
+        hx = footX - 8;
+        hy = torsoY + 3 + bob;
+        flipX = -1;
+        rot = 0.06;
+      } else if (dir === 'east') {
+        hx = footX + 8;
+        hy = torsoY + 3 + bob;
+        flipX = 1;
+        rot = 0.06;
+      } else if (dir === 'north') {
+        hx = footX + 7;
+        hy = torsoY - 2 + bob;
+        flipX = 1;
+        rot = -0.14;
+      } else {
+        // south
+        hx = footX + 8;
+        hy = torsoY + 3 + bob;
+        flipX = 1;
+        rot = 0.08;
+      }
+    } else if (dir === 'west') {
       hx = footX - 10;
       hy = torsoY + bob;
       flipX = -1;
@@ -9171,6 +9265,8 @@ export class Renderer {
     }
 
     const toolDrawable = this.getCachedTintedTool(key, img, filter);
+    const drawOffsetX = isSwingTool ? Math.round(-wSize * 0.24) : Math.round(-wSize * 0.5);
+    const drawOffsetY = isSwingTool ? Math.round(-wSize * 0.78) : Math.round(-wSize * 0.5);
     ctx.save();
     ctx.translate(Math.round(hx), Math.round(hy));
     if (flipX === -1) ctx.scale(-1, 1);
@@ -9182,8 +9278,8 @@ export class Renderer {
       0,
       img.naturalWidth,
       img.naturalHeight,
-      Math.round(-wSize * 0.5),
-      Math.round(-wSize * 0.5),
+      drawOffsetX,
+      drawOffsetY,
       wSize,
       wSize
     );
@@ -10210,51 +10306,127 @@ export class Renderer {
   ): void {
     const cx = Math.round(node.x);
     const cy = Math.round(node.y);
-    ctx.fillStyle = 'rgba(27, 42, 56, 0.4)';
-    ctx.fillRect(cx - 8, cy + 4, 16, 4);
+    const sway = Math.round(Math.sin(time * 2.2 + cx * 0.08) * 0.8);
+
+    // Grounded elliptical base shadow
+    ctx.fillStyle = 'rgba(20, 30, 42, 0.4)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 5, 11, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     if (node.itemId === 'hardwood') {
-      ctx.fillStyle = PALETTE.woodDark;
-      ctx.fillRect(cx - 10, cy - 3, 20, 9);
+      const woodImg =
+        this.assets.getImage('uiWood') ?? this.assets.getImage('natureGalhosTocoFazenda');
+      if (woodImg && woodImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          woodImg,
+          0,
+          0,
+          woodImg.naturalWidth,
+          woodImg.naturalHeight,
+          cx - 14,
+          cy - 18,
+          28,
+          26
+        );
+        return;
+      }
+      // Outlined fallen log fallback
+      ctx.save();
+      ctx.strokeStyle = '#1B1410';
+      ctx.lineWidth = 1.5;
       ctx.fillStyle = PALETTE.woodMid;
-      ctx.fillRect(cx - 9, cy - 2, 16, 7);
+      ctx.beginPath();
+      ctx.roundRect(cx - 10, cy - 4, 20, 9, 4);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = PALETTE.woodTrim;
-      ctx.fillRect(cx + 6, cy - 2, 4, 7);
-      ctx.fillStyle = PALETTE.grass;
-      ctx.fillRect(cx - 6, cy - 4, 6, 2);
+      ctx.beginPath();
+      ctx.ellipse(cx + 8, cy + 0.5, 3, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
       return;
     }
 
     if (node.itemId === 'phosphor_mushroom') {
       const pulse = 0.65 + 0.35 * Math.sin(time * 3.2 + cx);
-      ctx.save();
-      const grad = ctx.createRadialGradient(cx, cy - 3, 2, cx, cy - 3, 16);
-      grad.addColorStop(0, `rgba(63, 224, 160, ${(0.48 * pulse).toFixed(2)})`);
-      grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(cx - 16, cy - 19, 32, 32);
-      ctx.restore();
+      this.drawCachedGlow(ctx, cx, cy - 5, 18, '63,224,160', 0.48 * pulse, 0.42);
 
+      const mushImg = this.assets.getImage('natureCogumeloPantano');
+      if (mushImg && mushImg.naturalWidth > 0) {
+        AssetManager.drawCrisp(
+          ctx,
+          mushImg,
+          0,
+          0,
+          mushImg.naturalWidth,
+          mushImg.naturalHeight,
+          cx - 15,
+          cy - 22,
+          30,
+          30
+        );
+        return;
+      }
+      // Outlined glowing mushroom cap fallback
+      ctx.save();
+      ctx.strokeStyle = '#142622';
+      ctx.lineWidth = 1.4;
       ctx.fillStyle = PALETTE.uiText;
-      ctx.fillRect(cx - 2, cy - 1, 4, 7);
+      ctx.beginPath();
+      ctx.roundRect(cx - 3, cy - 2, 6, 8, 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = PALETTE.rune;
-      ctx.fillRect(cx - 7, cy - 7, 14, 7);
-      ctx.fillStyle = PALETTE.runeCore;
-      ctx.fillRect(cx - 4, cy - 6, 3, 2);
-      ctx.fillRect(cx + 2, cy - 4, 2, 2);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 5, 9, 5.5, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(cx + 9, cy - 3);
+      ctx.lineTo(cx - 9, cy - 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
       return;
     }
 
-    // Rare Herb
-    ctx.fillStyle = PALETTE.grassDark;
-    ctx.fillRect(cx - 6, cy - 3, 12, 8);
-    ctx.fillStyle = PALETTE.grassLight;
-    ctx.fillRect(cx - 5, cy - 6, 4, 7);
-    ctx.fillRect(cx + 1, cy - 6, 4, 7);
-    ctx.fillStyle = PALETTE.rune;
-    ctx.fillRect(cx - 2, cy - 9, 4, 6);
-    ctx.fillStyle = PALETTE.uiGold;
-    ctx.fillRect(cx - 1, cy - 10, 2, 2);
+    // Rare Herb (real HD mystical lily-herb sprite with soft dewdrop glint)
+    const herbPulse = 0.65 + 0.35 * Math.sin(time * 2.8 + cy);
+    this.drawCachedGlow(ctx, cx, cy - 6, 15, '63,224,160', 0.24 * herbPulse, 0.42);
+    const herbImg =
+      this.assets.getImage('flowerLirioBruma') ?? this.assets.getImage('cropAshFennel');
+    if (herbImg && herbImg.naturalWidth > 0) {
+      AssetManager.drawCrisp(
+        ctx,
+        herbImg,
+        0,
+        0,
+        herbImg.naturalWidth,
+        herbImg.naturalHeight,
+        cx - 14 + sway,
+        cy - 21,
+        28,
+        28
+      );
+      return;
+    }
+    // Outlined herb cluster fallback
+    ctx.save();
+    ctx.strokeStyle = '#162820';
+    ctx.lineWidth = 1.4;
+    ctx.fillStyle = '#3E7A56';
+    ctx.beginPath();
+    ctx.ellipse(cx - 4 + sway, cy - 3, 5, 3, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(cx + 4 + sway, cy - 3, 5, 3, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.runeCore;
+    ctx.beginPath();
+    ctx.arc(cx + sway, cy - 9, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawMineTorch(
