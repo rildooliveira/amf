@@ -1,0 +1,52 @@
+name: Patch Release (Leve)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versão do patch (ex: 0.9.5)"
+        required: true
+        type: string
+
+jobs:
+  publish-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependências
+        run: npm install --legacy-peer-deps
+
+      - name: Aplicar versão
+        run: npm version "${{ inputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Compilar Web e gerar Patch
+        run: |
+          npm run build
+          npm run build:patch
+
+      - name: Publicar Patch em amf-releases
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          TAG="v${{ inputs.version }}"
+          gh release delete "$TAG" --repo rildooliveira/amf-releases --yes 2>/dev/null || true
+          FILES=()
+          [ -f release/patch-manifest.json ] && FILES+=(release/patch-manifest.json)
+          [ -f release/game-code.zip ] && FILES+=(release/game-code.zip)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "Erro: patch-manifest.json / game-code.zip não encontrados em release/"
+            ls -la release/ || true
+            exit 1
+          fi
+          gh release create "$TAG" "${FILES[@]}" \
+            --repo rildooliveira/amf-releases \
+            --target main \
+            --title "${{ inputs.version }} (Patch)" \
+            --notes "Patch incremental leve v${{ inputs.version }}"
