@@ -2187,7 +2187,8 @@ export class Renderer {
           timeSnap.nightCardWindow,
           player.x,
           player.y,
-          isEveningWindow
+          isEveningWindow,
+          timeSnap.season
         )
       ) {
         continue;
@@ -10512,7 +10513,8 @@ export class Renderer {
           timeSnap.nightCardWindow,
           player.x,
           player.y,
-          isEveningWin
+          isEveningWin,
+          timeSnap.season
         )
       ) {
         continue;

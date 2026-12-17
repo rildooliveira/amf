@@ -3079,7 +3079,10 @@ export class GameEngine {
   }
 
   public doMariaCardHint(): void {
-    const missing = this.cards.getRandomUndiscoveredCard();
+    const currentSeason = this.timeManager.getSnapshot().season;
+    const missing =
+      this.cards.getRandomUndiscoveredCard(undefined, currentSeason) ??
+      this.cards.getRandomUndiscoveredCard();
     const nodes = buildMariaCardHintDialogue(missing ? missing.hint : null);
     this.dialogue.start(
       'maria_card_hint',
@@ -3408,7 +3411,10 @@ export class GameEngine {
         this.farming.addItemToChestOrInventory(quest.rewardItemId, 1);
       }
       this.characterStats.addAttribute('charisma', 2);
-      const questBonusCard = this.cards.getRandomUndiscoveredCard();
+      const curSeason = this.timeManager.getSnapshot().season;
+      const questBonusCard =
+        this.cards.getRandomUndiscoveredCard(undefined, curSeason) ??
+        this.cards.getRandomUndiscoveredCard();
       if (questBonusCard) {
         this.cards.unlockCard(questBonusCard.id);
       }
@@ -4875,6 +4881,7 @@ export class GameEngine {
     const isShadowDay = timeSnap.weekdayIndex === 6;
     const catchingCard10 =
       this.currentMap === 'beach' &&
+      timeSnap.season === 'spring' &&
       !this.cards.isUnlocked(10) &&
       (this.timeManager.isEveningFishWindow() || isShadowDay);
     const biome: FishingBiome =
@@ -6780,6 +6787,7 @@ export class GameEngine {
     const isShadowDay = timeSnap.weekdayIndex === 6;
     const catchingCard10 =
       this.currentMap === 'beach' &&
+      timeSnap.season === 'spring' &&
       !this.cards.isUnlocked(10) &&
       (this.timeManager.isEveningFishWindow() || isShadowDay);
 
@@ -7283,11 +7291,12 @@ export class GameEngine {
       this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
     }
     const totalDays = this.timeManager.exportState().totalDaysElapsed;
+    const currentSeason = this.timeManager.getSnapshot().season;
     const res = this.mines.enterFloor(
       floor,
       totalDays,
-      this.cards.isUnlocked(11),
-      this.cards.isUnlocked(12)
+      this.cards.isUnlocked(11) || currentSeason !== 'spring',
+      this.cards.isUnlocked(12) || currentSeason !== 'spring'
     );
     this.elevatorModalOpen = false;
     if (res.newlyUnlockedElevator !== null) {
@@ -8695,13 +8704,12 @@ export class GameEngine {
     if (actionId === 'valdir_grant_mystic_card') {
       if (!this.valdirFourHeartUnlocked) {
         this.valdirFourHeartUnlocked = true;
-        let nextLockedCardId: number | null = null;
-        for (let cid = 1; cid <= 100; cid++) {
-          if (!this.cards.isUnlocked(cid)) {
-            nextLockedCardId = cid;
-            break;
-          }
-        }
+        const curSeason = this.timeManager.getSnapshot().season;
+        const seasonalCard =
+          LEGEND_CARDS_CATALOG.find((c) => c.season === curSeason && !this.cards.isUnlocked(c.id)) ??
+          LEGEND_CARDS_CATALOG.find((c) => !this.cards.isUnlocked(c.id)) ??
+          null;
+        const nextLockedCardId = seasonalCard ? seasonalCard.id : null;
         if (nextLockedCardId !== null) {
           this.collectCardPickup(nextLockedCardId, this.player.x, this.player.y - 16);
           this.pushToast(
@@ -9196,7 +9204,8 @@ export class GameEngine {
       this.player.x,
       this.player.y,
       isNightWindow,
-      this.timeManager.isEveningCardWindow()
+      this.timeManager.isEveningCardWindow(),
+      this.timeManager.getSnapshot().season
     );
     if (nearPickup && Math.hypot(worldX - nearPickup.x, worldY - (nearPickup.y - 8)) <= 28) {
       this.collectCardPickup(nearPickup.cardId, nearPickup.x, nearPickup.y);
@@ -11077,7 +11086,8 @@ export class GameEngine {
       this.player.x,
       this.player.y,
       isNightWindow,
-      this.timeManager.isEveningCardWindow()
+      this.timeManager.isEveningCardWindow(),
+      this.timeManager.getSnapshot().season
     );
     if (pickup) {
       this.collectCardPickup(pickup.cardId, pickup.x, pickup.y);
@@ -11928,7 +11938,11 @@ export class GameEngine {
 
   private interactAlistairCrypt(): void {
     const unlockedCount = this.cards.getCount().unlocked;
-    const nextLocked = LEGEND_CARDS_CATALOG.find((c) => !this.cards.isUnlocked(c.id)) ?? null;
+    const currentSeason = this.timeManager.getSnapshot().season;
+    const nextLocked =
+      LEGEND_CARDS_CATALOG.find((c) => c.season === currentSeason && !this.cards.isUnlocked(c.id)) ??
+      LEGEND_CARDS_CATALOG.find((c) => !this.cards.isUnlocked(c.id)) ??
+      null;
     const nodes = buildCryptLoreDialogue(unlockedCount, nextLocked ? nextLocked.hint : null);
     this.dialogue.start('alistair_crypt', nodes, 'crypt_1', this.getDialogueCallbacks());
     this.playTone(329.63, 0.12, 0.045);
@@ -13155,7 +13169,8 @@ export class GameEngine {
           this.player.x,
           this.player.y,
           timeSnap.nightCardWindow,
-          this.timeManager.isEveningCardWindow()
+          this.timeManager.isEveningCardWindow(),
+          timeSnap.season
         )
       : null;
     const pickupPrompt = nearPickup
@@ -14338,6 +14353,7 @@ export class GameEngine {
 
     const showGhostShipShimmer =
       this.currentMap === 'beach' &&
+      timeSnap.season === 'spring' &&
       !this.cards.isUnlocked(10) &&
       (this.timeManager.isEveningFishWindow() || timeSnap.weekdayIndex === 6);
 
@@ -14360,7 +14376,8 @@ export class GameEngine {
             timeSnap.nightCardWindow,
             this.player.x,
             this.player.y,
-            this.timeManager.isEveningCardWindow()
+            this.timeManager.isEveningCardWindow(),
+            timeSnap.season
           )
         ) {
           const d = Math.hypot(wp.x - this.player.x, wp.y - this.player.y);
@@ -14801,7 +14818,8 @@ export class GameEngine {
         this.collectCardPickup(10, this.player.x, this.player.y);
       } else if ((spec.rare || spec.difficulty >= 0.68) && Math.random() < 0.35) {
         const fishChapter = this.currentMap === 'swamp' ? 9 : this.currentMap === 'beach' ? 10 : 4;
-        const bonusCard = this.cards.getRandomUndiscoveredCard(fishChapter);
+        const curSeason = this.timeManager.getSnapshot().season;
+        const bonusCard = this.cards.getRandomUndiscoveredCard(fishChapter, curSeason);
         if (bonusCard) {
           this.collectCardPickup(bonusCard.id, this.player.x, this.player.y);
         }

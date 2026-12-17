@@ -57,7 +57,11 @@ import { MACHINE_CRAFT_RECIPES } from '../game/automation';
 import {
   CARD_CHAPTERS,
   CARD_MILESTONES,
+  CARD_SEASON_META,
+  CARD_SEASONS_ORDER,
+  CardSeason,
   getCardsForChapter,
+  getCardsForSeason,
   LEGEND_CARDS_CATALOG,
 } from '../game/cards';
 import {
@@ -444,6 +448,7 @@ export function LedgerBookModal({
   };
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
   const [confirmClearBag, setConfirmClearBag] = useState<boolean>(false);
+  const [activeCardSeason, setActiveCardSeason] = useState<CardSeason | null>(null);
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
 
@@ -1849,12 +1854,16 @@ export function LedgerBookModal({
         {/* ================= TAB 3: WORLD MAP (MAPA DE CINZAVERDE) ================= */}
         {snapshot.ledgerTab === 'map' && <WorldMapView snapshot={snapshot} t={t} />}
 
-        {/* ================= TAB 4: 100-CARD ALBUM (10 CHAPTERS × 10 CARDS + MILESTONES) ================= */}
+        {/* ================= TAB 4: 100-CARD ALBUM (25 PER SEASON · 10 CHAPTERS + MILESTONES) ================= */}
         {snapshot.ledgerTab === 'cards' && (() => {
           const unlockedTotal = snapshot.unlockedCardIds.length;
           const chapterDef =
             CARD_CHAPTERS.find((c) => c.id === activeCardChapter) ?? CARD_CHAPTERS[0];
-          const chapterCards = getCardsForChapter(chapterDef.id);
+          const displayedCards = activeCardSeason
+            ? getCardsForSeason(activeCardSeason)
+            : getCardsForChapter(chapterDef.id);
+          const selectedSeasonMeta = CARD_SEASON_META[selectedCard.season];
+          const selectedCardAvailableNow = selectedCard.season === snapshot.season;
 
           return (
             <div className="flex flex-col gap-2 min-h-0 flex-1 overflow-y-auto pr-0.5">
@@ -1896,6 +1905,60 @@ export function LedgerBookModal({
                 </div>
               </div>
 
+              {/* 4-Season Filter & Progress Strip (25 Cards per Season) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 shrink-0">
+                {CARD_SEASONS_ORDER.map((s) => {
+                  const meta = CARD_SEASON_META[s];
+                  const seasonCards = getCardsForSeason(s);
+                  const seasonUnlocked = seasonCards.filter((c) =>
+                    snapshot.unlockedCardIds.includes(c.id)
+                  ).length;
+                  const isCurrentSeason = snapshot.season === s;
+                  const isSelected = activeCardSeason === s;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => {
+                        if (isSelected) {
+                          setActiveCardSeason(null);
+                        } else {
+                          setActiveCardSeason(s);
+                          const firstIdx = LEGEND_CARDS_CATALOG.findIndex((c) => c.season === s);
+                          if (firstIdx >= 0) onSelectAlbumCard(firstIdx);
+                        }
+                      }}
+                      className={`cursor-pointer px-2 py-1 border flex items-center justify-between gap-1.5 transition-colors ${
+                        isSelected
+                          ? 'bg-[#352B25] border-[#D9B45B] text-[#EFE4CE]'
+                          : isCurrentSeason
+                          ? 'bg-[#1E251F] border-[#3FE0A0]/75 text-[#EFE4CE] hover:border-[#D9B45B]'
+                          : 'bg-[#181412] border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: meta.accentColor }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-pixel text-[9px] font-bold truncate">
+                          {meta.labels[lang]}
+                        </span>
+                        {isCurrentSeason && (
+                          <span className="font-pixel text-[8px] text-[#3FE0A0] shrink-0">
+                            {lang === 'pt-BR' ? '(Atual)' : '(Now)'}
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-pixel text-[9px] tabular-nums text-[#D9B45B] shrink-0">
+                        {seasonUnlocked}/25
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* 10 Chapter Tabs (Cap. I .. Cap. X) */}
               <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 shrink-0">
                 {CARD_CHAPTERS.map((ch) => {
@@ -1903,12 +1966,13 @@ export function LedgerBookModal({
                   const chUnlocked = chCards.filter((c) =>
                     snapshot.unlockedCardIds.includes(c.id)
                   ).length;
-                  const active = ch.id === activeCardChapter;
+                  const active = activeCardSeason === null && ch.id === activeCardChapter;
                   return (
                     <button
                       key={ch.id}
                       type="button"
                       onClick={() => {
+                        setActiveCardSeason(null);
                         setActiveCardChapter(ch.id);
                         const firstIdx = LEGEND_CARDS_CATALOG.findIndex((c) => c.chapter === ch.id);
                         if (firstIdx >= 0) onSelectAlbumCard(firstIdx);
@@ -1930,23 +1994,34 @@ export function LedgerBookModal({
                 })}
               </div>
 
-              {/* Chapter 10-Card Grid + Lore/Hint Inspector */}
+              {/* Card Grid (10 by Chapter OR 25 by Season) + Lore/Hint Inspector */}
               <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-3 items-stretch min-h-0 flex-1">
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between px-1">
                     <span className="font-gothic font-bold text-xs text-[#D9B45B]">
-                      {chapterDef.titles[lang]}
+                      {activeCardSeason
+                        ? `${CARD_SEASON_META[activeCardSeason].labels[lang]} · #${String(
+                            CARD_SEASON_META[activeCardSeason].startId
+                          ).padStart(3, '0')}–#${String(
+                            CARD_SEASON_META[activeCardSeason].endId
+                          ).padStart(3, '0')}`
+                        : chapterDef.titles[lang]}
                     </span>
                     <span className="font-ui text-[10px] text-[#EFE4CE]/65">
-                      {chapterDef.subtitles[lang]}
+                      {activeCardSeason
+                        ? lang === 'pt-BR'
+                          ? '25 cartas desta estação'
+                          : '25 cards in this season'
+                        : chapterDef.subtitles[lang]}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 content-start">
-                    {chapterCards.map((card) => {
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 content-start max-h-[260px] overflow-y-auto pr-0.5">
+                    {displayedCards.map((card) => {
                       const globalIdx = LEGEND_CARDS_CATALOG.findIndex((c) => c.id === card.id);
                       const unlocked = snapshot.unlockedCardIds.includes(card.id);
                       const focused = snapshot.albumSelectedIndex === globalIdx;
                       const numStr = String(card.id).padStart(3, '0');
+                      const seasonMeta = CARD_SEASON_META[card.season];
 
                       return (
                         <button
@@ -1968,6 +2043,12 @@ export function LedgerBookModal({
                           >
                             #{numStr}
                           </span>
+                          <span
+                            className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                            style={{ backgroundColor: seasonMeta.accentColor }}
+                            title={seasonMeta.labels[lang]}
+                            aria-hidden="true"
+                          />
 
                           {unlocked ? (
                             <>
@@ -2013,6 +2094,16 @@ export function LedgerBookModal({
                           <div className="font-pixel text-[10px] text-[#EFE4CE]/65 mt-1">
                             {t.cardRegionLabel}: {selectedCard.region[lang]}
                           </div>
+                          <div className="inline-flex items-center gap-1 mt-1 font-pixel text-[9px]">
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: selectedSeasonMeta.accentColor }}
+                              aria-hidden="true"
+                            />
+                            <span style={{ color: selectedSeasonMeta.accentColor }}>
+                              {selectedSeasonMeta.labels[lang]}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
@@ -2045,6 +2136,22 @@ export function LedgerBookModal({
                           <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
                             {selectedCard.region[lang]}
                           </h3>
+                          <div className="inline-flex items-center gap-1 mt-0.5 font-pixel text-[9px]">
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: selectedSeasonMeta.accentColor }}
+                              aria-hidden="true"
+                            />
+                            <span style={{ color: selectedSeasonMeta.accentColor }}>
+                              {lang === 'pt-BR'
+                                ? `Estação: ${selectedSeasonMeta.labels[lang]}${
+                                    selectedCardAvailableNow ? ' (Ativa agora!)' : ''
+                                  }`
+                                : `Season: ${selectedSeasonMeta.labels[lang]}${
+                                    selectedCardAvailableNow ? ' (Active now!)' : ''
+                                  }`}
+                            </span>
+                          </div>
                         </div>
                       </div>
 

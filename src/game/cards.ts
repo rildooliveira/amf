@@ -41,6 +41,7 @@ export interface LegendCardDefinition {
 
 export interface WorldCardPickup {
   cardId: number;
+  season: CardSeason;
   mapId: MapId;
   x: number;
   y: number;
@@ -52,6 +53,54 @@ export interface WorldCardPickup {
   eveningOnly?: boolean;
   /** Optional subtle micro-glint reveal radius (in world px, e.g. 64 = 2 tiles) */
   proximityRevealRadius?: number;
+}
+
+export const CARD_SEASONS_ORDER: readonly CardSeason[] = ['spring', 'summer', 'autumn', 'winter'];
+
+export const CARD_SEASON_META: Record<
+  CardSeason,
+  {
+    labels: Record<Language, string>;
+    startId: number;
+    endId: number;
+    accentColor: string;
+  }
+> = {
+  spring: {
+    labels: { 'pt-BR': 'Primavera', en: 'Spring' },
+    startId: 1,
+    endId: 25,
+    accentColor: '#3FE0A0',
+  },
+  summer: {
+    labels: { 'pt-BR': 'Verão', en: 'Summer' },
+    startId: 26,
+    endId: 50,
+    accentColor: '#F2C94C',
+  },
+  autumn: {
+    labels: { 'pt-BR': 'Outono', en: 'Autumn' },
+    startId: 51,
+    endId: 75,
+    accentColor: '#E88A49',
+  },
+  winter: {
+    labels: { 'pt-BR': 'Inverno', en: 'Winter' },
+    startId: 76,
+    endId: 100,
+    accentColor: '#7EC8E3',
+  },
+};
+
+/**
+ * Maps every Legend Card (#001..#100) into an exact 25-cards-per-season distribution:
+ * Spring: 1–25 | Summer: 26–50 | Autumn: 51–75 | Winter: 76–100.
+ */
+export function getCardSeasonForId(cardId: number): CardSeason {
+  if (cardId <= 25) return 'spring';
+  if (cardId <= 50) return 'summer';
+  if (cardId <= 75) return 'autumn';
+  return 'winter';
 }
 
 export const CARD_CHAPTERS: readonly CardChapterDef[] = [
@@ -1735,20 +1784,25 @@ const EXPANDED_CARD_SPECS: readonly SeedCardSpec[] = [
 
 function buildExpandedCards(): LegendCardDefinition[] {
   const chapterById = new Map(CARD_CHAPTERS.map((ch) => [ch.id, ch]));
+  const normalizedCore: LegendCardDefinition[] = CORE_12_CARDS.map((card) => ({
+    ...card,
+    season: getCardSeasonForId(card.id),
+  }));
   const expanded: LegendCardDefinition[] = EXPANDED_CARD_SPECS.map((spec) => {
     const ch = chapterById.get(spec.chapter) ?? CARD_CHAPTERS[0];
     const numStr = String(spec.id).padStart(3, '0');
+    const cardSeason = getCardSeasonForId(spec.id);
     return {
       id: spec.id,
       chapter: spec.chapter,
       roman: toRomanNumeral(spec.id),
-      season: ch.season,
+      season: cardSeason,
       accentColor: ch.accentColor,
       assetKey: 'uiCardSealed',
       names: { 'pt-BR': spec.namePt, en: spec.nameEn },
       titles: {
-        'pt-BR': `Carta #${numStr} · ${ch.titles['pt-BR']}`,
-        en: `Card #${numStr} · ${ch.titles.en}`,
+        'pt-BR': `Carta #${numStr} · ${CARD_SEASON_META[cardSeason].labels['pt-BR']}`,
+        en: `Card #${numStr} · ${CARD_SEASON_META[cardSeason].labels.en}`,
       },
       region: { 'pt-BR': spec.regionPt, en: spec.regionEn },
       lore: { 'pt-BR': spec.lorePt, en: spec.loreEn },
@@ -1759,17 +1813,22 @@ function buildExpandedCards(): LegendCardDefinition[] {
       hint: { 'pt-BR': spec.hintPt, en: spec.hintEn },
     };
   });
-  return [...CORE_12_CARDS, ...expanded];
+  return [...normalizedCore, ...expanded];
 }
 
 /**
  * Full 100-Card Collection ("As 100 Cartas Lendárias de Cinzaverde")
- * organized across 10 Chapters × 10 Cards with progressive milestones at 10, 25, 50, 75, and 100.
+ * divided into exactly 25 cards per season (Spring #001–#025, Summer #026–#050, Autumn #051–#075, Winter #076–#100)
+ * across 10 Chapters with progressive milestones at 10, 25, 50, 75, and 100.
  */
 export const LEGEND_CARDS_CATALOG: LegendCardDefinition[] = buildExpandedCards();
 
 export function getCardsForChapter(chapterId: number): LegendCardDefinition[] {
   return LEGEND_CARDS_CATALOG.filter((c) => c.chapter === chapterId);
+}
+
+export function getCardsForSeason(season: CardSeason): LegendCardDefinition[] {
+  return LEGEND_CARDS_CATALOG.filter((c) => c.season === season);
 }
 
 export class CardCollectionSystem {
@@ -1786,6 +1845,7 @@ export class CardCollectionSystem {
       // Card #01: resting in front of the Ancient Barn runic glow (Deep-Root Farm)
       {
         cardId: 1,
+        season: getCardSeasonForId(1),
         mapId: 'farm',
         x: 4 * WORLD.TILE_SIZE + 16,
         y: 7 * WORLD.TILE_SIZE + 22,
@@ -1796,6 +1856,7 @@ export class CardCollectionSystem {
       // Card #02 ("A Carta do Espantalho Vivo"): hidden behind Ancient Barn, 20:00–02:00 only
       {
         cardId: 2,
+        season: getCardSeasonForId(2),
         mapId: 'farm',
         x: 2 * WORLD.TILE_SIZE + 22,
         y: 3 * WORLD.TILE_SIZE + 16,
@@ -1806,6 +1867,7 @@ export class CardCollectionSystem {
       // Card #03: behind Town Hall
       {
         cardId: 3,
+        season: getCardSeasonForId(3),
         mapId: 'square',
         x: 5 * WORLD.TILE_SIZE + 16,
         y: 3 * WORLD.TILE_SIZE + 14,
@@ -1817,6 +1879,7 @@ export class CardCollectionSystem {
       // Card #04: behind Clara's Bakery
       {
         cardId: 4,
+        season: getCardSeasonForId(4),
         mapId: 'square',
         x: 21 * WORLD.TILE_SIZE + 16,
         y: 4 * WORLD.TILE_SIZE + 8,
@@ -1828,6 +1891,7 @@ export class CardCollectionSystem {
       // Card #05: behind Helena's Forge
       {
         cardId: 5,
+        season: getCardSeasonForId(5),
         mapId: 'square',
         x: 26 * WORLD.TILE_SIZE + 24,
         y: 3 * WORLD.TILE_SIZE + 2,
@@ -1839,6 +1903,7 @@ export class CardCollectionSystem {
       // Card #06: west Whispering Woods
       {
         cardId: 6,
+        season: getCardSeasonForId(6),
         mapId: 'woods',
         x: 4 * WORLD.TILE_SIZE + 16,
         y: 8 * WORLD.TILE_SIZE + 16,
@@ -1850,6 +1915,7 @@ export class CardCollectionSystem {
       // Card #07: menhir circle in Whispering Woods
       {
         cardId: 7,
+        season: getCardSeasonForId(7),
         mapId: 'woods',
         x: 15 * WORLD.TILE_SIZE + 16,
         y: 9 * WORLD.TILE_SIZE + 16,
@@ -1860,6 +1926,7 @@ export class CardCollectionSystem {
       // Card #08: stone bench in Church Square
       {
         cardId: 8,
+        season: getCardSeasonForId(8),
         mapId: 'church',
         x: 25 * WORLD.TILE_SIZE + 16,
         y: 12 * WORLD.TILE_SIZE + 18,
@@ -1871,6 +1938,7 @@ export class CardCollectionSystem {
       // Card #09: far east pier tip at Mist Pier, visible after 17:00
       {
         cardId: 9,
+        season: getCardSeasonForId(9),
         mapId: 'beach',
         x: 25 * WORLD.TILE_SIZE + 16,
         y: 15 * WORLD.TILE_SIZE + 16,
@@ -1886,6 +1954,7 @@ export class CardCollectionSystem {
       if (!spec.pickup) continue;
       expandedPickups.push({
         cardId: spec.id,
+        season: getCardSeasonForId(spec.id),
         mapId: spec.pickup.mapId,
         x: spec.pickup.col * WORLD.TILE_SIZE + 16,
         y: spec.pickup.row * WORLD.TILE_SIZE + 16,
@@ -1915,12 +1984,18 @@ export class CardCollectionSystem {
     }
   }
 
-  public getRandomUndiscoveredCard(chapterId?: number): LegendCardDefinition | null {
+  public getRandomUndiscoveredCard(
+    chapterId?: number,
+    season?: CardSeason
+  ): LegendCardDefinition | null {
     const missing = LEGEND_CARDS_CATALOG.filter(
-      (c) => !this.unlockedIds.has(c.id) && (chapterId === undefined || c.chapter === chapterId)
+      (c) =>
+        !this.unlockedIds.has(c.id) &&
+        (chapterId === undefined || c.chapter === chapterId) &&
+        (season === undefined || c.season === season)
     );
     if (missing.length === 0) {
-      if (chapterId !== undefined) return this.getRandomUndiscoveredCard();
+      if (chapterId !== undefined) return this.getRandomUndiscoveredCard(undefined, season);
       return null;
     }
     const idx = Math.floor(Math.random() * missing.length);
@@ -1962,10 +2037,12 @@ export class CardCollectionSystem {
     isNightWindow: boolean,
     playerX?: number,
     playerY?: number,
-    isEveningWindow = false
+    isEveningWindow = false,
+    currentSeason?: CardSeason
   ): boolean {
     if (pickup.collected) return false;
     if (pickup.mapId !== currentMap) return false;
+    if (currentSeason && pickup.season !== currentSeason) return false;
     if (pickup.nightOnly && !isNightWindow) return false;
     if (pickup.eveningOnly && !isEveningWindow && !isNightWindow) return false;
     if (
@@ -1984,12 +2061,23 @@ export class CardCollectionSystem {
     px: number,
     py: number,
     isNightWindow: boolean,
-    isEveningWindow = false
+    isEveningWindow = false,
+    currentSeason?: CardSeason
   ): WorldCardPickup | null {
     let best: WorldCardPickup | null = null;
     let bestDist = Infinity;
     for (const pickup of this.worldPickups) {
-      if (!this.isPickupVisible(pickup, currentMap, isNightWindow, px, py, isEveningWindow)) {
+      if (
+        !this.isPickupVisible(
+          pickup,
+          currentMap,
+          isNightWindow,
+          px,
+          py,
+          isEveningWindow,
+          currentSeason
+        )
+      ) {
         continue;
       }
       const dist = Math.hypot(px - pickup.x, py - pickup.y);

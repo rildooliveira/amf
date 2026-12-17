@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 
-const BUILD_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0';
+const BUILD_VERSION =
+  typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim().length > 0
+    ? __APP_VERSION__.trim()
+    : '0.0.0';
 
 let cachedElectronVersion: string | null = null;
 let pendingVersionPromise: Promise<string> | null = null;
