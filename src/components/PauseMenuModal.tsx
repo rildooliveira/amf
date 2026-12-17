@@ -30,6 +30,7 @@ import {
 import type { GameSnapshot, Language, PauseOptionId } from '../game/config';
 import { FISH_SPECIES } from '../game/fishing';
 import type { TranslationDictionary } from '../game/i18n';
+import { useActiveVersion } from '../hooks/useActiveVersion';
 import { ControlPromptBadge } from './ControlPrompts';
 
 interface PauseMenuModalProps {
@@ -287,6 +288,7 @@ export function PauseMenuModal({
 }: PauseMenuModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [viewMode, setViewMode] = useState<'menu' | 'achievements'>('menu');
+  const activeVersion = useActiveVersion();
 
   const formattedSavedTime = (() => {
     if (!lastSavedAt) return t.pauseNeverSaved;
@@ -397,7 +399,7 @@ export function PauseMenuModal({
                 {t.pauseTitle}
               </h2>
               <span className="font-pixel text-[10px] text-[#EFE4CE]/55 tabular-nums">
-                v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0'}
+                v{activeVersion}
               </span>
             </div>
             <p className="font-ui text-[11px] sm:text-xs text-[#EFE4CE]/75 mt-0.5">

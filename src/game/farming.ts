@@ -273,6 +273,7 @@ export interface ItemDefinition {
   descriptions: Record<Language, string>;
   sellPrice: number | null;
   energyRestore: number | null;
+  weight?: number; // Unit weight in kg
   fertilizerType?: 'organic' | 'corrosive';
   growthBonusDays?: number;
 }
@@ -2011,11 +2012,12 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     names: { 'pt-BR': 'Semente de Árvore Comum', en: 'Common Tree Seed' },
     descriptions: {
       'pt-BR':
-        'Plante no solo da Fazenda. Cresce automaticamente 1 estágio por dia (4 estágios) SEM precisar regar!',
-      en: 'Plant on Farm ground. Automatically grows 1 stage per day (4 stages) WITHOUT needing water!',
+        'Plante no solo da Fazenda. Cresce por dia sem precisar regar: Dia 0 semente, Dias 1–2 broto, Dias 3–4 árvore jovem e Dia 5+ árvore adulta cortável!',
+      en: 'Plant on Farm soil. Grows daily without water: Day 0 seed, Days 1–2 sprout, Days 3–4 young tree, Day 5+ choppable adult tree!',
     },
     sellPrice: 12,
     energyRestore: null,
+    weight: 0.05,
   },
   seed_tree_fruit: {
     id: 'seed_tree_fruit',
@@ -2023,13 +2025,77 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     names: { 'pt-BR': 'Semente de Árvore Frutífera', en: 'Fruit Tree Seed' },
     descriptions: {
       'pt-BR':
-        'Plante no solo da Fazenda. Cresce em 4 dias SEM rega e, no estágio 4, produz maçãs no revezamento diário (10%/dia)!',
-      en: 'Plant on Farm ground. Grows across 4 days WITHOUT water and bears apples at stage 4 in the daily fruit rotation (10%/day)!',
+        'Plante no solo da Fazenda. Dia 0 semente, Dias 1–2 broto, Dias 3–4 jovem e Dia 5+ árvore adulta que produz maçãs!',
+      en: 'Plant on Farm soil. Day 0 seed, Days 1–2 sprout, Days 3–4 young tree, and Day 5+ adult apple-bearing tree!',
     },
     sellPrice: 25,
     energyRestore: null,
+    weight: 0.05,
   },
 };
+
+const ITEM_WEIGHT_OVERRIDES: Partial<Record<ItemId, number>> = {
+  marble_block: 4.5,
+  gold_ore: 2.5,
+  bar_gold: 2.4,
+  bar_crystal: 2.2,
+  iron_ore: 2.0,
+  bar_iron: 1.9,
+  copper_ore: 1.6,
+  bar_copper: 1.5,
+  stone: 1.5,
+  coal: 1.0,
+  hardwood: 1.2,
+  wood: 0.8,
+  mist_quartz: 1.1,
+  emerald_crystal: 1.1,
+  hay_bundle: 0.5,
+  forage_pinecone: 0.15,
+  forage_apple: 0.25,
+  phosphor_mushroom: 0.2,
+  forage_swamp_mushroom: 0.2,
+  rare_herb: 0.12,
+  forage_wild_berries: 0.12,
+};
+
+export function getItemUnitWeight(itemId: ItemId): number {
+  const def = ITEM_CATALOG[itemId];
+  if (!def) return 0.25;
+  if (typeof def.weight === 'number') return def.weight;
+  const override = ITEM_WEIGHT_OVERRIDES[itemId];
+  if (typeof override === 'number') return override;
+  switch (def.kind) {
+    case 'tool':
+      return 0.4;
+    case 'seed':
+      return 0.05;
+    case 'fertilizer':
+      return 0.3;
+    case 'crop':
+      return 0.35;
+    case 'food':
+      return 0.4;
+    case 'processed':
+      return 0.5;
+    case 'fish':
+      return 0.7;
+    case 'ore':
+      return 1.4;
+    case 'forage':
+      return 0.2;
+    case 'drop':
+      return 0.35;
+    case 'gear':
+      return 0.8;
+    default:
+      return 0.3;
+  }
+}
+
+// Hydrate explicit numeric `weight` on every ITEM_CATALOG entry for direct UI & logic lookups
+for (const key of Object.keys(ITEM_CATALOG) as ItemId[]) {
+  ITEM_CATALOG[key].weight = getItemUnitWeight(key);
+}
 
 export interface InventorySlot {
   index: number;
@@ -2081,11 +2147,20 @@ export interface PlantedTreeState {
   col: number;
   row: number;
   treeType: 'common' | 'fruit';
-  stage: 1 | 2 | 3 | 4;
+  daysGrown: number; // Day 0 = planted seed, Days 1-2 = sprout, Days 3-4 = young tree, Day 5+ = adult tree
+  stage: 0 | 1 | 2 | 3 | 4;
   hasFruit: boolean;
   hp: number;
   stump: boolean;
   shakeTimer: number;
+}
+
+export function computePlantedTreeStage(daysGrown: number): 0 | 1 | 2 | 3 | 4 {
+  if (daysGrown <= 0) return 0;
+  if (daysGrown <= 2) return 1;
+  if (daysGrown === 3) return 2;
+  if (daysGrown === 4) return 3;
+  return 4;
 }
 
 export interface FarmWeedState {
@@ -2407,7 +2482,8 @@ export class FarmingSystem {
       col,
       row,
       treeType,
-      stage: 1,
+      daysGrown: 0,
+      stage: 0,
       hasFruit: false,
       hp: 1,
       stump: false,
@@ -2423,7 +2499,8 @@ export class FarmingSystem {
   public getPlantedTreeColliders(): Rect[] {
     const out: Rect[] = [];
     for (const t of this.plantedTrees) {
-      if (t.stump || t.stage < 3) continue;
+      // Only adult trees (Day 5+, stage 4) block movement with normal trunk collision
+      if (t.stump || t.stage < 4) continue;
       const cx = t.col * WORLD.TILE_SIZE + 16;
       const baseY = t.row * WORLD.TILE_SIZE + 26;
       out.push({ x: cx - 8, y: baseY - 10, w: 16, h: 10 });
@@ -2432,26 +2509,27 @@ export class FarmingSystem {
   }
 
   /**
-   * Advances all player-planted farm trees by +1 growth stage per day WITHOUT requiring water.
-   * Wipes yesterday's unharvested fruits first, then rolls ~10% daily fruit rotation on stage-4 fruit trees!
+   * Advances all player-planted farm trees by +1 day WITHOUT requiring water:
+   * - Day 0: Planted seed (stage 0)
+   * - Days 1-2: Sprout / small sapling (stage 1)
+   * - Days 3-4: Young tree (stage 2 -> stage 3)
+   * - Day 5+: Adult tree (stage 4, choppable + normal trunk collider + fruit rotation)
    */
   public advancePlantedTreesDay(): void {
     const matureFruitTrees: PlantedTreeState[] = [];
     for (const t of this.plantedTrees) {
       if (t.stump) continue;
-      // Anti-exploit: unharvested fruit disappears on the next morning
       t.hasFruit = false;
-      if (t.stage < 4) {
-        t.stage = (t.stage + 1) as 1 | 2 | 3 | 4;
-        t.hp = t.stage === 4 ? 4 : t.stage === 3 ? 2 : 1;
-      }
+      t.daysGrown = (typeof t.daysGrown === 'number' ? t.daysGrown : t.stage >= 4 ? 5 : t.stage) + 1;
+      t.stage = computePlantedTreeStage(t.daysGrown);
+      t.hp = t.stage === 4 ? 4 : t.stage >= 2 ? 2 : 1;
       if (t.stage === 4 && t.treeType === 'fruit') {
         matureFruitTrees.push(t);
       }
     }
-    // ~10% daily fruit rotation across mature planted fruit trees
+    // ~15% daily fruit rotation across mature planted fruit trees
     for (const ft of matureFruitTrees) {
-      if (Math.random() < 0.1) {
+      if (Math.random() < 0.15) {
         ft.hasFruit = true;
       }
     }
@@ -3063,8 +3141,42 @@ export class FarmingSystem {
     return true;
   }
 
+  public getInventoryWeightKg(): number {
+    let total = 0;
+    for (const slot of this.inventory) {
+      if (!slot.id) continue;
+      const qty = slot.kind === 'tool' ? 1 : Math.max(0, slot.quantity ?? 0);
+      total += getItemUnitWeight(slot.id) * qty;
+    }
+    return Math.round(total * 10) / 10;
+  }
+
+  public getMaxCarryWeightKg(strength = 1): number {
+    const backpackBonus = (this.backpackTier - 1) * 15;
+    const strengthBonus = Math.max(0, strength - 1) * 2.5;
+    return Math.round((40 + backpackBonus + strengthBonus) * 10) / 10;
+  }
+
+  public canCarryAdditionalWeight(itemId: ItemId, quantity: number, maxWeightKg: number): boolean {
+    if (quantity <= 0) return true;
+    const unitW = getItemUnitWeight(itemId);
+    return this.getInventoryWeightKg() + unitW * quantity <= maxWeightKg + 0.01;
+  }
+
+  public computeMaxFittableQuantity(
+    itemId: ItemId,
+    requestedQty: number,
+    maxWeightKg: number
+  ): number {
+    if (requestedQty <= 0) return 0;
+    const unitW = getItemUnitWeight(itemId);
+    if (unitW <= 0) return requestedQty;
+    const remaining = Math.max(0, maxWeightKg - this.getInventoryWeightKg() + 0.01);
+    return Math.max(0, Math.min(requestedQty, Math.floor(remaining / unitW)));
+  }
+
   /**
-   * Adds stackable item (harvested crop or seed) to the 12-slot inventory.
+   * Adds stackable item (harvested crop or seed) to the inventory.
    * Prefers stacking onto an existing matching slot, otherwise uses the first empty slot.
    */
   public addItemToInventory(itemId: ItemId, quantity: number): boolean {
@@ -4073,17 +4185,34 @@ export class FarmingSystem {
             typeof t.row === 'number' &&
             (t.treeType === 'common' || t.treeType === 'fruit')
         )
-        .map((t) => ({
-          id: typeof t.id === 'string' ? t.id : `ptree-${t.col}-${t.row}`,
-          col: t.col,
-          row: t.row,
-          treeType: t.treeType,
-          stage: (Math.max(1, Math.min(4, Math.round(t.stage ?? 1))) as 1 | 2 | 3 | 4),
-          hasFruit: Boolean(t.hasFruit && t.treeType === 'fruit' && t.stage >= 4 && !t.stump),
-          hp: typeof t.hp === 'number' ? t.hp : t.stump ? 2 : 4,
-          stump: Boolean(t.stump),
-          shakeTimer: 0,
-        }));
+        .map((t) => {
+          const legacyStage = Math.max(0, Math.min(4, Math.round(t.stage ?? 0)));
+          const daysGrown =
+            typeof t.daysGrown === 'number'
+              ? Math.max(0, Math.round(t.daysGrown))
+              : legacyStage >= 4
+              ? 5
+              : legacyStage === 3
+              ? 4
+              : legacyStage === 2
+              ? 3
+              : legacyStage === 1
+              ? 1
+              : 0;
+          const stage = computePlantedTreeStage(daysGrown);
+          return {
+            id: typeof t.id === 'string' ? t.id : `ptree-${t.col}-${t.row}`,
+            col: t.col,
+            row: t.row,
+            treeType: t.treeType,
+            daysGrown,
+            stage,
+            hasFruit: Boolean(t.hasFruit && t.treeType === 'fruit' && stage >= 4 && !t.stump),
+            hp: typeof t.hp === 'number' ? t.hp : t.stump ? 2 : stage === 4 ? 4 : stage >= 2 ? 2 : 1,
+            stump: Boolean(t.stump),
+            shakeTimer: 0,
+          };
+        });
     }
     if (Array.isArray(data.farmWeeds)) {
       this.weeds = data.farmWeeds

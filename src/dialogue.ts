@@ -5240,6 +5240,76 @@ export function buildCultAltarDialogue(signedPacts: string[]): Record<string, Di
   };
 }
 
+export type CultHallRitualNpcId = 'bartolomeu' | 'valdir' | 'tenorio' | 'maria_helena';
+
+export function buildCultHallMemberDialogue(
+  npcId: CultHallRitualNpcId,
+  visitIndex: number
+): Record<string, DialogueNode> {
+  const pools: Record<CultHallRitualNpcId, Array<Record<Language, string>>> = {
+    bartolomeu: [
+      {
+        'pt-BR':
+          '“A-ah, {name}?! Que surpresa... institucional! Isto aqui não é um ritual, de jeito nenhum! É uma... hum... vistoria extraordinária da rede de esgotos! Este pentagrama no chão é apenas um diagrama de zoneamento tributário em giz vermelho. Mantenha sigilo municipal, por favor!”',
+        en: '“O-oh, {name}?! What an... institutional surprise! This is NOT a ritual, heaven forbid! It is an... ahem... extraordinary sewer-network inspection! This pentagram on the floor is merely a tax-zoning diagram in red chalk. Please maintain municipal confidentiality!”',
+      },
+      {
+        'pt-BR':
+          '“Fale baixo, {name}! Se a imprensa da Capital descobrir que a Prefeitura despacha decretos perto de um altar de obsidiana, meus índices de aprovação caem a zero! Vamos chamar isso de ‘audiência pública subterrânea’, combinado?”',
+        en: '“Keep your voice down, {name}! If the Capital press learns Town Hall drafts decrees beside an obsidian altar, my approval ratings will plummet to zero! Let us call this an ‘underground public hearing’, deal?”',
+      },
+    ],
+    valdir: [
+      {
+        'pt-BR':
+          '“E-EU?! Não olhe para mim desse jeito, {name}!” *Valdir enfia às pressas um panfleto amarelo amassado no bolso do terno bege.* “Eu fui praticamente arrastado pelo ‘conselho’! Só vim trazer uns folhetos de... logística comunitária! Se alguém na igreja sonhar com isso, eu quebro outro celular hoje mesmo!”',
+        en: '“M-ME?! Don’t look at me like that, {name}!” *Valdir frantically stuffs a crumpled yellow pamphlet into his beige suit pocket.* “I was practically dragged here by the ‘council’! I only brought flyers for... community logistics! If anyone at church hears of this, I’ll smash another phone today!”',
+      },
+      {
+        'pt-BR':
+          '“Olha, {name}, eu sou um homem de princípios... só que o ‘conselho’ da vila insiste nessas reuniões noturnas! Pegue aqui — não, espera, esse é o panfleto errado! Finja que me viu lá em cima na Praça, por favor!”',
+        en: '“Look, {name}, I’m a man of principles... it’s just that the village ‘council’ insists on these late-night meetings! Here, take—no wait, wrong pamphlet! Just pretend you saw me upstairs in the Square, please!”',
+      },
+    ],
+    tenorio: [
+      {
+        'pt-BR':
+          '“Paz e... oh, céus, {name}!” *Padre Tenório ajeita o colarinho suando frio e fecha um pergaminho antigo.* “Não é o que parece! Os manuscritos apócrifos da fundação de Cinzaverde exigem estudo comparativo presencial... A luz destas velas carmesins ajuda muito na leitura do latim arcaico, juro!”',
+        en: '“Peace and... oh heavens, {name}!” *Father Tenório tugs nervously at his collar and shuts an ancient scroll.* “It is not what it looks like! The apocryphal founding manuscripts of Cinzaverde demand on-site comparative study... These crimson candles greatly aid reading archaic Latin, I swear!”',
+      },
+      {
+        'pt-BR':
+          '“Acalme o coração, {name}. Conhecer os símbolos antigos é a única forma de manter os velhos pactos sob controle... mas, entre nós, prefiro que isto permaneça fora do sermão de domingo, sim?”',
+        en: '“Steady your heart, {name}. Knowing the old symbols is the only way to keep ancient pacts in check... though strictly between us, I would rather keep this out of Sunday’s sermon, yes?”',
+      },
+    ],
+    maria_helena: [
+      {
+        'pt-BR':
+          '“Mas que susto, {name}! Baixe essa voz!” *Beata Maria Helena sacode a manga com aflição.* “E afaste essas botas daqui — passei horas engomando minha vestimenta para não manchar a batina com cera vermelha nem fuligem deste altar! Finja que não viu ninguém da diretoria aqui embaixo!”',
+        en: '“Goodness, {name}, you startled me! Lower your voice!” *Devout Maria Helena frantically brushes off her sleeve.* “And keep those muddy boots back—I spent hours pressing my garments so I wouldn’t stain my cassock with red wax or altar soot! Pretend you saw no one from the parish board down here!”',
+      },
+      {
+        'pt-BR':
+          '“Olhe só a poeira deste salão! Eu só vim vigiar o que o Prefeito e o Padre estão aprontando — alguém precisa manter a compostura e proteger o tecido da batina enquanto rezam essas ladainhas esquisitas!”',
+        en: '“Just look at the dust in this hall! I only came to keep an eye on what the Mayor and the Father are up to—someone has to keep proper decorum and protect a clean cassock while they chant these peculiar litanies!”',
+      },
+    ],
+  };
+
+  const list = pools[npcId];
+  const chosen = list[visitIndex % list.length];
+  return {
+    start: {
+      id: 'start',
+      speakerId: npcId,
+      expression: 'worried',
+      text: chosen,
+      nextNodeId: null,
+    },
+  };
+}
+
 export function buildCultMemberWhisperDialogue(index: number): Record<string, DialogueNode> {
   const lines: Array<Record<Language, string>> = [
     {

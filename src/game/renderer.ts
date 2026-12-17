@@ -40,9 +40,18 @@ import {
   SCREEN,
   ToolUpgradeLevels,
   WORLD,
+  WorldGroundDrop,
 } from './config';
 import type { ValleyProjectId } from '../data/restorationProjects';
-import { ArableTileState, CROP_CATALOG, CropId, FarmingSystem, ItemId, PlantedTreeState } from './farming';
+import {
+  ArableTileState,
+  CROP_CATALOG,
+  CropId,
+  FarmingSystem,
+  ITEM_CATALOG,
+  ItemId,
+  PlantedTreeState,
+} from './farming';
 import {
   DigSpotNode,
   ForageNode,
@@ -1413,6 +1422,7 @@ export class Renderer {
       // Hidden Morality: Atmospheric Night Apparitions & Pentagram Sewer Gate state
       ambientApparitions?: AmbientApparition[];
       pentagramKeyUnlocked?: boolean;
+      groundDrops?: WorldGroundDrop[];
       // Brother Valdir special animation & comical speech bubble state
       valdirAnim?: {
         birraFrame: 0 | 1 | 2 | 3 | null;
@@ -1960,6 +1970,25 @@ export class Renderer {
         renderItems.push({
           sortY: node.y + 8,
           draw: () => this.drawForageNode(ctx, node, time),
+        });
+      }
+    }
+
+    // Collectible World Ground Drops (items dropped when backpack is full / over weight limit)
+    if (stage11b2?.groundDrops && stage11b2.groundDrops.length > 0) {
+      for (const drop of stage11b2.groundDrops) {
+        if (drop.mapId !== map.id) continue;
+        if (
+          drop.x < this.camX - 48 ||
+          drop.x > this.camX + this.viewW + 48 ||
+          drop.y < this.camY - 48 ||
+          drop.y > this.camY + this.viewH + 48
+        ) {
+          continue;
+        }
+        renderItems.push({
+          sortY: drop.y + 6,
+          draw: () => this.drawWorldGroundDrop(ctx, drop, time),
         });
       }
     }
@@ -4507,18 +4536,88 @@ export class Renderer {
         ctx.fillRect(cx - 3, by - 20 + Math.round(wingBob), 3, 7);
         break;
       }
-      case 'marcos':
+      case 'marcos': {
+        const isWorkingSite = Boolean(npcEntity?.workingOnConstruction);
+        const swingCycle = isWorkingSite ? Math.sin(time * 9.5) : 0;
+        const workBobY = isWorkingSite ? Math.round(Math.max(0, swingCycle) * 1.6) : 0;
         this.drawNpcSheetSprite(
           ctx,
           'npcMarcosSheet',
           'npcMarcosSheet',
           prop.x,
-          prop.y,
+          prop.y + workBobY,
           time,
           prop.x * 0.04,
           npcEntity
         );
+        if (isWorkingSite) {
+          const footX = Math.round(prop.x + 18);
+          const footY = Math.round(prop.y + 47 + workBobY);
+          const dirSign = npcEntity?.dir === 'left' || npcEntity?.facingLeft ? -1 : 1;
+          const handX = footX + dirSign * 11;
+          const handY = footY - 22;
+          // Swinging carpenter mallet synced with hammering cadence
+          const angle = dirSign * (-0.55 + swingCycle * 0.85);
+          ctx.save();
+          ctx.translate(handX, handY);
+          ctx.rotate(angle);
+          ctx.fillStyle = '#7A4E2A';
+          ctx.fillRect(-1.5, -12, 3, 13);
+          ctx.fillStyle = '#B8C4D4';
+          ctx.strokeStyle = '#3B424E';
+          ctx.lineWidth = 0.8;
+          ctx.fillRect(-5, -15, 10, 4.5);
+          ctx.strokeRect(-5, -15, 10, 4.5);
+          ctx.restore();
+
+          // Subtle golden sparks & sawdust motes on each mallet downstroke
+          if (swingCycle > 0.65) {
+            const spX = footX + dirSign * 20;
+            const spY = footY - 18;
+            ctx.save();
+            ctx.fillStyle = '#FFE082';
+            ctx.fillRect(spX - 3, spY - 4, 2, 2);
+            ctx.fillRect(spX + 3, spY - 6, 2, 2);
+            ctx.fillStyle = '#D9A76A';
+            ctx.fillRect(spX + dirSign * 2, spY + 1, 2.5, 2);
+            ctx.fillRect(spX - dirSign * 1, spY + 3, 2, 2);
+            ctx.restore();
+          }
+
+          // Periodic contextual work speech bubble above Engineer Marcos
+          const bubbleSlot = Math.floor(time / 5.5) % 3;
+          if ((time % 5.5) < 3.6) {
+            const linesPt = [
+              'Ajustando as vigas!',
+              'Fica pronto às 06:00!',
+              'Belo projeto, hein!',
+            ];
+            const linesEn = [
+              'Setting the beams!',
+              'Ready by 06:00!',
+              'Fine structure taking shape!',
+            ];
+            const msg = this.currentLanguage === 'pt-BR' ? linesPt[bubbleSlot] : linesEn[bubbleSlot];
+            ctx.save();
+            ctx.font = '700 7.5px "Inter", "Segoe UI", system-ui, sans-serif';
+            const tw = ctx.measureText(msg).width;
+            const bw = tw + 10;
+            const bx = Math.round(footX - bw * 0.5);
+            const by = Math.round(footY - 68);
+            ctx.fillStyle = 'rgba(26, 20, 15, 0.9)';
+            ctx.fillRect(bx, by, bw, 13);
+            ctx.strokeStyle = '#E8B849';
+            ctx.lineWidth = 0.9;
+            ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 12);
+            ctx.fillStyle = '#FFE7A3';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(msg, footX, by + 7);
+            ctx.restore();
+          }
+        }
         break;
+      }
       case 'valdir':
         this.drawValdirSprite(ctx, prop.x, prop.y, time, npcEntity);
         break;
@@ -4652,6 +4751,41 @@ export class Renderer {
           ctx.strokeStyle = '#9AA8B8';
           ctx.strokeRect(prop.x + 12, prop.y + 16, prop.w - 24, prop.h - 28);
         }
+        break;
+      }
+      case 'workshop-away-sign': {
+        const bx = Math.round(prop.x);
+        const by = Math.round(prop.y);
+        const bw = Math.round(prop.w);
+        const bh = Math.round(prop.h);
+        const cx = Math.round(bx + bw * 0.5);
+        ctx.save();
+        // Wooden notice easel sitting on Marcos's drafting counter
+        ctx.fillStyle = 'rgba(18, 14, 10, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(cx, by + bh - 4, bw * 0.36, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4A2F1B';
+        ctx.fillRect(bx + 6, by + 8, bw - 12, bh - 16);
+        ctx.strokeStyle = '#E8B849';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(bx + 6.5, by + 8.5, bw - 13, bh - 17);
+        ctx.fillStyle = '#F6E7C8';
+        ctx.fillRect(bx + 10, by + 12, bw - 20, bh - 24);
+        ctx.fillStyle = '#3B2314';
+        ctx.font = '700 8px "Inter", "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const title =
+          this.currentLanguage === 'pt-BR' ? '🔨 MARCOS EM OBRA' : '🔨 MARCOS ON SITE';
+        const sub =
+          prop.constructionLabel?.[this.currentLanguage] ??
+          (this.currentLanguage === 'pt-BR' ? 'Em obra na fazenda/vila' : 'Out on construction site');
+        ctx.fillText(title, cx, by + 20);
+        ctx.font = '600 6.5px "Inter", "Segoe UI", system-ui, sans-serif';
+        const trimmedSub = sub.length > 26 ? `${sub.slice(0, 24)}…` : sub;
+        ctx.fillText(trimmedSub, cx, by + 31);
+        ctx.restore();
         break;
       }
       case 'construction-site':
@@ -5839,8 +5973,26 @@ export class Renderer {
       const destH = drawSize;
       const destW = Math.round(destH * (frameW / Math.max(1, frameH)));
 
+      const isCultRitual = Boolean(npc?.cultRitualMember);
+      const ritualBreathY = isCultRitual
+        ? Math.round(Math.sin(time * 2.1 + fallbackPhase) * 1.1)
+        : 0;
       const drawX = Math.round(footX - destW * 0.5);
-      const drawY = Math.round(footY - destH + 3);
+      const drawY = Math.round(footY - destH + 3 + ritualBreathY);
+
+      // Crimson pentagram under-glow beneath Cult Hall ritual members
+      if (isCultRitual) {
+        ctx.save();
+        const pulse = 0.28 + Math.sin(time * 2.8 + fallbackPhase) * 0.08;
+        const glow = ctx.createRadialGradient(footX, footY - 4, 2, footX, footY - 4, 26);
+        glow.addColorStop(0, `rgba(196, 36, 48, ${pulse.toFixed(2)})`);
+        glow.addColorStop(1, 'rgba(196, 36, 48, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(footX, footY - 4, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       ctx.save();
       this.configureSpriteSmoothing(ctx, frameW, destW);
@@ -5855,6 +6007,12 @@ export class Renderer {
         destW,
         destH
       );
+      // Warm crimson/shadowy altar rim lighting for Cult Hall ritual members
+      if (isCultRitual) {
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.fillStyle = 'rgba(150, 22, 34, 0.24)';
+        ctx.fillRect(drawX, drawY, destW, destH);
+      }
       ctx.restore();
       return true;
     }
@@ -6248,23 +6406,58 @@ export class Renderer {
     const shakeX =
       ptree.shakeTimer > 0 ? Math.round(Math.sin(ptree.shakeTimer * 52) * 3) : 0;
 
+    // Stage 0 (Day 0): Freshly planted tree seed nestled in a dark soil mound
+    if (ptree.stage === 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 30, 42, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(cx + shakeX, baseY + 1, 9, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5B3E28';
+      ctx.beginPath();
+      ctx.ellipse(cx + shakeX, baseY - 1, 8.5, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3B2516';
+      ctx.beginPath();
+      ctx.ellipse(cx + shakeX, baseY - 2, 5.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Acorn / fruit-tree seed peeking out of the soil
+      ctx.fillStyle = ptree.treeType === 'fruit' ? '#D98E45' : '#9C6B3D';
+      ctx.beginPath();
+      ctx.ellipse(cx + shakeX, baseY - 4, 3.4, 4.2, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#3D2614';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      // Tiny hopeful green tip
+      ctx.fillStyle = '#6AD17B';
+      ctx.beginPath();
+      ctx.ellipse(cx + 1.5 + shakeX, baseY - 8.5, 2, 1.3, -0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
     let key: AssetKey = 'natureTreeStage1';
     let drawW = 34;
     let drawH = 38;
     if (ptree.stage === 1) {
+      // Days 1-2: Sprout / small sapling
       key = 'natureTreeStage1';
       drawW = 34;
       drawH = 38;
     } else if (ptree.stage === 2) {
+      // Day 3: Young tree
       key = 'natureTreeStage2';
-      drawW = 48;
-      drawH = 60;
+      drawW = 50;
+      drawH = 62;
     } else if (ptree.stage === 3) {
+      // Day 4: Growing young tree
       key = 'natureTreeStage3';
       drawW = 68;
       drawH = 84;
     } else {
-      // Stage 4 Mature Tree (fruit trees ONLY bear fruit in Stage 4!)
+      // Day 5+ (Stage 4): Mature adult choppable tree (fruit trees bear fruit in Stage 4!)
       key =
         ptree.treeType === 'fruit' && ptree.hasFruit
           ? 'natureTreeStage4Fruit'
@@ -6458,6 +6651,7 @@ export class Renderer {
       ctx.quadraticCurveTo(x + 14, y + 9, x + 16, y + 14);
       ctx.stroke();
       ctx.restore();
+      this.drawRockHpBar(ctx, x, y, prop);
       return;
     }
 
@@ -6550,6 +6744,83 @@ export class Renderer {
         ctx.restore();
       }
     }
+
+    this.drawRockHpBar(ctx, x, y, prop);
+  }
+
+  private drawRockHpBar(ctx: CanvasRenderingContext2D, x: number, y: number, prop: WorldProp): void {
+    const maxHp = prop.maxHp ?? 0;
+    const hp = prop.hp ?? maxHp;
+    if (maxHp <= 0 || hp >= maxHp || hp <= 0) return;
+    const ratio = Math.max(0, Math.min(1, hp / maxHp));
+    const barW = 22;
+    const barH = 3.5;
+    const bx = Math.round(x + 12 - barW * 0.5);
+    const by = Math.round(y - 6);
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 18, 24, 0.85)';
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.5 ? '#F5CC58' : '#E86A58';
+    ctx.fillRect(bx, by, Math.round(barW * ratio), barH);
+    ctx.restore();
+  }
+
+  private drawWorldGroundDrop(
+    ctx: CanvasRenderingContext2D,
+    drop: WorldGroundDrop,
+    time: number
+  ): void {
+    const bob = Math.sin(time * 4.4 + drop.x * 0.1) * 2.2;
+    const cx = Math.round(drop.x);
+    const cy = Math.round(drop.y);
+    ctx.save();
+    // Contact shadow & golden pickup pulse ring
+    ctx.fillStyle = 'rgba(18, 24, 34, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 4, 9, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const ringAlpha = 0.35 + Math.sin(time * 5) * 0.18;
+    ctx.strokeStyle = `rgba(245, 204, 88, ${ringAlpha.toFixed(2)})`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 3, 12, 4.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Stylized dropped loot bundle / ore chunk with dark outline
+    const py = Math.round(cy - 5 + bob);
+    const isMarble = drop.itemId === 'marble_block';
+    const isGold = drop.itemId === 'gold_ore' || drop.itemId === 'bar_gold';
+    const isCopper = drop.itemId === 'copper_ore' || drop.itemId === 'bar_copper';
+    const isSeed = drop.itemId.startsWith('seed_');
+    const fill = isMarble
+      ? '#EFECE4'
+      : isGold
+      ? '#F2C94C'
+      : isCopper
+      ? '#DF8244'
+      : isSeed
+      ? '#59C77A'
+      : '#A7B4C4';
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = '#241B14';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(cx - 7, py - 6, 14, 12, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Label + quantity badge
+    const itemName = ITEM_CATALOG[drop.itemId]?.names[this.currentLanguage] ?? drop.itemId;
+    const label = `${itemName} ×${drop.quantity}`;
+    ctx.font = '700 7px "Inter", "Segoe UI", system-ui, sans-serif';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(18, 15, 12, 0.85)';
+    ctx.fillRect(Math.round(cx - tw * 0.5 - 4), py - 19, Math.round(tw + 8), 11);
+    ctx.fillStyle = '#FFE49E';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, py - 13.5);
+    ctx.restore();
   }
 
   private drawFarmTwig(ctx: CanvasRenderingContext2D, prop: WorldProp): void {
@@ -16314,10 +16585,10 @@ export class Renderer {
   }
 
   /**
-   * Renders Brother Valdir with a 100% unified appearance (valdir_sheet.png — older balding man
-   * with brown hair tufts on the sides, bald top, beige suit & maroon tie) across normal walking,
-   * idle, pamphlet offering, AND his 3x phone-slam tantrum (adding animated phone/pamphlets/steam overlays
-   * instead of swapping to an inconsistent character sprite).
+   * Renders Brother Valdir using npcValdirBirraSheet (valdir_birra_celular_sheet.png) during his
+   * preserved phone-slamming tantrum sequence, and npcValdirSheet (valdir_sheet.png) for walking,
+   * idle, and church/square interactions — sharing exact adult scale & foot anchor so transitions
+   * between normal movement and the phone tantrum are completely seamless.
    */
   private drawValdirSprite(
     ctx: CanvasRenderingContext2D,
@@ -16327,100 +16598,106 @@ export class Renderer {
     npc?: NpcEntity
   ): void {
     const birraFrame = this.currentValdirAnim?.birraFrame ?? null;
-    const shakeX =
-      birraFrame === 1
-        ? Math.round(Math.sin(time * 48) * 1.8)
-        : birraFrame === 2
-        ? Math.round(Math.sin(time * 62) * 2.6)
-        : 0;
-    const jumpY = birraFrame === 1 ? -3 : birraFrame === 2 ? 2 : 0;
+    const footX = Math.round(x + 18);
+    const footY = Math.round(y + 47);
+    const drawSize = this.currentRenderIsIndoor ? 74 : 58;
 
-    // Always render canonical Valdir (valdir_sheet.png) so his face, bald crown & suit never change!
+    if (birraFrame !== null) {
+      const birraImg = this.assets.getImage('npcValdirBirraSheet');
+      if (birraImg && birraImg.naturalWidth > 0) {
+        const frameIdx = Math.max(0, Math.min(3, Math.floor(birraFrame)));
+        const frameW = Math.floor(birraImg.naturalWidth / 4) || 128;
+        const frameH = birraImg.naturalHeight || 128;
+        const shakeX =
+          frameIdx === 1
+            ? Math.round(Math.sin(time * 48) * 1.4)
+            : frameIdx === 2
+            ? Math.round(Math.sin(time * 60) * 2.0)
+            : 0;
+        const destH = drawSize;
+        const destW = Math.round(destH * (frameW / Math.max(1, frameH)));
+        const drawX = Math.round(footX + shakeX - destW * 0.5);
+        const drawY = Math.round(footY - destH + 3);
+
+        // Matching elliptical ground shadow aligned directly beneath Valdir's shoes
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(
+          footX + shakeX,
+          footY,
+          this.currentRenderIsIndoor ? 15 : 12.5,
+          this.currentRenderIsIndoor ? 4.8 : 4.2,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.save();
+        this.configureSpriteSmoothing(ctx, frameW, destW);
+        ctx.drawImage(
+          birraImg,
+          frameIdx * frameW,
+          0,
+          frameW,
+          frameH,
+          drawX,
+          drawY,
+          destW,
+          destH
+        );
+        ctx.restore();
+
+        // Subtle extra cartoon anger steam wisps during Frame 3 (huff)
+        if (frameIdx === 3 || this.currentValdirAnim?.huffSteam) {
+          const puffPhase = (time * 2.4) % 1;
+          const puffAlpha = Math.max(0, 0.72 * (1 - puffPhase));
+          const headY = footY - (this.currentRenderIsIndoor ? 58 : 46);
+          ctx.save();
+          ctx.fillStyle = `rgba(245, 240, 232, ${puffAlpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(footX - 10, headY - puffPhase * 14, 3.2 + puffPhase * 2.4, 0, Math.PI * 2);
+          ctx.arc(footX + 10, headY + 2 - ((puffPhase + 0.5) % 1) * 14, 3.0 + puffPhase * 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        return;
+      }
+    }
+
+    // Standard walking / idle / church / square Valdir using unified valdir_sheet.png
     const drewSheet = this.drawNpcSheetSprite(
       ctx,
       'npcValdirSheet',
       'npcValdirSheet',
-      x + shakeX,
-      y + jumpY,
+      x,
+      y,
       time,
       x * 0.04,
       npc
     );
-    const footX = Math.round(x + 18 + shakeX);
-    const footY = Math.round(y + 47 + jumpY);
 
     if (!drewSheet) {
       ctx.fillStyle = 'rgba(20, 30, 42, 0.42)';
       ctx.beginPath();
       ctx.ellipse(footX, footY, 11, 3.8, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Beige suit & maroon tie matching valdir_sheet.png
-      ctx.fillStyle = '#B8A382';
+      // Beige suit, cream shirt & maroon tie matching valdir_sheet.png & valdir_birra_celular_sheet.png
+      ctx.fillStyle = '#C4AE88';
       ctx.fillRect(footX - 8, footY - 26, 16, 18);
-      ctx.fillStyle = '#4B433B';
+      ctx.fillStyle = '#5A4A38';
       ctx.fillRect(footX - 6, footY - 8, 12, 8);
-      ctx.fillStyle = '#782B32';
+      ctx.fillStyle = '#7C2A2E';
       ctx.fillRect(footX - 1.5, footY - 24, 3, 10);
-      // Bald head with side hair tufts
-      ctx.fillStyle = '#E2B48E';
+      ctx.fillStyle = '#E6B792';
       ctx.fillRect(footX - 6, footY - 38, 12, 12);
-      ctx.fillStyle = '#5B4030';
-      ctx.fillRect(footX - 8, footY - 34, 3, 6);
-      ctx.fillRect(footX + 5, footY - 34, 3, 6);
-      ctx.fillStyle = '#E8C547';
+      // Messy tousled dark brown hair
+      ctx.fillStyle = '#3B281E';
+      ctx.fillRect(footX - 7, footY - 41, 14, 6);
+      ctx.fillRect(footX - 8, footY - 38, 3, 6);
+      ctx.fillRect(footX + 5, footY - 38, 3, 6);
+      ctx.fillStyle = '#F5DA72';
       ctx.fillRect(footX + 6, footY - 22, 6, 8);
-    }
-
-    if (birraFrame !== null) {
-      ctx.save();
-      if (birraFrame === 0) {
-        // Offering yellow pamphlet forward
-        ctx.fillStyle = '#F5DA72';
-        ctx.strokeStyle = '#7A5D1E';
-        ctx.lineWidth = 0.9;
-        ctx.fillRect(footX + 9, footY - 26, 8, 10);
-        ctx.strokeRect(footX + 9, footY - 26, 8, 10);
-      } else if (birraFrame === 1) {
-        // Raising smartphone overhead before slamming!
-        ctx.fillStyle = '#2B3442';
-        ctx.fillRect(footX - 4, footY - 52, 8, 11);
-        ctx.fillStyle = '#7AC4E8';
-        ctx.fillRect(footX - 2.5, footY - 50, 5, 7);
-      } else if (birraFrame === 2) {
-        // Phone slammed on cobblestones with golden impact sparks & flying flyers!
-        ctx.fillStyle = '#2B3442';
-        ctx.fillRect(footX + 4, footY - 5, 8, 5);
-        ctx.strokeStyle = '#FFAD33';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(footX + 8, footY - 3);
-        ctx.lineTo(footX + 15, footY - 8);
-        ctx.moveTo(footX + 8, footY - 3);
-        ctx.lineTo(footX + 16, footY);
-        ctx.moveTo(footX + 8, footY - 3);
-        ctx.lineTo(footX + 2, footY - 10);
-        ctx.stroke();
-        // Scattered yellow pamphlets fluttering in the air
-        ctx.fillStyle = '#F5DA72';
-        ctx.fillRect(footX - 18, footY - 28 + Math.round(Math.sin(time * 9) * 3), 6, 5);
-        ctx.fillRect(footX + 14, footY - 22 + Math.round(Math.cos(time * 8) * 3), 6, 5);
-      }
-
-      // Cartoon anger steam puffs rising from Valdir's bald head during Frame 3 (huff)
-      if (birraFrame === 3 || this.currentValdirAnim?.huffSteam) {
-        const puffPhase = (time * 2.4) % 1;
-        const puffAlpha = Math.max(0, 0.82 * (1 - puffPhase));
-        const headY = footY - (this.currentRenderIsIndoor ? 56 : 46);
-        ctx.fillStyle = `rgba(245, 240, 232, ${puffAlpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(footX - 10, headY - puffPhase * 15, 3.8 + puffPhase * 2.8, 0, Math.PI * 2);
-        ctx.arc(footX + 10, headY + 2 - ((puffPhase + 0.5) % 1) * 15, 3.4 + puffPhase * 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        // Cracked phone smoking at his feet
-        ctx.fillStyle = '#2B3442';
-        ctx.fillRect(footX + 5, footY - 4, 8, 4);
-      }
-      ctx.restore();
     }
   }
 }

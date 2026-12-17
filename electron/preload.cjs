@@ -2,8 +2,14 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+contextBridge.exposeInMainWorld('electronAPI', {
+  isElectron: true,
+  getActiveVersion: () => ipcRenderer.invoke('app:get-active-version'),
+  getAppVersion: () => ipcRenderer.invoke('updater:get-version'),
+});
+
 contextBridge.exposeInMainWorld('amfUpdater', {
-  getVersion: () => ipcRenderer.invoke('updater:get-version'),
+  getVersion: () => ipcRenderer.invoke('app:get-active-version'),
   startDownload: () => ipcRenderer.send('updater:download-now'),
   continueWithoutUpdate: () => ipcRenderer.send('updater:continue-without-update'),
   onStatus: (callback) => {

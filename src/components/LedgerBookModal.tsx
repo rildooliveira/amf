@@ -1108,11 +1108,32 @@ export function LedgerBookModal({
                 {/* BACKPACK SECTION (SLOTS 7..N) */}
                 <div className="bg-[#181311] border border-[#4A3528] p-2 flex flex-col gap-1.5 min-h-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-pixel text-[10px] text-[#EFE4CE]/85">
-                      {lang === 'pt-BR'
-                        ? `Mochila (${backpackUsedCount}/${backpackSlots.length} espaços)`
-                        : `Backpack (${backpackUsedCount}/${backpackSlots.length} slots)`}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-pixel text-[10px] text-[#EFE4CE]/85">
+                        {lang === 'pt-BR'
+                          ? `Mochila (${backpackUsedCount}/${backpackSlots.length} espaços)`
+                          : `Backpack (${backpackUsedCount}/${backpackSlots.length} slots)`}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 border font-pixel text-[9px] tabular-nums ${
+                          snapshot.isOverencumbered
+                            ? 'bg-[#3D1618] border-[#FF7A7A] text-[#FFB2B2]'
+                            : snapshot.inventoryWeightKg >= snapshot.maxInventoryWeightKg * 0.85
+                            ? 'bg-[#352614] border-[#E8A849] text-[#F5CC58]'
+                            : 'bg-[#201A17] border-[#4A3528] text-[#EFE4CE]/85'
+                        }`}
+                      >
+                        <Scale className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          {snapshot.inventoryWeightKg.toFixed(1)} / {snapshot.maxInventoryWeightKg.toFixed(1)} kg
+                        </span>
+                        {snapshot.isOverencumbered && (
+                          <span className="text-[#FF7A7A]">
+                            {lang === 'pt-BR' ? '· Pesado!' : '· Heavy!'}
+                          </span>
+                        )}
+                      </span>
+                    </div>
                     <div className="flex items-center gap-1.5">
                       {backpackUsedCount > 0 &&
                         (confirmClearBag ? (
@@ -1150,6 +1171,28 @@ export function LedgerBookModal({
                           </button>
                         ))}
                     </div>
+                  </div>
+                  {/* Weight Fill Bar */}
+                  <div className="w-full h-1.5 bg-[#120E0D] border border-[#3A2B22] overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-200 ${
+                        snapshot.isOverencumbered
+                          ? 'bg-[#D94A4A]'
+                          : snapshot.inventoryWeightKg >= snapshot.maxInventoryWeightKg * 0.85
+                          ? 'bg-[#E8A849]'
+                          : 'bg-[#3FE0A0]'
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (snapshot.inventoryWeightKg /
+                              Math.max(1, snapshot.maxInventoryWeightKg)) *
+                              100
+                          )
+                        )}%`,
+                      }}
+                    />
                   </div>
                   <div className="grid grid-cols-6 gap-1.5 content-start overflow-y-auto pr-0.5 max-h-[195px] sm:max-h-[225px]">
                     {backpackSlots.map((slot, offset) =>

@@ -40,6 +40,7 @@ import {
   isDurableItem,
 } from './equipment';
 import { getInteriorDefinition } from './interiors';
+import { useActiveVersion } from './hooks/useActiveVersion';
 import { BlueprintsModal } from './components/BlueprintsModal';
 import { CalendarModal, WeatherGlyph } from './components/CalendarModal';
 import { CardArtwork } from './components/CardArtFallback';
@@ -176,6 +177,9 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   inventorySlots: INITIAL_INVENTORY,
   backpackTier: 1,
   backpackUpgraded: false,
+  inventoryWeightKg: 2.0,
+  maxInventoryWeightKg: 40,
+  isOverencumbered: false,
   unlockedCardIds: [],
   recentCardBannerId: null,
   card01BonusActive: false,
@@ -456,6 +460,7 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<GameSnapshot>(INITIAL_SNAPSHOT);
   const [titleAchievementsOpen, setTitleAchievementsOpen] = useState(false);
   const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<1 | 2 | 3 | null>(null);
+  const activeVersion = useActiveVersion();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -652,7 +657,7 @@ export default function App() {
                     <span>{t.selectLanguage}</span>
                     <span className="inline-flex items-center gap-1.5 text-[#EFE4CE]/75 font-pixel text-[11px] sm:text-xs">
                       <span className="text-[#D9B45B]/85 tabular-nums">
-                        v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0'}
+                        v{activeVersion}
                       </span>
                       <span className="text-[#D9B45B]/45" aria-hidden="true">
                         ·
@@ -1065,7 +1070,7 @@ export default function App() {
                         })()}
                       </span>
                       <span className="font-pixel text-[clamp(0.48rem,0.72vw,0.62rem)] text-[#D9B45B]/75 tabular-nums leading-none shrink-0">
-                        v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.9.0'}
+                        v{activeVersion}
                       </span>
                     </div>
 
@@ -1117,6 +1122,36 @@ export default function App() {
                       >
                         <Backpack className="w-3 h-3" aria-hidden="true" />
                         <span>{t.ledgerHudLabel}</span>
+                      </button>
+
+                      <span className="text-[#D9B45B]/50" aria-hidden="true">
+                        ·
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.toggleLedger(true, 'inventory')}
+                        title={
+                          snapshot.language === 'pt-BR'
+                            ? `Peso da Mochila: ${snapshot.inventoryWeightKg.toFixed(1)} / ${snapshot.maxInventoryWeightKg.toFixed(1)} kg${
+                                snapshot.isOverencumbered ? ' (Sobrecarregado: velocidade reduzida!)' : ''
+                              }`
+                            : `Carry Weight: ${snapshot.inventoryWeightKg.toFixed(1)} / ${snapshot.maxInventoryWeightKg.toFixed(1)} kg${
+                                snapshot.isOverencumbered ? ' (Overweight: reduced speed!)' : ''
+                              }`
+                        }
+                        className={`cursor-pointer inline-flex items-center gap-1 tabular-nums transition-colors shrink-0 ${
+                          snapshot.isOverencumbered
+                            ? 'text-[#FF7A7A] animate-pulse'
+                            : snapshot.inventoryWeightKg >= snapshot.maxInventoryWeightKg * 0.85
+                            ? 'text-[#E8A849] hover:text-[#EFE4CE]'
+                            : 'text-[#EFE4CE]/85 hover:text-[#D9B45B]'
+                        }`}
+                      >
+                        <Scale className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>
+                          {snapshot.inventoryWeightKg.toFixed(1)}/{snapshot.maxInventoryWeightKg.toFixed(0)}kg
+                        </span>
                       </button>
 
                       <span className="text-[#D9B45B]/50" aria-hidden="true">

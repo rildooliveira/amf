@@ -281,12 +281,24 @@
           if (info.version) versionLine.textContent = `v${info.version}`;
         });
 
+        let currentUpdateMode = 'full';
+
         window.amfUpdater.onUpdateAvailable((info) => {
           promptVisible = true;
           canRetryUpdate = true;
-          const nextVer = info.version ? `v${info.version}` : 'nova versão';
-          statusPt.textContent = `Nova atualização disponível (${nextVer})`;
-          statusEn.textContent = `New update available (${nextVer}) — Update now or continue`;
+          currentUpdateMode = info && info.mode === 'patch' ? 'patch' : 'full';
+          const nextVer = info && info.version ? `v${info.version}` : 'nova versão';
+          if (currentUpdateMode === 'patch') {
+            const sizePart = info && info.sizeLabel ? ` · ~${info.sizeLabel}` : '';
+            statusPt.textContent = `Nova atualização leve disponível (${nextVer}${sizePart})`;
+            statusEn.textContent = `Lightweight update available (${nextVer}${sizePart}) — Update now or continue`;
+          } else {
+            statusPt.textContent = `Nova atualização disponível (${nextVer})`;
+            statusEn.textContent = `New update available (${nextVer}) — Update now or continue`;
+          }
+          if (info && info.currentVersion) {
+            versionLine.textContent = `v${info.currentVersion}`;
+          }
           pctText.textContent = '';
           errorBox.textContent = '';
           errorBox.classList.remove('visible');
@@ -300,15 +312,18 @@
         });
 
         window.amfUpdater.onProgress((p) => {
-          const pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
+          const pct = Math.max(0, Math.min(100, Math.round((p && p.percent) || 0)));
+          const isPatch = (p && p.mode === 'patch') || currentUpdateMode === 'patch';
           promptVisible = false;
           errorBox.textContent = '';
           errorBox.classList.remove('visible');
           updateActions.classList.remove('visible');
           barFill.classList.remove('indeterminate', 'error');
           barFill.style.width = `${pct}%`;
-          statusPt.textContent = `Baixando atualização... ${pct}%`;
-          statusEn.textContent = `Downloading update... ${pct}%`;
+          statusPt.textContent =
+            (p && p.pt) || (isPatch ? `Baixando patch... ${pct}%` : `Baixando atualização... ${pct}%`);
+          statusEn.textContent =
+            (p && p.en) || (isPatch ? `Downloading patch... ${pct}%` : `Downloading update... ${pct}%`);
           pctText.textContent = `${pct}%`;
         });
 
@@ -320,6 +335,9 @@
           barFill.classList.remove('indeterminate', 'error');
           barFill.style.width = '100%';
           pctText.textContent = '100%';
+          if (info && info.version) {
+            versionLine.textContent = `v${info.version}`;
+          }
           statusPt.textContent = (info && info.pt) || 'Atualização concluída! Instalando...';
           statusEn.textContent = (info && info.en) || 'Update downloaded! Installing...';
         });
@@ -355,8 +373,13 @@
           barFill.classList.remove('indeterminate', 'error');
           barFill.style.width = '0%';
           pctText.textContent = '0%';
-          statusPt.textContent = 'Baixando atualização... 0%';
-          statusEn.textContent = 'Downloading update... 0%';
+          if (currentUpdateMode === 'patch') {
+            statusPt.textContent = 'Baixando patch... 0%';
+            statusEn.textContent = 'Downloading patch... 0%';
+          } else {
+            statusPt.textContent = 'Baixando atualização... 0%';
+            statusEn.textContent = 'Downloading update... 0%';
+          }
           window.amfUpdater.startDownload();
         });
 

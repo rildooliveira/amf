@@ -246,7 +246,66 @@ export type PropKind =
   | 'urban-crates'
   | 'urban-fountain'
   | 'heitor'
-  | 'construction-site';
+  | 'construction-site'
+  | 'workshop-away-sign';
+
+export interface CultHallRitualMemberConfig {
+  npcId: 'bartolomeu' | 'valdir' | 'tenorio' | 'maria_helena';
+  propKind: 'bartolomeu' | 'valdir' | 'tenorio' | 'maria_helena';
+  slot: 'upper-left' | 'lower-left' | 'upper-right' | 'lower-right';
+  x: number;
+  y: number;
+  facing: 'right' | 'left';
+  nameKey: 'npcBartolomeuName' | 'npcValdirName' | 'npcTenorioName' | 'npcMariaHelenaName';
+  titleKey: 'npcBartolomeuTitle' | 'npcValdirTitle' | 'npcTenorioTitle' | 'npcMariaHelenaTitle';
+}
+
+/**
+ * Explicit, strictly curated roster of the 4 adult villagers participating in the Secret Cult Ritual Hall.
+ * Teens, children, and Witch Vespera are strictly excluded.
+ */
+export const CULT_HALL_RITUAL_MEMBERS: readonly CultHallRitualMemberConfig[] = [
+  {
+    npcId: 'bartolomeu',
+    propKind: 'bartolomeu',
+    slot: 'upper-left',
+    x: 138,
+    y: 178,
+    facing: 'right',
+    nameKey: 'npcBartolomeuName',
+    titleKey: 'npcBartolomeuTitle',
+  },
+  {
+    npcId: 'valdir',
+    propKind: 'valdir',
+    slot: 'lower-left',
+    x: 138,
+    y: 244,
+    facing: 'right',
+    nameKey: 'npcValdirName',
+    titleKey: 'npcValdirTitle',
+  },
+  {
+    npcId: 'tenorio',
+    propKind: 'tenorio',
+    slot: 'upper-right',
+    x: 502,
+    y: 178,
+    facing: 'left',
+    nameKey: 'npcTenorioName',
+    titleKey: 'npcTenorioTitle',
+  },
+  {
+    npcId: 'maria_helena',
+    propKind: 'maria_helena',
+    slot: 'lower-right',
+    x: 502,
+    y: 244,
+    facing: 'left',
+    nameKey: 'npcMariaHelenaName',
+    titleKey: 'npcMariaHelenaTitle',
+  },
+] as const;
 
 export interface WorldArrowEntity {
   id: number;
@@ -417,6 +476,12 @@ export interface NpcEntity {
   targetInteriorMapId?: InteriorMapId;
   propRef?: WorldProp;
   colliderRef?: Rect;
+  /** True when Engineer Marcos is actively hammering/working next to an active construction site */
+  workingOnConstruction?: boolean;
+  /** Active project name shown in Marcos's contextual on-site bubble */
+  constructionTaskLabel?: Record<Language, string>;
+  /** True for the 4 explicit ritual members rendered in interior_cult_hall */
+  cultRitualMember?: boolean;
 }
 
 export interface LightSource {
@@ -771,7 +836,14 @@ export class GameMap {
   public shadowMerchantZone: ZonePoint | null = null;
   public pentagramGateZone: ZonePoint | null = null;
   public cultAltarZone: ZonePoint | null = null;
-  public cultMemberZones: Array<{ id: string; x: number; y: number; radius: number; lineIndex: number }> = [];
+  public cultMemberZones: Array<{
+    id: string;
+    npcId: 'bartolomeu' | 'valdir' | 'tenorio' | 'maria_helena';
+    x: number;
+    y: number;
+    radius: number;
+    lineIndex: number;
+  }> = [];
   public evangelicalPewZones: Array<{ id: string; x: number; y: number; seatX: number; seatY: number; radius: number }> = [];
   public evangelicalPulpitZone: ZonePoint | null = null;
   public mineEntranceZone: ZonePoint | null = null;
@@ -3064,7 +3136,7 @@ export class GameMap {
       isExercising?: boolean;
       interactRadius?: number;
     }
-  ): void {
+  ): NpcEntity {
     const safePos = this.findSafeWalkablePoint(x, y);
     const sx = safePos.x;
     const sy = safePos.y;
@@ -3095,7 +3167,7 @@ export class GameMap {
     }
     const phaseOffset = (hash / 360) * Math.PI * 2;
 
-    this.npcs.push({
+    const npcEntity: NpcEntity = {
       id,
       npcId,
       mapId: this.id,
@@ -3125,7 +3197,9 @@ export class GameMap {
       bypassTarget: null,
       propRef: prop,
       colliderRef: col,
-    });
+    };
+    this.npcs.push(npcEntity);
+    return npcEntity;
   }
 
   /**
@@ -3382,83 +3456,47 @@ export class GameMap {
 
     this.colliders.push(
       // Giant Demon Obsidian Altar (north-center)
-      { x: 246, y: 104, w: 148, h: 52 },
-      // Left & Right Hooded Cultist Ritual Rows
-      { x: 88, y: 158, w: 64, h: 104 },
-      { x: 488, y: 158, w: 64, h: 104 }
+      { x: 246, y: 104, w: 148, h: 52 }
     );
 
     this.cultAltarZone = { x: 320, y: 176, radius: 74 };
 
-    // Hooded cultists flanking the crimson pentagram
-    const cultSpots: Array<{ id: string; x: number; y: number; idx: number }> = [
-      { id: 'cult-left-1', x: 112, y: 176, idx: 0 },
-      { id: 'cult-left-2', x: 112, y: 234, idx: 1 },
-      { id: 'cult-right-1', x: 520, y: 176, idx: 2 },
-      { id: 'cult-right-2', x: 520, y: 234, idx: 3 },
-    ];
-    for (const s of cultSpots) {
-      this.props.push({
-        id: s.id,
-        kind: 'cult-hooded-figure',
-        x: s.x - 16,
-        y: s.y - 34,
-        w: 32,
-        h: 44,
-        sortY: s.y + 6,
-        variant: s.idx,
+    // Render ONLY the 4 explicitly chosen adult ritual members (Bartolomeu, Valdir, Tenório, Maria Helena)
+    // using their real spritesheets facing the crimson pentagram — zero generic hooded figures.
+    this.cultMemberZones = [];
+    CULT_HALL_RITUAL_MEMBERS.forEach((member, idx) => {
+      const entity = this.addNpcEntity(
+        `cult-ritual-${member.npcId}`,
+        member.npcId,
+        member.propKind,
+        member.nameKey,
+        member.titleKey,
+        member.x,
+        member.y,
+        {
+          interactRadius: 56,
+        }
+      );
+      entity.dir = member.facing;
+      entity.facingLeft = member.facing === 'left';
+      entity.cultRitualMember = true;
+
+      this.cultMemberZones.push({
+        id: `cult-talk-${member.npcId}`,
+        npcId: member.npcId,
+        x: member.x,
+        y: member.y,
+        radius: 56,
+        lineIndex: idx,
       });
-    }
-    this.cultMemberZones = [
-      { id: 'cult-talk-left', x: 162, y: 206, radius: 64, lineIndex: 0 },
-      { id: 'cult-talk-right', x: 478, y: 206, radius: 64, lineIndex: 1 },
-    ];
+    });
 
     this.lights.push(
       { x: 320, y: 132, radius: 150, color: 'lamp', intensity: 0.56, flickerSpeed: 3.1, phase: 0.2 },
       { x: 320, y: 230, radius: 120, color: 'lamp', intensity: 0.44, flickerSpeed: 2.4, phase: 1.4 },
-      { x: 118, y: 174, radius: 88, color: 'lamp', intensity: 0.36, flickerSpeed: 3.5, phase: 0.9 },
-      { x: 522, y: 174, radius: 88, color: 'lamp', intensity: 0.36, flickerSpeed: 3.2, phase: 2.1 }
+      { x: 138, y: 210, radius: 96, color: 'lamp', intensity: 0.42, flickerSpeed: 3.3, phase: 0.9 },
+      { x: 502, y: 210, radius: 96, color: 'lamp', intensity: 0.42, flickerSpeed: 3.0, phase: 2.1 }
     );
-
-    // Active Sanctuary Keeper patrolling beside the obsidian altar so the Cult Hall always feels alive
-    this.citizens.push({
-      id: 'citizen-cult-acolyte',
-      names: { 'pt-BR': 'Acólito Malakor (Zelador do Altar)', en: 'Acolyte Malakor (Altar Keeper)' },
-      sheetKey: 'mercadorSombrasSheet',
-      portraitNpcId: 'arthur',
-      tintHex: '#5B1A24',
-      x: 320,
-      y: 186,
-      dir: 'down',
-      isMoving: false,
-      animFrame: 0,
-      animTimer: 0,
-      patrolWaypoints: [
-        { x: 242, y: 186 },
-        { x: 320, y: 186 },
-        { x: 398, y: 186 },
-      ],
-      patrolIndex: 1,
-      patrolWaitTimer: 2.4,
-      patrolSpeed: 18,
-      interactRadius: 56,
-      lines: [
-        {
-          'pt-BR': 'Poucos atravessam o Portão do Pentagrama e mantêm a lucidez. O altar escuta cada escolha sombria que você faz na superfície.',
-          en: 'Few cross the Pentagram Gate with their wits intact. The altar listens to every dark choice you make above ground.',
-        },
-        {
-          'pt-BR': 'As velas vermelhas nunca se apagam aqui embaixo — nem mesmo quando a tempestade alaga os esgotos de Cinzaverde.',
-          en: 'The crimson candles never go out down here — not even when storms flood the sewers of Cinzaverde.',
-        },
-        {
-          'pt-BR': 'Aproxime-se do Altar de Obsidiana se desejar selar um pacto ou consultar os registros proibidos da bruma.',
-          en: 'Step toward the Obsidian Altar if you wish to seal a pact or consult the forbidden records of the mist.',
-        },
-      ],
-      nextLineIndex: 0,
-    });
   }
 
   /**
@@ -6304,7 +6342,7 @@ export class GameMap {
       sortY: stY + stH - 4,
     });
     this.colliders.push({ x: stX + 12, y: stY + 42, w: stW - 24, h: stH - 46 });
-    this.stagecoachZone = { x: stX + stW * 0.5, y: stY + stH + 12, radius: 64 };
+    this.stagecoachZone = { x: stX + stW * 0.5, y: stY + stH + 10, radius: 50 };
     this.lights.push({
       x: stX + stW * 0.5,
       y: stY + stH - 12,
@@ -6398,7 +6436,7 @@ export class GameMap {
       [24, 12, 'gold'],
       [20, 14, 'coal'],
       [15, 12, 'stone'],
-      [23, 8, 'marble'],
+      [23, 10, 'marble'],
       [10, 15, 'iron'],
       [17, 14, 'copper'],
       [6, 15, 'stone'],
@@ -7217,6 +7255,216 @@ export class GameMap {
           addSite('civic-chapel', 10 * T, 2.4 * T, 8 * T, 4.8 * T, order);
         }
       }
+    }
+  }
+
+  /**
+   * Moves Engineer Marcos physically onto the active construction site during work hours
+   * (farm or village square), removing him from his workshop counter & posting an "Em obra" sign
+   * inside interior_engineer until the project finishes at 06:00 next morning.
+   */
+  public syncMarcosOnSiteWorker(activeQueue: ConstructionOrder[], isWorkHours: boolean): void {
+    const T = this.tileSize;
+    const activeOrder = activeQueue.length > 0 ? activeQueue[0] : null;
+    const isWorking = Boolean(activeOrder) && isWorkHours;
+
+    // 1) Remove any previously spawned on-site Marcos entity or away sign on this map
+    for (let i = this.npcs.length - 1; i >= 0; i--) {
+      const n = this.npcs[i];
+      if (n.id === 'npc-marcos-onsite') {
+        if (n.propRef) {
+          const pi = this.props.indexOf(n.propRef);
+          if (pi !== -1) this.props.splice(pi, 1);
+        }
+        if (n.colliderRef) {
+          const ci = this.colliders.indexOf(n.colliderRef);
+          if (ci !== -1) this.colliders.splice(ci, 1);
+        }
+        this.npcs.splice(i, 1);
+      }
+    }
+    this.props = this.props.filter((p) => p.id !== 'marcos-workshop-away-sign');
+
+    // 2) Inside Engineer Workshop: hide Marcos behind counter and post "Em obra na fazenda/vila" sign
+    if (this.id === 'interior_engineer') {
+      const existing = this.npcs.find((n) => n.id === 'npc-marcos-interior');
+      if (isWorking && activeOrder) {
+        if (existing) {
+          if (existing.propRef) {
+            const pi = this.props.indexOf(existing.propRef);
+            if (pi !== -1) this.props.splice(pi, 1);
+          }
+          if (existing.colliderRef) {
+            const ci = this.colliders.indexOf(existing.colliderRef);
+            if (ci !== -1) this.colliders.splice(ci, 1);
+          }
+          const ni = this.npcs.indexOf(existing);
+          if (ni !== -1) this.npcs.splice(ni, 1);
+        }
+        const isFarmBuild =
+          activeOrder.structureId === 'house' ||
+          activeOrder.structureId === 'well_silo' ||
+          activeOrder.structureId === 'coop' ||
+          activeOrder.structureId === 'barn' ||
+          activeOrder.structureId === 'shipyard';
+        this.props.push({
+          id: 'marcos-workshop-away-sign',
+          kind: 'workshop-away-sign',
+          x: 266,
+          y: 138,
+          w: 108,
+          h: 48,
+          sortY: 196,
+          underConstruction: true,
+          constructionLabel: isFarmBuild
+            ? {
+                'pt-BR': `Em obra na Fazenda (${activeOrder.names['pt-BR']})`,
+                en: `Working at Farm (${activeOrder.names.en})`,
+              }
+            : {
+                'pt-BR': `Em obra na Vila (${activeOrder.names['pt-BR']})`,
+                en: `Working in Village (${activeOrder.names.en})`,
+              },
+        });
+      } else if (!existing) {
+        this.addNpcEntity(
+          'npc-marcos-interior',
+          'marcos',
+          'marcos',
+          'npcMarcosName',
+          'npcMarcosTitle',
+          320,
+          176,
+          { interactRadius: 88 }
+        );
+      }
+      return;
+    }
+
+    // 3) Determine target map & coordinates beside the active scaffolding
+    let targetMap: 'farm' | 'square' | null = null;
+    let siteX = 0;
+    let siteY = 0;
+    let facing: NpcDirection = 'right';
+    if (isWorking && activeOrder) {
+      switch (activeOrder.structureId) {
+        case 'house':
+          targetMap = 'farm';
+          siteX = 14 * T + 14;
+          siteY = 6 * T + 18;
+          facing = 'left';
+          break;
+        case 'well_silo':
+          targetMap = 'farm';
+          siteX = 18 * T + 12;
+          siteY = 6 * T + 8;
+          facing = 'left';
+          break;
+        case 'coop':
+          targetMap = 'farm';
+          siteX = 30 * T + 8;
+          siteY = 8 * T + 6;
+          facing = 'right';
+          break;
+        case 'barn':
+          targetMap = 'farm';
+          siteX = 35 * T + 22;
+          siteY = 8 * T + 14;
+          facing = 'right';
+          break;
+        case 'shipyard':
+          targetMap = 'farm';
+          siteX = 18 * T + 8;
+          siteY = 29 * T + 12;
+          facing = 'right';
+          break;
+        case 'clock_tower':
+          targetMap = 'square';
+          siteX = 12 * T + 10;
+          siteY = 6 * T + 12;
+          facing = 'right';
+          break;
+        case 'bandstand':
+          targetMap = 'square';
+          siteX = 12 * T + 10;
+          siteY = 13 * T + 12;
+          facing = 'right';
+          break;
+        case 'workshop':
+          targetMap = 'square';
+          siteX = 21 * T + 10;
+          siteY = 22 * T + 10;
+          facing = 'right';
+          break;
+        case 'village_shops':
+          targetMap = 'square';
+          siteX = 18 * T + 10;
+          siteY = 8 * T + 22;
+          facing = 'right';
+          break;
+        case 'civic_buildings':
+          targetMap = 'square';
+          siteX = 10 * T + 10;
+          siteY = 7 * T + 24;
+          facing = 'left';
+          break;
+      }
+    }
+
+    // 4) On Square: hide regular idle Marcos outside his workshop whenever he's working on ANY site
+    if (this.id === 'square') {
+      const regularMarcos = this.npcs.find((n) => n.id === 'npc-marcos');
+      if (isWorking) {
+        if (regularMarcos) {
+          if (regularMarcos.propRef) {
+            const pi = this.props.indexOf(regularMarcos.propRef);
+            if (pi !== -1) this.props.splice(pi, 1);
+          }
+          if (regularMarcos.colliderRef) {
+            const ci = this.colliders.indexOf(regularMarcos.colliderRef);
+            if (ci !== -1) this.colliders.splice(ci, 1);
+          }
+          const ni = this.npcs.indexOf(regularMarcos);
+          if (ni !== -1) this.npcs.splice(ni, 1);
+        }
+      } else if (!regularMarcos) {
+        this.addNpcEntity(
+          'npc-marcos',
+          'marcos',
+          'marcos',
+          'npcMarcosName',
+          'npcMarcosTitle',
+          27.3 * T,
+          23.2 * T,
+          {
+            patrolSpeed: 22,
+            patrolWaypoints: [
+              { x: 27.3 * T, y: 23.2 * T },
+              { x: 26.2 * T, y: 24.8 * T },
+              { x: 23.0 * T, y: 24.8 * T },
+              { x: 27.3 * T, y: 23.2 * T },
+            ],
+          }
+        );
+      }
+    }
+
+    // 5) Spawn Engineer Marcos visibly hammering next to the active construction site!
+    if (isWorking && activeOrder && targetMap === this.id) {
+      const worker = this.addNpcEntity(
+        'npc-marcos-onsite',
+        'marcos',
+        'marcos',
+        'npcMarcosName',
+        'npcMarcosTitle',
+        siteX,
+        siteY,
+        { interactRadius: 68 }
+      );
+      worker.dir = facing;
+      worker.facingLeft = facing === 'left';
+      worker.workingOnConstruction = true;
+      worker.constructionTaskLabel = activeOrder.names;
     }
   }
 
@@ -9742,27 +9990,57 @@ export class GameMap {
       facing === 'north'
         ? { x: 0, y: -26 }
         : facing === 'south'
-        ? { x: 0, y: 20 }
+        ? { x: 0, y: 22 }
         : facing === 'west'
-        ? { x: -26, y: -6 }
-        : { x: 26, y: -6 };
+        ? { x: -28, y: -4 }
+        : { x: 28, y: -4 };
     const tx = explicitX ?? px + offset.x;
     const ty = explicitY ?? py + offset.y;
 
     let best: WorldProp | null = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
     for (const p of this.props) {
       if (p.kind !== 'tree' || !p.choppable) continue;
-      const trunkX = p.x + 22;
-      const trunkY = p.sortY - 4;
-      const distToTarget = Math.hypot(tx - trunkX, ty - trunkY);
+      const trunkX = p.x + p.w * 0.5;
+      const trunkY = p.sortY - 6;
+      // When clicked explicitly, accept clicks anywhere from canopy top to trunk base
+      const clampedY =
+        explicitY !== undefined
+          ? Math.max(p.y + 6, Math.min(p.sortY + 6, explicitY))
+          : trunkY;
+      const distToTarget = Math.hypot(tx - trunkX, ty - clampedY);
       const distToPlayer = Math.hypot(px - trunkX, py - trunkY);
-      if (distToTarget <= 46 && distToPlayer <= 78 && distToTarget < bestDist) {
+      if (distToTarget <= 54 && distToPlayer <= 94 && distToTarget < bestScore) {
         best = p;
-        bestDist = distToTarget;
+        bestScore = distToTarget;
       }
     }
-    return best;
+    if (best) return best;
+
+    // Facing-hemisphere fallback for keyboard swings so adjacent trunks are never missed
+    if (explicitX === undefined && explicitY === undefined) {
+      const fx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
+      const fy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
+      let nearest: WorldProp | null = null;
+      let nearestDist = 66;
+      for (const p of this.props) {
+        if (p.kind !== 'tree' || !p.choppable) continue;
+        const trunkX = p.x + p.w * 0.5;
+        const trunkY = p.sortY - 6;
+        const dx = trunkX - px;
+        const dy = trunkY - py;
+        const d = Math.hypot(dx, dy);
+        if (d > nearestDist) continue;
+        const dot = (dx * fx + dy * fy) / Math.max(1, d);
+        if (dot >= -0.2) {
+          nearest = p;
+          nearestDist = d;
+        }
+      }
+      return nearest;
+    }
+
+    return null;
   }
 
   public findTargetFarmTwig(
@@ -9791,7 +10069,7 @@ export class GameMap {
       const cy = p.y + p.h * 0.55;
       const distToTarget = Math.hypot(tx - cx, ty - cy);
       const distToPlayer = Math.hypot(px - cx, py - cy);
-      if (distToTarget <= 34 && distToPlayer <= 62 && distToTarget < bestDist) {
+      if (distToTarget <= 38 && distToPlayer <= 68 && distToTarget < bestDist) {
         best = p;
         bestDist = distToTarget;
       }
@@ -9810,10 +10088,10 @@ export class GameMap {
       facing === 'north'
         ? { x: 0, y: -22 }
         : facing === 'south'
-        ? { x: 0, y: 18 }
+        ? { x: 0, y: 20 }
         : facing === 'west'
-        ? { x: -24, y: -4 }
-        : { x: 24, y: -4 };
+        ? { x: -24, y: -2 }
+        : { x: 24, y: -2 };
     const tx = explicitX ?? px + offset.x;
     const ty = explicitY ?? py + offset.y;
 
@@ -9821,16 +10099,41 @@ export class GameMap {
     let bestDist = Infinity;
     for (const p of this.props) {
       if (p.kind !== 'rock' || !p.breakable) continue;
-      const cx = p.x + 12;
-      const cy = p.y + 10;
+      const cx = p.x + p.w * 0.5;
+      const cy = p.y + p.h * 0.5;
       const distToTarget = Math.hypot(tx - cx, ty - cy);
       const distToPlayer = Math.hypot(px - cx, py - cy);
-      if (distToTarget <= 32 && distToPlayer <= 60 && distToTarget < bestDist) {
+      if (distToTarget <= 46 && distToPlayer <= 84 && distToTarget < bestDist) {
         best = p;
         bestDist = distToTarget;
       }
     }
-    return best;
+    if (best) return best;
+
+    // Facing-hemisphere fallback so close-range quarry/marble rocks can be struck from any angle
+    if (explicitX === undefined && explicitY === undefined) {
+      const fx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
+      const fy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
+      let nearest: WorldProp | null = null;
+      let nearestDist = 58;
+      for (const p of this.props) {
+        if (p.kind !== 'rock' || !p.breakable) continue;
+        const cx = p.x + p.w * 0.5;
+        const cy = p.y + p.h * 0.5;
+        const dx = cx - px;
+        const dy = cy - py;
+        const d = Math.hypot(dx, dy);
+        if (d > nearestDist) continue;
+        const dot = (dx * fx + dy * fy) / Math.max(1, d);
+        if (dot >= -0.25) {
+          nearest = p;
+          nearestDist = d;
+        }
+      }
+      return nearest;
+    }
+
+    return null;
   }
 
   public fellTreeProp(prop: WorldProp): void {
@@ -10263,12 +10566,14 @@ export class GameMap {
       }
 
       if (!npc.patrolWaypoints || npc.patrolWaypoints.length < 2) {
-        // Stationary NPC (e.g. Gideon at his farm post): stand upright facing down when alone
+        // Preserve facing toward scaffolding / pentagram for active construction & cult ritual NPCs
         npc.isMoving = false;
         npc.animFrame = 0;
         npc.animTimer = 0;
-        npc.dir = 'down';
-        npc.facingLeft = false;
+        if (!npc.workingOnConstruction && !npc.cultRitualMember) {
+          npc.dir = 'down';
+          npc.facingLeft = false;
+        }
         continue;
       }
 

@@ -262,6 +262,16 @@ export interface PlacedHousePlushie {
   y: number;
 }
 
+export interface WorldGroundDrop {
+  id: string;
+  mapId: MapId;
+  x: number;
+  y: number;
+  itemId: ItemId;
+  quantity: number;
+  spawnedAt: number;
+}
+
 export type NpcMenuOptionId =
   | 'talk'
   | 'gift'
@@ -540,6 +550,10 @@ export interface GameSnapshot {
   saveSlots: SaveSlotSummary[];
   /** Temporary visible morality/karma (-100 max goodness to +100 max evil) — to be removed in future */
   morality: number;
+  /** Current carried inventory weight (kg), max capacity (kg), and overload state */
+  inventoryWeightKg: number;
+  maxInventoryWeightKg: number;
+  isOverencumbered: boolean;
 }
 
 export type ActiveFoodBuffId =

@@ -97,7 +97,8 @@ import {
   buildShadowMerchantPentagramKeyDialogue,
   buildPentagramGateLockedDialogue,
   buildCultAltarDialogue,
-  buildCultMemberWhisperDialogue,
+  buildCultHallMemberDialogue,
+  CultHallRitualNpcId,
   buildEvangelicalChurchDialogue,
   buildValdirSquarePamphletDialogue,
   buildValdirChurchDialogue,
@@ -273,6 +274,7 @@ import {
   ToolUpgradeLevels,
   UpgradableToolId,
   WORLD,
+  WorldGroundDrop,
 } from './config';
 import { CraftingSystem } from './crafting';
 import {
@@ -603,7 +605,11 @@ export class GameEngine {
   private churchBlessedDay = -1;
   private evangelicalPrayedToday = false;
   private cultPactsSigned = new Set<string>();
-  private cultWhisperCounter = 0;
+  private cultMemberVisitCounts: Partial<Record<CultHallRitualNpcId, number>> = {};
+  private worldGroundDrops: WorldGroundDrop[] = [];
+  private nextGroundDropId = 1;
+  private overloadToastCooldown = 0;
+  private lastMarcosWorkHours: boolean | null = null;
   private evangelicalSermonCounter = 0;
   private secretCultSlipCounter = 0;
   private lastEvangelicalVisitorsState: boolean | null = null;
@@ -1066,6 +1072,13 @@ export class GameEngine {
       inventorySlots,
       backpackTier: this.farming.backpackTier,
       backpackUpgraded: this.farming.backpackUpgraded,
+      inventoryWeightKg: this.farming.getInventoryWeightKg(),
+      maxInventoryWeightKg: this.farming.getMaxCarryWeightKg(
+        this.characterStats.attributes.strength
+      ),
+      isOverencumbered:
+        this.farming.getInventoryWeightKg() >
+        this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength),
       unlockedCardIds: this.cards.getUnlockedIds(),
       recentCardBannerId: this.recentCardBannerId,
       card01BonusActive: this.cards.isUnlocked(1),
@@ -1341,6 +1354,7 @@ export class GameEngine {
       snap.selectedSlot,
       snap.backpackTier,
       snap.backpackUpgraded ? '1' : '0',
+      `${snap.inventoryWeightKg}/${snap.maxInventoryWeightKg}`,
       invKey,
       snap.unlockedCardIds.join(','),
       snap.recentCardBannerId ?? '',
@@ -2213,6 +2227,9 @@ export class GameEngine {
       this.builtBlueprints.clear();
       this.buildingLevels = { ...DEFAULT_BUILDING_LEVELS };
       this.constructionQueue = [];
+      this.worldGroundDrops = [];
+      this.overloadToastCooldown = 0;
+      this.cultMemberVisitCounts = {};
       this.toolDurability = { ...DEFAULT_TOOL_DURABILITY };
       this.gearDurability = {};
       this.appliedGoodnessMaxEnergyBonus = 0;
@@ -2748,6 +2765,25 @@ export class GameEngine {
 
     // Halt the NPC immediately, snap to idle frame 0, and face the protagonist in 4 directions
     this.map.faceNpcToward(npc, this.player.x, this.player.y);
+
+    // Secret Cult Hall: direct individual surprised ritual dialogue for the 4 adult members (no town shop/charity menus)
+    if (
+      this.currentMap === 'interior_cult_hall' &&
+      npc.cultRitualMember &&
+      (npc.npcId === 'bartolomeu' ||
+        npc.npcId === 'valdir' ||
+        npc.npcId === 'tenorio' ||
+        npc.npcId === 'maria_helena')
+    ) {
+      this.relationships.markMet(npc.npcId);
+      const visitIdx = this.cultMemberVisitCounts[npc.npcId] ?? 0;
+      this.cultMemberVisitCounts[npc.npcId] = visitIdx + 1;
+      const nodes = buildCultHallMemberDialogue(npc.npcId, visitIdx);
+      this.dialogue.start(`cult_member_${npc.npcId}`, nodes, 'start', this.getDialogueCallbacks());
+      this.playTone(196, 0.09, 0.05);
+      this.emitSnapshot(true);
+      return;
+    }
 
     const giftItemId = this.getEquippedGiftableItem();
     const introDone =
@@ -6380,6 +6416,8 @@ export class GameEngine {
     this.constructionQueue = Array.isArray(data.constructionQueue)
       ? data.constructionQueue.map((c) => ({ ...c }))
       : [];
+    this.worldGroundDrops = [];
+    this.overloadToastCooldown = 0;
     // Ensure older saves with buildingLevels >= 1 also reflect in builtBlueprints & show active construction sites
     if (this.buildingLevels.coop >= 1) this.builtBlueprints.add('coop');
     if (this.buildingLevels.barn >= 1) this.builtBlueprints.add('barn');
@@ -6963,9 +7001,153 @@ export class GameEngine {
   }
 
   private syncAllConstructionSites(): void {
+    const isWorkHours = this.timeManager.getMinutes() < 20 * 60;
+    this.lastMarcosWorkHours = isWorkHours;
     this.farmMap.syncFarmBlueprints(this.builtBlueprints, this.constructionQueue);
     this.squareMap.syncVillageConstructionSites(this.constructionQueue);
     this.churchMap.syncVillageConstructionSites(this.constructionQueue);
+    this.farmMap.syncMarcosOnSiteWorker(this.constructionQueue, isWorkHours);
+    this.squareMap.syncMarcosOnSiteWorker(this.constructionQueue, isWorkHours);
+    this.interiorMaps
+      .get('interior_engineer')
+      ?.syncMarcosOnSiteWorker(this.constructionQueue, isWorkHours);
+  }
+
+  /**
+   * Weight-safe item collection: adds as many units as fit within carry-weight & slot capacity,
+   * and drops any overflow visibly onto the ground so mined/chopped items are NEVER lost silently.
+   */
+  private tryCollectItem(
+    itemId: ItemId,
+    qty: number,
+    dropX: number,
+    dropY: number,
+    floatColor: string,
+    labelSuffix = ''
+  ): number {
+    if (qty <= 0) return 0;
+    const lang = this.i18n.getLanguage();
+    const itemName = ITEM_CATALOG[itemId].names[lang];
+    const maxWeight = this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength);
+    const weightFit = this.farming.computeMaxFittableQuantity(itemId, qty, maxWeight);
+
+    let collected = 0;
+    if (weightFit > 0) {
+      if (this.farming.addItemToInventory(itemId, weightFit)) {
+        collected = weightFit;
+      } else {
+        for (let i = 0; i < weightFit; i++) {
+          if (this.farming.addItemToInventory(itemId, 1)) {
+            collected += 1;
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    if (collected > 0) {
+      this.farming.spawnFloatingText(
+        dropX,
+        dropY - 16,
+        `+${collected} ${itemName}${labelSuffix}`,
+        floatColor
+      );
+    }
+
+    const overflow = qty - collected;
+    if (overflow > 0) {
+      const jitterAngle = (this.nextGroundDropId * 1.9) % (Math.PI * 2);
+      const gx = dropX + Math.cos(jitterAngle) * 14;
+      const gy = dropY + Math.sin(jitterAngle) * 10;
+      const existing = this.worldGroundDrops.find(
+        (d) =>
+          d.mapId === this.currentMap &&
+          d.itemId === itemId &&
+          Math.hypot(d.x - dropX, d.y - dropY) <= 28
+      );
+      if (existing) {
+        existing.quantity += overflow;
+        existing.spawnedAt = this.elapsedTime;
+      } else {
+        this.worldGroundDrops.push({
+          id: `drop-${this.nextGroundDropId++}`,
+          mapId: this.currentMap,
+          x: gx,
+          y: gy,
+          itemId,
+          quantity: overflow,
+          spawnedAt: this.elapsedTime,
+        });
+      }
+      const curWeight = this.farming.getInventoryWeightKg();
+      if (this.overloadToastCooldown <= 0) {
+        this.overloadToastCooldown = 2.6;
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `⚖️ Mochila pesada ou cheia (${curWeight.toFixed(1)}/${maxWeight.toFixed(0)} kg)! ${itemName} ×${overflow} deixado no chão.`
+            : `⚖️ Inventory too heavy or full (${curWeight.toFixed(1)}/${maxWeight.toFixed(0)} kg)! ${itemName} ×${overflow} dropped on the ground.`,
+          'warning'
+        );
+      }
+    }
+
+    return collected;
+  }
+
+  private updateGroundDropPickups(dt: number): void {
+    if (this.overloadToastCooldown > 0) {
+      this.overloadToastCooldown = Math.max(0, this.overloadToastCooldown - dt);
+    }
+    if (this.worldGroundDrops.length === 0) return;
+
+    const lang = this.i18n.getLanguage();
+    const maxWeight = this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength);
+    let pickedAny = false;
+
+    for (let i = this.worldGroundDrops.length - 1; i >= 0; i--) {
+      const drop = this.worldGroundDrops[i];
+      if (drop.mapId !== this.currentMap) continue;
+      if (this.elapsedTime - drop.spawnedAt < 0.85) continue;
+      if (Math.hypot(this.player.x - drop.x, this.player.y - drop.y) > 30) continue;
+
+      const weightFit = this.farming.computeMaxFittableQuantity(drop.itemId, drop.quantity, maxWeight);
+      let taken = 0;
+      if (weightFit > 0) {
+        if (this.farming.addItemToInventory(drop.itemId, weightFit)) {
+          taken = weightFit;
+        } else {
+          for (let k = 0; k < weightFit; k++) {
+            if (this.farming.addItemToInventory(drop.itemId, 1)) taken += 1;
+            else break;
+          }
+        }
+      }
+
+      if (taken > 0) {
+        pickedAny = true;
+        const itemName = ITEM_CATALOG[drop.itemId].names[lang];
+        this.farming.spawnFloatingText(drop.x, drop.y - 16, `+${taken} ${itemName}`, '#3FE0A0');
+        drop.quantity -= taken;
+        if (drop.quantity <= 0) {
+          this.worldGroundDrops.splice(i, 1);
+        }
+      } else if (this.overloadToastCooldown <= 0) {
+        this.overloadToastCooldown = 3.2;
+        const curWeight = this.farming.getInventoryWeightKg();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `⚖️ Mochila no limite (${curWeight.toFixed(1)}/${maxWeight.toFixed(0)} kg) — libere espaço ou guarde no baú para coletar.`
+            : `⚖️ Carry limit reached (${curWeight.toFixed(1)}/${maxWeight.toFixed(0)} kg) — free space or store items in a chest to pick up.`,
+          'warning'
+        );
+      }
+    }
+
+    if (pickedAny) {
+      this.audio.playCoins();
+      this.emitSnapshot(true);
+    }
   }
 
   public buildFarmBlueprint(blueprintId: FarmBlueprintId): void {
@@ -8900,14 +9082,7 @@ export class GameEngine {
     this.grantSkillXp('mining', res.miningXp);
 
     if (res.broken && res.dropItem) {
-      const added = this.farming.addItemToInventory(res.dropItem, res.dropQty);
-      const lang = this.i18n.getLanguage();
-      const itemName = ITEM_CATALOG[res.dropItem].names[lang];
-      if (added) {
-        this.farming.spawnFloatingText(res.x, res.y - 14, `+${res.dropQty} ${itemName}`, '#3FE0A0');
-      } else {
-        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
-      }
+      this.tryCollectItem(res.dropItem, res.dropQty, res.x, res.y, '#3FE0A0');
     }
 
     if (res.revealedLadder) {
@@ -9516,13 +9691,15 @@ export class GameEngine {
     if (this.currentMap !== 'farm' || this.farming.plantedTrees.length === 0) return null;
     if (explicitX !== undefined && explicitY !== undefined) {
       let best: PlantedTreeState | null = null;
-      let bestDist = 42;
+      let bestDist = 54;
       for (const pt of this.farming.plantedTrees) {
         const tx = pt.col * WORLD.TILE_SIZE + 16;
         const ty = pt.row * WORLD.TILE_SIZE + 16;
         const playerDist = Math.hypot(this.player.x - tx, this.player.y - ty);
-        if (playerDist > 74) continue;
-        const clickDist = Math.hypot(explicitX - tx, explicitY - (ty - 10));
+        if (playerDist > 92) continue;
+        const canopyTop = pt.stage >= 3 ? ty - 68 : ty - 28;
+        const clampedY = Math.max(canopyTop, Math.min(ty + 14, explicitY));
+        const clickDist = Math.hypot(explicitX - tx, explicitY - clampedY);
         if (clickDist < bestDist) {
           bestDist = clickDist;
           best = pt;
@@ -9540,7 +9717,7 @@ export class GameEngine {
     const direct = this.farming.getPlantedTreeAt(ahead.col, ahead.row);
     if (direct) return direct;
     let nearest: PlantedTreeState | null = null;
-    let minDist = 54;
+    let minDist = 66;
     for (const pt of this.farming.plantedTrees) {
       const tx = pt.col * WORLD.TILE_SIZE + 16;
       const ty = pt.row * WORLD.TILE_SIZE + 16;
@@ -9739,38 +9916,22 @@ export class GameEngine {
         } else {
           this.map.fellTreeProp(tree);
         }
-        const added = this.farming.addItemToInventory('wood', woodGain);
-        if (added) {
-          this.farming.spawnFloatingText(
-            trunkX,
-            trunkY - 18,
-            isObsidianAxe ? `+${woodGain} ${woodName} (+35%!)` : `+${woodGain} ${woodName}`,
-            isObsidianAxe ? '#C48BFF' : '#D9B45B'
-          );
-        } else {
-          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        this.tryCollectItem(
+          'wood',
+          woodGain,
+          trunkX,
+          trunkY,
+          isObsidianAxe ? '#C48BFF' : '#D9B45B',
+          isObsidianAxe ? ' (+35%!)' : ''
+        );
+        if (bonusFruitId) {
+          this.tryCollectItem(bonusFruitId, 1, trunkX, trunkY - 14, '#F5CC58');
         }
-        if (bonusFruitId && this.farming.addItemToInventory(bonusFruitId, 1)) {
-          this.farming.spawnFloatingText(
-            trunkX,
-            trunkY - 32,
-            `+1 ${ITEM_CATALOG[bonusFruitId].names[lang]}`,
-            '#F5CC58'
-          );
-        }
-        // 45% chance to drop a Tree Seed when felling a wild tree
-        if (Math.random() < 0.45) {
-          const dropSeedId: ItemId =
-            tree.harvestKind === 'apple' ? 'seed_tree_fruit' : 'seed_tree_common';
-          if (this.farming.addItemToInventory(dropSeedId, 1)) {
-            this.farming.spawnFloatingText(
-              trunkX,
-              trunkY - 46,
-              `+1 ${ITEM_CATALOG[dropSeedId].names[lang]}`,
-              '#3FE0A0'
-            );
-          }
-        }
+        // Guaranteed 1–2 Tree Seeds when felling any wild tree (replantable on Farm soil!)
+        const dropSeedId: ItemId =
+          tree.harvestKind === 'apple' ? 'seed_tree_fruit' : 'seed_tree_common';
+        const seedQty = 1 + (Math.random() < 0.45 ? 1 : 0);
+        this.tryCollectItem(dropSeedId, seedQty, trunkX, trunkY - 28, '#3FE0A0');
         // Hidden morality impact: felling trees shifts hidden Evil (+4)
         this.adjustMorality(4);
         this.grantSkillXp('botany', isObsidianAxe ? 22 : 15);
@@ -9826,35 +9987,28 @@ export class GameEngine {
           if (targetPlanted.stump || targetPlanted.stage <= 2) {
             const idx = this.farming.plantedTrees.indexOf(targetPlanted);
             if (idx >= 0) this.farming.plantedTrees.splice(idx, 1);
-            const woodGain = targetPlanted.stump ? 1 : targetPlanted.stage;
-            if (this.farming.addItemToInventory('wood', woodGain)) {
-              this.farming.spawnFloatingText(tx, ty - 16, `+${woodGain} ${woodName}`, '#D9B45B');
-            }
-            if (!targetPlanted.stump && Math.random() < 0.35) {
-              const sid: ItemId = targetPlanted.treeType === 'fruit' ? 'seed_tree_fruit' : 'seed_tree_common';
-              if (this.farming.addItemToInventory(sid, 1)) {
-                this.farming.spawnFloatingText(tx, ty - 30, `+1 ${ITEM_CATALOG[sid].names[lang]}`, '#3FE0A0');
-              }
+            const woodGain = targetPlanted.stump ? 1 : Math.max(1, targetPlanted.stage);
+            this.tryCollectItem('wood', woodGain, tx, ty, '#D9B45B');
+            if (!targetPlanted.stump) {
+              const sid: ItemId =
+                targetPlanted.treeType === 'fruit' ? 'seed_tree_fruit' : 'seed_tree_common';
+              this.tryCollectItem(sid, 1, tx, ty - 14, '#3FE0A0');
             }
           } else {
-            // Mature planted tree (stage 3-4) fells into stump, yields Wood + fruit + seed chance + hidden Evil (+4)
+            // Mature planted tree (stage 3-4) fells into stump, yields Wood + fruit + guaranteed 1-2 Tree Seeds + hidden Evil (+4)
             const hadFruit = targetPlanted.hasFruit && targetPlanted.stage === 4;
             targetPlanted.hasFruit = false;
             targetPlanted.stump = true;
             targetPlanted.hp = 2;
             const woodGain = targetPlanted.stage === 4 ? 3 : 2;
-            if (this.farming.addItemToInventory('wood', woodGain)) {
-              this.farming.spawnFloatingText(tx, ty - 18, `+${woodGain} ${woodName}`, '#D9B45B');
+            this.tryCollectItem('wood', woodGain, tx, ty, '#D9B45B');
+            if (hadFruit) {
+              this.tryCollectItem('forage_apple', 1, tx, ty - 14, '#F5CC58');
             }
-            if (hadFruit && this.farming.addItemToInventory('forage_apple', 1)) {
-              this.farming.spawnFloatingText(tx, ty - 32, `+1 ${ITEM_CATALOG.forage_apple.names[lang]}`, '#F5CC58');
-            }
-            if (Math.random() < 0.5) {
-              const sid: ItemId = targetPlanted.treeType === 'fruit' ? 'seed_tree_fruit' : 'seed_tree_common';
-              if (this.farming.addItemToInventory(sid, 1)) {
-                this.farming.spawnFloatingText(tx, ty - 44, `+1 ${ITEM_CATALOG[sid].names[lang]}`, '#3FE0A0');
-              }
-            }
+            const sid: ItemId =
+              targetPlanted.treeType === 'fruit' ? 'seed_tree_fruit' : 'seed_tree_common';
+            const seedQty = 1 + (Math.random() < 0.45 ? 1 : 0);
+            this.tryCollectItem(sid, seedQty, tx, ty - 28, '#3FE0A0');
             this.adjustMorality(4);
             this.grantSkillXp('botany', 12);
           }
@@ -9922,17 +10076,7 @@ export class GameEngine {
             }
           }
         }
-        const woodName = ITEM_CATALOG.wood.names[lang];
-        if (this.farming.addItemToInventory('wood', woodGain)) {
-          this.farming.spawnFloatingText(
-            tx,
-            ty - 14,
-            `+${woodGain} ${woodName}`,
-            isObsidianAxe ? '#C48BFF' : '#D9B45B'
-          );
-        } else {
-          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
-        }
+        this.tryCollectItem('wood', woodGain, tx, ty, isObsidianAxe ? '#C48BFF' : '#D9B45B');
         this.grantSkillXp('botany', 8);
       }
       this.emitSnapshot(true);
@@ -10020,70 +10164,64 @@ export class GameEngine {
       this.consumeToolDurability('iron_pickaxe', 1);
 
       const str = this.characterStats.attributes.strength;
-      const hitsRequired = str >= 4 ? 1 : 2;
-      const currentHp = Math.min(rock.hp ?? hitsRequired, hitsRequired);
-      const rockDmg = pickLevel >= 4 ? 99 : 1 + (pickLevel - 1);
-      const nextHp = currentHp - rockDmg;
+      const baseMaxHp =
+        rock.maxHp ??
+        (rock.oreKind === 'marble'
+          ? 4
+          : rock.oreKind === 'gold' || rock.oreKind === 'iron'
+          ? 3
+          : 2);
+      rock.maxHp = baseMaxHp;
+      const currentHp = rock.hp ?? baseMaxHp;
+      const rockDmg =
+        pickLevel >= 4 ? 99 : Math.max(1, 1 + (pickLevel - 1) + (str >= 5 ? 1 : 0));
+      const nextHp = Math.max(0, currentHp - rockDmg);
       rock.hp = nextHp;
       rock.shakeTimer = 0.24;
 
-      const rx = rock.x + 12;
-      const ry = rock.y + 8;
+      const rx = rock.x + rock.w * 0.5;
+      const ry = rock.y + rock.h * 0.42;
 
       this.farming.energy = Math.max(0, this.farming.energy - energyCost);
       this.player.triggerAction('iron_pickaxe', rx, ry);
       this.renderer.triggerCameraShake(nextHp <= 0 ? 2.2 : 1.0, 0.12);
-      this.farming.spawnBurst(rx, ry, '#7F8898', '#D9B45B', nextHp <= 0 ? 12 : 6);
+      this.farming.spawnBurst(
+        rx,
+        ry,
+        rock.oreKind === 'marble' ? '#F2EFE9' : '#7F8898',
+        '#D9B45B',
+        nextHp <= 0 ? 14 : 7
+      );
       this.audio.playPickaxe(nextHp <= 0);
 
-      if (nextHp <= 0) {
+      if (nextHp > 0) {
+        this.farming.spawnFloatingText(
+          rx,
+          ry - 14,
+          `-${Math.min(currentHp, rockDmg)} (${nextHp}/${baseMaxHp})`,
+          '#E8D8B0'
+        );
+      } else {
         this.map.breakRockProp(rock);
-        const addedStone = this.farming.addItemToInventory('stone', 2);
-        const lang = this.i18n.getLanguage();
-        if (addedStone) {
-          this.farming.spawnFloatingText(rx, ry - 14, `+2 ${ITEM_CATALOG.stone.names[lang]}`, '#EFE4CE');
-        } else {
-          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
-        }
+        this.tryCollectItem('stone', 2, rx, ry, '#EFE4CE');
         if (rock.oreKind === 'marble') {
-          if (this.farming.addItemToInventory('marble_block', 1)) {
-            this.farming.spawnFloatingText(
-              rx,
-              ry - 26,
-              `+1 ${ITEM_CATALOG.marble_block.names[lang]}`,
-              '#EFE4CE'
-            );
-          }
+          this.tryCollectItem('marble_block', 1, rx, ry - 14, '#F5EFE0');
           this.grantSkillXp('mining', 20);
         } else if (rock.oreKind === 'coal') {
-          if (this.farming.addItemToInventory('coal', 2)) {
-            this.farming.spawnFloatingText(
-              rx,
-              ry - 26,
-              `+2 ${ITEM_CATALOG.coal.names[lang]}`,
-              '#B8B5BA'
-            );
-          }
+          this.tryCollectItem('coal', 2, rx, ry - 14, '#B8B5BA');
           this.grantSkillXp('mining', 12);
         } else if (rock.oreKind === 'gold') {
-          if (this.farming.addItemToInventory('gold_ore', 1)) {
-            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.gold_ore.names[lang]}`, '#F5CC58');
-          }
+          this.tryCollectItem('gold_ore', 1, rx, ry - 14, '#F5CC58');
           this.grantSkillXp('mining', 18);
         } else if (rock.oreKind === 'iron') {
-          if (this.farming.addItemToInventory('iron_ore', 1)) {
-            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.iron_ore.names[lang]}`, '#C8D4E6');
-          }
+          this.tryCollectItem('iron_ore', 1, rx, ry - 14, '#C8D4E6');
           this.grantSkillXp('mining', 14);
         } else if (rock.oreKind === 'copper') {
-          if (this.farming.addItemToInventory('copper_ore', 1)) {
-            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.copper_ore.names[lang]}`, '#E8A849');
-          }
+          this.tryCollectItem('copper_ore', 1, rx, ry - 14, '#E8A849');
           this.grantSkillXp('mining', 12);
         } else {
-          const dropCopper = Math.random() < 0.35;
-          if (dropCopper && this.farming.addItemToInventory('copper_ore', 1)) {
-            this.farming.spawnFloatingText(rx, ry - 26, `+1 ${ITEM_CATALOG.copper_ore.names[lang]}`, '#E8A849');
+          if (Math.random() < 0.35) {
+            this.tryCollectItem('copper_ore', 1, rx, ry - 14, '#E8A849');
           }
           this.grantSkillXp('mining', 10);
         }
@@ -12068,8 +12206,13 @@ export class GameEngine {
     }
     for (const cm of this.map.cultMemberZones) {
       if (checkZone(cm)) {
-        const nodes = buildCultMemberWhisperDialogue(this.cultWhisperCounter++);
-        this.dialogue.start('cult_whisper', nodes, 'whisper', this.getDialogueCallbacks());
+        const cultEnt = this.map.npcs.find((n) => n.npcId === cm.npcId);
+        if (cultEnt) this.map.faceNpcToward(cultEnt, this.player.x, this.player.y);
+        this.relationships.markMet(cm.npcId);
+        const visitIdx = this.cultMemberVisitCounts[cm.npcId] ?? 0;
+        this.cultMemberVisitCounts[cm.npcId] = visitIdx + 1;
+        const nodes = buildCultHallMemberDialogue(cm.npcId, visitIdx);
+        this.dialogue.start(`cult_member_${cm.npcId}`, nodes, 'start', this.getDialogueCallbacks());
         this.playTone(196, 0.08, 0.045);
         this.emitSnapshot(true);
         return true;
@@ -12797,6 +12940,12 @@ export class GameEngine {
           this.playCutsceneSlideCue(0);
           this.emitSnapshot(true);
         }
+      }
+    }
+    if (this.constructionQueue.length > 0) {
+      const workHoursNow = this.timeManager.getMinutes() < 20 * 60;
+      if (workHoursNow !== this.lastMarcosWorkHours) {
+        this.syncAllConstructionSites();
       }
     }
     this.farming.updateEffects(dt);
@@ -13815,10 +13964,11 @@ export class GameEngine {
           };
         } else if (this.map.cultMemberZones.some((cm) => inZone(cm))) {
           const cm = this.map.cultMemberZones.find((z) => inZone(z))!;
+          const memberName = NPC_CATALOG[cm.npcId]?.names[lang] ?? cm.npcId;
           worldPrompt = {
             x: cm.x,
-            y: cm.y - 38,
-            text: `${keyBtn} ${lang === 'pt-BR' ? 'Falar com Encapuzado' : 'Speak with Hooded Cultist'}`,
+            y: cm.y - 42,
+            text: `${keyBtn} ${lang === 'pt-BR' ? `Falar com ${memberName}` : `Speak with ${memberName}`}`,
           };
         } else if (inZone(this.map.evangelicalPulpitZone) && this.map.evangelicalPulpitZone) {
           worldPrompt = {
@@ -14305,6 +14455,7 @@ export class GameEngine {
         celebrationFireworks: this.celebrationFireworks,
         ambientApparitions: this.ambientApparitions,
         pentagramKeyUnlocked: this.pentagramKeyUnlocked,
+        groundDrops: this.worldGroundDrops,
         valdirAnim: (() => {
           const valdirEnt = this.map.getValdirEntity();
           if (!valdirEnt) return null;
@@ -15141,6 +15292,11 @@ export class GameEngine {
             ...plantedTreeColliders,
           ]
         : this.map.colliders;
+    const overloadMult =
+      this.farming.getInventoryWeightKg() >
+      this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength)
+        ? 0.65
+        : 1;
     this.player.update(
       dt,
       input,
@@ -15151,10 +15307,12 @@ export class GameEngine {
         stewMult *
         coffeeMult *
         foodSpeedMult *
-        goodnessSpeedMult,
+        goodnessSpeedMult *
+        overloadMult,
       this.map.getSurfaceAt(this.player.x, this.player.y),
       this.map.bridgeZones
     );
+    this.updateGroundDropPickups(dt);
 
     // 5a-bench. Gentle +2 Energy/sec recovery while resting on any park/chapel/waterfall bench
     if (this.player.isSeatedOnBench) {
@@ -15405,11 +15563,7 @@ export class GameEngine {
             this.farming.spawnFloatingText(this.player.x, this.player.y - 34, `+${drop.gold}g`, '#D9B45B');
           }
           if (drop.itemId && drop.qty > 0) {
-            const added = this.farming.addItemToInventory(drop.itemId, drop.qty);
-            if (added) {
-              const name = ITEM_CATALOG[drop.itemId].names[lang];
-              this.farming.spawnFloatingText(this.player.x, this.player.y - 24, `+${drop.qty} ${name}`, '#3FE0A0');
-            }
+            this.tryCollectItem(drop.itemId, drop.qty, this.player.x, this.player.y - 8, '#3FE0A0');
           }
         }
         this.audio.playCoins();

@@ -1,0 +1,2081 @@
+{
+  "version": "0.9.0",
+  "minAppVersion": "0.9.4",
+  "codeBundle": "game-code.zip",
+  "codeSha256": "6fdc549e82cab7c69f75aee908995c02850b4d28afadc03add608cc4b617416e",
+  "codeSize": 861633,
+  "assets": {
+    "assets/aistudio/image_924c2dea.png": {
+      "sha256": "924c2deadc99a7602e4ae7afdb76f1e73cdba7646413da1493e443d139a7e449",
+      "size": 136350
+    },
+    "assets/animals/cabra.png": {
+      "sha256": "5c9a902a3f065fc0b732021d3dbeae100b3a8cdcda000e2de7b4c8237250ee03",
+      "size": 13209
+    },
+    "assets/animals/cachorro_sheet.png": {
+      "sha256": "2ff2900273a2d90eae1e4443951c1df539333f8c0e54d82537bdfefe3573fe46",
+      "size": 212038
+    },
+    "assets/animals/cachorro.png": {
+      "sha256": "c67eb509cc02a43065979e12d8ff0f94d5c1c585a43c0175b6b42ac6f9079f1c",
+      "size": 10647
+    },
+    "assets/animals/cavalo_sheet.png": {
+      "sha256": "d87491f4aebf6bbfc3f5813f2a77686933017f36ecaa0c92fb350babe67bf39c",
+      "size": 196771
+    },
+    "assets/animals/cavalo.png": {
+      "sha256": "7f657f89dbdbe00f6862b6646f73737f1a716cffe0d87fb15fa1ff1bb4d94355",
+      "size": 11324
+    },
+    "assets/animals/cervo_nevoa.png": {
+      "sha256": "9d82d64724afa9637d19fbbbfef7316dae2017c6f3d6f29f481460d57fa59687",
+      "size": 8480
+    },
+    "assets/animals/coelho_bosque.png": {
+      "sha256": "bb0b57e20737b5a605c87043e5cb63f8641e9adea13f86d29f1e58daa69aad05",
+      "size": 11476
+    },
+    "assets/animals/corvo.png": {
+      "sha256": "18b4139b2d7272b8d456e0e35f4ff1b164301c45aa2e15d8859c8409a78ef9ca",
+      "size": 9943
+    },
+    "assets/animals/gaivota.png": {
+      "sha256": "51a5cf8cf07e594e266fc8f6d79f6247cc0645ae5f3deaa6133156a6d7ade38c",
+      "size": 9573
+    },
+    "assets/animals/galinha_sheet.png": {
+      "sha256": "f2b5a284f9efe2b95638358488231c1376cb832114e5acfcfc3598a8762d6b65",
+      "size": 277184
+    },
+    "assets/animals/galinha.png": {
+      "sha256": "f31a48790bdbb056e6e595ec9764eb3587d772c434d8e6b73e6ba6e2cc628510",
+      "size": 12525
+    },
+    "assets/animals/gato_fazenda.png": {
+      "sha256": "a074a3db5ab41c684ff0b554a339f03244b0dffc111ffb8ab3f8a46cc2588a9a",
+      "size": 12301
+    },
+    "assets/animals/gato_sheet.png": {
+      "sha256": "2f0f76c0fa0f54e89052bf5af8f69118895a4b95264e1e4cf656aded9a710874",
+      "size": 209027
+    },
+    "assets/animals/ovelha_sheet.png": {
+      "sha256": "1265e0ddeeaf581f8e98b19aadbcb1c7f033e8fd5da95f2590043e4ca8b05b2e",
+      "size": 262763
+    },
+    "assets/animals/ovelha.png": {
+      "sha256": "1145f3d210ab79ed7ef2c43764ed434c350c5bf977ef35083d2e39aabf04a189",
+      "size": 14520
+    },
+    "assets/animals/pato.png": {
+      "sha256": "77decd97d481dcc42497be56b5bfb952797d88c12138f94e9335f7174f304d9c",
+      "size": 10017
+    },
+    "assets/animals/porco_sheet.png": {
+      "sha256": "92bae520a447d51ee9408367ab84a88094e1ef5510b4a73927cf2d0769dfc872",
+      "size": 230985
+    },
+    "assets/animals/porco.png": {
+      "sha256": "8461a1c413a13ebe52d2e075633fd98414b68120ccdd0d17006d6fb281bf8216",
+      "size": 12003
+    },
+    "assets/animals/vaca_sheet.png": {
+      "sha256": "89454f00552c8b2662bbaf8166fd3e352cb52c1d9bc08d2027cbe0c7a4213244",
+      "size": 216997
+    },
+    "assets/animals/vaca.png": {
+      "sha256": "cad362f97992e5eca3ab53f5c18f90c9211395bb2523ee30d7051bb5c9da00d7",
+      "size": 11804
+    },
+    "assets/buildings/apothecary_nv2.png": {
+      "sha256": "581f789c173a07b4b291bb658e1a77dc050f1ccd0f278eef4cd3c83a9753750e",
+      "size": 151914
+    },
+    "assets/buildings/apothecary_nv3.png": {
+      "sha256": "07dc201b0c430521367da2a751a5257ff8016022346ac26eb4f8da82009f9688",
+      "size": 179030
+    },
+    "assets/buildings/apothecary.png": {
+      "sha256": "cd01e5627b80e64cb1add8a51cb639d9d598c3d5b935585fd99d14d55ea2d26d",
+      "size": 54255
+    },
+    "assets/buildings/atelie_nv2.png": {
+      "sha256": "50a69efca6cfb02ed12b22dbf937b658e3a6b22f785c2bbcb1c9c8843b6fc932",
+      "size": 202344
+    },
+    "assets/buildings/atelie_nv3.png": {
+      "sha256": "2eab9047255a579c77da8ea6109a2b4f0ad8a75255cfda08f883f4e298d99814",
+      "size": 196186
+    },
+    "assets/buildings/atelie.png": {
+      "sha256": "1027725b5463d95f94ad1489c3d45afc19906d86cc8c944719d9e2b752c80002",
+      "size": 79907
+    },
+    "assets/buildings/bakery_nv2.png": {
+      "sha256": "0f46bd299d474a8526151e8acc38d2a256efaa98c40515accce5a65d08cae711",
+      "size": 134093
+    },
+    "assets/buildings/bakery_nv3.png": {
+      "sha256": "3bd5b3494c9489a23f7c0ac58f2f181cb6eb27226aedab04d3f5ba3da7ae3148",
+      "size": 193550
+    },
+    "assets/buildings/bakery.png": {
+      "sha256": "e9578dc3f6c4b89025e98f320abb3f238581908daa11cfa91edb1937f556cf93",
+      "size": 63595
+    },
+    "assets/buildings/barn_nv2.png": {
+      "sha256": "0b0c0aeb8f90f81ca6aea3f2c06242ea95370273d4bb2a12e560001d23a77ff6",
+      "size": 173578
+    },
+    "assets/buildings/barn_nv3.png": {
+      "sha256": "460a8e6edfa4d41b1eb9a24c5bf527b553611a3d13fcfda3b79bc213260019e9",
+      "size": 163113
+    },
+    "assets/buildings/barn.png": {
+      "sha256": "284498c76e86b5e5b1fc2cfba900c3b3daebe3653c3827bfa0d19db855a65542",
+      "size": 45806
+    },
+    "assets/buildings/beach_shack.png": {
+      "sha256": "c76a103a52304d337f9992c984e5c41a99b5168ce7a0ef839473135f7902adfc",
+      "size": 59032
+    },
+    "assets/buildings/bueiro_esgoto.png": {
+      "sha256": "9686448aa784a9c40347f446ac2bb60d5066aa3e7414215f9879114ef0a4b36d",
+      "size": 87408
+    },
+    "assets/buildings/cabana_bruxa.png": {
+      "sha256": "f9f13508eb8dfa8dbdcb32c6ecca49d3389fab521064ff333e7121651e323c28",
+      "size": 309690
+    },
+    "assets/buildings/carpenter_shop.png": {
+      "sha256": "0996a881d931bfc64fcc8884dc75f03f85981bd3f55b276043e7bcefa49766bd",
+      "size": 58744
+    },
+    "assets/buildings/casa_familia_alencar.png": {
+      "sha256": "27923a5cfe0c8b3da20b97a0a0b7bcb2868a4554c9c78dd35e396b8b04d379e7",
+      "size": 225750
+    },
+    "assets/buildings/casa_familia_fernandes.png": {
+      "sha256": "2766fe255bb74667ec6e84b02e06fd18aa1aa1d075f046e63e1eeca6e3751bba",
+      "size": 190561
+    },
+    "assets/buildings/casa_familia_ferraz.png": {
+      "sha256": "60e907b11180a7e2bc1689f42b587f86d64b9dbcaa625ce96bbdaae3369488ff",
+      "size": 193341
+    },
+    "assets/buildings/casa_familia_moreira.png": {
+      "sha256": "fcf99ef7445a7ecd87253a4791c16d639cd1efe0a04dcf2bb583c242ad34de52",
+      "size": 216726
+    },
+    "assets/buildings/casa_familia_nogueira.png": {
+      "sha256": "79857ea149962afd13efd340204ebfa58c4c8b960f2d53b416ece29ede9b78cb",
+      "size": 162438
+    },
+    "assets/buildings/casa_familia_vasconcelos.png": {
+      "sha256": "230c540d2a714773856762a357acea2c4fba5fff109a4af3cef059c70a055165",
+      "size": 199551
+    },
+    "assets/buildings/church_nv2.png": {
+      "sha256": "c258c50322a24900db5d76fa9e5be3098852cb99c9393be5a2b7239f46c3d974",
+      "size": 141541
+    },
+    "assets/buildings/church_nv3.png": {
+      "sha256": "7ef7c0a78857345c8655d23c531097f9e7a55fd5633aa2a23ec5973be6eb5440",
+      "size": 209684
+    },
+    "assets/buildings/church.png": {
+      "sha256": "66206d5001a5ad779a907f0e014cdf92eaabbcc96759d9f62e7f48777ba06a9b",
+      "size": 47325
+    },
+    "assets/buildings/clinica_nv2.png": {
+      "sha256": "af5f832bba8d5b31027471a8b0d298d68c95cc3ef039fd4dae47743ed540e58d",
+      "size": 173281
+    },
+    "assets/buildings/clinica_nv3.png": {
+      "sha256": "227308c6c7cd447ac5b5b0904cb8e2885af7602e365b4c7d650f38b7af484d80",
+      "size": 198643
+    },
+    "assets/buildings/clinica.png": {
+      "sha256": "2f1432c7c253768d9812ae3ea0a1d4a10c84eb0e84103a7e56e668c57a8a317e",
+      "size": 286548
+    },
+    "assets/buildings/clock_tower.png": {
+      "sha256": "06964289c3383e429893e5048ad5f4c1470fb22bf4b5cabea66d498cdabf1faa",
+      "size": 32013
+    },
+    "assets/buildings/cripta_alistair.png": {
+      "sha256": "31fa423178346a0d449389efe8ac5904b268b428f59abfb31a88cc8eb8422638",
+      "size": 82395
+    },
+    "assets/buildings/estabulo.png": {
+      "sha256": "46b53fe2503839193ba87fd61f0767aa4ac4d7f48affd7862c44b303486961b7",
+      "size": 77633
+    },
+    "assets/buildings/estacao_diligencia.png": {
+      "sha256": "d6afcaefd00c87aebeda5a391e9bd1f6b655e566fffaa4c9b83d58bb2ddc1c9d",
+      "size": 76400
+    },
+    "assets/buildings/estaleiro_nv2.png": {
+      "sha256": "a2e0e4b74f283f85ffe41192809590e58adf94b4229fc89aa6ed58b1e00bcb56",
+      "size": 134412
+    },
+    "assets/buildings/estaleiro_nv3.png": {
+      "sha256": "c0d58e0201834ee58c92862cce85381a1bdd9a372b6fefda21c4bc0d534f59c6",
+      "size": 133112
+    },
+    "assets/buildings/estaleiro_rio.png": {
+      "sha256": "52abb37db846a1aefa2cedaa422fa3e994bd16b3cbc6eede3bb0ebc8c1ad737b",
+      "size": 7415998
+    },
+    "assets/buildings/estufa.png": {
+      "sha256": "fbda8c8ec468f12eca244297021c9189efdd620d18fd01c4320ca943a6914ec5",
+      "size": 83773
+    },
+    "assets/buildings/farmhouse_nv2.png": {
+      "sha256": "e0e5536ba16f153f0f3cdd02807a8000258c0b0a9b8a04274e054f1bbbdc4676",
+      "size": 184189
+    },
+    "assets/buildings/farmhouse_nv3.png": {
+      "sha256": "186b54d7089c2cf4975a526a66382edc420967b0ade54c829f1e7591d1f2e547",
+      "size": 197718
+    },
+    "assets/buildings/farmhouse.png": {
+      "sha256": "8b40729e21b1c0da290bb0b547f4758523b7fd314d439cdaf73f43f025a332d4",
+      "size": 59797
+    },
+    "assets/buildings/fliperama_nv2.png": {
+      "sha256": "af3f433d928eb77e79665608a15fe16f0ea8c718376608ab179e6b8437b03889",
+      "size": 169566
+    },
+    "assets/buildings/fliperama_nv3.png": {
+      "sha256": "f6e46eeb9aea136c9d1485d2b9f4057a8a37027c14283ab562b0e44d0d9b33e5",
+      "size": 242126
+    },
+    "assets/buildings/fliperama.png": {
+      "sha256": "84565eec9aa5cbc764b70b83d4c9e45e55d262098a7875b9c8f0abcd50dac22f",
+      "size": 204115
+    },
+    "assets/buildings/galinheiro_nv2.png": {
+      "sha256": "99ac5b95527fc1b73a1bb36a0afb3241f1a4fc3c98d47052616cb6e846874a2f",
+      "size": 166176
+    },
+    "assets/buildings/galinheiro_nv3.png": {
+      "sha256": "792ee2a14984c9d6f97757d96202dab2ec2df99f461d2b939e976c89eb981867",
+      "size": 147666
+    },
+    "assets/buildings/galinheiro.png": {
+      "sha256": "557ab873074b99b19e3574303cc1fa93edeb804ba853859cc32898543679df98",
+      "size": 74033
+    },
+    "assets/buildings/gazebo.png": {
+      "sha256": "d7dc6c3e94bf3e3ec5c748b44e4754f15b75ed4f9669492a6b641e52e337d5f1",
+      "size": 50017
+    },
+    "assets/buildings/general_store_nv2.png": {
+      "sha256": "dbaf1bfd44bcb38329f354efc406f83a55f5756aa66606dacc816b39bd379809",
+      "size": 194590
+    },
+    "assets/buildings/general_store_nv3.png": {
+      "sha256": "865d7a4ac724bd76fcb104741c744fd0691e3ffea73b418b5acfab585336f044",
+      "size": 229192
+    },
+    "assets/buildings/general_store.png": {
+      "sha256": "5e604b4046ff17144a9015efe40da6b10ffcaed720846dd5b9f289759aa3edbd",
+      "size": 64429
+    },
+    "assets/buildings/gym_nv2.png": {
+      "sha256": "5a56c195fb9e0f5adf7d77f44e572a91f30ee89b2fe2e1994ebaf4cbd13b9499",
+      "size": 117797
+    },
+    "assets/buildings/gym_nv3.png": {
+      "sha256": "92b99eda2496e9fb170307532c9847947939cd41597e549644b790b4bcce80e5",
+      "size": 167514
+    },
+    "assets/buildings/gym.png": {
+      "sha256": "edbe991f9b4b6d3443b01c4bc82fee42c0b801669f185a94f9348849b39dce03",
+      "size": 60237
+    },
+    "assets/buildings/igreja_evangelica_nv2.png": {
+      "sha256": "76f31d792e82a1d1aab2372a2712cf6df1e320c5aef3eee2a9be23c425bf8322",
+      "size": 135846
+    },
+    "assets/buildings/igreja_evangelica_nv3.png": {
+      "sha256": "9e8c78bf7a2753b9e0415b628999b5ea7b632782eb4d9feddf668163e5f2bc3f",
+      "size": 163275
+    },
+    "assets/buildings/igreja_evangelica.png": {
+      "sha256": "a5f2be67fe688bcb06756a327df7593df387c30fd0b7e86e2427fbaf15d26578",
+      "size": 174905
+    },
+    "assets/buildings/lapide_quebrada.png": {
+      "sha256": "3719eebce580f6741dbdc00299744f71b48057e56f4608ae8f18003893a21156",
+      "size": 24181
+    },
+    "assets/buildings/loja_pets_nv2.png": {
+      "sha256": "9573b998ec8cca03c18a95b065ef643a2a1c835fead3e9362f840df263630fb1",
+      "size": 130080
+    },
+    "assets/buildings/loja_pets_nv3.png": {
+      "sha256": "61950ce189e9649afab2e62cdcaa78d2c22dbd08feaa5fe2f72fcc3203c3abee",
+      "size": 169100
+    },
+    "assets/buildings/loja_pets.png": {
+      "sha256": "31a88a9f7ca4794e52ca401fd4299d7bdc0edfd82a241a5407ba14b61335db21",
+      "size": 214044
+    },
+    "assets/buildings/museu_cinzaverde.png": {
+      "sha256": "e9d461f704cf31f7f494006fb64824f45bc8833bd4b3509705317ba6d2c3ee7e",
+      "size": 7484945
+    },
+    "assets/buildings/museu_nv2.png": {
+      "sha256": "6677bf97a9e39312bf9db9973e02c795212982f182520e5b7880b71398718b55",
+      "size": 145503
+    },
+    "assets/buildings/museu_nv3.png": {
+      "sha256": "d0fd3728fded6474a6a2485cb438e7c6e334117e4381bf56718213f0098eb238",
+      "size": 145911
+    },
+    "assets/buildings/oficina_engenheiro_nv2.png": {
+      "sha256": "5e56ccd39912bc1315bb55d4c053e20d848ff202d159c1548b77c10ce41cba29",
+      "size": 190808
+    },
+    "assets/buildings/oficina_engenheiro_nv3.png": {
+      "sha256": "d65c018641f6615935c3c8c0befeb515c32b0b13199b76dd99136cfe4d8c78d8",
+      "size": 209466
+    },
+    "assets/buildings/oficina_engenheiro.png": {
+      "sha256": "8793f9d7f0d29c5ba903776385c8b3436f1d5eaeaa0e358396a43856aa4c9e4b",
+      "size": 207130
+    },
+    "assets/buildings/palco_central_reformado.png": {
+      "sha256": "524531b959d7bf5b0c7d869c4d77aed91aaafd3464fc3ec44c29a4df56e3c77d",
+      "size": 196478
+    },
+    "assets/buildings/poco_e_silo.png": {
+      "sha256": "2e11fa504ffcbf3ec1924ef2cfd2a5dcb22f7a2efe8670d889f0d6e171f20e17",
+      "size": 141595
+    },
+    "assets/buildings/salao_nv2.png": {
+      "sha256": "3e3b9b42b955e428b0aa9c70917abc7a4ce24ffaaf6dd9891c6bc1f633c00f4c",
+      "size": 116265
+    },
+    "assets/buildings/salao_nv3.png": {
+      "sha256": "14b7bbbb4e4b3a57b1dc56513b80d3d6d22fd0c749634e8559c7a91f03eadf75",
+      "size": 163192
+    },
+    "assets/buildings/salao.png": {
+      "sha256": "ea880df6e966f0a4b179c733922798a191c7a201bdf91dc790bd06051a945de6",
+      "size": 80536
+    },
+    "assets/buildings/taberna_nv2.png": {
+      "sha256": "9937150c42f1984190ca00e8d88c11297081f11b7cfbd3a603840ec639ced344",
+      "size": 158875
+    },
+    "assets/buildings/taberna_nv3.png": {
+      "sha256": "4b65684db1a7ba92fbfe8958711594b11c90e96bb98494a42bd0241420bdc4e4",
+      "size": 177488
+    },
+    "assets/buildings/taberna.png": {
+      "sha256": "5cf7fe123073a39d42104322c84d41afb5e467e9337e6f7b16aafbfaaa3850f7",
+      "size": 81659
+    },
+    "assets/buildings/tailor_shop_nv2.png": {
+      "sha256": "a9cc697485e6119d04a4e1cd3c93fe64defefc941ca0653a79df12c439d0bc65",
+      "size": 105917
+    },
+    "assets/buildings/tailor_shop_nv3.png": {
+      "sha256": "cce6272e8a54a3bbac84aa5786f71295120549de9a3996538e64805667aff9ec",
+      "size": 154857
+    },
+    "assets/buildings/tailor_shop.png": {
+      "sha256": "2875e598fc9bdba98ee7b9c53f9a59a17b49779b3df679008b54aec423b59261",
+      "size": 59146
+    },
+    "assets/buildings/torre_relogio_reformada.png": {
+      "sha256": "2c5f6f86a39ca8c4a3aa6a322684be5097e5a8da546262b42eb05ead27e638c8",
+      "size": 162210
+    },
+    "assets/buildings/town_hall_nv2.png": {
+      "sha256": "5e6fe61d96290811bfbe21605d8b7ec11c7cb9d6a59cc1ab146db1ea45f57974",
+      "size": 133306
+    },
+    "assets/buildings/town_hall_nv3.png": {
+      "sha256": "b44fddf41a711956cca83853b859cb7e0ab9e71df559491634d60e11bdccc123",
+      "size": 162580
+    },
+    "assets/buildings/town_hall.png": {
+      "sha256": "b262583301258aa5fac5cc3c1c3032a54a84f1c3bc05914376f376155bb8e32b",
+      "size": 56292
+    },
+    "assets/buildings/weapons_forge_nv2.png": {
+      "sha256": "ed03655514d12db9dc23e0f9c57647315bb32370a111b2b1062e5f42a307139c",
+      "size": 155280
+    },
+    "assets/buildings/weapons_forge_nv3.png": {
+      "sha256": "d06adacae38fa92b46835fe48880adfc1036ee14adb10da6b2c32a2bf5054904",
+      "size": 193000
+    },
+    "assets/buildings/weapons_forge.png": {
+      "sha256": "3e331b847e68095586e1cc1fc50aafd22004acd9bcb53eacde2779ec57101675",
+      "size": 49825
+    },
+    "assets/crops/erva_doce.png": {
+      "sha256": "eb6928fab19e9c2ccb18b0933badfe9127ee98be6551b7da44e13b5e1c2a9982",
+      "size": 7874
+    },
+    "assets/crops/morango_muro.png": {
+      "sha256": "bdb3e9594dec0812b024857dd3f8ed6d5cb371348bd1b4659e15e6d6179a3863",
+      "size": 7257
+    },
+    "assets/crops/nabo_da_bruma.png": {
+      "sha256": "79fb10ddffe1225dd3cda9b8a272252d47254860aee3bcb2fdb8b79ca0add2c5",
+      "size": 6520
+    },
+    "assets/crops/trigo_dourado.png": {
+      "sha256": "3b3416605566bc7bedd64a6682a57247c7857c10826d3f8eb0110f7f0185a4f6",
+      "size": 7790
+    },
+    "assets/enemies/esqueleto_burocrata.png": {
+      "sha256": "7a56b487f3c1e85c2a153f062680adae2ac210aea398090c747130e3060fc2e2",
+      "size": 4920
+    },
+    "assets/enemies/golem_ardosia.png": {
+      "sha256": "d4e265517ee2fd9b28a97365b56d180a574e6c1a9a47f44e5577e6ed1f8b0492",
+      "size": 7330
+    },
+    "assets/enemies/morcego_catacumbas.png": {
+      "sha256": "17c091a3ec81b0a84e59d3455fa87e3806170c6c4fd24f7b2372384b607f9200",
+      "size": 3878
+    },
+    "assets/enemies/slime_nevoa.png": {
+      "sha256": "19cae5a60eb2fa20d1fc19184fa61dc5bdb84aae3084dc51fd1849d2eeba1287",
+      "size": 6200
+    },
+    "assets/flowers/flor_dente_ouro.png": {
+      "sha256": "0b7de81fc0fc10720d89487b4d9bfd9bbfa6b73956e39653bfcffdd43274cdca",
+      "size": 15053
+    },
+    "assets/flowers/flor_lavanda_cinza.png": {
+      "sha256": "3cfe498724d49c6d8877a2f32d9b46a299e585e84f38db15cee145e5ac3ab2fb",
+      "size": 10140
+    },
+    "assets/flowers/flor_lirio_bruma.png": {
+      "sha256": "d3aa12905c3c46d32b1e4b28b8dc07c6b6f7a2243f5e3fd71a75dfe5f9b57371",
+      "size": 15325
+    },
+    "assets/flowers/flor_rosa_noturna.png": {
+      "sha256": "444adb1ea16e60227d86c93a47a404a47491bc0ca17c975c61902c46eff3a166",
+      "size": 13617
+    },
+    "assets/furniture/bed.png": {
+      "sha256": "00ce017e57d9492a53994caf8c983db8ea05955358f9d1b4fd9c3d0643b79424",
+      "size": 12526
+    },
+    "assets/furniture/caixa_embarque.png": {
+      "sha256": "60e632157c92470f564cda6895bdf1672fa2a1beabf75d899cbfdf324472872a",
+      "size": 15476
+    },
+    "assets/furniture/crib.png": {
+      "sha256": "5c6aa1d4ffc41484358b1a032b877ec4f4d0ae1c32b81adf32e68500f05edd58",
+      "size": 12821
+    },
+    "assets/furniture/espelho_chao.png": {
+      "sha256": "46e352c4a51a1fd04497eea611d9866fe0c33db7dc09a851fbe18fb8d4ad1cf8",
+      "size": 7540
+    },
+    "assets/furniture/estante_tecidos.png": {
+      "sha256": "57b217600ea525cb27606925570f2a2b9ab391c6d4c2a27fe8614f7016340156",
+      "size": 10015
+    },
+    "assets/furniture/fireplace.png": {
+      "sha256": "3b3c70cc36a744c416a0198b2fa9b2fae5ebcef25e51f834d6e2b37ff5b0922c",
+      "size": 16226
+    },
+    "assets/furniture/forno.png": {
+      "sha256": "bf6fc3c7b7c557682deeaabf18d509279c3f594ae287420004c316ee41eb0b3c",
+      "size": 14479
+    },
+    "assets/furniture/guarda_roupa_casa.png": {
+      "sha256": "39e3e28772dbf89ffa08e6f96db6a5b1f7bb6384cc1e2b4ecf6c7759bf6e00b4",
+      "size": 61416
+    },
+    "assets/furniture/manequim.png": {
+      "sha256": "77d2e2585b3da2e80d7645cfb51d85f64ab7678d11928d9d5507895118869189",
+      "size": 6992
+    },
+    "assets/furniture/mesa_alquimica.png": {
+      "sha256": "abb73f373a4b8921cb7c777172f0b619b7e358a067bba69480acd1312265f5de",
+      "size": 12773
+    },
+    "assets/furniture/moinho.png": {
+      "sha256": "93faa22e6fa23b997156f8dcdbf60178568eb96952c4a5da5a2001b8657ace92",
+      "size": 12156
+    },
+    "assets/furniture/rack_halteres.png": {
+      "sha256": "7f642a1e15f6ca7d180431b44f5ac02e32543902b28d062023467333651bfb05",
+      "size": 13321
+    },
+    "assets/furniture/shop_counter.png": {
+      "sha256": "f5b70686240f818b50a05f13fa4862f1ad89e3274bfbb126f5234f5c269be1db",
+      "size": 11888
+    },
+    "assets/furniture/tv_animada_sheet.png": {
+      "sha256": "6fad4f84b4969d1ad757273b1bacdcdb1ff0b63d3553c941fef9770c7345bfea",
+      "size": 62238
+    },
+    "assets/furniture/tv_casa_fazenda.png": {
+      "sha256": "3c28b353854f100fabc667dae8ed2b6d8527537198553a17ee26c6ac190bff28",
+      "size": 128895
+    },
+    "assets/gear/accessories/amuleto_esmeralda_sombras.png": {
+      "sha256": "7a5728815e4019af4edf8906c106eb826a1ee3eb8fb2ca3dbee07251290356c1",
+      "size": 13759
+    },
+    "assets/gear/accessories/botas_aladas_couro.png": {
+      "sha256": "5914935ef9b4e7e80754e946fe559796f0b0c8ec1fa33d0684b4028113c3f988",
+      "size": 17615
+    },
+    "assets/gear/accessories/chapeu_bruxo_bruma.png": {
+      "sha256": "cbae23d460f7b2bac9abb07608b9a4f35774fefbfb86ae1eb2d2e180765c54a6",
+      "size": 12462
+    },
+    "assets/gear/accessories/chapeu_palha_fazendeiro.png": {
+      "sha256": "d6f76edc5a3076409f20a33c01fcb831526fa0c658bcc6bb60d2272678fa9524",
+      "size": 13516
+    },
+    "assets/gear/anel_ima.png": {
+      "sha256": "74a899e16898111787e5182923f16e386f041ec2589243fa26d0ecc52607db5b",
+      "size": 6037
+    },
+    "assets/gear/armor_plate.png": {
+      "sha256": "4b6d09f994df147598cafbdffc7e0b23ac8e484ddb21f05fa5a31b1cc60b491c",
+      "size": 7339
+    },
+    "assets/gear/bomba.png": {
+      "sha256": "f9b3da0faf7f5334d1711e5ddcccc7879302a186e87a91429c8597a900245210",
+      "size": 4387
+    },
+    "assets/gear/boots_iron.png": {
+      "sha256": "7c325213d2e87a830049eaa01fe4fac2fce5b0d61abfce95d1bdd46e11a9ba62",
+      "size": 6724
+    },
+    "assets/gear/cajado_bruma.png": {
+      "sha256": "3db9f29147631320482ad03693922d395eee18da815b2aa0a7905c6d34e7c673",
+      "size": 3487
+    },
+    "assets/gear/helmet_iron.png": {
+      "sha256": "41a35a0e883e1ef6a00308f8b0f301423bae540c0971266104277abd7525959a",
+      "size": 5849
+    },
+    "assets/gear/martelo_guerra.png": {
+      "sha256": "cddfa71d1de0a3991992f2f07974f9d40d407a543341c85555e90e5534e476f8",
+      "size": 4128
+    },
+    "assets/gear/outfits/armadura_cristal_bruma.png": {
+      "sha256": "c84f47738f123ac0037201f4cb9fe37e149ffafb4690a0eadb9be276876a908c",
+      "size": 25705
+    },
+    "assets/gear/outfits/casaco_nobre_gotico.png": {
+      "sha256": "02ae4450e06ab40b109dcc78c4162acc4a0f3bafe08e06052489b978a07bc0a4",
+      "size": 18680
+    },
+    "assets/gear/outfits/traje_real_gala.png": {
+      "sha256": "206fbf4776da7eae9164dbb6eb55045ea9f36bbbb227d1392155a7597ad7034f",
+      "size": 27854
+    },
+    "assets/gear/outfits/tunica_couro_explorador.png": {
+      "sha256": "4c6de5d29a30e83b604c1cdb4062f87927ae54cbba6bbe2661cf352711248e00",
+      "size": 22946
+    },
+    "assets/gear/sword_mist.png": {
+      "sha256": "eae5bd06d209070617961c8b5eb3f2b1f4f4c6c2faf4db9aba2c26d86bbd14e2",
+      "size": 5423
+    },
+    "assets/gear/weapons/adaga_sombras.png": {
+      "sha256": "5931d097b2d83413f5f557ec5526e786c524f99f909b8f40c22cc30a32337880",
+      "size": 10689
+    },
+    "assets/gear/weapons/arco_bosque.png": {
+      "sha256": "acefbb0d37cf3187ec2b2c629fdb132e98b60e942f0373d8342884b07480b5c0",
+      "size": 19540
+    },
+    "assets/gear/weapons/espada_madeira.png": {
+      "sha256": "6f6773e1943c7a13e620510ea5d4f5e3cee4068536c273b89b3f7ee6933e8694",
+      "size": 12091
+    },
+    "assets/gear/weapons/espada_solar_mitica.png": {
+      "sha256": "1140ef5cfac9d3301141a53f82f506774602aa5db4178cce7cd1ee10b1a591a9",
+      "size": 13476
+    },
+    "assets/interiors/interior_academia_nv2.jpg": {
+      "sha256": "a09e10392593d6329d59494dd0a6da9d4a6ae734e2f67ddce8b1e983f7667661",
+      "size": 184094
+    },
+    "assets/interiors/interior_academia_nv3.jpg": {
+      "sha256": "dea951616497a756f8b0e23d9fb10ae497e0aea56aa22179f952dc82f0050525",
+      "size": 203534
+    },
+    "assets/interiors/interior_academia.jpg": {
+      "sha256": "bd84c1bee41e190da5c325be2a99f39a274d5789daf1a1affcaaaabb67696188",
+      "size": 183097
+    },
+    "assets/interiors/interior_alfaiataria_nv2.jpg": {
+      "sha256": "95b372eb67ebd199bb0c05c3a71df6d119377dcf628b2db94a43b082bf3d8e2a",
+      "size": 218399
+    },
+    "assets/interiors/interior_alfaiataria_nv3.jpg": {
+      "sha256": "65897f167d3cff058fcdad4e76871bd8722fba6f0cdedbae5ee283e9ab3af4cb",
+      "size": 217714
+    },
+    "assets/interiors/interior_alquimia.jpg": {
+      "sha256": "ec94d02e1bf1b0c126d41e1ffb91a11401f91cf965331e16d9da579fbd208cd4",
+      "size": 201663
+    },
+    "assets/interiors/interior_atelie_nv2.jpg": {
+      "sha256": "c5bd9bcce630ded9d7d5cd5b709ac0a8bebff0542cc3d739cd71b07edbfb9460",
+      "size": 225056
+    },
+    "assets/interiors/interior_atelie_nv3.jpg": {
+      "sha256": "75ff2da05daee9cf43d377b4d104ce643afb9094379b466f396d7957a11064d3",
+      "size": 180791
+    },
+    "assets/interiors/interior_atelie.jpg": {
+      "sha256": "0742fc0c8d76b11e89cdf0bf1e63ab23402c306cbd254f1863f487e32c5f4d13",
+      "size": 326415
+    },
+    "assets/interiors/interior_barn_nv2.jpg": {
+      "sha256": "eec611e19a48a01714756c33be10dd5becd461f38497f9006d9f38ac110e550e",
+      "size": 213322
+    },
+    "assets/interiors/interior_barn_nv3.jpg": {
+      "sha256": "e603790daa54e6ca62a3e2ef1989393045b2e8d77c4bbad6087bd3cdb9f5e21d",
+      "size": 246946
+    },
+    "assets/interiors/interior_botica_nv2.jpg": {
+      "sha256": "61e236c6baf33e72cd7295ba4f869235a6109dcf8164905a28971d445323f99d",
+      "size": 217289
+    },
+    "assets/interiors/interior_botica_nv3.jpg": {
+      "sha256": "e6aa472f89044fa191fc2bdd858f38caf82e81ac441126138bee7f8814f3e773",
+      "size": 240452
+    },
+    "assets/interiors/interior_bruxa.jpg": {
+      "sha256": "cc182fdbea94e919cdac580e675786f9088b97af48e45cd411985ed6e54cdadc",
+      "size": 643648
+    },
+    "assets/interiors/interior_casa_familia.jpg": {
+      "sha256": "84f5125941d5cce42a445e29efbd2a72891ad1394c9d71c344bf8f9bc56298ae",
+      "size": 474751
+    },
+    "assets/interiors/interior_casa_nv3.jpg": {
+      "sha256": "9fa41f646846894974be8d52b3fdd57a7b266a4c20c359ef14582a73ea8f25ec",
+      "size": 185141
+    },
+    "assets/interiors/interior_casa_upgrade.jpg": {
+      "sha256": "ae0a5d75620cf21d0e65d4c211e7f08e44757d1636d8dff64caefbe7eb2104d4",
+      "size": 1068527
+    },
+    "assets/interiors/interior_casa.jpg": {
+      "sha256": "7dfe6d0ce42fb2346929ac9f932de453cf5450d01aa8545c5e8cd1212b8b0623",
+      "size": 223359
+    },
+    "assets/interiors/interior_catacumbas_hd.jpg": {
+      "sha256": "a0b46017f68b11355ce649ebbf086c6f1292f75825011ed3d17d68d256f10cbe",
+      "size": 539640
+    },
+    "assets/interiors/interior_clinica_nv2.jpg": {
+      "sha256": "ac0cec9dfb7bd3350538166fede7ed1c50ae48a5bf136a1d1c0350b357ad5464",
+      "size": 174415
+    },
+    "assets/interiors/interior_clinica_nv3.jpg": {
+      "sha256": "9ce0e14ee5ecb87c8a7d4beedf64b229781a87ebef42af90fc3fe412235addbe",
+      "size": 222078
+    },
+    "assets/interiors/interior_clinica.jpg": {
+      "sha256": "054943743b84a903c85fbe3c955b73acc79b0840764eb48da284587a64bde5b9",
+      "size": 595270
+    },
+    "assets/interiors/interior_esgoto_hd.jpg": {
+      "sha256": "f4d072744ae731bffbe6560c916b73d7a3bdd3e368c64a5b75638e41e7d33ed5",
+      "size": 551703
+    },
+    "assets/interiors/interior_estaleiro_nv2.jpg": {
+      "sha256": "1c5dd645e387a12dc6b69c4a3290a5feb5faf28925976aa46d3f0a068fac3207",
+      "size": 193967
+    },
+    "assets/interiors/interior_estaleiro_nv3.jpg": {
+      "sha256": "17a5a26e468bc1a92c42ef291e638948fdf767ea7939d9807567c5a1ab61271e",
+      "size": 223715
+    },
+    "assets/interiors/interior_estufa.jpg": {
+      "sha256": "e1d096f3b092b9b625042d567ca7f6fb802cdf7043b3138c6e19686382eeafba",
+      "size": 270387
+    },
+    "assets/interiors/interior_fliperama_nv2.jpg": {
+      "sha256": "b5634db4aab412a66cd62de0fe962d8acec3fe09073f44bea43801f1984445e5",
+      "size": 190862
+    },
+    "assets/interiors/interior_fliperama_nv3.jpg": {
+      "sha256": "65e0cf98752b3abcceeb011aa937d1db37b1339469260917526a9b25c2c22232",
+      "size": 227270
+    },
+    "assets/interiors/interior_fliperama.jpg": {
+      "sha256": "b59f2361e4a110eb0104ea8547746793d792fd0616756e3f19e376272f269130",
+      "size": 771007
+    },
+    "assets/interiors/interior_forja_nv2.jpg": {
+      "sha256": "81f0f245bb807b981f36efff5ab67302a7107fef5e86d03eaab972b7e2e65e99",
+      "size": 193570
+    },
+    "assets/interiors/interior_forja_nv3.jpg": {
+      "sha256": "fb26a17001d3c419282c14f76245833c5767fcfa1c9495c033e0ecf683d697dd",
+      "size": 209735
+    },
+    "assets/interiors/interior_forja.jpg": {
+      "sha256": "ae93e51a2ba11522f0031f7260cc6356283cc9c7564f63fc35c28b1ffb65ec7e",
+      "size": 222960
+    },
+    "assets/interiors/interior_galinheiro_nv2.jpg": {
+      "sha256": "226a070e16e344e39994438a5d614157e05f39c62e576dbf474fc92061296263",
+      "size": 187714
+    },
+    "assets/interiors/interior_galinheiro_nv3.jpg": {
+      "sha256": "7296b8cb801f667f4993d78f33c162cf4e841b909252e216f1a583de21dac9d4",
+      "size": 206156
+    },
+    "assets/interiors/interior_igreja_evangelica_hd.jpg": {
+      "sha256": "f364bc2b3f302ccf875fd366fc885847cda74ae0600ece0aa5c2195b52e87c78",
+      "size": 644055
+    },
+    "assets/interiors/interior_igreja_evangelica_nv2.jpg": {
+      "sha256": "ae7d07e74d11a723c1c01f1f5b0605b72213dc8d1f32643ecc32dc5a69279d54",
+      "size": 136940
+    },
+    "assets/interiors/interior_igreja_evangelica_nv3.jpg": {
+      "sha256": "cf60781c40ffc833288bbbfab6f60890b52c74fc36dd85e688edd1cac14d9262",
+      "size": 203335
+    },
+    "assets/interiors/interior_igreja_nv2.jpg": {
+      "sha256": "a14426d41fcab1a879a7ac1580c23dc51077bd7361cb95c84d0de350072f1496",
+      "size": 170797
+    },
+    "assets/interiors/interior_igreja_nv3.jpg": {
+      "sha256": "a3ccfc0d9d92dba474b8f6fdeea109e5f4ed00e458743ebef7e7801f7b517dae",
+      "size": 255438
+    },
+    "assets/interiors/interior_igreja.jpg": {
+      "sha256": "de8de244a7d414b02529f0b4a91b3030a6b3a26a95a0cdfdedf36f0640a67d02",
+      "size": 248998
+    },
+    "assets/interiors/interior_loja_nv2.jpg": {
+      "sha256": "00a46f4cafa2595164390ebdc66f738cf1ab8601e367f0577a469cb106bfa812",
+      "size": 200972
+    },
+    "assets/interiors/interior_loja_nv3.jpg": {
+      "sha256": "a405d5b2115e675e021beb7f88f1c65b803d1491e0a0f88f9968e41e7973d404",
+      "size": 225707
+    },
+    "assets/interiors/interior_loja_pets_nv2.jpg": {
+      "sha256": "d651900abec73bca5a9b040813b28ebd4b5f06dc9c97796705d9922fc2ac0e37",
+      "size": 218971
+    },
+    "assets/interiors/interior_loja_pets_nv3.jpg": {
+      "sha256": "581fed91876a5527888dfe8cae3dc6e3a8b27c3cf06a297533deb147c50fc988",
+      "size": 253798
+    },
+    "assets/interiors/interior_loja_pets.jpg": {
+      "sha256": "e3a87b8994f8f4215d41b40ed2ce47da603e923b0c67bc00ece4ca855730d57d",
+      "size": 581067
+    },
+    "assets/interiors/interior_loja.jpg": {
+      "sha256": "61212021a763dfdb8538c0d685dcf2371702c427333d40d9c70527bec84b7d0b",
+      "size": 250698
+    },
+    "assets/interiors/interior_mina_andar.jpg": {
+      "sha256": "18a7c4d5a709eef81c03e6a587f247f097d348de24927bac07fac30bab81dcd7",
+      "size": 998720
+    },
+    "assets/interiors/interior_museu_nv2.jpg": {
+      "sha256": "74d218b20d6364a3b68ad5f862d01eafd89cb7cf0011acfffdb0d9e9c5b321b0",
+      "size": 168036
+    },
+    "assets/interiors/interior_museu_nv3.jpg": {
+      "sha256": "ce03718a3132357e72e516237065f8d7364ba80b2a2153fae2ca3f491c8f8b0b",
+      "size": 246708
+    },
+    "assets/interiors/interior_museu.jpg": {
+      "sha256": "2ff9e1c24b57b3426076da9ff44c701fb6e63e2873e4a755994ba0ec8c963b6f",
+      "size": 809567
+    },
+    "assets/interiors/interior_oficina_engenheiro_nv2.jpg": {
+      "sha256": "3bdc8335574ba927b911f2002b731071225f3cb3ebbb30006e0ecf39787cf84c",
+      "size": 191012
+    },
+    "assets/interiors/interior_oficina_engenheiro_nv3.jpg": {
+      "sha256": "eb5bae692c0aba81b7e386ef2ccd67ac4f910ee1a0220b10e267966f8bdfa021",
+      "size": 237875
+    },
+    "assets/interiors/interior_oficina_engenheiro.jpg": {
+      "sha256": "216d69d5ef81d30fbedd638f845a5b54325e82ad152ba4896eab54929948712d",
+      "size": 546270
+    },
+    "assets/interiors/interior_padaria_nv2.jpg": {
+      "sha256": "70cde085127620ed52396f155267cec89645745ec5022dcc08107d64916446b4",
+      "size": 176187
+    },
+    "assets/interiors/interior_padaria_nv3.jpg": {
+      "sha256": "d18b090a710c385bebb8465dc1c382079937c064de407a01db50878f12cace0c",
+      "size": 232090
+    },
+    "assets/interiors/interior_padaria.jpg": {
+      "sha256": "e3251a28edec5d5fdd7ed032b2d438063f90f55f936ec250f4b9116874382543",
+      "size": 221583
+    },
+    "assets/interiors/interior_prefeitura_nv2.jpg": {
+      "sha256": "fe28efd942f8d93c0df1f2d4018b52f898894529f3c9a632b77190f308425c84",
+      "size": 188073
+    },
+    "assets/interiors/interior_prefeitura_nv3.jpg": {
+      "sha256": "0332c6f075d9c6f595bba023f7eedd16577bae381b35fdc4ca3792125b2b584e",
+      "size": 237527
+    },
+    "assets/interiors/interior_prefeitura.jpg": {
+      "sha256": "366b24a24123341fce1254f8770eecbe3a63ece4395efe315ad3a0be613511dd",
+      "size": 214549
+    },
+    "assets/interiors/interior_salao_nv2.jpg": {
+      "sha256": "a555508bc233da8339f154ca09653df4428265a8be1ebf66504a7566b1761e9d",
+      "size": 142657
+    },
+    "assets/interiors/interior_salao_nv3.jpg": {
+      "sha256": "bf295aef93544855f144df37b8f935424da381a11b04701b14696c4e08879cd6",
+      "size": 255915
+    },
+    "assets/interiors/interior_salao.jpg": {
+      "sha256": "994c7c88b1da345ccd297e3dfec756e756c68174abdad79a4cd7478390f8d21d",
+      "size": 292021
+    },
+    "assets/interiors/interior_seita_demonio_hd.jpg": {
+      "sha256": "4b32d968ccd56c5655b44080d9ffd45a811a7000fc630ee49e87cfac8f601815",
+      "size": 458489
+    },
+    "assets/interiors/interior_taberna_nv2.jpg": {
+      "sha256": "64fdcd18bda1a9ad2eca17df081fafad45c3b0742b2df23c160be7f3f6c64b87",
+      "size": 201085
+    },
+    "assets/interiors/interior_taberna_nv3.jpg": {
+      "sha256": "1d9ec937753707f56686dd0df92a2efded381e1bd9bfa8dd72e6491d6166d8d5",
+      "size": 201288
+    },
+    "assets/interiors/interior_taberna.jpg": {
+      "sha256": "c1acdd8755d24dcc81c039bbcb4063ec654934a890109495d1d6191ba492d72e",
+      "size": 250745
+    },
+    "assets/intro/intro_01_falencia.jpg": {
+      "sha256": "88880f955d07540556c2d2b335e0ff28f5b3d67ca0fd30e241740a50cd1a37a3",
+      "size": 507947
+    },
+    "assets/intro/intro_02_carta_heranca.jpg": {
+      "sha256": "b3e45693bbb09211f836754b1ac0fb9f8585961ee9efc3e66a57360bb8c73855",
+      "size": 469857
+    },
+    "assets/intro/intro_03_lembrancas_sitio.jpg": {
+      "sha256": "2ed647f3a0232f81c9ef866ea1343c6c94e7973c1c0757a33ba975dc9af2e752",
+      "size": 615211
+    },
+    "assets/items/bolsa_explorador.png": {
+      "sha256": "f34b523f7f286aa6df2c279caae6e00392c1bf858060eff79fa6953d59860bb6",
+      "size": 31889
+    },
+    "assets/items/bolsa_grande.png": {
+      "sha256": "8d09872c806ceb3f2e453111c5a306a201dbbc8b4a6a7a55119c3b884d77f9e6",
+      "size": 27657
+    },
+    "assets/items/bolsa_media.png": {
+      "sha256": "68fbad66cc9d29f2b7d658695ac77a4b711ced2edcc1e86942acc29a4e512d91",
+      "size": 25404
+    },
+    "assets/items/carta_mistica.png": {
+      "sha256": "48be846d5d55edfd126be0ee4034549a28e8f668a979f6d09a770e8265c5d19a",
+      "size": 25151
+    },
+    "assets/items/fish/bagre_pantano.png": {
+      "sha256": "1de89a3b08ab18249a45a04544718d23092dfb91022141d13233c768defb9135",
+      "size": 68163
+    },
+    "assets/items/fish/carpa_dourada.png": {
+      "sha256": "74befe15a5d64715c659c7e30c449124c09dbd0324e00710314c4bc94b936f5f",
+      "size": 80672
+    },
+    "assets/items/fish/cavala_mar.png": {
+      "sha256": "5c581270060874996fd63eeef4fb3b225c96c2ed010555b203af5f196014f3d6",
+      "size": 67117
+    },
+    "assets/items/fish/enguia_luminosa.png": {
+      "sha256": "aef2b8062113483b5e2cd45f26142564b2a5600333ca0a1f240c959b487001a2",
+      "size": 151263
+    },
+    "assets/items/fish/esturjao_antigo.png": {
+      "sha256": "67899454bf1fd8ca0214957f7669d77bc816b10ff342a6ccc7521f1ca8cb8acc",
+      "size": 63366
+    },
+    "assets/items/fish/peixe_lua_bruma.png": {
+      "sha256": "7dd2dfa7a1937256e6d4a7d5410d628ce67f62e41d8624612cc4fc07a199c46c",
+      "size": 100486
+    },
+    "assets/items/fish/salmao_real.png": {
+      "sha256": "a4c773248dcf818687f18067ae4cc0535bb721b545bc672992df3187f7cc15e2",
+      "size": 78067
+    },
+    "assets/items/fish/truta_cachoeira.png": {
+      "sha256": "1ca57c510799008da1bff5ab925bcad631401b4d27a88b94120ec209fd8e52a5",
+      "size": 73755
+    },
+    "assets/items/food/bolo_pinha_dourada.png": {
+      "sha256": "26b489757677100c48ac9c9bfe81f4993759bc6cfede6e93bd36ed9a8f758a63",
+      "size": 97328
+    },
+    "assets/items/food/cha_da_bruma.png": {
+      "sha256": "0e6065c17093d3afc2da56304d5a42cdb1900d1bb8f7ec839e905abcb81d4509",
+      "size": 74494
+    },
+    "assets/items/food/hidromel_real.png": {
+      "sha256": "b6bbb4808a0d0eea0078ed4ea4f792782a14a7c1c5c9482ce5a676785a048d2a",
+      "size": 67679
+    },
+    "assets/items/food/maca_assada_mel.png": {
+      "sha256": "ac5c52cad96747257ab2b6ae323ab2ca7f495cd0aeb3497a79b7bc122e3a723f",
+      "size": 89065
+    },
+    "assets/items/food/peixe_grelhado.png": {
+      "sha256": "983eed78fc88a21d972063841485819c2af4daca0d72cbd8dd06962e94331c7a",
+      "size": 95198
+    },
+    "assets/items/food/queijo_artesanal.png": {
+      "sha256": "920b0e94491ddb8d6069f029618f1d580b25b114b2d61ee1abb5ab1043d770f0",
+      "size": 80150
+    },
+    "assets/items/food/sopa_cogumelos_pantano.png": {
+      "sha256": "123437996d7cfaddfd6b8ba215e8d3c45096f14fe31b0089cb7fd37279bcd866",
+      "size": 104182
+    },
+    "assets/items/food/torta_frutas_silvestres.png": {
+      "sha256": "105b667233bdd674209206a146d5c7eb8027fdfcf605382443738a79f6c20744",
+      "size": 103335
+    },
+    "assets/items/frutas_silvestres.png": {
+      "sha256": "61a994e72933e9bb4665d6a785827904b2ee384c1ed676d8cee884efd6465d56",
+      "size": 25801
+    },
+    "assets/items/ores/cristal_bruma.png": {
+      "sha256": "1e90c75e9a06324e95ffe92c3ac20e070e5a367e06e316c5a5fbe58e002c7671",
+      "size": 100423
+    },
+    "assets/items/ores/minerio_cobre.png": {
+      "sha256": "a75eb0ea1b7da9c0684bc43a153a079272c9b594815e6612ed49c5bc2b64f024",
+      "size": 106963
+    },
+    "assets/items/ores/minerio_ferro.png": {
+      "sha256": "e36897ebbf65f806b4b1ffc9580738c0e0b4787840dea07c3ec2c3b6503f90a0",
+      "size": 105118
+    },
+    "assets/items/ores/minerio_ouro.png": {
+      "sha256": "6d19c4be57978d25add38811a474561bc44e50525b150f6fe99b3c60528c2057",
+      "size": 108434
+    },
+    "assets/items/pinha.png": {
+      "sha256": "50fada62f196dfe066f2e940793b6bdeb53ced3c7ddc1bb193ef0a030332e2ab",
+      "size": 16194
+    },
+    "assets/items/plushies/plush_01.png": {
+      "sha256": "cca87b8e6fdb1ae6fea7b444b225e9bd434b846cd0718c1190a5c503c0526772",
+      "size": 14773
+    },
+    "assets/items/plushies/plush_02.png": {
+      "sha256": "ee79e1831ca13355c4d490cf4503a6103dee63f9140487ceb99d0c0b5695456b",
+      "size": 24945
+    },
+    "assets/items/plushies/plush_03.png": {
+      "sha256": "3336539b4ca0a090ee97cf2c86f0243020b461db0933eebd82a92cb058ddb454",
+      "size": 19638
+    },
+    "assets/items/plushies/plush_04.png": {
+      "sha256": "244b72dbe8229d82a5760d942635912c855a712a54d824b11fa3d9dd07f040c1",
+      "size": 20076
+    },
+    "assets/items/plushies/plush_05.png": {
+      "sha256": "7b0d53962c89c5155755cacab4ef40263ffcb6f17cf90350344053b348991c23",
+      "size": 17583
+    },
+    "assets/items/plushies/plush_06.png": {
+      "sha256": "a53e4ba97778b4d71d48e35dde37ca2b0fe54dafc75afc70c80288e07c1d8758",
+      "size": 18590
+    },
+    "assets/items/plushies/plush_07.png": {
+      "sha256": "b065e184554e88b06ff43dd6be11ddb50f1ad01d7d295ae215782e34c5878639",
+      "size": 24702
+    },
+    "assets/items/plushies/plush_08.png": {
+      "sha256": "df8f5f29f875fb534abf08f2af45b48e573dce49c0ebb408016ff185de924e54",
+      "size": 16091
+    },
+    "assets/items/plushies/plush_09.png": {
+      "sha256": "8c1b5444ebfa56f4c4503ed698ae6722ef7b455136291cc7b0276b82893239b0",
+      "size": 24382
+    },
+    "assets/items/plushies/plush_10.png": {
+      "sha256": "3841cf4889d694d26034b3c808dc7a03bfda3fb23e13f51cea1b24cf7674ce6d",
+      "size": 23220
+    },
+    "assets/items/plushies/plush_11.png": {
+      "sha256": "7c9ca79bbf9dc1320fe652825a06964da90293a9cb278fcb3c5ab3b8df335bf1",
+      "size": 21081
+    },
+    "assets/items/plushies/plush_12.png": {
+      "sha256": "16c7d6746861d4ddaf46ed78beef9b4a51f59970597272027893be9698dd8ade",
+      "size": 17168
+    },
+    "assets/items/plushies/plush_13.png": {
+      "sha256": "ce1de45fb5cdc4a4a88ac28e0ee1511f023791ee476fba91168931435666939c",
+      "size": 21968
+    },
+    "assets/items/plushies/plush_14.png": {
+      "sha256": "30e7b5382e6057f2a6b4e8d97128f8608f32f3d37bcbf36f1e14eb389f8ed843",
+      "size": 13530
+    },
+    "assets/items/plushies/plush_15.png": {
+      "sha256": "9a3a3aa858250994014ec38dec96e4cd03f08369dab6dfd1e903c9ddc5e378cf",
+      "size": 17420
+    },
+    "assets/items/plushies/plush_16.png": {
+      "sha256": "b29e1c4c45f226f9b1b9778e049f68ee0b13a5debb6bb5ec2e0d0790d1b549ca",
+      "size": 16076
+    },
+    "assets/items/plushies/plush_17.png": {
+      "sha256": "ac1fb93608c69a101af233810d186577ce2d5cb0f6cd18b9f3e19b4983ce3ac7",
+      "size": 25758
+    },
+    "assets/items/plushies/plush_18.png": {
+      "sha256": "85755d7e9a41d79e8ee04fe0d7057cdfa40422a5a688ad9651dcb0a416ca0c8e",
+      "size": 22018
+    },
+    "assets/items/plushies/plush_19.png": {
+      "sha256": "336a57165c1799efa0927f1d93ba61d55324e2ef500c07ae580db8bfbcdc397d",
+      "size": 21391
+    },
+    "assets/items/plushies/plush_20.png": {
+      "sha256": "cfaad3184125fe63826ff10c2706f596551a32cb7dae1d47769e4f3c80a0a9db",
+      "size": 15163
+    },
+    "assets/items/relics/fossil_bruma.png": {
+      "sha256": "8515c5e3ee97788a7bf009e2968d5aab740aa182bb461ccd50dda7f465e96459",
+      "size": 105173
+    },
+    "assets/items/relics/reliquia_sol_antigo.png": {
+      "sha256": "fc315a032ae5773684734ac9760d905c806a7df2e0014f122ef849b6a72bf24a",
+      "size": 155587
+    },
+    "assets/items/seeds/semente_arvore_comum.png": {
+      "sha256": "036261ecb6d0cb4ac9952a8ea9dbfc3726c8777289a218f297657f6274a53e40",
+      "size": 57250
+    },
+    "assets/items/seeds/semente_arvore_frutifera.png": {
+      "sha256": "db6ef7e96e36e044a1ba49b03c5b74f617b786ca92b588167f03c24258b6c7da",
+      "size": 45206
+    },
+    "assets/items/tools/enxada_dourada.png": {
+      "sha256": "7145243a5638c02c557c349a0e100b95d5c2ea738f786cce095e56208886e783",
+      "size": 72708
+    },
+    "assets/items/tools/enxada_ferro.png": {
+      "sha256": "4ac9261520f01ad52095dc4bada27b7a1489a9c99d287e06ac3d843e808ab56a",
+      "size": 11023
+    },
+    "assets/items/tools/enxada_madeira.png": {
+      "sha256": "aa25a9c2e9716b475468929cf5e67e7c4001caac0de92d8cafddf10f82c22fc3",
+      "size": 13369
+    },
+    "assets/items/tools/machado_ferro.png": {
+      "sha256": "eea6f6e740da2d38f8524c222ccf2f9103b10e2579e160bb4975d115fb280c01",
+      "size": 12521
+    },
+    "assets/items/tools/machado_madeira.png": {
+      "sha256": "a163404c0c6090d5daa9e2a3db67ef1fc2176d91a411fed545a0c0628f5507e3",
+      "size": 14276
+    },
+    "assets/items/tools/machado_obsidiana.png": {
+      "sha256": "6813bc483fb1eb48b63f347678e768aa95bd11e35e0a6b6ea50628f7262aaa79",
+      "size": 85809
+    },
+    "assets/items/tools/picareta_arcana.png": {
+      "sha256": "bf09c3c5456f244c0ff69154862dc26a6b5780e9d0f4fc05add4433bee6e8f1f",
+      "size": 122505
+    },
+    "assets/items/tools/picareta_ferro.png": {
+      "sha256": "80e0e86ac699006459e8db38552488079a10b32f05c9df34b32e450a927668c9",
+      "size": 11961
+    },
+    "assets/items/tools/picareta_madeira.png": {
+      "sha256": "ffa55bde5241b32896d5bf14b1d022ae8a16401ffcd638ea4481ef528671fb48",
+      "size": 14573
+    },
+    "assets/items/tools/regador_cobre.png": {
+      "sha256": "0c84803aaf49e9b2ada7a96e87c65ee7614fa264f4cf56361b458d2ea207de45",
+      "size": 18337
+    },
+    "assets/items/tools/regador_esmeralda.png": {
+      "sha256": "267d7f74eb3ea2953d660bbb1899b5eee8fc75eb9a4a4521f254afb3649afeef",
+      "size": 128796
+    },
+    "assets/items/tools/regador_madeira.png": {
+      "sha256": "6baa058f917ba804a0c36ada0b202a07b7817d25edbfc8a00de2b3ad467e5522",
+      "size": 20544
+    },
+    "assets/machines/aspersor_automatico.png": {
+      "sha256": "6b42d9205b66a0869af7b449f2756e146f01d4542ba7d210110fef527ff8b505",
+      "size": 87842
+    },
+    "assets/machines/aspersor.png": {
+      "sha256": "04a5d78e810f6fa0b92666622a9e123265df21ab79ca62ee4e896f5fbc3f635f",
+      "size": 11224
+    },
+    "assets/machines/barril_hidromel.png": {
+      "sha256": "553ad3b837f276717323c5bf92267102625bbedccd4e5b1bbb7247bd26edd052",
+      "size": 121320
+    },
+    "assets/machines/colmeia.png": {
+      "sha256": "31e02f3413fca84d8d02d68b7d51175d65654f4283f4f73fc6a8a3bf8e5d6426",
+      "size": 14390
+    },
+    "assets/machines/fornalha_minerios.png": {
+      "sha256": "b9df850af63aabd2eec2f0deea83ce99b877b6dca5941aefc990778daec3f7ba",
+      "size": 135473
+    },
+    "assets/machines/fornalha.png": {
+      "sha256": "10babd4c9e2eeae3d584019cf00b3de3fa466b177c5aff4be43729b596826ab1",
+      "size": 13136
+    },
+    "assets/machines/prensa_queijo_geleia.png": {
+      "sha256": "eec64030231e2768a484a4d7860cf755211540c777a44350d3e0399717411f9b",
+      "size": 111560
+    },
+    "assets/maps/cenario_pedreira_hd.jpg": {
+      "sha256": "3aec2706d00fc9f48afd5e916ef3b34c8ed7d93299b810732ec023b7e1397345",
+      "size": 739842
+    },
+    "assets/nature/arbusto_colhido.png": {
+      "sha256": "e7d7916c2c2b0e1ee2ba8206b4b9be96906d4c5f56debc5d025a1cbc74805db1",
+      "size": 65951
+    },
+    "assets/nature/arbusto_com_frutas.png": {
+      "sha256": "209c2818022d5b4e301e9a2ee62ba3375018b6b88eac9b51b2a7b629ec611451",
+      "size": 68150
+    },
+    "assets/nature/arbusto_denso.png": {
+      "sha256": "ec04d4a33e18d3bbd2b3f2130f37e312d5c15c7a5a6fdf131bea07e8e421d50c",
+      "size": 22751
+    },
+    "assets/nature/arbusto_sem_frutas.png": {
+      "sha256": "1de9b4b6add1893d82ddcc1b1dbc3636a58cfd9ba95162a8af4ffb8f87d8c394",
+      "size": 62482
+    },
+    "assets/nature/arvore_estagio1_arbusto.png": {
+      "sha256": "8641ade79ea3ec8b6550dcd0a8597430b5e049a4f36666bc7c98ffeb4b9e9912",
+      "size": 17478
+    },
+    "assets/nature/arvore_estagio2_pequena.png": {
+      "sha256": "deda78383e1cc5124ada9083406779022dddd4d9dd51af0098aed52093680a81",
+      "size": 30409
+    },
+    "assets/nature/arvore_estagio3_media.png": {
+      "sha256": "9a042ddc0075e98b626b3a3fcc7baf2a5569b7005b8014501b74969dd67892f3",
+      "size": 71387
+    },
+    "assets/nature/arvore_estagio4_grande_frutifera.png": {
+      "sha256": "26d76f4695f7cbbd715d3f9b0d3a1459f0e529927803197b69fe94b85d6af035",
+      "size": 122493
+    },
+    "assets/nature/cipreste_pantano.png": {
+      "sha256": "308434251a9b0a12d3e93d1e5a4bf292cea82e59c3399bcb21025d3dd3cc4328",
+      "size": 167749
+    },
+    "assets/nature/cogumelo_pantano.png": {
+      "sha256": "19103d0a65acb7ebec9c71c5e0a99a4d40f165e5c5a75d400d45c45b469a7bd1",
+      "size": 104506
+    },
+    "assets/nature/erva_daninha_grande.png": {
+      "sha256": "b510b0053fbd29d536b69ae93b19819f6789ecc0480a49e93fed420b2f659475",
+      "size": 104069
+    },
+    "assets/nature/erva_daninha_pequena.png": {
+      "sha256": "1db6a662d32bc3a4512058a4f0825bcfecfd1506c3acedfc7f50e08fd3188d23",
+      "size": 59068
+    },
+    "assets/nature/erva_silvestre_hd.png": {
+      "sha256": "28eeeb906238fd8d487d72c75aec20f1b3db0b4289d7e549ceb3ae47fb251dc0",
+      "size": 17410
+    },
+    "assets/nature/galhos_toco_fazenda.png": {
+      "sha256": "d4a7e6b993c3ef9491487da47b2aa841764c1dffa0c35038ac4ab8e6aa4e51f7",
+      "size": 36564
+    },
+    "assets/nature/macieira_frutos.png": {
+      "sha256": "d43691139c5e04b9f7fd846a439fe4eaf56835ed6b22d7d1f643e664f8deb232",
+      "size": 175891
+    },
+    "assets/nature/pedra_fazenda.png": {
+      "sha256": "7d4a2cc601674305a7996bae6ceee850f22b19001fddc7fb91833cf98b5dd931",
+      "size": 48518
+    },
+    "assets/nature/pinheiro_pinhas.png": {
+      "sha256": "323fe7434c97ba0fdab20a48ba8803c07f21bed4b45f15e0fdcccedb414f0a90",
+      "size": 108342
+    },
+    "assets/nature/poste_lampiao.png": {
+      "sha256": "1ab8fb572b03633b150ee72c6b2ef2de0232725e7e54608464b7000c7e63a34e",
+      "size": 11563
+    },
+    "assets/nature/rochedo_montanha.png": {
+      "sha256": "9bb4d22b8c7ab836acb051af7f064e456518e6b1b319b7e1377b1b1a58da4572",
+      "size": 24041
+    },
+    "assets/nature/salgueiro_pantano.png": {
+      "sha256": "ff6a62dc8e8145ecc676c75c9d1580de0d3c8972f34da9c723c97058593fda86",
+      "size": 172039
+    },
+    "assets/nature/tree_oak.png": {
+      "sha256": "58df3b2dc7c652ed2ef8cb52deae7ffdede393643b6db33b1ee7a1d53eb612d3",
+      "size": 27892
+    },
+    "assets/nature/tree_pine.png": {
+      "sha256": "1228b44b0f51322863c054794d9597d52960d8bf1c70a13b7332568097452dbd",
+      "size": 19178
+    },
+    "assets/nature/vaso_flores.png": {
+      "sha256": "8b5ef3587c91a69976f4a0818db086ad2d07caf2ec22beeca020a82b8046fcaa",
+      "size": 13525
+    },
+    "assets/portraits/bartolomeu_neutral.png": {
+      "sha256": "64986f6a935f643ef230720c22b1451504f446dd8ee8b6c0548baddbc9f53c30",
+      "size": 26162
+    },
+    "assets/portraits/beatriz_neutral.png": {
+      "sha256": "ed5eddaa84470b88746239fedccc8112e9ea6de78b8d62ae0d7d45c64da88af3",
+      "size": 24969
+    },
+    "assets/portraits/bento_neutral.png": {
+      "sha256": "c8ddd7062b1f0b87912acdc274842a01083b14063a312b9e9207114af79b51d8",
+      "size": 8715
+    },
+    "assets/portraits/bruno_neutral.png": {
+      "sha256": "16ec4cf1e4f5efeae6e207055573d78d8fa95fa9cc1b97b81035bb7e9706e67e",
+      "size": 21765
+    },
+    "assets/portraits/bruto_neutral.png": {
+      "sha256": "e40bcebeca47792aa8bb71e27417a34d9c3da778d56b66a669d430f601882b8d",
+      "size": 22300
+    },
+    "assets/portraits/bruxa_vespera_neutral.png": {
+      "sha256": "1b2392cca3a6f212e6e1cce7036c1f7e69a72d34ba965d61c7c1ef797091bcf0",
+      "size": 7740
+    },
+    "assets/portraits/camila_neutral.png": {
+      "sha256": "c5d0c72336c22e01438596b57bddfed847c2c4f6ae2be20c7ae597e9d659162b",
+      "size": 21356
+    },
+    "assets/portraits/clara_neutral.png": {
+      "sha256": "acee3956886ddf74ede7e1bab53c269a67525363236adb408fd3a1a6685363d2",
+      "size": 24324
+    },
+    "assets/portraits/clarice_neutral.png": {
+      "sha256": "c64b52a70794159ca94bcc65ff968cb8e3bb90e81d1051dfeda616eeffa00bc4",
+      "size": 9293
+    },
+    "assets/portraits/gideon_neutral.png": {
+      "sha256": "7fc3235517b950a0b87129ead70713d36e996db86536cef11233f6bf31064d6b",
+      "size": 20269
+    },
+    "assets/portraits/helena_neutral.png": {
+      "sha256": "fb18fd7474d8bd3f595b0176df2b3eba85abd14f0ce6810515a04cb1aafda9ce",
+      "size": 23577
+    },
+    "assets/portraits/henrique_neutral.png": {
+      "sha256": "b9613aa7ca12876baf4eeed082dcb239b589fb8fea6984aaf4530369718789f3",
+      "size": 9194
+    },
+    "assets/portraits/joselia_neutral.png": {
+      "sha256": "1084dd78a4b3f4b42e6bd33874a69c8074a53d74b1303dd0f51903bd07fdefb2",
+      "size": 8034
+    },
+    "assets/portraits/livia_neutral.png": {
+      "sha256": "7ee9a7f34e41b1feaaa80084437452aa50d2b39c389f3c2396883ef504db7c84",
+      "size": 20239
+    },
+    "assets/portraits/lucas_neutral.png": {
+      "sha256": "a14ef2fd7dbe59452080a3169fa876f33c6e9eaaf05fdbcd95aad9737578d240",
+      "size": 21374
+    },
+    "assets/portraits/maria_helena_neutral.png": {
+      "sha256": "42adc19804ef53e61b029c5d9c9639b98d75db2fb56d1bae6dbd792b7b9ba6d2",
+      "size": 26624
+    },
+    "assets/portraits/mateus_neutral.png": {
+      "sha256": "2af84828a7dd6650b817231f5df3a2d26783b64366b759e2d480e8a044e23904",
+      "size": 24051
+    },
+    "assets/portraits/rafael_neutral.png": {
+      "sha256": "6779f37f58be787d9afff8d35bafa33a421528eb8f53a6cc752b1dbb710b50d5",
+      "size": 22563
+    },
+    "assets/portraits/samira_neutral.png": {
+      "sha256": "f38a76e0a4afe61e3364aefe827c2989bcb5a8ac0d9d79e73b6d7b30c2121ca1",
+      "size": 11108
+    },
+    "assets/portraits/silas_neutral.png": {
+      "sha256": "f450d311a64322d47856afd706d9b6cb6ba63fcb26a385bbf7ac50f49fff6ba3",
+      "size": 21950
+    },
+    "assets/portraits/sofia_neutral.png": {
+      "sha256": "dd67fcd144db03fbd9a559e2d2b89529cc59e95e0697e3962ac93f14d0993837",
+      "size": 29102
+    },
+    "assets/portraits/tenorio_neutral.png": {
+      "sha256": "b85a1621f103bc9a4ee63407da37c2cef73b955262b841cb4084d11add50b8d1",
+      "size": 20795
+    },
+    "assets/portraits/valentin_neutral.png": {
+      "sha256": "826f20966b18e7bcdae6434cb4c983dfb304f132013ce28dbaf00c863fdd4092",
+      "size": 20017
+    },
+    "assets/props/atril_manuscritos.png": {
+      "sha256": "90887823bc66a68cc98a739841ed67d07482c66c0ffa98069d72c51fac538925",
+      "size": 47573
+    },
+    "assets/props/banco_praca.png": {
+      "sha256": "f64c9eb1c817b9312f6ec6df907b90d630a877e8cd601a38102077b772205707",
+      "size": 68239
+    },
+    "assets/props/barricada_obra_prefeitura.png": {
+      "sha256": "15fda74767f8c6e65ec08c9bb2597933325dbab096dfa2ac96ca790688354890",
+      "size": 144872
+    },
+    "assets/props/barris_caixotes_comercio.png": {
+      "sha256": "36c5b1501331b8607f58e3802be91416de7313ff529079e3c793194662547610",
+      "size": 31297
+    },
+    "assets/props/caixa_correio_vila.png": {
+      "sha256": "bd0379129501d5790598b2e89776da67d174567188c3a61a88b5bba81847f380",
+      "size": 21721
+    },
+    "assets/props/canteiro_jardim.png": {
+      "sha256": "2547e89b198f069822e66dbea9a75e03e446a20178f63d234fc79774c956da11",
+      "size": 46301
+    },
+    "assets/props/cerca_madeira.png": {
+      "sha256": "bf2f7cfcd16db9c3f0023535d644f575a619991755cfd0386e91de6c5bcb35e3",
+      "size": 25916
+    },
+    "assets/props/cerca_viva_sebe.png": {
+      "sha256": "1970c64d75721eb33fd81f2e87dd3203dbec5a914c2ee5f0b2670839e6d5fccc",
+      "size": 25228
+    },
+    "assets/props/elevador_mina_quebrado.png": {
+      "sha256": "460f50db85b6e0ecd9271a6945a3e6684fbc41cc7b93f25a5815a59fbab18c04",
+      "size": 141412
+    },
+    "assets/props/elevador_mina.png": {
+      "sha256": "adbabe9800c60cfdca62da56e52a9f19e6429249a2dd6bf749bcd986e34adad9",
+      "size": 127925
+    },
+    "assets/props/esgoto_saida_rio.png": {
+      "sha256": "5dcdcb1b659fe6e0962a79fc91a02fd6ad7f0f25b8e749fc4d519605871e810f",
+      "size": 234569
+    },
+    "assets/props/farol_costeiro_hd.png": {
+      "sha256": "29654b0b945bd4c0d5b44029acb297b2d13dffb52bf28b97706da98ed7f43f25",
+      "size": 41409
+    },
+    "assets/props/fonte_canteiro_central.png": {
+      "sha256": "f679dae7c27652986b7d5f2d079eefb5e28fe0ed7cf17bf529b35e778665b953",
+      "size": 277448
+    },
+    "assets/props/luminaria_pedra.png": {
+      "sha256": "24c17dc0ff41d0c6c1b8d64fb66eb74cfe6183f56d3fc091ffdd2fd95771b1f2",
+      "size": 38411
+    },
+    "assets/props/muro_arrimo_escada.png": {
+      "sha256": "a687fe0b39e18c96a2e06d2c8ae0ed2a9f82e18fd6192359c86363ffc411f8aa",
+      "size": 109451
+    },
+    "assets/props/pergolado_banco.png": {
+      "sha256": "455a7b90e033964c7287e2cb30fb80d383b6d96077b65681141eda65f8ab01ac",
+      "size": 162251
+    },
+    "assets/props/placa_cais.png": {
+      "sha256": "b720ca27c89cba071f1771bae0981b97a4ec80c7e7b1ece81240583e4eea9386",
+      "size": 55449
+    },
+    "assets/props/placa_terreno_reservado.png": {
+      "sha256": "088c1389c2c159682fe543674f5c976c8d9fe12b3c873ac52272db2a48e49f57",
+      "size": 11304
+    },
+    "assets/props/portao_pentagrama.png": {
+      "sha256": "c6decb6684d4508948fbe200077f609257c9c0805afa1da1aa1718f8b598ac83",
+      "size": 163336
+    },
+    "assets/props/poste_pier_hd.png": {
+      "sha256": "3465ee27c7af3677e88c4fd13e96e4025ee8dec7bcf234f9e752d3acba1ac3a6",
+      "size": 9020
+    },
+    "assets/props/quadro_avisos.png": {
+      "sha256": "fd636f245b5fbf9abfd82f22a8d02ef6edf7513184b72dc09978642534acf2be",
+      "size": 78044
+    },
+    "assets/props/tampa_bueiro_esgoto.png": {
+      "sha256": "ee326ce13e9f4d307981b0aa40e0ff04b5ef5671a00d6a4177b09e5506e2d7ba",
+      "size": 65613
+    },
+    "assets/props/tumba_catacumba.png": {
+      "sha256": "1098e46619824fae63f6512cd45906d1bb5f236022ab0c74917b9963d9db5bd3",
+      "size": 156318
+    },
+    "assets/sprites/ambient/demonio_voador_noturno.png": {
+      "sha256": "958f2c43c64c64498839d67805b8f9352e6210fb25737b3336274faddaf60fbd",
+      "size": 21911
+    },
+    "assets/sprites/ambient/fantasma_noturno.png": {
+      "sha256": "eb681c8b85ce8569c52cac3e05f9ec1d3f057cdc7a221154526406f9590d2ce9",
+      "size": 29909
+    },
+    "assets/sprites/animals/cabra_sheet.png": {
+      "sha256": "c1406e1e834b17a7f2a0d1f5e5d37e941b3c019fd062ee8084c0e9668cad236b",
+      "size": 186140
+    },
+    "assets/sprites/animals/cervo_nevoa_sheet.png": {
+      "sha256": "fce84c5c924abae9147f70b77520b7d581b7a83a942357c59ce7f75f91edab88",
+      "size": 204008
+    },
+    "assets/sprites/animals/coelho_bosque_sheet.png": {
+      "sha256": "7d239db962838786c900ef4ddff8e5a6b5d408d5f96339b34750e041ba2a3fcd",
+      "size": 154782
+    },
+    "assets/sprites/animals/corvo_sheet.png": {
+      "sha256": "60ed5333f5e5f8c45942d8b4c5c08514c6818b2e43e29eab999c3068360132ec",
+      "size": 162631
+    },
+    "assets/sprites/animals/corvo_voando_sheet.png": {
+      "sha256": "ae33cb364caa1a494adf31b84532e39d98061db395208c10b5a8dad253afef1f",
+      "size": 34946
+    },
+    "assets/sprites/animals/gaivota_sheet.png": {
+      "sha256": "18bfec0f53cb15288cb6f8c114437069760e56720c3b8bb6f1c38a626d2dacb2",
+      "size": 167364
+    },
+    "assets/sprites/animals/gaivota_voando_sheet.png": {
+      "sha256": "6be39bf3d4e7e056ff81d4178ee558188c01353367f076029b0b16d9a94e8357",
+      "size": 34851
+    },
+    "assets/sprites/animals/garca_pantano_sheet.png": {
+      "sha256": "89cb561fa1d3a3bc03324adaced8b74fec1701dea56629e6f966a5c911a3c45d",
+      "size": 143886
+    },
+    "assets/sprites/animals/jacare_pantano_sheet.png": {
+      "sha256": "d86f89588140cd1aea1a8e15990f73540db207cde3115c39a3d8229fb060e51f",
+      "size": 189703
+    },
+    "assets/sprites/animals/passaro_azul_voando_sheet.png": {
+      "sha256": "00bf012a6a65eef7c7802a38296e7fafcce1b87baa27aa7aa603d08d64b8b489",
+      "size": 28170
+    },
+    "assets/sprites/animals/pato_sheet.png": {
+      "sha256": "6f9f02895899037328bfe12ee43ecea79d3323852570d5337d6ab5d322b032e8",
+      "size": 147370
+    },
+    "assets/sprites/animals/sapo_pantano_sheet.png": {
+      "sha256": "8cb4873f4a8ba43c787d0c6370898c61d6d5238649be28a4b45e2b673a7e69a5",
+      "size": 164439
+    },
+    "assets/sprites/bartolomeu_sheet.png": {
+      "sha256": "59ef9b35c06edbb1351b6df4e221da646c02f1f8a201bad0667a021ad1ce4564",
+      "size": 82240
+    },
+    "assets/sprites/bartolomeu.png": {
+      "sha256": "bd01d963b6f6c4811ffbd2f345e09ca71e0251e00dcb9d5c687ec965d52da977",
+      "size": 4745
+    },
+    "assets/sprites/beatriz_sheet.png": {
+      "sha256": "94466d21d1043f1277d326907f335405c4bbd6e1834bb382174e7124ff84d44f",
+      "size": 109864
+    },
+    "assets/sprites/beatriz.png": {
+      "sha256": "9add37189076677b6bb22d2c797886574a8636e3eff8c5ada42b7e69ef6e861a",
+      "size": 4146
+    },
+    "assets/sprites/bruno_sheet.png": {
+      "sha256": "adb2688dda973e657283f2f867457628c8d20fb91b48f62806dbed0bdeb22eb1",
+      "size": 116439
+    },
+    "assets/sprites/bruno.png": {
+      "sha256": "03f7f7cd92071145fe8f7ef6bd9d12eccbfbedb3e5f68b92c5d497b42ecbd3a0",
+      "size": 3589
+    },
+    "assets/sprites/bruto_sheet.png": {
+      "sha256": "8ff894ffd70495c52ed336f77550386d5dacd3ef793091576de8bc12701dc6be",
+      "size": 163019
+    },
+    "assets/sprites/bruto.png": {
+      "sha256": "e0f79d0bc7c6f4991470c58ee22c46b039e07bab6040f1c6b8ba04e0805a33c7",
+      "size": 5150
+    },
+    "assets/sprites/camila_sheet.png": {
+      "sha256": "91e9fac0b6fe3877bc63bc3c0869be5f2df8c5073206e244b9c9e43dce9622f0",
+      "size": 131095
+    },
+    "assets/sprites/camila.png": {
+      "sha256": "2fb7abe4752002c4c4ba42b17d960956d02a1f377bb82a899df31591cf8f4f7a",
+      "size": 3402
+    },
+    "assets/sprites/clara_sheet.png": {
+      "sha256": "f0cdd885e9d64c6d0eedfc9ffbe51915e932b5e321cfefded4cd84754fcb28e6",
+      "size": 135916
+    },
+    "assets/sprites/clara.png": {
+      "sha256": "ed03a4ea0399e5258560a3a488b9805e01570044506644ccd73331af3ba1efa1",
+      "size": 4714
+    },
+    "assets/sprites/gideon_sheet.png": {
+      "sha256": "5435ab18a48c89f1711f614839331ad4c137e107171e2cf4a0525c2ed8fd8870",
+      "size": 162666
+    },
+    "assets/sprites/gideon.png": {
+      "sha256": "c5a3fc662f5fe140dc9d98db5f002384689a86e7f57d16fd55fbe4e0a3aa566e",
+      "size": 4615
+    },
+    "assets/sprites/helena_sheet.png": {
+      "sha256": "f177de81806d1971da29141eb490e69333bab6cafdccea91f5c058abccb2be2b",
+      "size": 122773
+    },
+    "assets/sprites/helena.png": {
+      "sha256": "1ff52cd7382ffaa9f8ca3c41364c07d24d78f757ed0b025ba04ba490ef0de9e4",
+      "size": 4614
+    },
+    "assets/sprites/helpers/golem_musgo_sheet.png": {
+      "sha256": "86e87b1e9af5655a0597ffa60c36863d5b9d1baeaa3154fbc11d8ea527ca7d02",
+      "size": 4774941
+    },
+    "assets/sprites/joao_pedro_sheet.png": {
+      "sha256": "8b1a78d33868e8f0f3e7a943a0c5700acefa0d28225522d50142c6c6547a604a",
+      "size": 153611
+    },
+    "assets/sprites/livia_sheet.png": {
+      "sha256": "79aa3cedba7b93c3d24aa8588a81249ac4a72ad66bde3482328e0ae4be2486a9",
+      "size": 135556
+    },
+    "assets/sprites/livia.png": {
+      "sha256": "b121cd1973ef440c9098668b19771507e58665cbc7053f9c5fb880b338443914",
+      "size": 4626
+    },
+    "assets/sprites/lucas_sheet.png": {
+      "sha256": "ba4e51e3cc9503b3370e03bebbbf98eac06fb0eb3d85af7a1bb6fc7d2738c1ab",
+      "size": 113282
+    },
+    "assets/sprites/lucas.png": {
+      "sha256": "416cd3ccda308a67014ecc22f366b5bab7b2970b5433d5dc8030334f0c05f212",
+      "size": 3839
+    },
+    "assets/sprites/maria_helena_sheet.png": {
+      "sha256": "cee5fa48984020c24bd51e5fdf6859a17b91d7dc8838214d543c7d59955de2c9",
+      "size": 139646
+    },
+    "assets/sprites/maria_helena.png": {
+      "sha256": "63efc4859b65e4e350cbeb37b99d8142f0fbb56dda1c9f0857d262cab03cfb4e",
+      "size": 4569
+    },
+    "assets/sprites/mateus_sheet.png": {
+      "sha256": "fcdff43337695d1e59ffe99154ba0b7af06356e6976ae045302590caa5eca1e2",
+      "size": 140148
+    },
+    "assets/sprites/mateus.png": {
+      "sha256": "f3697066113acb02300a94c511696a3669d59a8204d9badfcc8429f6dfd72703",
+      "size": 4238
+    },
+    "assets/sprites/monsters/espectro_catacumba_sheet.png": {
+      "sha256": "2f5a7980feef05bd9a7d1220422adf0910512fd30de03732d8b5fb512ec5dbfc",
+      "size": 299400
+    },
+    "assets/sprites/monsters/golem_pedra_mina_sheet.png": {
+      "sha256": "d391511856a79c61746002d61a52b51a7651e47e064a2e1706a12266a2d22453",
+      "size": 394259
+    },
+    "assets/sprites/monsters/morcego_mina_sheet.png": {
+      "sha256": "fa02acff8f744a6b715e3c548212e6314ec4465fd10272babf785108563af898",
+      "size": 191726
+    },
+    "assets/sprites/monsters/slime_cristal_sheet.png": {
+      "sha256": "13dcac1745c1c0222111c538ebe5f84225e55d7d4edfac443b7f7022d6d3f610",
+      "size": 5528034
+    },
+    "assets/sprites/npcs/arqueologo_sheet.png": {
+      "sha256": "f068956e93771319bfd68ada2f41bce1a3b2081e1f1f8b3eb05f37b97b1cb495",
+      "size": 63777
+    },
+    "assets/sprites/npcs/bento_sheet.png": {
+      "sha256": "5fed170c11b218020af9f1264d79757db1fa3c723b85fd20419d089f46e32ec4",
+      "size": 153535
+    },
+    "assets/sprites/npcs/bruxa_vespera_sheet.png": {
+      "sha256": "5d503b8ed7d41826485f68f640d151486bbf3adaa44fac26ec538d578f8b77f2",
+      "size": 146384
+    },
+    "assets/sprites/npcs/caua_ferraz_sheet.png": {
+      "sha256": "add999ac88cf2069d48a1a707e4265ff6ee4bd335756954b5f5a3ffa7d69ffd3",
+      "size": 111866
+    },
+    "assets/sprites/npcs/clarice_sheet.png": {
+      "sha256": "7dbd5c6031d2bc06c492b288bebf6dd50aaefa2d3d383346b68ed4cdb0f3893c",
+      "size": 206536
+    },
+    "assets/sprites/npcs/dr_matheus_sheet.png": {
+      "sha256": "6d2d04558feeed7340a6b40abf83655be3c47082ab3645eb9bdddaa4e0026de8",
+      "size": 140603
+    },
+    "assets/sprites/npcs/engenheiro_marcos_sheet.png": {
+      "sha256": "ed956703e4ffd70d67e86865a5ed96c48c9a6e50dc5a63d761616a1fc157b956",
+      "size": 139845
+    },
+    "assets/sprites/npcs/gabriel_nogueira_sheet.png": {
+      "sha256": "c5ac6eb0d3b03e2f1dfcf08db4918533bd52bef7d426dd54c78705546cca6ce7",
+      "size": 102836
+    },
+    "assets/sprites/npcs/isabela_vasconcelos_sheet.png": {
+      "sha256": "3cf765b302afa782aa6c25d507e81613afa79353c3c6443231480575fc2eeb7d",
+      "size": 56728
+    },
+    "assets/sprites/npcs/joselia_sheet.png": {
+      "sha256": "01fc3eae6e08f97bd339d48f9d5385b853f4b4a80bf3bd5cdcd38734a5b79541",
+      "size": 130111
+    },
+    "assets/sprites/npcs/marina_alencar_sheet.png": {
+      "sha256": "09d436454623f98e081db86643879ca6a6937c332d2be580e0b7fb8c0c0cb2f2",
+      "size": 77255
+    },
+    "assets/sprites/npcs/matheus_henrique_sheet.png": {
+      "sha256": "c76ee806e8d26480e363081f9f220ad3164d39e5bda3eda94eb42fedfaa48f18",
+      "size": 75343
+    },
+    "assets/sprites/npcs/mercador_sombras_sheet.png": {
+      "sha256": "51843f24936fdd723fb8eb465dc5558324765ad687a6a95c03c934c1b9c8b005",
+      "size": 192778
+    },
+    "assets/sprites/npcs/rildo_fernandes_sheet.png": {
+      "sha256": "9365fb63d071b994400eff0165673e4a5975bd2a4ad132f42892bf9d105b3de4",
+      "size": 68418
+    },
+    "assets/sprites/npcs/samira_sheet.png": {
+      "sha256": "350eee079e6abb3f51a7d2badd9ec13fa4d09c8ebe43e801a8ceebd6011eda0a",
+      "size": 185872
+    },
+    "assets/sprites/npcs/samuel_fernandes_sheet.png": {
+      "sha256": "c36bd11d2298ba79879db1b06a4a4b862a195335b5f9527299459f700a39b067",
+      "size": 56590
+    },
+    "assets/sprites/npcs/taina_moreira_sheet.png": {
+      "sha256": "5a412fb2a4a919542051a58c4da636c75ca1493506dcc8590c494580026ee3e9",
+      "size": 123274
+    },
+    "assets/sprites/npcs/valdir_birra_celular_sheet.png": {
+      "sha256": "a92680f2c4f91ba1b7cfcc8a7b82ef0fd917f122674af671692b6c4c0d53a8d3",
+      "size": 70394
+    },
+    "assets/sprites/npcs/valdir_sheet.png": {
+      "sha256": "21c7c492057d5eea114ebf33be827aa9196291aeca7ebb733ce141c27b914f0a",
+      "size": 77079
+    },
+    "assets/sprites/player/complete/player_f_curto_castanho.png": {
+      "sha256": "cfc584ed1fddefa8e514c3e960263d290298778e4202e9651943c248b1803a1d",
+      "size": 137761
+    },
+    "assets/sprites/player/complete/player_f_curto_loiro.png": {
+      "sha256": "0623eb9ba7079c48346db36bebc560552a2c65005b212eb0f2e79fb70d3fa753",
+      "size": 141267
+    },
+    "assets/sprites/player/complete/player_f_curto_prata.png": {
+      "sha256": "d0374f632ba4649b0a31357d0e4bdc4861a29d4b856d617cabf3d0c6801911c8",
+      "size": 144289
+    },
+    "assets/sprites/player/complete/player_f_curto_preto.png": {
+      "sha256": "46d9aaecbf1fd31f567d4e23bb4552315f6350616fe4f1ffaffe70595c080421",
+      "size": 134669
+    },
+    "assets/sprites/player/complete/player_f_curto_ruivo.png": {
+      "sha256": "f67c4cd6d811c54da5e54b117b01029ab16be4098712a204139497b543161ee4",
+      "size": 138745
+    },
+    "assets/sprites/player/complete/player_f_longo_castanho.png": {
+      "sha256": "33b250a0c9b78a80b258d85ab93c10833d282414e5562addb7750d1784befd2b",
+      "size": 137585
+    },
+    "assets/sprites/player/complete/player_f_longo_loiro.png": {
+      "sha256": "be8ac4d81aa1357130f2966adf4430bf2b7e2b6a136df02d8a56f5051c0b6770",
+      "size": 141308
+    },
+    "assets/sprites/player/complete/player_f_longo_prata.png": {
+      "sha256": "0d09e98f41011cffd16f8daddcb242d029ea4bc32085b44be12552de74b28e20",
+      "size": 144040
+    },
+    "assets/sprites/player/complete/player_f_longo_preto.png": {
+      "sha256": "d53d9677878807b8c3656dbd67d9f11db6d4739c122b77e6c494a15b8aff6dc6",
+      "size": 135535
+    },
+    "assets/sprites/player/complete/player_f_longo_ruivo.png": {
+      "sha256": "ecc405f989e0a3d712322bd52b75875206c86ccc29110c413f43355e281e65fa",
+      "size": 138340
+    },
+    "assets/sprites/player/complete/player_m_curto_castanho.png": {
+      "sha256": "45b38b6d816f1a8a59b2cae238a08d8775f2d5f8dbe7e04adc32c8f6b376158a",
+      "size": 131689
+    },
+    "assets/sprites/player/complete/player_m_curto_loiro.png": {
+      "sha256": "295b9afc39a2fafe07a06faff5a948d4e784a18e902f0bc28faea792141b0337",
+      "size": 133583
+    },
+    "assets/sprites/player/complete/player_m_curto_prata.png": {
+      "sha256": "86ace3a8834bccbeadadbe5909501b19704ea595681ac668f1fe697f20ce76e5",
+      "size": 134902
+    },
+    "assets/sprites/player/complete/player_m_curto_preto.png": {
+      "sha256": "56626704f0cf7150d56da50b3942df476d486d46d6c2751f2b11af72c7b6fee6",
+      "size": 130427
+    },
+    "assets/sprites/player/complete/player_m_curto_ruivo.png": {
+      "sha256": "4c17708579253d30654b1b078daa982d79d14c5a5d05a34b57a76bc979f2ec2b",
+      "size": 132122
+    },
+    "assets/sprites/player/complete/player_m_longo_castanho.png": {
+      "sha256": "da39f63f493557032e658794f9ac4127a82d295b2c846762dbb2e166051c4957",
+      "size": 154007
+    },
+    "assets/sprites/player/complete/player_m_longo_loiro.png": {
+      "sha256": "56384a7ff79033683e6ec210c3c104417a79abaf5b07b6a8e9b2a3d2186fb100",
+      "size": 157453
+    },
+    "assets/sprites/player/complete/player_m_longo_prata.png": {
+      "sha256": "aa0ef6365df1ba7a1fc460f3873120ca2953e9a3f366d9fd5872da84a65f30b5",
+      "size": 159931
+    },
+    "assets/sprites/player/complete/player_m_longo_preto.png": {
+      "sha256": "1ca6022ec69d9da700cc5f8aa855ccfcf854af70ce4ae693f927e6309f92b30a",
+      "size": 152169
+    },
+    "assets/sprites/player/complete/player_m_longo_ruivo.png": {
+      "sha256": "b7acc840c7eade68823699758ec5dccfca215cb6bf1f65b0d2c5668eabe538e2",
+      "size": 154682
+    },
+    "assets/sprites/player/complete/player_o_curto_castanho.png": {
+      "sha256": "be28a8dc67282ab8f092ccdaf3f3845cae5166b9b96167cf340eb255ffe9bb70",
+      "size": 148133
+    },
+    "assets/sprites/player/complete/player_o_curto_loiro.png": {
+      "sha256": "aab525467bd52289f73251795f917f2dba0d84dc8902b11045b26358b8fdec7f",
+      "size": 150057
+    },
+    "assets/sprites/player/complete/player_o_curto_prata.png": {
+      "sha256": "b852eccf9a1e28df4299732a32a4be879c2b198a22380f8989d5afd686d84183",
+      "size": 151304
+    },
+    "assets/sprites/player/complete/player_o_curto_preto.png": {
+      "sha256": "fec903e7456ba4a2d2905cb202eb2f023435b7027233b5aa7d16165bfc8abb0e",
+      "size": 147099
+    },
+    "assets/sprites/player/complete/player_o_curto_ruivo.png": {
+      "sha256": "0fc41fbf0ad9da09b8bde5c52b221eff5fc141e624b3ea69a68bc14abeb1ca0a",
+      "size": 148555
+    },
+    "assets/sprites/player/complete/player_o_longo_castanho.png": {
+      "sha256": "9436c231b87e4e2fbf79c6633176987b2769193805fd2d8914ea079feebc3ab5",
+      "size": 176252
+    },
+    "assets/sprites/player/complete/player_o_longo_loiro.png": {
+      "sha256": "a45e6157ecb80dd9fed78e3c99ff14590268ae61e144507b07620481fcba73ba",
+      "size": 181120
+    },
+    "assets/sprites/player/complete/player_o_longo_prata.png": {
+      "sha256": "f9790fa926e50d2e1acbb73c9f32368d30ca3b408efb35b7d1b3c550c00f9c2e",
+      "size": 184592
+    },
+    "assets/sprites/player/complete/player_o_longo_preto.png": {
+      "sha256": "2551233a19512110b5e6ed0a24db1d1c0bad56429ace9e57570b98f748220017",
+      "size": 173470
+    },
+    "assets/sprites/player/complete/player_o_longo_ruivo.png": {
+      "sha256": "a6caa30adaaa7578171e0bbb9d31c1f2385aa2dd3268065513d45842eb117efe",
+      "size": 177435
+    },
+    "assets/sprites/player/player_base_female_sheet.png": {
+      "sha256": "0784695636b3ea7a21e3b90da0c95d43caca13b178bafccca44fdbbdac2130e7",
+      "size": 162146
+    },
+    "assets/sprites/player/player_base_other_sheet.png": {
+      "sha256": "31d5f2c1dc7deb71684a7bf0b8b7b805a556ca6188e6972644d2a938913e739e",
+      "size": 153695
+    },
+    "assets/sprites/player_base_sheet.png": {
+      "sha256": "b33742f3b1d92823d074f2fb63aadd169fad08f6d1961864bb72e46e02161c59",
+      "size": 157295
+    },
+    "assets/sprites/player_female_sheet.png": {
+      "sha256": "c1227c4a5944fd7465b4e0330579dc2fa87f0cff8e1e87bf02038268a94bcd17",
+      "size": 123732
+    },
+    "assets/sprites/player_female.png": {
+      "sha256": "f736ce9220562d4a4a6e2daa2679c1b4e09eadab6a082fe2d09c1d2827c2f662",
+      "size": 3422
+    },
+    "assets/sprites/player_male_sheet.png": {
+      "sha256": "9974bb850584e1620100c75170818bbf0019559da49585cf3e831de2d706a48b",
+      "size": 127168
+    },
+    "assets/sprites/player_male.png": {
+      "sha256": "b5fbef06d75b513a8c6a2fc5c6c0375d8a2ce134362b9308e31d587971221758",
+      "size": 3692
+    },
+    "assets/sprites/player_other_sheet.png": {
+      "sha256": "fdf7fe577d82ee40225232acd9db283df49b81136eed6f2df3c5d65dec04f17e",
+      "size": 173269
+    },
+    "assets/sprites/player_other.png": {
+      "sha256": "104daa945bb429ccae6dbf9a7db47f123b783e22e4fc9aa5b03cebccb48bb91b",
+      "size": 3530
+    },
+    "assets/sprites/rafael_sheet.png": {
+      "sha256": "bab9b910c4d5547ca42b77794b1147df83b173588415c1284857974fb712f2a5",
+      "size": 109074
+    },
+    "assets/sprites/rafael.png": {
+      "sha256": "7c23001c773695f4da6fbda0af3667ae2913247fcb65594d12e4c6a99a2b29b4",
+      "size": 4271
+    },
+    "assets/sprites/shadow_merchant_sheet.png": {
+      "sha256": "f0dcbc5df142554056e50e97f3654bfffcd42fd5365e012e3ccf44371a449678",
+      "size": 131606
+    },
+    "assets/sprites/silas_sheet.png": {
+      "sha256": "c817b9245fc32635e16309bef991d170751118c243e3e1ad7c9048238afcaa30",
+      "size": 116154
+    },
+    "assets/sprites/silas.png": {
+      "sha256": "3d653dac4e5cd5b19da23021761b73db26783c93a34e9208ae93270f3a6ca90e",
+      "size": 3498
+    },
+    "assets/sprites/sofia_sheet.png": {
+      "sha256": "97dcac71b073525b73e181325c57399e2fdb116cad9d790d5bab5ba8c3cc9f02",
+      "size": 106355
+    },
+    "assets/sprites/sofia.png": {
+      "sha256": "f8c73cc363e04c1fef15d62af99f25ac741655c2ccb1ab3071363584113f244c",
+      "size": 3974
+    },
+    "assets/sprites/tenorio_sheet.png": {
+      "sha256": "7cc6f0b169c35b22390c26c5f99b7a65dcaa9fab7ec1e5b314fd4e882a8d179b",
+      "size": 51513
+    },
+    "assets/sprites/tenorio.png": {
+      "sha256": "669a177d22b7ab3d70ca006f24e52ee8ad87c73704f7514d36cbd40864b9ebdc",
+      "size": 3354
+    },
+    "assets/sprites/valentin_sheet.png": {
+      "sha256": "76adfb9a6f3e3a5f67e3b368796bac8e1bc051db16deafb8d1d48abf6b2520d4",
+      "size": 124535
+    },
+    "assets/sprites/wildlife/fauna_cao_caramelo.png": {
+      "sha256": "530b76d2223f4891965f160eea729fd605d586944fda72efdf6745225bca3e67",
+      "size": 65136
+    },
+    "assets/sprites/wildlife/fauna_cervo.png": {
+      "sha256": "736c091b5705d66f7a304659200b478e8fe8439ff0db24ef9eee7c32833e2e88",
+      "size": 61186
+    },
+    "assets/sprites/wildlife/fauna_coelho.png": {
+      "sha256": "530355e606ca72457b4f104d1e1413a3fc7e24fbe5a17321464ebcda2a2be464",
+      "size": 57129
+    },
+    "assets/sprites/wildlife/fauna_esquilo.png": {
+      "sha256": "e571d66a5e6b9b1a01da07a5b4690cb9286cd092855144ccd36dcbdbf2aafd5e",
+      "size": 61541
+    },
+    "assets/sprites/wildlife/fauna_gato_vila.png": {
+      "sha256": "d9bea471599c1f851ca1ecd0c9744943ddcbae028e30e18e612f5b317beda0ac",
+      "size": 56682
+    },
+    "assets/sprites/wildlife/fauna_passaro_azul.png": {
+      "sha256": "7072f3b92d22f0224c3ed57f1b7a31bd53c0b27b9a65f3f4f14a84df3297eae5",
+      "size": 36740
+    },
+    "assets/sprites/wildlife/fauna_pato_rio.png": {
+      "sha256": "bf8d5f9fc4b82c4fd4287c16332549e17b1a7592112508508547e2c072f53be8",
+      "size": 48039
+    },
+    "assets/sprites/wildlife/fauna_raposa.png": {
+      "sha256": "0c8369ae89dbc0439e403e4d60dae341f3ce1a1eaaacdd8208e4429891cd0cf5",
+      "size": 54721
+    },
+    "assets/tiles/calcada_meio_fio.png": {
+      "sha256": "60bffc2d3e1c5a20d7b36f00d54f3138243ed2d0ea6d042fc38c59f334f10725",
+      "size": 71580
+    },
+    "assets/tiles/gramado_vila.png": {
+      "sha256": "a92a85537270b5dd94cda6afe5915ff6d2118c6a7d912bbdcdceea110dfb01ae",
+      "size": 90771
+    },
+    "assets/tiles/mar_agua_ondas.png": {
+      "sha256": "6d79f7bddfdab20411879eaf61a8a4e40e76bf127d5852e2daa48d8990a8a4f3",
+      "size": 66865
+    },
+    "assets/tiles/rio_agua_correnteza.png": {
+      "sha256": "c83fcf62fb3f21155c96a984702f4ab40f923eb83af4c17c956fabeae3f76a2c",
+      "size": 108773
+    },
+    "assets/tiles/rio_margem_direita.png": {
+      "sha256": "f07230abe809b67624c43933b75ba57d3c27778fab9874b082f9a3e3a5836d9a",
+      "size": 156200
+    },
+    "assets/tiles/rio_margem_esquerda.png": {
+      "sha256": "351d0facc0d50b345daca0696e1fd60104061255bd5da63a3f2a38a863772e22",
+      "size": 157483
+    },
+    "assets/tiles/rio_ponte_madeira_pedra.png": {
+      "sha256": "7e22f4551fcd31b6df2c00438ba2fcaabb4973150b0a33796c2c8c2cf095424b",
+      "size": 378486
+    },
+    "assets/tiles/rio_ponte_madeira.png": {
+      "sha256": "ba83add3dfd6bc38881f100c967a061cfaf08dff5732e642dd6846205ce49772",
+      "size": 157085
+    },
+    "assets/tiles/rua_pedra_quente.png": {
+      "sha256": "f6f2cefda2101967f8b9e38f15a856c183b7e198f2285078e7c41d4017d097d1",
+      "size": 110728
+    },
+    "assets/tiles/trilha_terra.png": {
+      "sha256": "765ba45fa95bb9650828c2ea6f842d35d752cf3125985d3bef13c6b5d27eaf80",
+      "size": 75456
+    },
+    "assets/ui/balde_leite.png": {
+      "sha256": "72cab0cdfd018d216e98623fe3f1593ac235d758d9aea53960837db1d7aa39de",
+      "size": 5168
+    },
+    "assets/ui/card_sealed.png": {
+      "sha256": "f2a346cb40710f8bc95801038932349e074c588f7e93ab1ba899aeb847b98956",
+      "size": 20001
+    },
+    "assets/ui/cristal_esmeralda.png": {
+      "sha256": "be340798a4f28600a3e1e713b17e7dd2e398955e70f5205a23b7c891cf0f4e06",
+      "size": 4512
+    },
+    "assets/ui/elixir_bruma.png": {
+      "sha256": "697995c26870fec3a75783cf894610ba8f8baeee8dd74f9bbb6bfa68df2b02c8",
+      "size": 5477
+    },
+    "assets/ui/enxada.png": {
+      "sha256": "52b392b156d4c09655833c7ff886aab143dbf413830c20b6eb50f27e5733c0c8",
+      "size": 2960
+    },
+    "assets/ui/esfera_aberta.png": {
+      "sha256": "ad5bf65eab78752a866a6c3958fbb912239c2398c7cde2052861f6ca8365cf79",
+      "size": 68328
+    },
+    "assets/ui/esfera_fechada.png": {
+      "sha256": "fdf458e925297f5d93049df9552fe256689f79e31c3fe4588471c6b9a3b730c5",
+      "size": 71517
+    },
+    "assets/ui/espada.png": {
+      "sha256": "7a8606e6fe31a89b775d96c9dcb471fea532177ffe2241a247e61a1dce31690f",
+      "size": 3218
+    },
+    "assets/ui/foice.png": {
+      "sha256": "35397afa55d6572b9ce1b6bfbae6539932aac5baba741e469ec952a2a165f1c6",
+      "size": 3224
+    },
+    "assets/ui/hero_art_16x9.jpg": {
+      "sha256": "1c80262ccb0e7934a49bae6b268c3d775ca573ad4650191b1ca2d41a357c9171",
+      "size": 784620
+    },
+    "assets/ui/machado.png": {
+      "sha256": "a38dd830a28344eb4ab5040cad32b1d6dd7309d7fa5fd462b87c464e00b3cd9e",
+      "size": 3529
+    },
+    "assets/ui/madeira.png": {
+      "sha256": "5c0697408ed2f7722fa77e4eaa5d047ab680b957b35ceda0c55bdafc064a7948",
+      "size": 5631
+    },
+    "assets/ui/minerio_cobre.png": {
+      "sha256": "16c26794f68063f2adff23d89a1b1954f9fefe27cd4575d7c23ad41f0daf1987",
+      "size": 6716
+    },
+    "assets/ui/minerio_ferro.png": {
+      "sha256": "fc21e5219ffe7c1d5846e94f48ff675675f39e67e7b08427518755c84a780275",
+      "size": 6866
+    },
+    "assets/ui/minerio_ouro.png": {
+      "sha256": "871b02cc1562aeb3690d0b64ec6bfd8a4351c9f2b5765bf3bff2329b6618a58d",
+      "size": 7120
+    },
+    "assets/ui/pa_escavacao.png": {
+      "sha256": "cc83b69d68e59330004ae9cda683660d781d9f56e4abbea6960c6efba8f97851",
+      "size": 3551
+    },
+    "assets/ui/pao_clara.png": {
+      "sha256": "475751e2c183020ed206a77f19e103f63abd6c8ccf06609df38acde0be3e551a",
+      "size": 5300
+    },
+    "assets/ui/pedra.png": {
+      "sha256": "44c582165af2aeb4838b036c6297bb3af9123d37654f4554169889d02f042d91",
+      "size": 6703
+    },
+    "assets/ui/peixe.png": {
+      "sha256": "fa184d54f6403b2dc8486282e9566afe68194e6273402078d5994f07b2cff0cb",
+      "size": 4312
+    },
+    "assets/ui/picareta.png": {
+      "sha256": "cac81bcd1653c2a95fa95681e303abfa3eb6a36fbf530b16ba137367b8ecf9ae",
+      "size": 3329
+    },
+    "assets/ui/regador.png": {
+      "sha256": "e8e5db1610842c904a19e95a92c8b38a0a5f9717b0753aa74e95a4b7c5899472",
+      "size": 5224
+    },
+    "assets/ui/sementes.png": {
+      "sha256": "572b2da1a1320f55529c387c65546109b73e283c882dff397fdc631f1b650aa2",
+      "size": 3981
+    },
+    "assets/ui/tesoura_tosa.png": {
+      "sha256": "4e45532528cdf7a4d54e7caaa2075f1eed7d3503087a24bc7ff8abe6b6aac4cd",
+      "size": 4153
+    },
+    "assets/ui/vara_pescar.png": {
+      "sha256": "0f204fbecdbb7e95e7d8abd94a708abfb557df2d31e2184a2ad66d32bc43aad9",
+      "size": 3092
+    },
+    "assets/ui/world_map.jpg": {
+      "sha256": "ed61cc51eff64301b3fb9c38d513c9b89e7fe59ce418e7db4f34e113462ea019",
+      "size": 883752
+    },
+    "assets/vehicles/barco_leste.png": {
+      "sha256": "1121d6cff48a1151b8ad2f4b854b9693db1c1cf9975c2fa400bac0e86deb34c4",
+      "size": 5183542
+    },
+    "assets/vehicles/barco_norte.png": {
+      "sha256": "65fdce78767c03f942b78d2d39272da02b9666a2516b9cd912f7897ae83ba4f7",
+      "size": 5261819
+    },
+    "assets/vehicles/barco_oeste.png": {
+      "sha256": "43e9315f2fa949cfe08b2d26d13c74bd4928927e9841c8c3bb0333253a15c8f6",
+      "size": 5194164
+    },
+    "assets/vehicles/barco_sul.png": {
+      "sha256": "8ac6681aabc88a0a802923607649bb5954495ad13e22d28e723ed61b494c7cb7",
+      "size": 5253264
+    }
+  }
+}
