@@ -155,6 +155,9 @@ export interface SwordSwingOutcome {
 export interface RockStrikeOutcome {
   hit: boolean;
   broken: boolean;
+  blockedByLevel?: boolean;
+  requiredPickaxeLevel?: number;
+  rockKind?: MineRockKind;
   x: number;
   y: number;
   damage: number;
@@ -1312,6 +1315,36 @@ export class MinesSystem {
 
     if (bestIdx < 0) return null;
     const rock = this.floorState.rocks[bestIdx];
+    const requiredLevel = rock.hasLadder || rock.kind === 'card11'
+      ? 1
+      : rock.kind === 'emerald'
+      ? 4
+      : rock.kind === 'gold' || rock.kind === 'quartz'
+      ? 3
+      : rock.kind === 'iron'
+      ? 2
+      : 1;
+    if (pickaxeLevel < requiredLevel) {
+      rock.hitFlash = 0.16;
+      return {
+        hit: true,
+        broken: false,
+        blockedByLevel: true,
+        requiredPickaxeLevel: requiredLevel,
+        rockKind: rock.kind,
+        x: rock.x,
+        y: rock.y,
+        damage: 0,
+        remainingHp: rock.hp,
+        maxHp: rock.maxHp,
+        dropItem: null,
+        dropQty: 0,
+        revealedLadder: false,
+        foundCard11: false,
+        miningXp: 0,
+      };
+    }
+
     const power =
       pickaxeLevel >= 6
         ? 99 // Picareta Obsidiana/Cristal da Bruma breaks any rock in 1 blow!
@@ -1356,6 +1389,14 @@ export class MinesSystem {
       foundCard11: resolved.foundCard11,
       miningXp: resolved.miningXp,
     };
+  }
+
+  public hasRockNear(targetX: number, targetY: number, radius = 54): boolean {
+    if (!this.floorState) return false;
+    for (const r of this.floorState.rocks) {
+      if (Math.hypot(r.x - targetX, r.y - targetY) <= radius) return true;
+    }
+    return false;
   }
 
   /**

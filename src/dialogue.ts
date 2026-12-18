@@ -2446,6 +2446,226 @@ export function buildCryptLoreDialogue(
   };
 }
 
+interface TombstoneEpitaphEntry {
+  title: Record<Language, string>;
+  epitaph: Record<Language, string>;
+  story: Record<Language, string>;
+}
+
+const GRAVEYARD_EPITAPHS: Record<string, TombstoneEpitaphEntry> = {
+  tomb_1: {
+    title: {
+      'pt-BR': 'Lápide de Clara de Montemor (1842–1911)',
+      en: 'Headstone of Clara of Montemor (1842–1911)',
+    },
+    epitaph: {
+      'pt-BR': '"Aqui repousa Clara, primeira padeira de Cinzaverde. Seu fermento aqueceu sete invernos de névoa."',
+      en: '"Here rests Clara, Cinzaverde’s first baker. Her hearth warmed seven mist-bound winters."',
+    },
+    story: {
+      'pt-BR': 'A inscrição desgastada lembra que, na Grande Geada de 1889, Clara dividiu todo o trigo da vila para que nenhuma lareira se apagasse.',
+      en: 'The weathered stone recalls how, during the Great Frost of 1889, Clara shared the village’s grain so no hearth would go cold.',
+    },
+  },
+  tomb_2: {
+    title: {
+      'pt-BR': 'Cruz Musgosa do Faroleiro Bento (1856–1924)',
+      en: 'Mossy Cross of Keeper Bento (1856–1924)',
+    },
+    epitaph: {
+      'pt-BR': '"Nem a bruma mais espessa apaga quem acende o farol para os que voltam do mar."',
+      en: '"Not even the thickest mist can snuff out the one who lights the beacon for sailors coming home."',
+    },
+    story: {
+      'pt-BR': 'Dizem que Bento gravou o mapa das correntes da Praia da Névoa nas pedras do píer antes de encerrar sua vigília.',
+      en: 'Locals say Bento carved the tides of Mist Beach into the pier pilings before ending his final watch.',
+    },
+  },
+  tomb_3: {
+    title: {
+      'pt-BR': 'Obelisco de Mateus, o Escultor (1864–1932)',
+      en: 'Obelisk of Mateus the Sculptor (1864–1932)',
+    },
+    epitaph: {
+      'pt-BR': '"Da Pedreira do Norte tirou o mármore; da paciência, a alma das estátuas."',
+      en: '"From the Northern Quarry he drew marble; from patience, the soul of every statue."',
+    },
+    story: {
+      'pt-BR': 'Suas mãos talharam os primeiros pilares da Praça Central e o arco de pedra da Igreja de Cinzaverde.',
+      en: 'His hands chiseled the first pillars of Central Square and the stone archway of Cinzaverde Church.',
+    },
+  },
+  tomb_4: {
+    title: {
+      'pt-BR': 'Laje da Família Vasconcelos (1830–1919)',
+      en: 'Vasconcelos Family Slab (1830–1919)',
+    },
+    epitaph: {
+      'pt-BR': '"Juntos plantaram os primeiros pomares de maçã e lavanda no vale silencioso."',
+      en: '"Together they planted the first apple and lavender orchards in the quiet valley."',
+    },
+    story: {
+      'pt-BR': 'Na borda da laje há ramos de lavanda entalhados — ainda hoje florescem lavandas cinzas ao redor do muro.',
+      en: 'Carved lavender sprigs line the slab’s border—to this day, grey lavender blooms along the stone wall.',
+    },
+  },
+  tomb_5: {
+    title: {
+      'pt-BR': 'Lápide de Elvira, a Herborista (1871–1946)',
+      en: 'Headstone of Elvira the Herbalist (1871–1946)',
+    },
+    epitaph: {
+      'pt-BR': '"Cada raiz do Bosque Sussurrante guarda um remédio para quem sabe ouvir."',
+      en: '"Every root in the Whispering Woods holds a remedy for those who know how to listen."',
+    },
+    story: {
+      'pt-BR': 'Foi Elvira quem ensinou ao jovem Dr. Silas onde colhem-se cogumelos fósforo sob a lua minguante.',
+      en: 'Elvira was the one who taught young Dr. Silas where phosphor mushrooms grow beneath the waning moon.',
+    },
+  },
+  tomb_6: {
+    title: {
+      'pt-BR': 'Monólito de Henrique, o Sino-Mestre (1848–1918)',
+      en: 'Monolith of Henrique the Bell-Master (1848–1918)',
+    },
+    epitaph: {
+      'pt-BR': '"Quando o sino da capela toca ao crepúsculo, o vale lembra que nunca está sozinho."',
+      en: '"When the chapel bell tolls at twilight, the valley remembers it is never alone."',
+    },
+    story: {
+      'pt-BR': 'Mesmo em noites de tempestade, o badalo fundido por Henrique ecoava da Igreja até a Fazenda Raiz-Funda.',
+      en: 'Even on stormy nights, the bronze bell Henrique cast echoed from the Church all the way to Deep-Root Farm.',
+    },
+  },
+  tomb_7: {
+    title: {
+      'pt-BR': 'Cruz de Isabela, Cronista do Vale (1880–1955)',
+      en: 'Cross of Isabela, Valley Chronicler (1880–1955)',
+    },
+    epitaph: {
+      'pt-BR': '"As histórias que não escrevemos se dissolvem na neblina; as que guardamos tornam-se lar."',
+      en: '"Stories unwritten dissolve into the fog; those we preserve become our home."',
+    },
+    story: {
+      'pt-BR': 'Seus cadernos deram origem ao acervo do Museu de Cinzaverde e às primeiras anotações sobre as Cartas de Alistair.',
+      en: 'Her notebooks founded the Cinzaverde Museum archives and the earliest notes on Alistair’s Cards.',
+    },
+  },
+  tomb_8: {
+    title: {
+      'pt-BR': 'Obelisco do Guardião Desconhecido',
+      en: 'Obelisk of the Unknown Warden',
+    },
+    epitaph: {
+      'pt-BR': '"Sem nome na pedra, mas lembrado pelas rosas noturnas que nunca murcham aqui."',
+      en: '"Nameless in stone, yet remembered by the night roses that never wither beside it."',
+    },
+    story: {
+      'pt-BR': 'Segundo as lendas antigas, este viajante ajudou Alistair Vane a selar as catacumbas antes da primeira névoa descer.',
+      en: 'Old tales say this traveler helped Alistair Vane seal the catacombs before the first mist descended.',
+    },
+  },
+};
+
+export function buildGraveyardTombstoneDialogue(
+  tombId: string,
+  restored: boolean,
+  canRestore: boolean
+): Record<string, DialogueNode> {
+  const entry = GRAVEYARD_EPITAPHS[tombId] ?? GRAVEYARD_EPITAPHS.tomb_1;
+
+  if (restored) {
+    return {
+      tomb_1: {
+        id: 'tomb_1',
+        speakerId: 'gideon',
+        speakerNameOverride: entry.title,
+        expression: 'neutral',
+        text: {
+          'pt-BR': `${entry.epitaph['pt-BR']}\n\n${entry.story['pt-BR']}`,
+          en: `${entry.epitaph.en}\n\n${entry.story.en}`,
+        },
+        nextNodeId: 'tomb_restored_note',
+      },
+      tomb_restored_note: {
+        id: 'tomb_restored_note',
+        speakerId: 'gideon',
+        speakerNameOverride: entry.title,
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Velas acesas e flores frescas iluminam suavemente a pedra restaurada. Uma paz serena repousa sobre este túmulo.',
+          en: 'Lit vigil candles and fresh blooms softly illuminate the restored stone. A gentle peace rests over this grave.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    tomb_1: {
+      id: 'tomb_1',
+      speakerId: 'gideon',
+      speakerNameOverride: entry.title,
+      expression: 'neutral',
+      text: {
+        'pt-BR': `${entry.epitaph['pt-BR']}\n\n${entry.story['pt-BR']}`,
+        en: `${entry.epitaph.en}\n\n${entry.story.en}`,
+      },
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: canRestore
+            ? {
+                'pt-BR': '🕯️ Restaurar lápide (1 Pedra + 1 Flor)',
+                en: '🕯️ Restore tombstone (1 Stone + 1 Flower)',
+              }
+            : {
+                'pt-BR': '🕯️ Restaurar lápide (requer 1 Pedra + 1 Flor)',
+                en: '🕯️ Restore tombstone (requires 1 Stone + 1 Flower)',
+              },
+          customActionId: `restore_tomb:${tombId}`,
+          nextNodeId: 'tomb_after_restore',
+        },
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR': 'Prestar respeito em silêncio',
+            en: 'Pay quiet respects',
+          },
+          nextNodeId: 'tomb_silent',
+        },
+      ],
+    },
+    tomb_after_restore: {
+      id: 'tomb_after_restore',
+      speakerId: 'gideon',
+      speakerNameOverride: entry.title,
+      expression: canRestore ? 'happy' : 'neutral',
+      text: canRestore
+        ? {
+            'pt-BR': 'Você limpa o musgo, ajusta a pedra rachada e deposita flores ao lado das velas de vigília. A memória do vale brilha novamente.',
+            en: 'You clear away the moss, mend the cracked stone, and lay fresh blooms beside the vigil candles. The valley’s memory shines anew.',
+          }
+        : {
+            'pt-BR': 'A pedra precisa de cuidados... Traga 1 Pedra e 1 Flor colhida quando quiser restaurá-la.',
+            en: 'The stone still needs mending... Bring 1 Stone and 1 harvested Flower whenever you wish to restore it.',
+          },
+      nextNodeId: null,
+    },
+    tomb_silent: {
+      id: 'tomb_silent',
+      speakerId: 'gideon',
+      speakerNameOverride: entry.title,
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'O vento frio do cemitério sussurra entre os ciprestes enquanto você inclina a cabeça em respeito.',
+        en: 'The cool graveyard breeze whispers through the cypresses as you bow your head in quiet respect.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
 export function buildWaterfallDateDialogue(partnerId: NpcId): Record<string, DialogueNode> {
   return {
     wf_1: {

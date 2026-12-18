@@ -171,6 +171,8 @@ export type PropKind =
   | 'estabulo'
   | 'cripta-alistair'
   | 'lapide-quebrada'
+  | 'graveyard-iron-fence'
+  | 'graveyard-iron-gate'
   | 'bueiro-esgoto'
   | 'estacao-diligencia'
   | 'shadow-merchant'
@@ -338,6 +340,8 @@ export interface WorldProp {
   choppable?: boolean;
   breakable?: boolean;
   oreKind?: 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble';
+  /** True when aligned 1:1 over a hand-painted mineable boulder in cenario_pedreira_hd.jpg */
+  paintedBgRock?: boolean;
   restored?: boolean;
   hp?: number;
   maxHp?: number;
@@ -533,7 +537,7 @@ export interface ExpansionBlockadeZone {
   colliderRef: Rect;
 }
 
-export type ForageItemKind = 'hardwood' | 'phosphor_mushroom' | 'rare_herb';
+export type ForageItemKind = 'hardwood' | 'phosphor_mushroom' | 'rare_herb' | 'ancient_bone';
 
 export interface ForageNode {
   id: string;
@@ -800,6 +804,14 @@ export class GameMap {
   public fireplaceZone: ZonePoint | null = null;
   public felledTreeIds: Set<string> = new Set();
   public stumpTreeIds: Set<string> = new Set();
+  /** Broken hand-painted Quarry boulders covered with quarry-earth rubble patches until next respawn */
+  public quarryDepletedPatches: Array<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    oreKind: 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble';
+  }> = [];
   public kitchenStoveZone: ZonePoint | null = null;
   public plushieShelfZone: ZonePoint | null = null;
   public nurseryCribZone: ZonePoint | null = null;
@@ -1114,10 +1126,10 @@ export class GameMap {
       sortY: barnY + barnH - 4,
     });
     this.colliders.push({
-      x: barnX + 8,
-      y: barnY + 38,
-      w: barnW - 16,
-      h: barnH - 42,
+      x: barnX + 10,
+      y: barnY + 56,
+      w: barnW - 20,
+      h: barnH - 60,
     });
     this.lights.push({
       x: barnX + barnW * 0.5,
@@ -1162,26 +1174,13 @@ export class GameMap {
       h: houseH,
       sortY: houseY + 4 * T - 2,
     });
-    this.colliders.push(
-      {
-        x: houseX + 6,
-        y: houseY + 34,
-        w: houseW - 12,
-        h: 4 * T - 38,
-      },
-      {
-        x: houseX + 26,
-        y: houseY + 4 * T - 4,
-        w: 36,
-        h: 16,
-      },
-      {
-        x: houseX + houseW - 62,
-        y: houseY + 4 * T - 4,
-        w: 36,
-        h: 16,
-      }
-    );
+    // Tight physical wall-base footprint only (allows walking behind upper roof & eliminates invisible porch bumps)
+    this.colliders.push({
+      x: houseX + 10,
+      y: houseY + 54,
+      w: houseW - 20,
+      h: 4 * T - 58,
+    });
     this.lights.push(
       {
         x: houseX + 42,
@@ -1306,8 +1305,8 @@ export class GameMap {
     });
     this.colliders.push(
       { x: 0, y: 31 * T - 2, w: this.width, h: 3 * T + 4 },
-      // West organic forest/rock barrier tightly matched to visual trees/bushes
-      { x: 0, y: 3 * T, w: 1 * T + 10, h: 28 * T },
+      // West organic forest/fence barrier tightly matched to visual trees/bushes/fences (rows 3..30)
+      { x: 0, y: 3 * T, w: 1 * T + 4, h: 28 * T },
       // East organic forest/rock barrier flanking the East road (rows 10..11)
       { x: 46 * T + 4, y: 0, w: 2 * T, h: 10 * T - 2 },
       { x: 46 * T + 4, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) }
@@ -1340,7 +1339,7 @@ export class GameMap {
       h: ghH,
       sortY: ghY + ghH - 4,
     });
-    this.colliders.push({ x: ghX + 10, y: ghY + 40, w: ghW - 20, h: ghH - 46 });
+    this.colliders.push({ x: ghX + 10, y: ghY + 58, w: ghW - 20, h: ghH - 64 });
     this.doors.push({
       id: 'door-greenhouse',
       targetMap: 'interior_greenhouse',
@@ -1478,9 +1477,9 @@ export class GameMap {
       else this.addRock(c * T + 6, 30 * T + 14, c % 2, false);
     }
 
-    // Continuous visual barriers sealing all non-exit Farm borders (no invisible walls!)
-    this.sealBorderVisuals('horizontal', 2.0 * T, 1.5, 45.5, 'rural', [[18.5, 22.3]], 'farm-n');
-    this.sealBorderVisuals('vertical', 0.9 * T, 6.0, 29.8, 'rural', [], 'farm-w');
+    // Continuous visual barriers sealing all non-exit Farm borders (including west strip beside Barn — zero invisible walls!)
+    this.sealBorderVisuals('horizontal', 2.0 * T, 0.5, 46.5, 'rural', [[18.5, 22.3]], 'farm-n');
+    this.sealBorderVisuals('vertical', 0.55 * T, 2.6, 29.8, 'rural', [], 'farm-w');
     this.sealBorderVisuals('vertical', 45.6 * T, 3.0, 29.8, 'rural', [[9.4, 12.6]], 'farm-e');
 
     // 11. Live Farm Animals: 2 Pets (Cat & Dog), 1 Mountable Horse, 6 Corral Livestock & 1 Meadow Crow!
@@ -1626,12 +1625,12 @@ export class GameMap {
       h: hallH,
       sortY: hallY + hallH - 4,
     });
-    // Collider leaves y: 76..158 completely open behind Town Hall for Card #03!
+    // Base footprint only so player walks smoothly behind the Town Hall roof for Card #03!
     this.colliders.push({
-      x: hallX + 6,
-      y: hallY + 30,
-      w: hallW - 12,
-      h: hallH - 34,
+      x: hallX + 8,
+      y: hallY + 52,
+      w: hallW - 16,
+      h: hallH - 56,
     });
     // Warm municipal windows on Town Hall
     this.lights.push(
@@ -1730,10 +1729,10 @@ export class GameMap {
       sortY: gazY + gazH - 8,
     });
     this.colliders.push({
-      x: gazX + 14,
-      y: 11 * T + 4,
-      w: gazW - 28,
-      h: 2 * T + 18,
+      x: gazX + 16,
+      y: 11 * T + 14,
+      w: gazW - 32,
+      h: 2 * T + 8,
     });
 
     // 7. Cozy Bakery of Dona Clara ("Padaria da Dona Clara") — Right (cols 19..24, rows 5..8)
@@ -1750,12 +1749,12 @@ export class GameMap {
       h: bakH,
       sortY: bakY + bakH - 4,
     });
-    // Collider starts at y = 190 so rear herb-garden path (y: 76..190) stays open for Card #04!
+    // Base footprint only so rear herb-garden path & bakery roof overhang stay open for Card #04!
     this.colliders.push({
-      x: bakX + 6,
-      y: bakY + 30,
-      w: bakW - 12,
-      h: bakH - 34,
+      x: bakX + 8,
+      y: bakY + 52,
+      w: bakW - 16,
+      h: bakH - 56,
     });
     // Warm golden bakery windows (#E8A849)
     this.lights.push(
@@ -1812,12 +1811,12 @@ export class GameMap {
       h: 52,
       sortY: forgeY + 46,
     });
-    // Collider leaves y: 76..126 open behind Helena's chimney/scrap for Card #05!
+    // Base footprint only so player walks cleanly behind Helena's chimney/roof for Card #05!
     this.colliders.push({
       x: forgeX + 6,
-      y: forgeY + 18,
+      y: forgeY + 24,
       w: 54,
-      h: 28,
+      h: 22,
     });
     this.lights.push({
       x: forgeX + 26,
@@ -1850,7 +1849,7 @@ export class GameMap {
       h: 64,
       sortY: tailorY + 58,
     });
-    this.colliders.push({ x: tailorX + 6, y: tailorY + 26, w: 80, h: 32 });
+    this.colliders.push({ x: tailorX + 6, y: tailorY + 34, w: 80, h: 24 });
     this.doors.push({
       id: 'door-tailor',
       targetMap: 'interior_tailor',
@@ -1872,7 +1871,7 @@ export class GameMap {
       h: 64,
       sortY: genY + 58,
     });
-    this.colliders.push({ x: genX + 6, y: genY + 26, w: 82, h: 32 });
+    this.colliders.push({ x: genX + 6, y: genY + 34, w: 82, h: 24 });
     this.doors.push({
       id: 'door-general',
       targetMap: 'interior_general',
@@ -1894,7 +1893,7 @@ export class GameMap {
       h: 66,
       sortY: furnY + 60,
     });
-    this.colliders.push({ x: furnX + 6, y: furnY + 26, w: 90, h: 34 });
+    this.colliders.push({ x: furnX + 6, y: furnY + 34, w: 90, h: 26 });
     this.doors.push({
       id: 'door-furniture',
       targetMap: 'interior_furniture',
@@ -1919,7 +1918,7 @@ export class GameMap {
       h: tavH,
       sortY: tavY + tavH - 4,
     });
-    this.colliders.push({ x: tavX + 10, y: tavY + 42, w: tavW - 20, h: tavH - 46 });
+    this.colliders.push({ x: tavX + 10, y: tavY + 58, w: tavW - 20, h: tavH - 62 });
     this.doors.push({
       id: 'door-tavern',
       targetMap: 'interior_tavern',
@@ -1953,7 +1952,7 @@ export class GameMap {
       h: ateH,
       sortY: ateY + ateH - 4,
     });
-    this.colliders.push({ x: ateX + 10, y: ateY + 40, w: ateW - 20, h: ateH - 44 });
+    this.colliders.push({ x: ateX + 10, y: ateY + 58, w: ateW - 20, h: ateH - 62 });
     this.doors.push({
       id: 'door-atelier',
       targetMap: 'interior_atelier',
@@ -1987,7 +1986,7 @@ export class GameMap {
       h: salH,
       sortY: salY + salH - 4,
     });
-    this.colliders.push({ x: salX + 10, y: salY + 40, w: salW - 20, h: salH - 44 });
+    this.colliders.push({ x: salX + 10, y: salY + 58, w: salW - 20, h: salH - 62 });
     this.doors.push({
       id: 'door-salon',
       targetMap: 'interior_salon',
@@ -2021,7 +2020,7 @@ export class GameMap {
       h: arcH,
       sortY: arcY + arcH - 4,
     });
-    this.colliders.push({ x: arcX + 10, y: arcY + 40, w: arcW - 20, h: arcH - 44 });
+    this.colliders.push({ x: arcX + 10, y: arcY + 58, w: arcW - 20, h: arcH - 62 });
     this.doors.push({
       id: 'door-arcade',
       targetMap: 'interior_arcade',
@@ -2055,7 +2054,7 @@ export class GameMap {
       h: cliH,
       sortY: cliY + cliH - 4,
     });
-    this.colliders.push({ x: cliX + 10, y: cliY + 40, w: cliW - 20, h: cliH - 44 });
+    this.colliders.push({ x: cliX + 10, y: cliY + 58, w: cliW - 20, h: cliH - 62 });
     this.doors.push({
       id: 'door-clinic',
       targetMap: 'interior_clinic',
@@ -2089,7 +2088,7 @@ export class GameMap {
       h: petShopH,
       sortY: petShopY + petShopH - 4,
     });
-    this.colliders.push({ x: petShopX + 10, y: petShopY + 40, w: petShopW - 20, h: petShopH - 44 });
+    this.colliders.push({ x: petShopX + 10, y: petShopY + 58, w: petShopW - 20, h: petShopH - 62 });
     this.doors.push({
       id: 'door-pet-shop',
       targetMap: 'interior_petshop',
@@ -2155,8 +2154,8 @@ export class GameMap {
       { col: 18, row: 10 },
       { col: 11, row: 14 },
       { col: 18, row: 14 },
-      { col: 14, row: 23 },
-      { col: 16, row: 23 },
+      { col: 12, row: 23 },
+      { col: 17, row: 23 },
       { col: 33, row: 19 },
     ];
     sqVases.forEach((v, i) => this.addFlowerVase(v.col * T, v.row * T, i, true));
@@ -2176,7 +2175,7 @@ export class GameMap {
       h: engH,
       sortY: engY + engH - 4,
     });
-    this.colliders.push({ x: engX + 10, y: engY + 40, w: engW - 20, h: engH - 44 });
+    this.colliders.push({ x: engX + 10, y: engY + 58, w: engW - 20, h: engH - 62 });
     this.doors.push({
       id: 'door-engineer-workshop',
       targetMap: 'interior_engineer',
@@ -2215,11 +2214,11 @@ export class GameMap {
       }
     );
 
-    // Park benches in the southern promenade (clear of Clinic, Arcade, Engineer Workshop & Salon facades)
+    // Park benches in open southern promenade pockets (strictly clear of houses, pergolas & roads!)
     for (const [bIdx, b] of [
-      { col: 7, row: 27 },
-      { col: 22, row: 27 },
-      { col: 29, row: 27 },
+      { col: 3, row: 24 },
+      { col: 31, row: 24 },
+      { col: 34, row: 28 },
     ].entries()) {
       const bx = b.col * T;
       const by = b.row * T;
@@ -2322,7 +2321,7 @@ export class GameMap {
       h: fernH,
       sortY: fernY + fernH - 4,
     });
-    this.colliders.push({ x: fernX + 10, y: fernY + 42, w: fernW - 20, h: fernH - 46 });
+    this.colliders.push({ x: fernX + 10, y: fernY + 58, w: fernW - 20, h: fernH - 62 });
     this.doors.push({
       id: 'door-casa-fernandes',
       targetMap: 'interior_casa_fernandes',
@@ -2357,7 +2356,7 @@ export class GameMap {
       h: vascH,
       sortY: vascY + vascH - 4,
     });
-    this.colliders.push({ x: vascX + 10, y: vascY + 42, w: vascW - 20, h: vascH - 46 });
+    this.colliders.push({ x: vascX + 10, y: vascY + 58, w: vascW - 20, h: vascH - 62 });
     this.doors.push({
       id: 'door-casa-vasconcelos',
       targetMap: 'interior_casa_vasconcelos',
@@ -2405,9 +2404,9 @@ export class GameMap {
     // Exact stone-basin base collider so player can pass behind the upper rim cleanly
     this.colliders.push({ x: fntX + 14, y: fntY + 38, w: 56, h: 28 });
 
-    // 2) Retaining Walls with Stone Stairs (muro_arrimo_escada.png) along northern urban terraces
+    // 2) Retaining Walls with Stone Stairs (muro_arrimo_escada.png) along northern urban terraces (strictly clear of Church Ave cols 11..14)
     for (const [idx, rw] of [
-      { col: 10, row: 2 },
+      { col: 8.2, row: 2 },
       { col: 17, row: 2 },
       { col: 30, row: 3 },
     ].entries()) {
@@ -2425,12 +2424,12 @@ export class GameMap {
       this.colliders.push({ x: x + 6, y: y + 22, w: 64, h: 18 });
     }
 
-    // 3) Trimmed Living Hedges (cerca_viva_sebe.png) framing civic yards & park corners
+    // 3) Trimmed Living Hedges (cerca_viva_sebe.png) framing civic yards & park corners (clear of Beach Ave cols 13..16)
     for (const [idx, hg] of [
       { col: 11, row: 9 },
       { col: 17, row: 9 },
       { col: 2, row: 18 },
-      { col: 13, row: 27 },
+      { col: 17.5, row: 27 },
       { col: 27, row: 18 },
     ].entries()) {
       const x = hg.col * T;
@@ -2737,18 +2736,18 @@ export class GameMap {
       }
     );
 
-    // Continuous civic stone walls, living hedges & fences sealing all non-exit Square borders
-    this.sealBorderVisuals('horizontal', 1.65 * T, 1.5, 41.2, 'civic', [[10.6, 13.3]], 'sq-n');
-    this.sealBorderVisuals('vertical', 1.05 * T, 2.4, 30.6, 'civic', [[9.4, 12.6]], 'sq-w');
+    // Continuous civic stone walls, living hedges & fences sealing all non-exit Square borders (strictly aligned to exit gaps!)
+    this.sealBorderVisuals('horizontal', 1.65 * T, 0.8, 41.2, 'civic', [[10.5, 15.1]], 'sq-n');
+    this.sealBorderVisuals('vertical', 1.05 * T, 1.8, 30.8, 'civic', [[9.4, 12.6]], 'sq-w');
     this.sealBorderVisuals(
       'horizontal',
       30.75 * T,
-      1.8,
+      0.8,
       41.2,
       'civic',
       [
-        [13.6, 16.3],
-        [35.6, 39.2],
+        [12.6, 17.2],
+        [35.5, 39.2],
       ],
       'sq-s'
     );
@@ -4886,9 +4885,11 @@ export class GameMap {
       { x: 39 * T + 2, y: 0, w: this.width - (39 * T + 2), h: 2 * T + 10 },
       // West border tightly aligned with visual treeline
       { x: 0, y: 0, w: 1 * T + 22, h: this.height },
-      // East border flanking Graveyard road (rows 11..13) & enclosing eastern spring naturally
+      // East border flanking Graveyard road (rows 11..13) & capping eastern bridge end cleanly at col 46.6
       { x: 45 * T + 12, y: 0, w: 3 * T, h: 11 * T - 2 },
-      { x: 45 * T + 12, y: 14 * T + 2, w: 3 * T, h: this.height - (14 * T + 2) },
+      { x: 45 * T + 12, y: 14 * T + 2, w: 3 * T, h: 10 * T - 2 },
+      { x: 46 * T + 20, y: 24 * T, w: 2 * T, h: 2 * T },
+      { x: 45 * T + 12, y: 26 * T, w: 3 * T, h: this.height - 26 * T },
       // South border flanking Central Square avenue (cols 13..16)
       { x: 0, y: 31 * T + 8, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 31 * T + 8, w: this.width, h: 3 * T },
@@ -4916,7 +4917,7 @@ export class GameMap {
       h: chapH,
       sortY: chapY + chapH - 4,
     });
-    this.colliders.push({ x: chapX + 8, y: chapY + 42, w: chapW - 16, h: chapH - 46 });
+    this.colliders.push({ x: chapX + 10, y: chapY + 66, w: chapW - 20, h: chapH - 70 });
     // Interactive front door into Igreja de Cinzaverde
     this.doors.push({
       id: 'door-church',
@@ -4975,7 +4976,7 @@ export class GameMap {
       h: musH,
       sortY: musY + musH - 4,
     });
-    this.colliders.push({ x: musX + 10, y: musY + 46, w: musW - 20, h: musH - 50 });
+    this.colliders.push({ x: musX + 10, y: musY + 72, w: musW - 20, h: musH - 76 });
     this.doors.push({
       id: 'door-museum',
       targetMap: 'interior_museum',
@@ -5122,24 +5123,45 @@ export class GameMap {
       this.addTree(c * T, 31 * T + 8, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
       if (c % 4 === 0) this.addDenseBush(c * T + 6, 30 * T + 14, c % 2, false);
     }
-    // Peaceful eastern river-overlook stone bench across the wooden bridge
+    // Peaceful river-overlook stone bench on the dry western bank beside the wooden bridge
     this.props.push({
       id: 'stone-bench-river-overlook',
       kind: 'stone-bench',
-      x: 43 * T - 6,
+      x: 39 * T + 10,
       y: 23 * T,
       w: 52,
       h: 24,
       sortY: 23 * T + 20,
     });
-    this.colliders.push({ x: 43 * T - 2, y: 23 * T + 10, w: 44, h: 10 });
+    this.colliders.push({ x: 39 * T + 14, y: 23 * T + 10, w: 44, h: 10 });
+    // Visible wooden end-rail fencing capping the far east end of the river bridge (col 46.6, rows 24..25)
+    this.props.push(
+      {
+        id: 'ch-bridge-end-rail-n',
+        kind: 'urban-wood-fence',
+        x: 46 * T + 14,
+        y: 23 * T + 26,
+        w: 36,
+        h: 32,
+        sortY: 24 * T + 24,
+      },
+      {
+        id: 'ch-bridge-end-rail-s',
+        kind: 'urban-wood-fence',
+        x: 46 * T + 14,
+        y: 24 * T + 24,
+        w: 36,
+        h: 32,
+        sortY: 25 * T + 22,
+      }
+    );
     // Riverbank ornamental stones & reeds framing the stream entry/bend
     this.addMountainRock(43 * T + 10, 14 * T + 26, 1, false);
     this.addDenseBush(37 * T + 8, 16 * T + 10, 0, false);
     this.addDenseBush(37 * T + 8, 26 * T + 16, 1, false);
-    // Serene garden trees inside expanded east & south lawns (kept safely away from the flowing river!)
+    // Serene garden trees inside expanded east & south lawns (clear of Museum facade & river!)
     for (const [tc, tr] of [
-      [28, 7],
+      [32, 7],
       [9, 27],
       [23, 28],
       [35, 28],
@@ -5163,7 +5185,7 @@ export class GameMap {
       h: alenH,
       sortY: alenY + alenH - 4,
     });
-    this.colliders.push({ x: alenX + 10, y: alenY + 42, w: alenW - 20, h: alenH - 46 });
+    this.colliders.push({ x: alenX + 10, y: alenY + 58, w: alenW - 20, h: alenH - 62 });
     this.doors.push({
       id: 'door-casa-alencar',
       targetMap: 'interior_casa_alencar',
@@ -5198,7 +5220,7 @@ export class GameMap {
       h: ferrH,
       sortY: ferrY + ferrH - 4,
     });
-    this.colliders.push({ x: ferrX + 10, y: ferrY + 42, w: ferrW - 20, h: ferrH - 46 });
+    this.colliders.push({ x: ferrX + 10, y: ferrY + 58, w: ferrW - 20, h: ferrH - 62 });
     this.doors.push({
       id: 'door-casa-ferraz',
       targetMap: 'interior_casa_ferraz',
@@ -5301,8 +5323,26 @@ export class GameMap {
       'ch-n'
     );
     this.sealBorderVisuals('vertical', 1.55 * T, 2.4, 30.8, 'civic', [], 'ch-w');
-    this.sealBorderVisuals('vertical', 44.8 * T, 2.4, 30.8, 'civic', [[10.5, 14.3]], 'ch-e');
-    this.sealBorderVisuals('horizontal', 30.85 * T, 2.0, 44.8, 'civic', [[12.6, 17.3]], 'ch-s');
+    // Only seal dry eastern land north of the river spring (never stamp fences/hedges inside water or across the bridge!)
+    this.sealBorderVisuals('vertical', 44.8 * T, 2.4, 15.6, 'civic', [[10.5, 14.3]], 'ch-e');
+    // Organic mossy boulder & fern spring-head framing the river source (cols 41..46, rows 15..17) so water never starts flat in grass
+    this.addMountainRock(41 * T + 6, 15 * T + 6, 0, false);
+    this.addMountainRock(43 * T + 4, 15 * T + 2, 1, false);
+    this.addMountainRock(45 * T + 4, 15 * T + 8, 2, false);
+    this.addDenseBush(40 * T + 12, 16 * T + 4, 0, false);
+    this.addDenseBush(46 * T + 4, 16 * T + 8, 1, false);
+    this.sealBorderVisuals(
+      'horizontal',
+      30.85 * T,
+      2.0,
+      44.8,
+      'civic',
+      [
+        [12.6, 17.3],
+        [41.0, 46.5],
+      ],
+      'ch-s'
+    );
 
     this.populateChurchAnimals();
     this.populateChurchCitizens();
@@ -5425,7 +5465,7 @@ export class GameMap {
       h: nogH,
       sortY: nogY + nogH - 4,
     });
-    this.colliders.push({ x: nogX + 10, y: nogY + 42, w: nogW - 20, h: nogH - 46 });
+    this.colliders.push({ x: nogX + 10, y: nogY + 58, w: nogW - 20, h: nogH - 62 });
     this.doors.push({
       id: 'door-casa-nogueira',
       targetMap: 'interior_casa_nogueira',
@@ -5654,7 +5694,7 @@ export class GameMap {
       h: 72,
       sortY: shY + 64,
     });
-    this.colliders.push({ x: shX + 6, y: shY + 26, w: 100, h: 38 });
+    this.colliders.push({ x: shX + 6, y: shY + 34, w: 100, h: 30 });
     this.doors.push({
       id: 'door-beach',
       targetMap: 'interior_beach',
@@ -5756,7 +5796,7 @@ export class GameMap {
       h: morH,
       sortY: morY + morH - 4,
     });
-    this.colliders.push({ x: morX + 10, y: morY + 42, w: morW - 20, h: morH - 46 });
+    this.colliders.push({ x: morX + 10, y: morY + 58, w: morW - 20, h: morH - 62 });
     this.doors.push({
       id: 'door-casa-moreira',
       targetMap: 'interior_casa_moreira',
@@ -5944,7 +5984,7 @@ export class GameMap {
       h: 76,
       sortY: gTreeY + 62,
     });
-    this.colliders.push({ x: gTreeX + 16, y: gTreeY + 38, w: 32, h: 22 });
+    this.colliders.push({ x: gTreeX + 18, y: gTreeY + 44, w: 28, h: 16 });
     this.lights.push({
       x: gTreeX + 32,
       y: gTreeY + 48,
@@ -6000,7 +6040,7 @@ export class GameMap {
       h: 92,
       sortY: silasY + 86,
     });
-    this.colliders.push({ x: silasX + 8, y: silasY + 34, w: 96, h: 52 });
+    this.colliders.push({ x: silasX + 8, y: silasY + 46, w: 96, h: 40 });
     this.lights.push({
       x: silasX + 56,
       y: silasY + 64,
@@ -6072,6 +6112,7 @@ export class GameMap {
     }
 
     // Continuous woodland rocks, bushes & pines sealing all non-exit Whispering Woods borders
+    // (narrow skip behind Silas's roof so zero invisible wall gap exists flanking his cottage!)
     this.sealBorderVisuals(
       'horizontal',
       2.35 * T,
@@ -6080,13 +6121,18 @@ export class GameMap {
       'rural',
       [
         [12.4, 17.4],
-        [19.5, 25.0],
+        [20.4, 23.6],
       ],
       'woods-n'
     );
     this.sealBorderVisuals('vertical', 1.65 * T, 3.0, 30.6, 'rural', [[13.5, 17.3]], 'woods-w');
     this.sealBorderVisuals('vertical', 45.0 * T, 2.6, 30.6, 'rural', [], 'woods-e');
     this.sealBorderVisuals('horizontal', 30.75 * T, 2.0, 39.6, 'rural', [[12.6, 17.3]], 'woods-s');
+    // Natural rocky cliff & pine framing at the north & south mouths of the East River (cols 39..45)
+    this.addMountainRock(39 * T + 4, 1 * T + 6, 0, false);
+    this.addMountainRock(44 * T + 14, 1 * T + 8, 2, false);
+    this.addMountainRock(39 * T + 4, 31 * T + 2, 1, false);
+    this.addMountainRock(44 * T + 14, 31 * T + 4, 0, false);
 
     // Spawn daily forageable nodes & wildlife (Woodland Rabbits + Mist Deer)
     this.respawnWoodsForage();
@@ -6094,21 +6140,30 @@ export class GameMap {
   }
 
   /**
-   * Stage 11B-3: Cemitério Antigo & Cripta de Alistair ("Ancient Graveyard") — 30x20 tiles
-   * Accessible east from Church Square. Features Alistair's Crypt north + 6 weathered tombstones
-   * restorable with 1 Stone + 1 Harvestable Flower for Faith/Benefactor, Wisdom & Civic Seals.
+   * Stage 11B-3 / Item 6: Cemitério Antigo & Cripta de Alistair ("Ancient Graveyard") — 30x20 tiles
+   * Cozy-gothic sanctuary accessible east from Church Square:
+   * - Unbroken continuous stone avenue from West iron archway straight to Alistair's Crypt + branch walkways
+   * - Low wrought-iron perimeter fence & mossy stone wall (zero invisible walls)
+   * - 8 varied weathered tombstones in tidy rows (read bilingual epitaphs + restorable for rewards)
+   * - Gnarled corner trees, flickering iron lanterns, flying crows, night flowers & ancient bone relics
    */
   private buildGraveyard(): void {
     const T = this.tileSize;
     this.initBlankGrid(TileType.DarkForestFloor);
 
-    // Mossy stone paths across the solemn graveyard
-    this.fillRectTiles(0, 9, 15, 3, TileType.Cobblestone);
+    // Solemn wild-grass burial lawns flanking the central stone avenue
+    this.fillRectTiles(4, 5, 22, 11, TileType.GrassWild);
+    // Unbroken continuous cobblestone main avenue from West Gate (cols 0..16, rows 9..11)
+    this.fillRectTiles(0, 9, 17, 3, TileType.Cobblestone);
+    // Unbroken central cobblestone promenade leading North straight into Alistair's Crypt (cols 13..16, rows 6..16)
     this.fillRectTiles(13, 6, 4, 11, TileType.Cobblestone);
-    this.fillRectTiles(6, 10, 18, 6, TileType.GrassWild);
-    this.fillRectTiles(13, 9, 4, 3, TileType.Cobblestone);
+    // Tidy lateral stone walkway spurs serving North & South tombstone rows (keeping all burial rows legible & navigable)
+    this.fillRectTiles(5, 8, 20, 1, TileType.Cobblestone);
+    this.fillRectTiles(5, 14, 20, 1, TileType.Cobblestone);
+    // Cobblestone terrace directly beneath Alistair's Crypt entrance
+    this.fillRectTiles(12, 5, 6, 2, TileType.Cobblestone);
 
-    // Perimeter colliders leaving West exit (rows 9..11) open back to Church Square
+    // Perimeter colliders aligned 1:1 with the wrought-iron perimeter fence & mossy stone wall (leaving West gate rows 9..11 open)
     this.colliders.push(
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
@@ -6122,7 +6177,69 @@ export class GameMap {
     );
     this.westExitZone = { x: 0, y: 9 * T - 4, w: 26, h: 3 * T + 8 };
 
-    // Alistair's Crypt (cripta_alistair.png) — North Center
+    // Ornate open wrought-iron archway gate welcoming visitors at West Entrance (col 2, rows 9..11)
+    this.props.push({
+      id: 'graveyard-west-iron-gate',
+      kind: 'graveyard-iron-gate',
+      x: 2 * T - 6,
+      y: 8 * T + 12,
+      w: 24,
+      h: 3 * T + 22,
+      sortY: 12 * T + 4,
+    });
+
+    // Low wrought-iron fence & stone-plinth perimeter lining North, South, East & West boundaries
+    for (let c = 2; c <= 26; c += 2) {
+      if (c >= 11 && c <= 17) continue; // Alistair's Crypt occupies North Center
+      this.props.push({
+        id: `grave-fence-n-${c}`,
+        kind: 'graveyard-iron-fence',
+        x: c * T,
+        y: 2 * T - 10,
+        w: 2 * T,
+        h: 26,
+        sortY: 2 * T + 12,
+        variant: 0, // horizontal
+      });
+    }
+    for (let c = 2; c <= 26; c += 2) {
+      this.props.push({
+        id: `grave-fence-s-${c}`,
+        kind: 'graveyard-iron-fence',
+        x: c * T,
+        y: 17 * T - 4,
+        w: 2 * T,
+        h: 26,
+        sortY: 17 * T + 16,
+        variant: 0, // horizontal
+      });
+    }
+    for (let r = 3; r <= 16; r += 2) {
+      this.props.push({
+        id: `grave-fence-e-${r}`,
+        kind: 'graveyard-iron-fence',
+        x: 27 * T + 2,
+        y: r * T,
+        w: 18,
+        h: 2 * T,
+        sortY: (r + 2) * T - 4,
+        variant: 1, // vertical
+      });
+      if (r < 8 || r > 11) {
+        this.props.push({
+          id: `grave-fence-w-${r}`,
+          kind: 'graveyard-iron-fence',
+          x: 2 * T - 10,
+          y: r * T,
+          w: 18,
+          h: 2 * T,
+          sortY: (r + 2) * T - 4,
+          variant: 1, // vertical
+        });
+      }
+    }
+
+    // Alistair's Crypt (cripta_alistair.png) — North Center Hero Landmark with atmospheric lighting
     const cryptX = 12 * T;
     const cryptY = 2 * T + 2;
     const cryptW = 6 * T;
@@ -6136,29 +6253,52 @@ export class GameMap {
       h: cryptH,
       sortY: cryptY + cryptH - 4,
     });
-    this.colliders.push({ x: cryptX + 12, y: cryptY + 46, w: cryptW - 24, h: cryptH - 52 });
-    this.cryptZone = { x: cryptX + cryptW * 0.5, y: cryptY + cryptH + 10, radius: 64 };
-    this.lights.push({
-      x: cryptX + cryptW * 0.5,
-      y: cryptY + cryptH - 16,
-      radius: 108,
-      color: 'rune',
-      intensity: 0.68,
-      flickerSpeed: 2.0,
-      phase: 0.5,
-    });
+    this.colliders.push({ x: cryptX + 12, y: cryptY + 64, w: cryptW - 24, h: cryptH - 70 });
+    this.cryptZone = { x: cryptX + cryptW * 0.5, y: cryptY + cryptH + 10, radius: 66 };
+    this.lights.push(
+      {
+        x: cryptX + cryptW * 0.5,
+        y: cryptY + cryptH - 14,
+        radius: 132,
+        color: 'rune',
+        intensity: 0.78,
+        flickerSpeed: 1.9,
+        phase: 0.5,
+      },
+      {
+        x: cryptX + 26,
+        y: cryptY + cryptH - 18,
+        radius: 76,
+        color: 'lamp',
+        intensity: 0.54,
+        flickerSpeed: 3.1,
+        phase: 1.4,
+      },
+      {
+        x: cryptX + cryptW - 26,
+        y: cryptY + cryptH - 18,
+        radius: 76,
+        color: 'lamp',
+        intensity: 0.54,
+        flickerSpeed: 2.9,
+        phase: 2.6,
+      }
+    );
 
-    // 6 Weathered Tombstones (lapide_quebrada.png) — Restorable with 1 Stone + 1 Flower!
-    const tombCoords: Array<[string, number, number]> = [
-      ['tomb_1', 6, 7],
-      ['tomb_2', 9, 7],
-      ['tomb_3', 20, 7],
-      ['tomb_4', 23, 7],
-      ['tomb_5', 8, 13],
-      ['tomb_6', 21, 13],
+    // 8 Varied Weathered Tombstones in Two Tidy Rows (read bilingual epitaphs + restorable with 1 Stone + 1 Flower!)
+    // Carefully positioned to keep all 4 Graveyard Card pickup tiles ((9,10), (18,8), (14,15), (22,14)) 100% clear!
+    const tombCoords: Array<[string, number, number, number]> = [
+      ['tomb_1', 6, 6, 0],
+      ['tomb_2', 9, 6, 1],
+      ['tomb_3', 20, 6, 2],
+      ['tomb_4', 23, 6, 3],
+      ['tomb_5', 6, 12, 3],
+      ['tomb_6', 9, 12, 0],
+      ['tomb_7', 20, 12, 1],
+      ['tomb_8', 23, 12, 2],
     ];
     this.tombstoneZones = [];
-    for (const [id, col, row] of tombCoords) {
+    for (const [id, col, row, variant] of tombCoords) {
       const tx = col * T;
       const ty = row * T;
       const prop: WorldProp = {
@@ -6169,6 +6309,7 @@ export class GameMap {
         w: 44,
         h: 48,
         sortY: ty + 42,
+        variant,
         restored: false,
       };
       this.props.push(prop);
@@ -6177,30 +6318,55 @@ export class GameMap {
         id,
         x: tx + 22,
         y: ty + 38,
-        radius: 50,
+        radius: 52,
         propRef: prop,
       });
     }
 
-    // Iron lamps & framing cypress/pines
-    this.addIronLamp(11, 8, 0);
-    this.addIronLamp(18, 8, 1);
-    this.addIronLamp(11, 14, 2);
-    this.addIronLamp(18, 14, 3);
+    // 4 Gnarled Gothic Corner Trees (grounded base contact shadows, tucked out of walkways)
+    const gnarledSpots: Array<[number, number]> = [
+      [3 * T + 6, 3 * T + 2],
+      [24 * T + 10, 3 * T + 2],
+      [3 * T + 6, 14 * T + 18],
+      [24 * T + 10, 14 * T + 18],
+    ];
+    gnarledSpots.forEach(([gx, gy], idx) => {
+      this.props.push({
+        id: `graveyard-gnarled-${idx}`,
+        kind: 'gnarled-tree',
+        x: gx,
+        y: gy,
+        w: 62,
+        h: 74,
+        sortY: gy + 60,
+        variant: idx % 2,
+      });
+      this.colliders.push({ x: gx + 18, y: gy + 44, w: 26, h: 16 });
+    });
+
+    // Flickering Wrought-Iron Lanterns lining the West Gate, Alistair's Crypt & South Promenade
+    this.addIronLamp(3, 8, 0);
+    this.addIronLamp(3, 12, 1);
+    this.addIronLamp(11, 7, 2);
+    this.addIronLamp(18, 7, 3);
+    this.addIronLamp(11, 13, 4);
+    this.addIronLamp(18, 13, 5);
+
+    // Outer cypress/pine backdrop behind the wrought-iron perimeter fence
     for (let c = 1; c < this.cols - 1; c += 3) {
       if (c >= 11 && c <= 19) continue;
-      this.addTree(c * T, 1 * T + 4, c % 3, false, 'pine');
-      this.addTree(c * T, 17 * T + 6, (c + 1) % 3, false, 'pine');
+      this.addTree(c * T, 0 * T + 16, c % 3, false, 'cypress');
+      this.addTree(c * T, 17 * T + 12, (c + 1) % 3, false, 'pine');
     }
     for (let r = 3; r <= 16; r += 3) {
-      this.addTree(27 * T + 6, r * T, r % 3, false, 'pine');
-      if (r < 8 || r > 12) this.addTree(0 * T + 6, r * T, r % 3, false, 'pine');
+      this.addTree(27 * T + 18, r * T, r % 3, false, 'cypress');
+      if (r < 8 || r > 12) this.addTree(0 * T + 2, r * T, r % 3, false, 'cypress');
     }
-    // Continuous stone walls, hedges & cypresses sealing all non-exit Graveyard borders
-    this.sealBorderVisuals('horizontal', 1.65 * T, 1.8, 27.0, 'civic', [[11.6, 18.4]], 'grave-n');
-    this.sealBorderVisuals('vertical', 1.25 * T, 2.4, 16.8, 'civic', [[8.5, 12.3]], 'grave-w');
-    this.sealBorderVisuals('vertical', 26.8 * T, 2.4, 16.8, 'civic', [], 'grave-e');
-    this.sealBorderVisuals('horizontal', 16.85 * T, 1.8, 27.0, 'civic', [], 'grave-s');
+
+    // Populate Graveyard atmospheric flying crows, discreet night flowers & ancient bone relics
+    this.populateGraveyardAnimals();
+    this.respawnDailyFlowers();
+    this.respawnGraveyardForage();
   }
 
   public syncRestoredTombstones(restoredIds: Set<string>): void {
@@ -6246,27 +6412,27 @@ export class GameMap {
       // South cliff & fence flanking south exit road (cols 13.6..17.6 open)
       { x: 0, y: 18.6 * T, w: 13.6 * T, h: 1.6 * T },
       { x: 17.6 * T, y: 18.6 * T, w: 12.4 * T, h: 1.6 * T },
-      // Painted Quarry Props — solid collision so player never walks through carts/crates/barrels!
+      // Painted Quarry Props — tightened to physical base footprints so player walks closely behind props without invisible air!
       // Stacked logs (left yard)
-      { x: 5.8 * T, y: 12.2 * T, w: 2.2 * T, h: 1.9 * T },
+      { x: 5.9 * T, y: 12.6 * T, w: 2.0 * T, h: 1.4 * T },
       // Wooden tool rack (left-center)
-      { x: 7.9 * T, y: 11.4 * T, w: 2.4 * T, h: 1.9 * T },
+      { x: 8.0 * T, y: 11.9 * T, w: 2.2 * T, h: 1.3 * T },
       // Carved stone blocks (center)
-      { x: 11.4 * T, y: 11.4 * T, w: 2.4 * T, h: 1.9 * T },
-      { x: 13.4 * T, y: 9.2 * T, w: 2.0 * T, h: 2.1 * T },
+      { x: 11.5 * T, y: 11.9 * T, w: 2.2 * T, h: 1.3 * T },
+      { x: 13.5 * T, y: 9.7 * T, w: 1.8 * T, h: 1.5 * T },
       // Workbench & supply crate left of mine entrance
-      { x: 18.0 * T, y: 9.0 * T, w: 3.3 * T, h: 1.8 * T },
+      { x: 18.1 * T, y: 9.5 * T, w: 3.1 * T, h: 1.2 * T },
       // Barrel, crate & wheelbarrow right of mine entrance
-      { x: 23.6 * T, y: 9.2 * T, w: 2.6 * T, h: 2.0 * T },
+      { x: 23.7 * T, y: 9.7 * T, w: 2.4 * T, h: 1.4 * T },
       // Bottom-left double wooden minecarts
-      { x: 10.8 * T, y: 14.7 * T, w: 3.1 * T, h: 1.7 * T },
+      { x: 10.9 * T, y: 15.1 * T, w: 2.9 * T, h: 1.2 * T },
       // Right iron minecart sitting on rails
-      { x: 24.0 * T, y: 12.1 * T, w: 1.9 * T, h: 1.5 * T },
+      { x: 24.1 * T, y: 12.5 * T, w: 1.7 * T, h: 1.0 * T },
       // Right oak barrel & lower-right wheelbarrow
-      { x: 25.8 * T, y: 14.0 * T, w: 1.4 * T, h: 1.6 * T },
-      { x: 24.6 * T, y: 15.8 * T, w: 1.9 * T, h: 1.6 * T },
+      { x: 25.8 * T, y: 14.4 * T, w: 1.3 * T, h: 1.1 * T },
+      { x: 24.7 * T, y: 16.2 * T, w: 1.7 * T, h: 1.1 * T },
       // Bottom-left wooden wheelbarrow near south road
-      { x: 11.5 * T, y: 17.4 * T, w: 2.0 * T, h: 1.6 * T }
+      { x: 11.6 * T, y: 17.7 * T, w: 1.8 * T, h: 1.1 * T }
     );
     this.southExitZone = { x: 13.5 * T, y: this.height - 26, w: 4.2 * T, h: 26 };
 
@@ -6308,7 +6474,7 @@ export class GameMap {
 
   public respawnQuarryRocks(): void {
     if (this.id !== 'quarry') return;
-    // Clear previously spawned quarry rocks & their colliders
+    // Clear previously spawned quarry rocks, their colliders, and depleted rubble patches
     for (const p of this.props) {
       if (p.id.startsWith('quarry-ore-') && p.colliderRef) {
         const idx = this.colliders.indexOf(p.colliderRef);
@@ -6316,40 +6482,101 @@ export class GameMap {
       }
     }
     this.props = this.props.filter((p) => !p.id.startsWith('quarry-ore-'));
+    this.quarryDepletedPatches = [];
 
     const T = this.tileSize;
-    // Every ore rock sits on open walkable Quarry floor (verified clear of cliffs, minecarts, crates, and mine mouth!)
-    const spots: Array<[number, number, 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble']> = [
-      [6, 15, 'stone'],
-      [8, 15, 'coal'],
-      [9, 14, 'copper'],
-      [7, 17, 'stone'],
-      [15, 13, 'iron'],
-      [17, 11, 'marble'],
-      [16, 14, 'copper'],
-      [18, 13, 'iron'],
-      [20, 12, 'marble'],
-      [22, 13, 'gold'],
-      [21, 15, 'coal'],
-      [19, 15, 'stone'],
-      [22, 16, 'marble'],
-      [15, 16, 'iron'],
+    let oreIdx = 0;
+
+    // 1) 8 hand-painted mineable boulders already visible on the walkable floor of cenario_pedreira_hd.jpg:
+    // aligned 1:1 with real solid colliders, golden pickaxe highlight, cracks, and rubble-patch clearing on break
+    // (ZERO visual duplication while intact, and they genuinely disappear into rubble when broken!)
+    const paintedFloorNodes: Array<{
+      col: number;
+      row: number;
+      w: number;
+      h: number;
+      oreKind: 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble';
+    }> = [
+      // Bright white marble block #1 (lower-right floor)
+      { col: 21.1, row: 14.9, w: 38, h: 36, oreKind: 'marble' },
+      // Bright white marble block #2 (south-central floor beside south rails)
+      { col: 16.65, row: 17.55, w: 36, h: 32, oreKind: 'marble' },
+      // Copper-vein boulder #1 (upper-center floor below workbench)
+      { col: 17.0, row: 10.9, w: 38, h: 34, oreKind: 'copper' },
+      // Copper-vein boulder #2 (center floor left of diagonal track bend)
+      { col: 14.15, row: 13.1, w: 38, h: 36, oreKind: 'copper' },
+      // Gold/amber ore boulder (southeast floor below gravel pile)
+      { col: 22.9, row: 16.2, w: 38, h: 34, oreKind: 'gold' },
+      // Black coal cluster #1 (south-central floor)
+      { col: 17.9, row: 15.8, w: 38, h: 34, oreKind: 'coal' },
+      // Black coal cluster #2 (southwest floor below horizontal rails)
+      { col: 9.3, row: 16.9, w: 38, h: 34, oreKind: 'coal' },
+      // Grey stone boulder (southeast of rail bend, left of white marble #1)
+      { col: 19.1, row: 14.1, w: 34, h: 32, oreKind: 'stone' },
     ];
-    spots.forEach(([col, row, oreKind], idx) => {
-      const x = col * T + 4;
-      const y = row * T + 6;
+    for (const node of paintedFloorNodes) {
+      const x = Math.round(node.col * T);
+      const y = Math.round(node.row * T);
+      const colRect: Rect = {
+        x: x + 5,
+        y: y + Math.round(node.h * 0.42),
+        w: node.w - 10,
+        h: Math.round(node.h * 0.46),
+      };
+      const maxHp =
+        node.oreKind === 'marble' ? 4 : node.oreKind === 'gold' || node.oreKind === 'iron' ? 3 : 2;
+      this.props.push({
+        id: `quarry-ore-${oreIdx}`,
+        kind: 'rock',
+        x,
+        y,
+        w: node.w,
+        h: node.h,
+        sortY: y + node.h - 4,
+        variant: oreIdx % 2,
+        breakable: true,
+        paintedBgRock: true,
+        oreKind: node.oreKind,
+        hp: maxHp,
+        maxHp,
+        shakeTimer: 0,
+        colliderRef: colRect,
+      });
+      this.colliders.push(colRect);
+      oreIdx += 1;
+    }
+
+    // 2) 6 freestanding ore nodes placed strictly on open, clear walkable quarry dirt pockets
+    // (verified clear of cliffs, rails, minecarts, gravel piles, workbench, crates, and painted boulders!)
+    const openFloorSpots: Array<[number, number, 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble']> = [
+      // Open dirt below tool rack & north of horizontal track
+      [8.4, 13.85, 'stone'],
+      // Open dirt between tool rack & carved stone cubes, north of double minecarts
+      [10.55, 13.7, 'iron'],
+      // Open stone yard between carved stone cubes & upper copper boulder
+      [15.45, 11.75, 'iron'],
+      // Open warm dirt directly below workbench & north of east-bound rail
+      [19.65, 11.65, 'marble'],
+      // Open eastern sandy pocket below eastern wheelbarrow & north of right minecart
+      [24.1, 11.25, 'gold'],
+      // Open southern dirt clearing between white marble #1 and coal #1
+      [20.35, 17.25, 'iron'],
+    ];
+    for (const [col, row, oreKind] of openFloorSpots) {
+      const x = Math.round(col * T);
+      const y = Math.round(row * T);
       const colRect: Rect = { x: x + 3, y: y + 6, w: 18, h: 10 };
       const maxHp =
         oreKind === 'marble' ? 4 : oreKind === 'gold' || oreKind === 'iron' ? 3 : 2;
       this.props.push({
-        id: `quarry-ore-${idx}`,
+        id: `quarry-ore-${oreIdx}`,
         kind: 'rock',
         x,
         y,
         w: 26,
         h: 20,
         sortY: y + 16,
-        variant: idx % 2,
+        variant: oreIdx % 2,
         breakable: true,
         oreKind,
         hp: maxHp,
@@ -6358,7 +6585,8 @@ export class GameMap {
         colliderRef: colRect,
       });
       this.colliders.push(colRect);
-    });
+      oreIdx += 1;
+    }
 
     this.populateQuarryAnimals();
   }
@@ -6372,9 +6600,10 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.Grass);
 
-    // Emerald-moss clearing, sparkling waterfall basin, and navigable eastern river outlet toward Whispering Woods
+    // Emerald-moss clearing, sparkling waterfall basin, and organically rounded eastern rocky cove
     this.fillRectTiles(8, 3, 14, 7, TileType.Water);
-    this.fillRectTiles(22, 6, 8, 4, TileType.Water);
+    this.fillRectTiles(22, 6, 4, 4, TileType.Water);
+    this.fillRectTiles(26, 7, 1, 2, TileType.Water);
     this.fillRectTiles(11, 10, 8, 2, TileType.Sand);
     this.fillRectTiles(19, 12, 11, 3, TileType.DirtTrail);
     this.fillRectTiles(8, 12, 12, 5, TileType.Grass);
@@ -6390,8 +6619,8 @@ export class GameMap {
       { x: 27 * T + 12, y: 0, w: 3 * T, h: 12 * T - 2 },
       { x: 27 * T + 12, y: 15 * T + 2, w: 3 * T, h: this.height - (15 * T + 2) },
       { x: 8 * T, y: 3 * T, w: 14 * T, h: 7 * T },
-      // Solid water collider over eastern river outlet so walking players never walk across water (boat sails freely!)
-      { x: 22 * T, y: 6 * T, w: 8 * T, h: 4 * T }
+      // Solid water collider over eastern rocky cove (enclosed cleanly by mossy boulders before east forest border)
+      { x: 22 * T, y: 6 * T, w: 5 * T, h: 4 * T }
     );
     this.eastExitZone = { x: this.width - 26, y: 12 * T - 4, w: 26, h: 3 * T + 8 };
 
@@ -6475,12 +6704,14 @@ export class GameMap {
       3.0,
       16.8,
       'rural',
-      [
-        [5.8, 10.2],
-        [11.5, 15.3],
-      ],
+      [[11.5, 15.3]],
       'wf-e'
     );
+    // Natural mossy boulders & dense ferns enclosing the eastern waterfall cove organically (zero straight river edge cutoff!)
+    this.addMountainRock(25 * T + 18, 5 * T + 8, 0, false);
+    this.addMountainRock(26 * T + 10, 6 * T + 18, 1, false);
+    this.addMountainRock(26 * T + 10, 8 * T + 10, 2, false);
+    this.addDenseBush(25 * T + 6, 9 * T + 12, 0, false);
     this.sealBorderVisuals('horizontal', 16.85 * T, 2.4, 27.0, 'rural', [], 'wf-s');
 
     this.populateWaterfallAnimals();
@@ -6531,7 +6762,7 @@ export class GameMap {
       h: 62,
       sortY: merY + 54,
     });
-    this.colliders.push({ x: merX + 6, y: merY + 26, w: 44, h: 24 });
+    this.colliders.push({ x: merX + 6, y: merY + 34, w: 44, h: 18 });
     this.shadowMerchantZone = { x: merX + 28, y: merY + 56, radius: 74 };
 
     // Secret Iron Pentagram Gate near the Shadow Merchant's stall (assets/props/portao_pentagrama.png)
@@ -6580,6 +6811,21 @@ export class GameMap {
     ];
     const targetCount = 5 + Math.floor(Math.random() * 3); // 5 to 7 scarce daily nodes
     this.forageNodes = pool.sort(() => Math.random() - 0.5).slice(0, targetCount);
+  }
+
+  public respawnGraveyardForage(): void {
+    if (this.id !== 'graveyard') return;
+    this.forageNodes = [];
+    const T = this.tileSize;
+    // Discreet ancient bone relics tucked beside side alcoves without blocking any stone walkway
+    const pool: ForageNode[] = [
+      { id: 'grave-relic-1', itemId: 'ancient_bone', x: 5 * T + 14, y: 7 * T + 16, collected: false },
+      { id: 'grave-relic-2', itemId: 'ancient_bone', x: 24 * T + 18, y: 7 * T + 16, collected: false },
+      { id: 'grave-relic-3', itemId: 'ancient_bone', x: 5 * T + 14, y: 13 * T + 14, collected: false },
+      { id: 'grave-relic-4', itemId: 'ancient_bone', x: 24 * T + 18, y: 13 * T + 14, collected: false },
+      { id: 'grave-relic-5', itemId: 'ancient_bone', x: 19 * T + 16, y: 16 * T + 8, collected: false },
+    ];
+    this.forageNodes = pool.sort(() => Math.random() - 0.5).slice(0, 3);
   }
 
   public getNearestForageNode(px: number, py: number): ForageNode | null {
@@ -6756,7 +7002,7 @@ export class GameMap {
         h: th,
         sortY: ty + th - 8,
       });
-      this.colliders.push({ x: tx + 12, y: ty + 20, w: tw - 24, h: th - 26 });
+      this.colliders.push({ x: tx + 14, y: ty + 32, w: tw - 28, h: th - 38 });
       this.catacombTombZones.push({
         id: td.id,
         x: tx + tw * 0.5,
@@ -7018,7 +7264,7 @@ export class GameMap {
         h: coopH,
         sortY: coopY + coopH - 4,
       });
-      addDynCol({ x: coopX + 10, y: coopY + 34, w: coopW - 20, h: coopH - 40 });
+      addDynCol({ x: coopX + 10, y: coopY + 50, w: coopW - 20, h: coopH - 56 });
       this.coopZone = { x: coopX + coopW * 0.5, y: coopY + coopH + 10, radius: 56 };
       if (coopOrder) {
         addOverlaySite('construction-site-coop', coopX + 4, coopY + 20, coopW - 8, coopH - 22, coopOrder);
@@ -7054,7 +7300,7 @@ export class GameMap {
         h: stabH,
         sortY: stabY + stabH - 4,
       });
-      addDynCol({ x: stabX + 12, y: stabY + 42, w: stabW - 24, h: stabH - 48 });
+      addDynCol({ x: stabX + 12, y: stabY + 58, w: stabW - 24, h: stabH - 64 });
       this.barnLivestockZone = { x: stabX + stabW * 0.5, y: stabY + stabH + 10, radius: 58 };
       if (barnOrder) {
         addOverlaySite('construction-site-barn', stabX + 6, stabY + 24, stabW - 12, stabH - 26, barnOrder);
@@ -7933,9 +8179,10 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.DarkForestFloor);
 
-    // Lush mossy swamp islands & trails
+    // Lush mossy swamp islands & continuous North DirtTrail aligned with Square's SE swamp trail (cols 36..38)
     this.fillRectTiles(11, 2, 34, 29, TileType.GrassWild);
     this.fillRectTiles(15, 0, 5, 16, TileType.Grass);
+    this.fillRectTiles(16, 0, 3, 14, TileType.DirtTrail);
     this.fillRectTiles(20, 12, 16, 12, TileType.Grass);
 
     // Wide greenish-emerald navigable river along the western side (cols 4..10, rows 0..33)
@@ -7975,10 +8222,14 @@ export class GameMap {
       { x: 4 * T - 4, y: 14 * T + 28, w: 7 * T + 8, h: this.height - (14 * T + 28) },
       { x: 0, y: 0, w: 4 * T, h: 13 * T + 14 },
       { x: 0, y: 14 * T + 28, w: 4 * T, h: this.height - (14 * T + 28) },
-      // Marsh pool colliders (leaving wooden boardwalk cols 17..19 open!)
-      { x: 14 * T, y: 24 * T, w: 3 * T - 2, h: 5 * T },
-      { x: 20 * T + 2, y: 24 * T, w: 5 * T - 2, h: 5 * T },
-      { x: 36 * T, y: 22 * T, w: 8 * T, h: 8 * T }
+      // Marsh pool colliders matched strictly to organic water tile contours (zero dry-grass invisible corners!)
+      { x: 15 * T, y: 24 * T, w: 2 * T - 2, h: 5 * T },
+      { x: 14 * T, y: 25 * T, w: 1 * T, h: 3 * T },
+      { x: 20 * T + 2, y: 24 * T, w: 4 * T - 2, h: 5 * T },
+      { x: 24 * T, y: 25 * T, w: 1 * T, h: 3 * T },
+      { x: 37 * T, y: 22 * T, w: 6 * T, h: 8 * T },
+      { x: 36 * T, y: 23 * T, w: 8 * T, h: 6 * T },
+      { x: 38 * T, y: 21 * T + 4, w: 4 * T, h: 1 * T }
     );
 
     this.northExitZone = { x: 15 * T, y: 0, w: 5 * T, h: 28 };
@@ -8014,7 +8265,7 @@ export class GameMap {
       h: hutH,
       sortY: hutY + hutH - 12,
     });
-    this.colliders.push({ x: hutX + 18, y: hutY + 76, w: hutW - 36, h: hutH - 86 });
+    this.colliders.push({ x: hutX + 18, y: hutY + 96, w: hutW - 36, h: hutH - 106 });
     this.doors.push({
       id: 'door-witch',
       targetMap: 'interior_witch',
@@ -8064,10 +8315,24 @@ export class GameMap {
     for (let r = 3; r <= 29; r += 3) {
       this.addTree(45 * T + 6, r * T, r % 3, false, r % 2 === 0 ? 'cypress' : 'willow');
     }
-    // Continuous swamp cypresses, dense bushes & rocks sealing all non-exit Swamp borders
+    // Continuous swamp cypresses, dense bushes, rocks & wooden fences sealing all non-exit Swamp borders
+    // Including the western bank flanking the wooden Beach bridge approach (cols 0..3) so zero invisible walls exist!
     this.sealBorderVisuals('horizontal', 1.85 * T, 11.2, 44.8, 'rural', [[14.6, 20.3]], 'swamp-n');
     this.sealBorderVisuals('vertical', 44.6 * T, 2.4, 30.8, 'rural', [], 'swamp-e');
     this.sealBorderVisuals('horizontal', 30.75 * T, 11.2, 44.8, 'rural', [], 'swamp-s');
+    this.sealBorderVisuals('horizontal', 12.6 * T, 0.2, 3.2, 'rural', [], 'swamp-w-bridge-n');
+    this.sealBorderVisuals('horizontal', 15.1 * T, 0.2, 3.2, 'rural', [], 'swamp-w-bridge-s');
+    for (let r = 3; r <= 11; r += 3) {
+      this.addTree(1 * T, r * T, r % 3, false, r % 2 === 0 ? 'cypress' : 'willow');
+    }
+    for (let r = 17; r <= 29; r += 3) {
+      this.addTree(1 * T, r * T, (r + 1) % 3, false, r % 2 === 0 ? 'willow' : 'cypress');
+    }
+    // Natural rocky bank & cypress framing at northern & southern mouths of the Swamp western river (cols 3..11)
+    this.addMountainRock(3 * T + 6, 1 * T + 4, 0, false);
+    this.addMountainRock(11 * T + 2, 1 * T + 6, 2, false);
+    this.addMountainRock(3 * T + 6, 31 * T + 4, 1, false);
+    this.addMountainRock(11 * T + 2, 31 * T + 4, 0, false);
 
     // 8 Harvestable Swamp Mushrooms (cogumelo_pantano.png -> forage_swamp_mushroom)
     const mushSpots: Array<[number, number]> = [
@@ -8529,6 +8794,15 @@ export class GameMap {
           [22, 6], [32, 7], [40, 8], [16, 7], [27, 6], [36, 8],
         ],
         3
+      );
+    } else if (this.id === 'graveyard') {
+      // Discreet nocturnal blooms (Night Roses & Grey Lavender) tucked along quiet cemetery borders
+      const graveSpots: Array<[number, number]> = [
+        [4, 8], [25, 8], [4, 14], [25, 14], [11, 16], [18, 16], [10, 5], [19, 5],
+      ];
+      const shuffled = [...graveSpots].sort(() => Math.random() - 0.5).slice(0, 4);
+      this.flowerNodes = shuffled.map(([c, r], idx) =>
+        makeFlower(idx, idx < 3 ? 'flower_rosa_noturna' : 'flower_lavanda_cinza', c, r)
       );
     } else {
       this.flowerNodes = [];
@@ -9493,6 +9767,45 @@ export class GameMap {
     ];
   }
 
+  private populateGraveyardAnimals(): void {
+    const T = this.tileSize;
+    this.animals = [
+      this.createAnimal(
+        'animal-grave-crow-1',
+        'corvo',
+        'wildlife',
+        'animalCorvoSheet',
+        { 'pt-BR': 'Corvo da Cripta', en: 'Crypt Crow' },
+        9 * T,
+        5 * T,
+        { minX: 4 * T, maxX: 14 * T, minY: 4 * T, maxY: 13 * T },
+        { speed: 36, size: 32 }
+      ),
+      this.createAnimal(
+        'animal-grave-crow-2',
+        'corvo',
+        'wildlife',
+        'animalCorvoSheet',
+        { 'pt-BR': 'Corvo das Lápides', en: 'Graveyard Crow' },
+        21 * T,
+        7 * T,
+        { minX: 16 * T, maxX: 26 * T, minY: 4 * T, maxY: 14 * T },
+        { speed: 38, size: 32 }
+      ),
+      this.createAnimal(
+        'animal-grave-crow-3',
+        'corvo',
+        'wildlife',
+        'animalCorvoSheet',
+        { 'pt-BR': 'Corvo do Crepúsculo', en: 'Twilight Crow' },
+        15 * T,
+        15 * T,
+        { minX: 6 * T, maxX: 24 * T, minY: 10 * T, maxY: 16 * T },
+        { speed: 34, size: 30 }
+      ),
+    ];
+  }
+
   private collidesWithWorld(
     cx: number,
     cy: number,
@@ -9523,8 +9836,9 @@ export class GameMap {
     ]);
     for (const a of this.animals) {
       if (a.mountedHidden || a.hunted) continue;
-      // Wild & urban fauna take cover during rain, storm, or night (domestic farm pets/livestock remain)
-      a.shelteredHidden = shelterWildlife && a.role === 'wildlife';
+      // Wild & urban fauna take cover during rain, storm, or night (domestic livestock & nocturnal Graveyard crows remain active)
+      const isNocturnalGraveCrow = this.id === 'graveyard' && a.species === 'corvo';
+      a.shelteredHidden = shelterWildlife && a.role === 'wildlife' && !isNocturnalGraveCrow;
       if (a.shelteredHidden) {
         a.isMoving = false;
         a.isFlying = false;
@@ -10038,53 +10352,35 @@ export class GameMap {
       if (p.kind !== 'rock' || !p.breakable) continue;
       const cx = p.x + p.w * 0.5;
       const cy = p.y + p.h * 0.5;
+      const sizePad = Math.max(0, (Math.max(p.w, p.h) - 26) * 0.45);
       const distToTarget = Math.hypot(tx - cx, ty - cy);
       const distToPlayer = Math.hypot(px - cx, py - cy);
-      if (distToTarget <= 54 && distToPlayer <= 92 && distToTarget < bestDist) {
+      if (
+        distToTarget <= 54 + sizePad &&
+        distToPlayer <= 92 + sizePad &&
+        distToTarget < bestDist
+      ) {
         best = p;
         bestDist = distToTarget;
       }
     }
     if (best) return best;
 
-    // Facing-hemisphere fallback so no reachable Quarry or Farm ore rock is ever missed
+    // Facing-hemisphere fallback so close-range quarry/marble/farm ore rocks are never missed
     if (explicitX === undefined && explicitY === undefined) {
       const fx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
       const fy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
       let nearest: WorldProp | null = null;
-      let nearestDist = 66;
+      let nearestDist = Infinity;
       for (const p of this.props) {
         if (p.kind !== 'rock' || !p.breakable) continue;
         const cx = p.x + p.w * 0.5;
         const cy = p.y + p.h * 0.5;
+        const sizePad = Math.max(0, (Math.max(p.w, p.h) - 26) * 0.45);
         const dx = cx - px;
         const dy = cy - py;
         const d = Math.hypot(dx, dy);
-        if (d > nearestDist) continue;
-        const dot = (dx * fx + dy * fy) / Math.max(1, d);
-        if (dot >= -0.25) {
-          nearest = p;
-          nearestDist = d;
-        }
-      }
-      return nearest;
-    }
-    if (best) return best;
-
-    // Facing-hemisphere fallback so close-range quarry/marble rocks can be struck from any angle
-    if (explicitX === undefined && explicitY === undefined) {
-      const fx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
-      const fy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
-      let nearest: WorldProp | null = null;
-      let nearestDist = 58;
-      for (const p of this.props) {
-        if (p.kind !== 'rock' || !p.breakable) continue;
-        const cx = p.x + p.w * 0.5;
-        const cy = p.y + p.h * 0.5;
-        const dx = cx - px;
-        const dy = cy - py;
-        const d = Math.hypot(dx, dy);
-        if (d > nearestDist) continue;
+        if (d > 68 + sizePad || d >= nearestDist) continue;
         const dot = (dx * fx + dy * fy) / Math.max(1, d);
         if (dot >= -0.25) {
           nearest = p;
@@ -10182,6 +10478,15 @@ export class GameMap {
   }
 
   public breakRockProp(prop: WorldProp): void {
+    if (prop.paintedBgRock && this.id === 'quarry') {
+      this.quarryDepletedPatches.push({
+        x: prop.x,
+        y: prop.y,
+        w: prop.w,
+        h: prop.h,
+        oreKind: prop.oreKind ?? 'stone',
+      });
+    }
     if (prop.colliderRef) {
       const cIdx = this.colliders.indexOf(prop.colliderRef);
       if (cIdx >= 0) this.colliders.splice(cIdx, 1);

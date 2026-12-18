@@ -829,6 +829,12 @@ export const ASSET_MANIFEST = {
     frameWidth: 192,
     frameHeight: 192,
   },
+  buildingCriptaAlistairHd: {
+    path: '/assets/buildings/cripta_alistair_hd.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
   buildingLapideQuebrada: {
     path: '/assets/buildings/lapide_quebrada.png',
     category: 'buildings',
@@ -1004,6 +1010,30 @@ export const ASSET_MANIFEST = {
     category: 'buildings',
     frameWidth: 256,
     frameHeight: 256,
+  },
+  propLapidesGoticasSheet: {
+    path: '/assets/props/lapides_goticas_sheet.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propPortaoCemiterioHd: {
+    path: '/assets/props/portao_cemiterio_hd.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  propCachoeiraSheet: {
+    path: '/assets/props/cachoeira_sheet.png',
+    category: 'nature',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  propBauTesouroSheet: {
+    path: '/assets/props/bau_tesouro_sheet.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
   },
   animalRaposaSheet: {
     path: '/assets/sprites/animals/raposa_sheet.png',
