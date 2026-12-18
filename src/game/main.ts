@@ -9269,7 +9269,14 @@ export class GameEngine {
     this.audio.playPickaxe(res.broken);
     this.grantSkillXp('mining', res.miningXp);
 
-    if (res.broken && res.dropItem) {
+    if (!res.broken) {
+      this.farming.spawnFloatingText(
+        res.x,
+        res.y - 16,
+        `-${res.damage} (${res.remainingHp}/${res.maxHp})`,
+        '#E8D8B0'
+      );
+    } else if (res.dropItem) {
       this.tryCollectItem(res.dropItem, res.dropQty, res.x, res.y, '#3FE0A0');
     }
 
@@ -10397,11 +10404,17 @@ export class GameEngine {
       this.audio.playPickaxe(nextHp <= 0);
 
       if (nextHp > 0) {
+        const hitTint =
+          rock.oreKind === 'marble'
+            ? '#F5EFE0'
+            : rock.oreKind === 'gold'
+            ? '#F5CC58'
+            : '#E8D8B0';
         this.farming.spawnFloatingText(
           rx,
           ry - 14,
           `-${Math.min(currentHp, rockDmg)} (${nextHp}/${baseMaxHp})`,
-          '#E8D8B0'
+          hitTint
         );
       } else {
         this.map.breakRockProp(rock);
@@ -10474,27 +10487,22 @@ export class GameEngine {
           : relicRoll < 0.72
           ? 'relic_sol_antigo'
           : 'ancient_relic';
-      const added = this.farming.addItemToInventory(relicId, 1);
       const name = ITEM_CATALOG[relicId].names[lang];
-      if (added) {
-        this.farming.spawnFloatingText(spot.x, spot.y - 18, `+1 ${name}`, '#D9B45B');
+      const collected = this.tryCollectItem(relicId, 1, spot.x, spot.y - 6, '#D9B45B');
+      if (collected) {
         this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +1 ${name}`, 'reward');
-      } else {
-        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
       }
     } else if (spot.lootKind === 'bait') {
-      const added = this.farming.addItemToInventory('bait_mist', 2);
       const name = ITEM_CATALOG.bait_mist.names[lang];
-      if (added) {
-        this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#3FE0A0');
+      const collected = this.tryCollectItem('bait_mist', 2, spot.x, spot.y - 6, '#3FE0A0');
+      if (collected) {
         this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
       }
     } else if (spot.lootKind === 'ore') {
       const oreId: ItemId = Math.random() < 0.6 ? 'copper_ore' : 'iron_ore';
-      const added = this.farming.addItemToInventory(oreId, 2);
       const name = ITEM_CATALOG[oreId].names[lang];
-      if (added) {
-        this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#E8A849');
+      const collected = this.tryCollectItem(oreId, 2, spot.x, spot.y - 6, '#E8A849');
+      if (collected) {
         this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
       }
     } else {

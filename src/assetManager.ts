@@ -993,6 +993,18 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  propPostePierHd: {
+    path: '/assets/props/poste_pier_hd.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propFarolCosteiroHd: {
+    path: '/assets/props/farol_costeiro_hd.png',
+    category: 'buildings',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
   animalRaposaSheet: {
     path: '/assets/sprites/animals/raposa_sheet.png',
     category: 'animals',

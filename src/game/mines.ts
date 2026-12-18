@@ -157,6 +157,9 @@ export interface RockStrikeOutcome {
   broken: boolean;
   x: number;
   y: number;
+  damage: number;
+  remainingHp: number;
+  maxHp: number;
   dropItem: ItemId | null;
   dropQty: number;
   revealedLadder: boolean;
@@ -1313,8 +1316,10 @@ export class MinesSystem {
       pickaxeLevel >= 6
         ? 99 // Picareta Obsidiana/Cristal da Bruma breaks any rock in 1 blow!
         : 1 + Math.floor(strength / 3) + Math.max(0, pickaxeLevel - 1);
-    rock.hp -= power;
+    const prevHp = rock.hp;
+    rock.hp = Math.max(0, rock.hp - power);
     rock.hitFlash = 0.2;
+    const appliedDamage = Math.max(1, prevHp - rock.hp);
 
     if (rock.hp > 0) {
       return {
@@ -1322,6 +1327,9 @@ export class MinesSystem {
         broken: false,
         x: rock.x,
         y: rock.y,
+        damage: appliedDamage,
+        remainingHp: rock.hp,
+        maxHp: rock.maxHp,
         dropItem: null,
         dropQty: 0,
         revealedLadder: false,
@@ -1339,6 +1347,9 @@ export class MinesSystem {
       broken: true,
       x: rock.x,
       y: rock.y,
+      damage: appliedDamage,
+      remainingHp: 0,
+      maxHp: rock.maxHp,
       dropItem: resolved.dropItem,
       dropQty: resolved.dropQty,
       revealedLadder: resolved.revealedLadder,
