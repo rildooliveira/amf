@@ -8502,20 +8502,37 @@ export class GameEngine {
       this.emitSnapshot(true);
       return true;
     }
-    // On the farm, only intercept heavy tools (Axe/Pickaxe) if a huntable animal is actually in strike range,
-    // so chopping trees / breaking rocks still works cleanly when no animal is nearby!
-    if (
-      this.currentMap === 'farm' &&
-      isHeavyTool &&
-      !this.map.animals.some(
+    // Heavy gathering tools (Axe/Pickaxe) NEVER hijack outdoor swings unless a hostile/huntable animal
+    // is actually in strike range AND no choppable tree/twig/breakable rock is targeted ahead!
+    if (isHeavyTool) {
+      const hasCloseHostile =
+        hasHostilesHere &&
+        this.map.hostiles.some(
+          (h) => Math.hypot(h.x - this.player.x, h.y - this.player.y) <= 76
+        );
+      const hasCloseAnimal = this.map.animals.some(
         (a) =>
           !a.hunted &&
           !a.mountedHidden &&
           a.role !== 'pet' &&
           Math.hypot(a.x - this.player.x, a.y - this.player.y) <= 72
-      )
-    ) {
-      return false;
+      );
+      if (!hasCloseHostile && !hasCloseAnimal) {
+        return false;
+      }
+      const hasGatherTarget =
+        (equipped.id === 'axe' &&
+          Boolean(
+            this.map.findTargetChoppableTree(this.player.x, this.player.y, this.player.facing) ||
+              this.map.findTargetFarmTwig(this.player.x, this.player.y, this.player.facing)
+          )) ||
+        (equipped.id === 'iron_pickaxe' &&
+          Boolean(
+            this.map.findTargetBreakableRock(this.player.x, this.player.y, this.player.facing)
+          ));
+      if (!hasCloseHostile && hasGatherTarget) {
+        return false;
+      }
     }
     // Block attack completely if active tool/weapon has 0 durability!
     const attackItemId = equipped.id ?? activeWeapon;
@@ -9889,7 +9906,12 @@ export class GameEngine {
     }
 
     // 7. Outdoor Stage 11B-2 tools (Scythe, Milk Pail, Shears, Shovel, Hay, Sprinklers) & hostile combat / chop / mine
+    const clickSlotId = this.farming.getEquippedSlot().id;
+    const holdingGatherTool = clickSlotId === 'axe' || clickSlotId === 'iron_pickaxe';
     if (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse') {
+      if (holdingGatherTool && !isInteriorMap(this.currentMap) && this.tryChopOrMineOutdoor(worldX, worldY)) {
+        return;
+      }
       if (this.tryAttackWorldHostiles()) {
         return;
       }
@@ -9906,6 +9928,9 @@ export class GameEngine {
       return;
     }
 
+    if (this.currentMap === 'farm' && holdingGatherTool && this.tryChopOrMineOutdoor(worldX, worldY)) {
+      return;
+    }
     if (this.currentMap === 'farm' && this.tryAttackWorldHostiles()) {
       return;
     }
@@ -10034,21 +10059,39 @@ export class GameEngine {
     const lang = this.i18n.getLanguage();
 
     // 1. Check choppable tree OR remaining tree stump ahead / clicked (Global across all outdoor maps!)
-    const tree = this.map.findTargetChoppableTree(
-      this.player.x,
-      this.player.y,
-      this.player.facing,
-      explicitX,
-      explicitY
-    );
+    const tree =
+      this.map.findTargetChoppableTree(
+        this.player.x,
+        this.player.y,
+        this.player.facing,
+        explicitX,
+        explicitY
+      ) ??
+      (equipped.id === 'axe' && explicitX !== undefined && explicitY !== undefined
+        ? this.map.findTargetChoppableTree(this.player.x, this.player.y, this.player.facing)
+        : null);
     if (tree) {
+      const trunkX = tree.x + 22;
+      const trunkY = tree.sortY - 12;
       if (equipped.id !== 'axe') {
         this.pushToast(this.i18n.t('needAxeToast'), 'warning');
+        this.farming.spawnFloatingText(
+          trunkX,
+          trunkY - 18,
+          lang === 'pt-BR' ? 'Requer Machado' : 'Requires Axe',
+          '#F5CC58'
+        );
         this.playTone(210, 0.08, 0.045);
         return true;
       }
       if (this.isToolBroken('axe')) {
         this.notifyBrokenTool('axe');
+        this.farming.spawnFloatingText(
+          trunkX,
+          trunkY - 18,
+          lang === 'pt-BR' ? 'Machado quebrado!' : 'Axe broken!',
+          '#E05252'
+        );
         return true;
       }
 
@@ -10058,13 +10101,19 @@ export class GameEngine {
         !tree.stump && (tree.treeStyle === 'cypress' || tree.treeStyle === 'willow') ? 2 : 1;
       if (axeLevel < requiredAxeLevel) {
         const tierName = getToolTierDef(requiredAxeLevel).names[lang];
-        const trunkX = tree.x + 22;
-        const trunkY = tree.sortY - 12;
-        this.attackCooldownMax = 0.45;
-        this.attackCooldown = 0.45;
+        this.attackCooldownMax = 0.4;
+        this.attackCooldown = 0.4;
         tree.shakeTimer = 0.16;
         this.player.triggerAction('axe', trunkX, trunkY);
         this.farming.spawnBurst(trunkX, trunkY - 4, '#FFFFFF', '#D9B45B', 6);
+        this.farming.spawnFloatingText(
+          trunkX,
+          trunkY - 18,
+          lang === 'pt-BR'
+            ? `Requer Machado Nv.${requiredAxeLevel}`
+            : `Needs Axe Lv.${requiredAxeLevel}`,
+          '#F5CC58'
+        );
         this.playMetallicRicochetSfx();
         this.pushToast(
           lang === 'pt-BR'
@@ -10083,25 +10132,39 @@ export class GameEngine {
       );
       if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
         this.triggerEnergyWarning();
+        this.farming.spawnFloatingText(
+          this.player.x,
+          this.player.y - 38,
+          lang === 'pt-BR' ? 'Sem energia!' : 'Out of energy!',
+          '#E05252'
+        );
         return true;
       }
-      this.attackCooldownMax = 0.6;
-      this.attackCooldown = 0.6;
+      this.attackCooldownMax = 0.42;
+      this.attackCooldown = 0.42;
       this.consumeToolDurability('axe', 1);
 
-      const trunkX = tree.x + 22;
-      const trunkY = tree.sortY - 12;
       const woodName = ITEM_CATALOG.wood.names[lang];
 
       if (tree.stump) {
         // Stump removal: Gold Axe (Lv.5) & Obsidian Axe (Lv.6) clear stumps in 1 hit!
+        const stumpMaxHp = tree.maxHp ?? 2;
         const stumpDmg = axeLevel >= 4 ? 99 : 1 + Math.floor((axeLevel - 1) * 0.5);
-        const nextHp = (tree.hp ?? 2) - stumpDmg;
+        const curStumpHp = tree.hp ?? stumpMaxHp;
+        const nextHp = Math.max(0, curStumpHp - stumpDmg);
         tree.hp = nextHp;
         tree.shakeTimer = 0.24;
         this.farming.energy = Math.max(0, this.farming.energy - energyCost);
         this.player.triggerAction('axe', trunkX, trunkY);
         this.renderer.triggerCameraShake(nextHp <= 0 ? 1.8 : 0.9, 0.1);
+        if (nextHp > 0) {
+          this.farming.spawnFloatingText(
+            trunkX,
+            trunkY - 14,
+            `-${Math.min(curStumpHp, stumpDmg)} (${nextHp}/${stumpMaxHp})`,
+            '#D9B45B'
+          );
+        }
         this.farming.spawnBurst(
           trunkX,
           trunkY + 4,
@@ -10169,7 +10232,14 @@ export class GameEngine {
       );
       this.audio.playHoe();
 
-      if (nextHp <= 0) {
+      if (nextHp > 0) {
+        this.farming.spawnFloatingText(
+          trunkX,
+          trunkY - 16,
+          `-${Math.min(currentHp, treeDmg)} (${nextHp}/${hitsRequired})`,
+          '#D9B45B'
+        );
+      } else {
         const bonusFruitId: ItemId | null =
           !tree.harvested && tree.harvestKind === 'pinecone'
             ? 'forage_pinecone'
@@ -10409,22 +10479,40 @@ export class GameEngine {
       }
     }
 
-    // 2. Check breakable rock ahead / clicked
-    const rock = this.map.findTargetBreakableRock(
-      this.player.x,
-      this.player.y,
-      this.player.facing,
-      explicitX,
-      explicitY
-    );
+    // 2. Check breakable rock ahead / clicked (aligned with the golden pickaxe selection ring!)
+    const rock =
+      this.map.findTargetBreakableRock(
+        this.player.x,
+        this.player.y,
+        this.player.facing,
+        explicitX,
+        explicitY
+      ) ??
+      (equipped.id === 'iron_pickaxe' && explicitX !== undefined && explicitY !== undefined
+        ? this.map.findTargetBreakableRock(this.player.x, this.player.y, this.player.facing)
+        : null);
     if (rock) {
+      const rxPre = rock.x + rock.w * 0.5;
+      const ryPre = rock.y + rock.h * 0.42;
       if (equipped.id !== 'iron_pickaxe') {
         this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
+        this.farming.spawnFloatingText(
+          rxPre,
+          ryPre - 16,
+          lang === 'pt-BR' ? 'Requer Picareta' : 'Requires Pickaxe',
+          '#F5CC58'
+        );
         this.playTone(210, 0.08, 0.045);
         return true;
       }
       if (this.isToolBroken('iron_pickaxe')) {
         this.notifyBrokenTool('iron_pickaxe');
+        this.farming.spawnFloatingText(
+          rxPre,
+          ryPre - 16,
+          lang === 'pt-BR' ? 'Picareta quebrada!' : 'Pickaxe broken!',
+          '#E05252'
+        );
         return true;
       }
 
@@ -10438,14 +10526,20 @@ export class GameEngine {
           : 1;
       if (pickLevel < requiredPickLevel) {
         const tierName = getToolTierDef(requiredPickLevel).names[lang];
-        const rx = rock.x + rock.w * 0.5;
-        const ry = rock.y + rock.h * 0.42;
-        this.attackCooldownMax = 0.45;
-        this.attackCooldown = 0.45;
+        this.attackCooldownMax = 0.4;
+        this.attackCooldown = 0.4;
         rock.shakeTimer = 0.16;
-        this.player.triggerAction('iron_pickaxe', rx, ry);
+        this.player.triggerAction('iron_pickaxe', rxPre, ryPre);
         this.renderer.triggerCameraShake(0.8, 0.08);
-        this.farming.spawnBurst(rx, ry, '#FFFFFF', '#D9B45B', 6);
+        this.farming.spawnBurst(rxPre, ryPre, '#FFFFFF', '#D9B45B', 6);
+        this.farming.spawnFloatingText(
+          rxPre,
+          ryPre - 16,
+          lang === 'pt-BR'
+            ? `Requer Picareta Nv.${requiredPickLevel} (${tierName})`
+            : `Needs Pickaxe Lv.${requiredPickLevel} (${tierName})`,
+          '#F5CC58'
+        );
         this.playMetallicRicochetSfx();
         this.pushToast(
           lang === 'pt-BR'
@@ -10462,10 +10556,16 @@ export class GameEngine {
       );
       if (this.farming.energy <= 0 || this.farming.energy < energyCost) {
         this.triggerEnergyWarning();
+        this.farming.spawnFloatingText(
+          this.player.x,
+          this.player.y - 38,
+          lang === 'pt-BR' ? 'Sem energia!' : 'Out of energy!',
+          '#E05252'
+        );
         return true;
       }
-      this.attackCooldownMax = 0.6;
-      this.attackCooldown = 0.6;
+      this.attackCooldownMax = 0.42;
+      this.attackCooldown = 0.42;
       this.consumeToolDurability('iron_pickaxe', 1);
 
       const str = this.characterStats.attributes.strength;
@@ -15702,17 +15802,23 @@ export class GameEngine {
     const coffeeMult = this.coffeeSpeedBuffMinutes > 0 ? 1.25 : 1;
     const foodSpeedMult = 1 + this.getFoodBuffPct('speed') / 100;
     const goodnessSpeedMult = 1 + this.getGoodnessPhysicalBonuses().moveSpeedPct / 100;
+    const timeSnapForCols = this.timeManager.getSnapshot();
+    const mapActiveColliders = this.map.getActiveColliders(
+      timeSnapForCols.minutes,
+      timeSnapForCols.weekdayIndex,
+      timeSnapForCols.weather
+    );
     const plantedTreeColliders =
       this.currentMap === 'farm' ? this.farming.getPlantedTreeColliders() : [];
     const activeColliders =
       this.currentMap === 'farm' &&
       (this.automation.machines.length > 0 || plantedTreeColliders.length > 0)
         ? [
-            ...this.map.colliders,
+            ...mapActiveColliders,
             ...this.automation.getMachineColliders(),
             ...plantedTreeColliders,
           ]
-        : this.map.colliders;
+        : mapActiveColliders;
     const overloadMult =
       this.farming.getInventoryWeightKg() >
       this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength)
@@ -16149,6 +16255,11 @@ export class GameEngine {
           this.performMineUnarmedPunch();
         }
       } else if (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') {
+        const spaceEquipId = this.farming.getEquippedSlot().id;
+        const holdingGatherTool = spaceEquipId === 'axe' || spaceEquipId === 'iron_pickaxe';
+        if (this.currentMap === 'farm' && holdingGatherTool && this.tryChopOrMineOutdoor()) {
+          return;
+        }
         if (this.currentMap === 'farm' && this.tryAttackWorldHostiles()) {
           return;
         }
@@ -16176,7 +16287,12 @@ export class GameEngine {
         );
         this.performUseItemOn(ahead.col, ahead.row);
       } else if (!isInteriorMap(this.currentMap)) {
-        // All outdoor maps & Catacombs support hostile combat, Stage 11B-2 tools, tree chopping (Axe), rock mining (Pickaxe) & eating
+        // All outdoor maps & Catacombs support tree chopping (Axe), rock mining (Pickaxe), hostile combat, Stage 11B-2 tools & eating
+        const spaceEquipId = this.farming.getEquippedSlot().id;
+        const holdingGatherTool = spaceEquipId === 'axe' || spaceEquipId === 'iron_pickaxe';
+        if (holdingGatherTool && this.tryChopOrMineOutdoor()) {
+          return;
+        }
         if (this.tryAttackWorldHostiles()) {
           return;
         }

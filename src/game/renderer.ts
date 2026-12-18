@@ -10087,22 +10087,67 @@ export class Renderer {
    * and directional PNG tool/combat swing arcs.
    */
   /**
-   * Returns true when the player is executing a strike-tool action
-   * (pickaxe, axe, hoe or any upgraded variant) that uses the dedicated 4x4 tool-action spritesheet.
+   * Resolves the dedicated 4x4 action spritesheet key for the currently executing tool/weapon action
+   * according to the player's selected gender (hoe, axe, sword, watering can, scythe, fishing rod, or pickaxe).
    */
-  private isStrikeToolAction(player: Player): boolean {
-    if (player.actionTimer <= 0 || !player.actionTool) return false;
+  private resolvePlayerActionSheetKey(player: Player): AssetKey | null {
+    if (player.actionTimer <= 0 || !player.actionTool) return null;
+    const isFemale = player.appearance.gender === 'female';
     const tool = String(player.actionTool);
-    return (
-      tool === 'iron_pickaxe' ||
-      tool === 'axe' ||
-      tool === 'hoe' ||
-      tool === 'iron_axe' ||
-      tool === 'iron_hoe' ||
-      tool.includes('pickaxe') ||
-      tool.includes('axe') ||
-      tool.includes('hoe')
-    );
+    const activeHand = this.currentEquippedItemId ? String(this.currentEquippedItemId) : '';
+
+    // Scythe (Foice): main.ts triggers scythe swings with activeHand === 'scythe' (often via 'rusty_sword' swing arc)
+    if (
+      activeHand === 'scythe' ||
+      activeHand.includes('scythe') ||
+      tool === 'scythe' ||
+      tool.includes('scythe')
+    ) {
+      return isFemale ? 'playerFemaleScytheSheet' : 'playerMaleScytheSheet';
+    }
+
+    // Pickaxe (Picareta): keep existing dedicated action sheet
+    if (tool === 'iron_pickaxe' || tool.includes('pickaxe')) {
+      return isFemale ? 'playerFemaleActionSheet' : 'playerMaleActionSheet';
+    }
+
+    // Hoe (Enxada)
+    if (tool === 'hoe' || tool === 'iron_hoe' || tool.includes('hoe')) {
+      return isFemale ? 'playerFemaleHoeSheet' : 'playerMaleHoeSheet';
+    }
+
+    // Axe (Machado)
+    if (tool === 'axe' || tool === 'iron_axe' || tool.includes('axe')) {
+      return isFemale ? 'playerFemaleAxeSheet' : 'playerMaleAxeSheet';
+    }
+
+    // Watering Can (Regador)
+    if (tool === 'watering_can' || tool.includes('watering')) {
+      return isFemale ? 'playerFemaleWateringSheet' : 'playerMaleWateringSheet';
+    }
+
+    // Fishing Rod (Vara de Pesca)
+    if (
+      tool === 'fishing_rod' ||
+      tool.includes('fishing') ||
+      activeHand === 'fishing_rod_basic' ||
+      activeHand === 'fishing_rod_fiber'
+    ) {
+      return isFemale ? 'playerFemaleFishingSheet' : 'playerMaleFishingSheet';
+    }
+
+    // Swords (Espadas) — keep bow / staff / war-hammer on their dedicated weapon overlays
+    if (tool === 'rusty_sword' || tool.includes('sword')) {
+      const isNonSwordWeapon =
+        activeHand === 'gear_forest_bow' ||
+        activeHand === 'gear_mist_staff' ||
+        activeHand === 'gear_war_hammer';
+      if (!isNonSwordWeapon) {
+        return isFemale ? 'playerFemaleSwordSheet' : 'playerMaleSwordSheet';
+      }
+    }
+
+    return null;
   }
 
   private drawPlayer(
@@ -10114,15 +10159,22 @@ export class Renderer {
     const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
     const isSeated = player.isSeatedOnBench && !isMounted;
 
-    // Resolve dedicated 4x4 tool-action spritesheet when striking with pickaxe, axe, hoe (or upgraded variants)
-    const actionSheetKey: AssetKey =
-      player.appearance.gender === 'female'
-        ? 'playerFemaleActionSheet'
-        : 'playerMaleActionSheet';
-    const actionSheetCandidate =
-      !isMounted && !isSeated && this.isStrikeToolAction(player)
-        ? this.assets.getImage(actionSheetKey)
-        : null;
+    // Resolve dedicated 4x4 tool/weapon action spritesheet matching active action & selected gender
+    const actionSheetKey = !isMounted && !isSeated ? this.resolvePlayerActionSheetKey(player) : null;
+    let actionSheetCandidate = actionSheetKey ? this.assets.getImage(actionSheetKey) : null;
+    // Graceful fallback to generic strike sheet for hoe/axe if individual PNG hasn't been extracted yet
+    if (
+      actionSheetKey &&
+      (!actionSheetCandidate || actionSheetCandidate.naturalWidth <= 0) &&
+      (actionSheetKey === 'playerMaleHoeSheet' ||
+        actionSheetKey === 'playerFemaleHoeSheet' ||
+        actionSheetKey === 'playerMaleAxeSheet' ||
+        actionSheetKey === 'playerFemaleAxeSheet')
+    ) {
+      actionSheetCandidate = this.assets.getImage(
+        player.appearance.gender === 'female' ? 'playerFemaleActionSheet' : 'playerMaleActionSheet'
+      );
+    }
     const usingToolActionSheet = Boolean(
       actionSheetCandidate && actionSheetCandidate.naturalWidth > 0 && actionSheetCandidate.naturalHeight > 0
     );
@@ -16180,6 +16232,10 @@ export class Renderer {
         : null;
     const flightSheetImg = flightSheetKey ? this.assets.getImage(flightSheetKey) : null;
 
+    // Unified horizontal direction: always follow true horizontal velocity (vx > 0 => right, vx < 0 => left)
+    const movingLeft = Math.abs(animal.vx) > 0.2 ? animal.vx < 0 : animal.facingLeft;
+    const unifiedFlipX = animal.spriteFacesLeft ? !movingLeft : movingLeft;
+
     if (flightSheetImg && flightSheetImg.naturalWidth >= 4) {
       const shadowRx = Math.max(4.5, Math.round(animal.size * 0.25 * shadowScale));
       const shadowRy = Math.max(1.8, Math.round(animal.size * 0.085 * shadowScale));
@@ -16197,8 +16253,7 @@ export class Renderer {
       ctx.save();
       this.configureSpriteSmoothing(ctx, fw, wingSpanSize);
       ctx.translate(footX, Math.round(footY - flightLift - Math.round(wingSpanSize * 0.36)));
-      const shouldFlipX = animal.facingLeft;
-      if (shouldFlipX) ctx.scale(-1, 1);
+      if (unifiedFlipX) ctx.scale(-1, 1);
       ctx.drawImage(
         flightSheetImg,
         frameIdx * fw,
@@ -16224,7 +16279,7 @@ export class Renderer {
         footX,
         footY - Math.round(babyHop) - flightLift,
         parrotScale,
-        animal.facingLeft,
+        movingLeft,
         time + animal.homeX,
         animal.isMoving || airborne
       );
@@ -16278,8 +16333,7 @@ export class Renderer {
           ctx.save();
           this.configureSpriteSmoothing(ctx, img.naturalWidth, animal.size);
           ctx.translate(footX, footY - flightLift);
-          const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
-          if (shouldFlipX) ctx.scale(-1, 1);
+          if (unifiedFlipX) ctx.scale(-1, 1);
           ctx.drawImage(
             img,
             0,
@@ -16315,8 +16369,7 @@ export class Renderer {
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.translate(footX, Math.round(footY - flightLift));
-          const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
-          if (shouldFlipX) ctx.scale(-1, 1);
+          if (unifiedFlipX) ctx.scale(-1, 1);
           if (idleBreath !== 0) ctx.scale(1 + idleBreath, 1 - idleBreath);
           ctx.drawImage(
             activeFrame,
@@ -16331,8 +16384,7 @@ export class Renderer {
           const drawH = Math.round((crop.sh / Math.max(1, crop.sw)) * drawW);
           this.configureSpriteSmoothing(ctx, crop.sw, drawW);
           ctx.translate(footX, Math.round(footY - flightLift));
-          const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
-          if (shouldFlipX) ctx.scale(-1, 1);
+          if (unifiedFlipX) ctx.scale(-1, 1);
           ctx.drawImage(
             img,
             crop.sx,

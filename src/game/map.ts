@@ -2152,7 +2152,6 @@ export class GameMap {
     const sqVases = [
       { col: 11, row: 10 },
       { col: 18, row: 10 },
-      { col: 11, row: 14 },
       { col: 18, row: 14 },
       { col: 12, row: 23 },
       { col: 17, row: 23 },
@@ -2389,9 +2388,9 @@ export class GameMap {
     this.fillRectTiles(7, 29, 6, 1, TileType.Sidewalk); // Casa Fernandes sidewalk
     this.fillRectTiles(20, 29, 6, 1, TileType.Sidewalk); // Casa Vasconcelos sidewalk
 
-    // 1) Central Plaza Fountain & Garden Bed (fonte_canteiro_central.png) in the sunlit eastern plaza pocket
+    // 1) Central Plaza Fountain & Garden Bed (fonte_canteiro_central.png) cleanly south of main East Avenue (rows 10..11)
     const fntX = 26 * T + 8;
-    const fntY = 11 * T + 4;
+    const fntY = 12 * T + 4;
     this.props.push({
       id: 'sq-urban-fountain',
       kind: 'urban-fountain',
@@ -2401,13 +2400,11 @@ export class GameMap {
       h: 78,
       sortY: fntY + 68,
     });
-    // Exact stone-basin base collider so player can pass behind the upper rim cleanly
-    this.colliders.push({ x: fntX + 14, y: fntY + 38, w: 56, h: 28 });
+    // Exact stone-basin base collider strictly matching visible rim
+    this.colliders.push({ x: fntX + 18, y: fntY + 42, w: 48, h: 22 });
 
-    // 2) Retaining Walls with Stone Stairs (muro_arrimo_escada.png) along northern urban terraces (strictly clear of Church Ave cols 11..14)
+    // 2) Retaining Wall with Stone Stairs (muro_arrimo_escada.png) on northeast terrace (clear of Town Hall rear alley & Clock Tower)
     for (const [idx, rw] of [
-      { col: 8.2, row: 2 },
-      { col: 17, row: 2 },
       { col: 30, row: 3 },
     ].entries()) {
       const x = rw.col * T;
@@ -2424,10 +2421,8 @@ export class GameMap {
       this.colliders.push({ x: x + 6, y: y + 22, w: 64, h: 18 });
     }
 
-    // 3) Trimmed Living Hedges (cerca_viva_sebe.png) framing civic yards & park corners (clear of Beach Ave cols 13..16)
+    // 3) Trimmed Living Hedges (cerca_viva_sebe.png) framing outer yards & park corners (central cobblestone corridors kept completely open)
     for (const [idx, hg] of [
-      { col: 11, row: 9 },
-      { col: 17, row: 9 },
       { col: 2, row: 18 },
       { col: 17.5, row: 27 },
       { col: 27, row: 18 },
@@ -2467,11 +2462,10 @@ export class GameMap {
       this.colliders.push({ x: x + 6, y: y + 18, w: 32, h: 12 });
     }
 
-    // 5) Colorful Urban Flowerbeds (canteiro_jardim.png) around Clock Tower, Gazebo & Homes
+    // 5) Colorful Urban Flowerbeds (canteiro_jardim.png) around Clock Tower, Gazebo east side & Homes (clear of General Store corridor)
     for (const [idx, fb] of [
       { col: 12, row: 6 },
       { col: 17, row: 6 },
-      { col: 11, row: 12 },
       { col: 18, row: 12 },
       { col: 18, row: 26 },
       { col: 36, row: 17 },
@@ -2490,10 +2484,9 @@ export class GameMap {
       this.colliders.push({ x: x + 5, y: y + 14, w: 32, h: 14 });
     }
 
-    // 6) Classic Village Mailboxes (caixa_correio_vila.png) beside residential homes & Town Hall
+    // 6) Classic Village Mailboxes (caixa_correio_vila.png) beside residential homes & Town Hall (clear of shop corridor)
     for (const [idx, mb] of [
       { col: 10, row: 8 },
-      { col: 7, row: 16 },
       { col: 6, row: 28 },
       { col: 19, row: 28 },
     ].entries()) {
@@ -2530,9 +2523,8 @@ export class GameMap {
       this.colliders.push({ x: x + 8, y: y + 26, w: 52, h: 24 });
     }
 
-    // 8) Commercial Crates & Barrels (barris_caixotes_comercio.png) beside Shops, Bakery, Tavern & Workshop
+    // 8) Commercial Crates & Barrels (barris_caixotes_comercio.png) beside Bakery, Tavern & Workshop (clear of General Store sprite)
     for (const [idx, cr] of [
-      { col: 11, row: 15 },
       { col: 25, row: 8 },
       { col: 35, row: 14 },
       { col: 27, row: 20 },
@@ -6389,50 +6381,29 @@ export class GameMap {
     this.fillRectTiles(5, 8, 22, 10, TileType.Cobblestone);
     this.fillRectTiles(13, 16, 5, 4, TileType.Cobblestone);
 
-    // Solid colliders mapped 1:1 to every cliff, crane, minecart, crate, barrel, wheelbarrow,
-    // log pile, tool rack, stone block stack, and workbench in cenario_pedreira_hd.jpg (30x20 tiles)
+    // Solid colliders mapped strictly to outer rock cliffs & quarry boundaries in cenario_pedreira_hd.jpg (30x20 tiles).
+    // All mid-yard painted prop colliders (tracks, stone piles, crates, carts) removed so player walks freely along tracks & yard!
     this.colliders.push(
       // Outer world safety bounds
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
       { x: 0, y: this.height, w: this.width, h: 16 },
-      // Upper-left rock cliff, wooden crane & upper terrace
-      { x: 0, y: 0, w: 13.0 * T, h: 10.6 * T },
+      // Upper-left rock cliff & crane terrace (trimmed to visible cliff base)
+      { x: 0, y: 0, w: 13.0 * T, h: 9.8 * T },
       // Center-north rock cliff wall
       { x: 13.0 * T, y: 0, w: 8.2 * T, h: 8.6 * T },
       // Top frame directly above the real painted mine entrance mouth
       { x: 21.2 * T, y: 0, w: 2.8 * T, h: 7.9 * T },
-      // Upper-right rock cliff wall
-      { x: 24.0 * T, y: 0, w: 6.0 * T, h: 10.6 * T },
+      // Upper-right rock cliff wall (trimmed so upper-right dirt pocket & rails stay walkable)
+      { x: 24.0 * T, y: 0, w: 6.0 * T, h: 9.6 * T },
       // Left lower quarry cliff face
-      { x: 0, y: 10.6 * T, w: 5.4 * T, h: 9.4 * T },
+      { x: 0, y: 9.8 * T, w: 5.4 * T, h: 10.2 * T },
       // East cliff wall
       { x: 27.2 * T, y: 0, w: 2.8 * T, h: this.height },
       // South cliff & fence flanking south exit road (cols 13.6..17.6 open)
       { x: 0, y: 18.6 * T, w: 13.6 * T, h: 1.6 * T },
-      { x: 17.6 * T, y: 18.6 * T, w: 12.4 * T, h: 1.6 * T },
-      // Painted Quarry Props — tightened to physical base footprints so player walks closely behind props without invisible air!
-      // Stacked logs (left yard)
-      { x: 5.9 * T, y: 12.6 * T, w: 2.0 * T, h: 1.4 * T },
-      // Wooden tool rack (left-center)
-      { x: 8.0 * T, y: 11.9 * T, w: 2.2 * T, h: 1.3 * T },
-      // Carved stone blocks (center)
-      { x: 11.5 * T, y: 11.9 * T, w: 2.2 * T, h: 1.3 * T },
-      { x: 13.5 * T, y: 9.7 * T, w: 1.8 * T, h: 1.5 * T },
-      // Workbench & supply crate left of mine entrance
-      { x: 18.1 * T, y: 9.5 * T, w: 3.1 * T, h: 1.2 * T },
-      // Barrel, crate & wheelbarrow right of mine entrance
-      { x: 23.7 * T, y: 9.7 * T, w: 2.4 * T, h: 1.4 * T },
-      // Bottom-left double wooden minecarts
-      { x: 10.9 * T, y: 15.1 * T, w: 2.9 * T, h: 1.2 * T },
-      // Right iron minecart sitting on rails
-      { x: 24.1 * T, y: 12.5 * T, w: 1.7 * T, h: 1.0 * T },
-      // Right oak barrel & lower-right wheelbarrow
-      { x: 25.8 * T, y: 14.4 * T, w: 1.3 * T, h: 1.1 * T },
-      { x: 24.7 * T, y: 16.2 * T, w: 1.7 * T, h: 1.1 * T },
-      // Bottom-left wooden wheelbarrow near south road
-      { x: 11.6 * T, y: 17.7 * T, w: 1.8 * T, h: 1.1 * T }
+      { x: 17.6 * T, y: 18.6 * T, w: 12.4 * T, h: 1.6 * T }
     );
     this.southExitZone = { x: 13.5 * T, y: this.height - 26, w: 4.2 * T, h: 26 };
 
@@ -9506,7 +9477,7 @@ export class GameMap {
         24 * T,
         25 * T,
         { minX: 18 * T, maxX: 29 * T, minY: 22 * T, maxY: 28 * T },
-        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: false }
       ),
     ];
   }
@@ -9545,7 +9516,7 @@ export class GameMap {
         15 * T,
         23 * T,
         { minX: 9 * T, maxX: 24 * T, minY: 20 * T, maxY: 27 * T },
-        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: false }
       ),
       this.createAnimal(
         'animal-sq-pato-rio',
@@ -9584,7 +9555,7 @@ export class GameMap {
         10 * T,
         19 * T,
         { minX: 6 * T, maxX: 16 * T, minY: 16 * T, maxY: 24 * T },
-        { speed: 30, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 30, size: 30, useSingleFrameHd: true, spriteFacesLeft: false }
       ),
       this.createAnimal(
         'animal-church-cat',
@@ -9712,7 +9683,7 @@ export class GameMap {
         22 * T,
         13 * T,
         { minX: 18 * T, maxX: 26 * T, minY: 12 * T, maxY: 15 * T },
-        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 34, size: 30, useSingleFrameHd: true, spriteFacesLeft: false }
       ),
     ];
   }
@@ -9957,9 +9928,11 @@ export class GameMap {
       a.vx = (a.x - prevX) * invDt;
       a.vy = (a.y - prevY) * invDt;
       a.isMoving = Math.abs(a.vx) + Math.abs(a.vy) > 0.01;
+      if (Math.abs(a.vx) > 0.2) {
+        a.facingLeft = a.vx < 0;
+      }
       if (Math.abs(a.vx) >= Math.abs(a.vy)) {
         a.dir = a.vx < 0 ? 'left' : 'right';
-        a.facingLeft = a.vx < 0;
       } else {
         a.dir = a.vy < 0 ? 'up' : 'down';
       }
@@ -10273,7 +10246,7 @@ export class GameMap {
       const fx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
       const fy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
       let nearest: WorldProp | null = null;
-      let nearestDist = 66;
+      let nearestDist = 72;
       for (const p of this.props) {
         if (p.kind !== 'tree' || !p.choppable) continue;
         const trunkX = p.x + p.w * 0.5;
@@ -10283,7 +10256,7 @@ export class GameMap {
         const d = Math.hypot(dx, dy);
         if (d > nearestDist) continue;
         const dot = (dx * fx + dy * fy) / Math.max(1, d);
-        if (dot >= -0.2) {
+        if (dot >= -0.25 || d <= 52) {
           nearest = p;
           nearestDist = d;
         }
@@ -10356,8 +10329,8 @@ export class GameMap {
       const distToTarget = Math.hypot(tx - cx, ty - cy);
       const distToPlayer = Math.hypot(px - cx, py - cy);
       if (
-        distToTarget <= 54 + sizePad &&
-        distToPlayer <= 92 + sizePad &&
+        distToTarget <= 58 + sizePad &&
+        distToPlayer <= 96 + sizePad &&
         distToTarget < bestDist
       ) {
         best = p;
@@ -10366,7 +10339,7 @@ export class GameMap {
     }
     if (best) return best;
 
-    // Facing-hemisphere fallback so close-range quarry/marble/farm ore rocks are never missed
+    // Facing-hemisphere & proximity fallback aligned with the 88px golden pickaxe selection ring
     if (explicitX === undefined && explicitY === undefined) {
       const fx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
       const fy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
@@ -10380,9 +10353,9 @@ export class GameMap {
         const dx = cx - px;
         const dy = cy - py;
         const d = Math.hypot(dx, dy);
-        if (d > 68 + sizePad || d >= nearestDist) continue;
+        if (d > 88 + sizePad || d >= nearestDist) continue;
         const dot = (dx * fx + dy * fy) / Math.max(1, d);
-        if (dot >= -0.25) {
+        if (dot >= -0.25 || d <= 62 + sizePad) {
           nearest = p;
           nearestDist = d;
         }
@@ -11290,6 +11263,35 @@ export class GameMap {
       }
     }
     return best;
+  }
+
+  /**
+   * Returns active solid colliders for the current map, automatically excluding outdoor NPC colliders
+   * whose sprites are currently hidden by schedule, open shop hours, rain, or night curfew
+   * (eliminating invisible ghost-NPC blocks in Central Square and all outdoor maps).
+   */
+  public getActiveColliders(
+    minutes = 600,
+    weekdayIndex = 0,
+    weather: WeatherId = 'sunny'
+  ): Rect[] {
+    if (isInteriorMap(this.id) || this.npcs.length === 0) {
+      return this.colliders;
+    }
+    let hiddenRefs: Set<Rect> | null = null;
+    for (const npc of this.npcs) {
+      if (!npc.colliderRef) continue;
+      if (
+        npc.mapId !== this.id ||
+        npc.routineState === 'walkingToDoor' ||
+        !GameMap.isNpcVisibleOutdoors(npc.npcId, minutes, weekdayIndex, weather)
+      ) {
+        if (!hiddenRefs) hiddenRefs = new Set<Rect>();
+        hiddenRefs.add(npc.colliderRef);
+      }
+    }
+    if (!hiddenRefs) return this.colliders;
+    return this.colliders.filter((col) => !hiddenRefs!.has(col));
   }
 
   public isWaterAt(wx: number, wy: number): boolean {
