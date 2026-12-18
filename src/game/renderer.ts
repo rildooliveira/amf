@@ -3932,6 +3932,7 @@ export class Renderer {
         break;
       }
       case 'house-stove': {
+        const stoveImg = this.assets.getImage('furnitureFogaoCasaHd');
         ctx.save();
         // Grounded floor shadow beneath cast-iron stove legs
         ctx.fillStyle = 'rgba(18, 12, 8, 0.42)';
@@ -3943,6 +3944,41 @@ export class Renderer {
         const sy = Math.round(prop.y);
         const sw = Math.round(prop.w);
         const sh = Math.round(prop.h);
+        const emberPulse = 0.72 + 0.28 * Math.sin(time * 7.2);
+
+        if (stoveImg && stoveImg.naturalWidth > 0) {
+          const drawW = Math.round(sw + 10);
+          const drawH = Math.round(sh + 14);
+          const drawX = Math.round(sx + sw * 0.5 - drawW * 0.5);
+          const drawY = Math.round(sy + sh - drawH + 3);
+          this.configureSpriteSmoothing(ctx, stoveImg.naturalWidth, drawH);
+          ctx.drawImage(
+            stoveImg,
+            0,
+            0,
+            stoveImg.naturalWidth,
+            stoveImg.naturalHeight,
+            drawX,
+            drawY,
+            drawW,
+            drawH
+          );
+          // Rising steam wisps from simmering stovetop pot
+          for (let i = 0; i < 3; i++) {
+            const ph = (time * 0.85 + i * 0.33) % 1;
+            ctx.fillStyle = `rgba(245, 240, 228, ${((1 - ph) * 0.48).toFixed(2)})`;
+            ctx.fillRect(
+              Math.round(sx + sw * 0.36 + Math.sin(time * 3 + i * 2) * 3),
+              Math.round(sy - 4 - ph * 12),
+              3,
+              3
+            );
+          }
+          // Subtle warm firebox glow
+          this.drawCachedGlow(ctx, sx + sw * 0.5, sy + sh * 0.62, 26, '255,152,64', 0.3 * emberPulse, 0.42);
+          ctx.restore();
+          break;
+        }
 
         // Chimney flue pipe behind stove
         ctx.fillStyle = '#252930';
@@ -3967,7 +4003,6 @@ export class Renderer {
         ctx.fillStyle = '#4B5566';
         ctx.fillRect(sx + 3, sy + 9, sw - 6, 3);
         // Glowing firebox window + oven door with brass handle
-        const emberPulse = 0.72 + 0.28 * Math.sin(time * 7.2);
         ctx.fillStyle = '#1A1412';
         ctx.fillRect(sx + 7, sy + 19, 14, 10);
         ctx.fillStyle = `rgba(255, 132, 42, ${emberPulse.toFixed(2)})`;
@@ -9620,7 +9655,9 @@ export class Renderer {
       const frameH = Math.floor(customSheet.height / 4);
 
       const isSeated = player.isSeatedOnBench && !isMounted;
-      if (!isMounted && !isSeated) {
+      const isLyingInBed = player.sleepPose === 'lying' && !isMounted;
+      const isWakingStretch = player.sleepPose === 'waking' && player.wakeStretchTimer > 0 && !isMounted;
+      if (!isMounted && !isSeated && !isLyingInBed) {
         // Clean fixed elliptical ground shadow under protagonist's feet scaled by bodyType & room size
         const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
         const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
@@ -9728,12 +9765,72 @@ export class Renderer {
           dstSeatedH
         );
         ctx.restore();
-      } else {
+      } else if (isLyingInBed) {
+        // Cozy tucked-in-bed sleep posture with subtle breathing motion and floating Zzz letters
+        const breathY = Math.sin(time * 2.8) * 1.1;
+        const srcUpperH = Math.floor(frameH * 0.54);
+        const dstUpperH = Math.round(drawH * 0.54);
         const drawX = Math.round(footX - drawW * 0.5);
-        const drawY = Math.round(footY - drawH + 3);
+        const drawY = Math.round(footY - dstUpperH - 8 + breathY);
 
         ctx.save();
-        this.configureSpriteSmoothing(ctx, frameW, drawH);
+        this.configureSpriteSmoothing(ctx, frameW, dstUpperH);
+        ctx.drawImage(
+          customSheet,
+          0,
+          0,
+          frameW,
+          srcUpperH,
+          drawX,
+          drawY,
+          drawW,
+          dstUpperH
+        );
+        // Cozy quilt fold gently tucked over the protagonist's shoulders
+        ctx.fillStyle = '#6F3C3A';
+        ctx.beginPath();
+        ctx.roundRect(footX - 24, footY - 14 + breathY * 0.5, 48, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = '#EFE4CE';
+        ctx.beginPath();
+        ctx.roundRect(footX - 24, footY - 15 + breathY * 0.5, 48, 6, 3);
+        ctx.fill();
+
+        // Floating discreet Zzz sleep glyphs drifting upward
+        const zChars = ['z', 'Z', 'Z'];
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i < 3; i++) {
+          const ph = (time * 0.72 + i * 0.33) % 1;
+          const zx = Math.round(footX + 12 + i * 5 + Math.sin(time * 2.4 + i) * 3.5);
+          const zy = Math.round(drawY + 8 - ph * 26);
+          const alpha = ph < 0.2 ? ph / 0.2 : 1 - (ph - 0.2) / 0.8;
+          ctx.font = `bold ${10 + i * 2}px Georgia, serif`;
+          ctx.fillStyle = `rgba(24, 28, 42, ${(alpha * 0.65).toFixed(2)})`;
+          ctx.fillText(zChars[i], zx + 1, zy + 1);
+          ctx.fillStyle = `rgba(239, 228, 206, ${(alpha * 0.92).toFixed(2)})`;
+          ctx.fillText(zChars[i], zx, zy);
+        }
+        ctx.restore();
+      } else {
+        // Gentle morning wake-up stretch when rising beside the bed at 06:00
+        let stretchScaleX = 1;
+        let stretchScaleY = 1;
+        let stretchLiftY = 0;
+        if (isWakingStretch) {
+          const progress = 1 - Math.max(0, Math.min(1, player.wakeStretchTimer / 1.15));
+          const wave = Math.sin(progress * Math.PI);
+          stretchScaleX = 1 - wave * 0.05;
+          stretchScaleY = 1 + wave * 0.08;
+          stretchLiftY = -Math.round(wave * 3);
+        }
+        const finalW = Math.round(drawW * stretchScaleX);
+        const finalH = Math.round(drawH * stretchScaleY);
+        const drawX = Math.round(footX - finalW * 0.5);
+        const drawY = Math.round(footY - finalH + 3 + stretchLiftY);
+
+        ctx.save();
+        this.configureSpriteSmoothing(ctx, frameW, finalH);
         ctx.drawImage(
           customSheet,
           col * frameW,
@@ -9742,9 +9839,18 @@ export class Renderer {
           frameH,
           drawX,
           drawY,
-          drawW,
-          drawH
+          finalW,
+          finalH
         );
+        if (isWakingStretch) {
+          const sparkAlpha = Math.sin((player.wakeStretchTimer / 1.15) * Math.PI) * 0.85;
+          const sy = Math.round(drawY + 6 - Math.sin(time * 4) * 2);
+          ctx.fillStyle = `rgba(255, 232, 148, ${sparkAlpha.toFixed(2)})`;
+          ctx.fillRect(footX - 14, sy, 5, 1.5);
+          ctx.fillRect(footX - 12, sy - 2, 1.5, 5);
+          ctx.fillRect(footX + 10, sy - 3, 5, 1.5);
+          ctx.fillRect(footX + 12, sy - 5, 1.5, 5);
+        }
         ctx.restore();
       }
     } else {
@@ -9994,9 +10100,46 @@ export class Renderer {
           ctx.fillRect(footX + 2, footY - 5, 4, 4);
         }
       }
-      if (eq.helmet && accDef?.accessoryKind !== 'straw_hat' && accDef?.accessoryKind !== 'witch_hat') {
+      if (
+        eq.helmet &&
+        player.sleepPose !== 'lying' &&
+        accDef?.accessoryKind !== 'straw_hat' &&
+        accDef?.accessoryKind !== 'witch_hat'
+      ) {
         const isIronHelmet = eq.helmet === 'gear_helmet_iron';
-        if (isIronHelmet && player.facing === 'north') {
+        const helmet4DirImg = isIronHelmet ? this.assets.getImage('gearCapacete4Dir') : null;
+        if (isIronHelmet && helmet4DirImg && helmet4DirImg.naturalWidth >= 128) {
+          // 4x1 horizontal strip: 0=down(south), 1=left(west), 2=right(east), 3=up(north)
+          const dirIdx =
+            player.facing === 'west'
+              ? 1
+              : player.facing === 'east'
+              ? 2
+              : player.facing === 'north'
+              ? 3
+              : 0;
+          const srcW = Math.floor(helmet4DirImg.naturalWidth / 4);
+          const srcH = helmet4DirImg.naturalHeight;
+          const drawSize = this.currentRenderIsIndoor ? 31 : 24;
+          const dirOffsetX = player.facing === 'west' ? -1 : player.facing === 'east' ? 1 : 0;
+          const dirOffsetY = player.facing === 'north' ? -1 : 0;
+          const drawX = Math.round(footX + dirOffsetX - drawSize * 0.5);
+          const drawY = Math.round(headOffsetY + (this.currentRenderIsIndoor ? -9 : -7) + dirOffsetY);
+          ctx.save();
+          this.configureSpriteSmoothing(ctx, srcW, drawSize);
+          ctx.drawImage(
+            helmet4DirImg,
+            dirIdx * srcW,
+            0,
+            srcW,
+            srcH,
+            drawX,
+            drawY,
+            drawSize,
+            drawSize
+          );
+          ctx.restore();
+        } else if (isIronHelmet && player.facing === 'north') {
           // Rear view of steel helmet (solid dome + neck guard + brass rim, NO front visor facing backward!)
           const hScale = this.currentRenderIsIndoor ? 1.26 : 1.0;
           const hr = Math.round(8.5 * hScale);
@@ -12805,17 +12948,79 @@ export class Renderer {
       return;
     }
 
-    // Outdoor Campfire (animated flames + warm glow when lit, wet smoky charred logs when extinguished by rain!)
+    // Outdoor Campfire (4x1 animated HD fire strip + warm glow when lit, HD extinguished logs + wisps when rained out!)
     if (machine.kind === 'campfire') {
       const isLit = machine.lit !== false;
       ctx.save();
       // Ground scorch & shadow
       ctx.fillStyle = 'rgba(18, 16, 16, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 2, 15, 6.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy + 2, 16, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Ring of 8 rounded river stones
+      const litSheet = isLit ? this.assets.getImage('propFogueiraSheet') : null;
+      const outImg = !isLit ? this.assets.getImage('propFogueiraApagada') : null;
+
+      if (isLit && litSheet && litSheet.naturalWidth >= 128) {
+        const frameW = Math.floor(litSheet.naturalWidth / 4);
+        const frameH = litSheet.naturalHeight;
+        const frameIdx = Math.floor(time * 8 + machine.col * 1.7 + machine.row) % 4;
+        const drawSize = 44;
+        // Warm radial ground & air glow
+        this.drawCachedGlow(ctx, cx, cy - 6, 46, '255,148,54', 0.45 + Math.sin(time * 9) * 0.08, 0.42);
+        this.configureSpriteSmoothing(ctx, frameW, drawSize);
+        ctx.drawImage(
+          litSheet,
+          frameIdx * frameW,
+          0,
+          frameW,
+          frameH,
+          Math.round(cx - drawSize * 0.5),
+          Math.round(cy - drawSize + 10),
+          drawSize,
+          drawSize
+        );
+        // Subtle rising glowing embers
+        for (let i = 0; i < 3; i++) {
+          const ph = (time * 1.15 + i * 0.34 + machine.col * 0.2) % 1;
+          const ex = Math.round(cx + Math.sin(time * 4 + i * 2.5) * 5);
+          const ey = Math.round(cy - 14 - ph * 18);
+          ctx.fillStyle = `rgba(255, 224, 118, ${(1 - ph).toFixed(2)})`;
+          ctx.fillRect(ex, ey, 2, 2);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (!isLit && outImg && outImg.naturalWidth > 0) {
+        const drawSize = 42;
+        this.configureSpriteSmoothing(ctx, outImg.naturalWidth, drawSize);
+        ctx.drawImage(
+          outImg,
+          0,
+          0,
+          outImg.naturalWidth,
+          outImg.naturalHeight,
+          Math.round(cx - drawSize * 0.5),
+          Math.round(cy - drawSize + 10),
+          drawSize,
+          drawSize
+        );
+        // Damp extinguished smoke wisps
+        for (let i = 0; i < 2; i++) {
+          const ph = (time * 0.65 + i * 0.5 + machine.col * 0.13) % 1;
+          const sx = Math.round(cx + Math.sin(time * 2.4 + i * 3) * 3.5);
+          const sy = Math.round(cy - 6 - ph * 14);
+          ctx.fillStyle = `rgba(176, 188, 198, ${((1 - ph) * 0.45).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2 + ph * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      // Procedural fallback if campfire sprites are still loading
       const stones = [
         [-11, 2], [-7, 5], [0, 6], [7, 5],
         [11, 2], [8, -3], [0, -5], [-8, -3],
@@ -12830,13 +13035,11 @@ export class Renderer {
         ctx.fillRect(cx + ox - 1.5, cy + oy - 1.5, 2.2, 1.2);
       }
 
-      // Ash bed
       ctx.fillStyle = isLit ? '#3E2318' : '#2A2C30';
       ctx.beginPath();
       ctx.ellipse(cx, cy + 1, 8, 3.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Crossed firewood logs
       ctx.strokeStyle = isLit ? '#5E3820' : '#352A24';
       ctx.lineWidth = 3.2;
       ctx.lineCap = 'round';
@@ -12850,9 +13053,7 @@ export class Renderer {
       if (isLit) {
         const flicker = Math.sin(time * 14 + machine.col) * 1.8;
         const flicker2 = Math.cos(time * 18 + machine.row) * 1.4;
-        // Warm radial ground & air glow
         this.drawCachedGlow(ctx, cx, cy - 6, 42, '255,148,54', 0.42 + Math.sin(time * 9) * 0.08, 0.42);
-        // Outer orange flame
         ctx.fillStyle = '#E8531E';
         ctx.beginPath();
         ctx.moveTo(cx - 7, cy + 1);
@@ -12860,7 +13061,6 @@ export class Renderer {
         ctx.quadraticCurveTo(cx + 7, cy - 11 - flicker * 0.5, cx + 7, cy + 1);
         ctx.closePath();
         ctx.fill();
-        // Middle golden flame
         ctx.fillStyle = '#FF9C2E';
         ctx.beginPath();
         ctx.moveTo(cx - 4.5, cy + 1);
@@ -12868,30 +13068,10 @@ export class Renderer {
         ctx.quadraticCurveTo(cx + 4.5, cy - 8, cx + 4.5, cy + 1);
         ctx.closePath();
         ctx.fill();
-        // Hot yellow core
         ctx.fillStyle = '#FFF094';
         ctx.beginPath();
         ctx.ellipse(cx, cy - 3, 2.8, 4.2, 0, 0, Math.PI * 2);
         ctx.fill();
-        // Rising glowing embers
-        for (let i = 0; i < 3; i++) {
-          const ph = (time * 1.15 + i * 0.34 + machine.col * 0.2) % 1;
-          const ex = Math.round(cx + Math.sin(time * 4 + i * 2.5) * 5);
-          const ey = Math.round(cy - 10 - ph * 20);
-          ctx.fillStyle = `rgba(255, 224, 118, ${(1 - ph).toFixed(2)})`;
-          ctx.fillRect(ex, ey, 2, 2);
-        }
-      } else {
-        // Damp extinguished logs with soft grey steam/smoke wisps
-        for (let i = 0; i < 2; i++) {
-          const ph = (time * 0.65 + i * 0.5 + machine.col * 0.13) % 1;
-          const sx = Math.round(cx + Math.sin(time * 2.4 + i * 3) * 3.5);
-          const sy = Math.round(cy - 4 - ph * 14);
-          ctx.fillStyle = `rgba(176, 188, 198, ${((1 - ph) * 0.45).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 2 + ph * 2.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
       }
       ctx.restore();
       return;

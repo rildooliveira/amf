@@ -14,8 +14,8 @@ export const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   fishing_rod_basic: 'uiFishingRod',
   fishing_rod_fiber: 'uiFishingRod',
   food_clara_bread: 'uiClaraBread',
-  wood: 'uiWood',
-  hardwood: 'uiWood',
+  wood: 'itemMadeiraHd',
+  hardwood: 'itemMadeiraHd',
   stone: 'uiStone',
   copper_ore: 'oreCobre',
   iron_ore: 'oreFerro',
@@ -127,11 +127,13 @@ export const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   gear_shadow_emerald_amulet: 'accAmuletoEsmeralda',
   gear_occult_amulet: 'accAmuletoEsmeralda',
   engagement_amulet: 'accAmuletoEsmeralda',
-  seed_tree_common: 'itemSeedTreeCommon',
+  seed_tree_common: 'itemSementeArvoreHd',
   seed_tree_fruit: 'itemSeedTreeFruit',
 };
 
 export const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
+  wood: 'uiWood',
+  hardwood: 'uiWood',
   copper_ore: 'uiCopperOre',
   iron_ore: 'uiIronOre',
   gold_ore: 'uiGoldOre',
@@ -141,7 +143,7 @@ export const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
   machine_auto_sprinkler: 'machineAspersor',
   gear_shadow_blade: 'gearSwordMist',
   gear_solar_sword: 'gearSwordMist',
-  seed_tree_common: 'uiSeeds',
+  seed_tree_common: 'itemSeedTreeCommon',
   seed_tree_fruit: 'uiSeeds',
 };
 
@@ -184,4 +186,5 @@ export const WORLD_DROP_EXTRA_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
   machine_stone_mill: 'machinePrensaQueijoGeleia',
   machine_rustic_oven: 'machineFornalhaMinerios',
   machine_alchemy_bench: 'machineBarrilHidromel',
+  machine_campfire: 'propFogueiraApagada',
 };

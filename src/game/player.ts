@@ -59,6 +59,10 @@ export class Player {
   public seatRestTimer = 0;
   /** Smooth vertical parabolic arch offset (`-Math.sin(t * Math.PI) * 14`) when crossing curved wooden bridges */
   public bridgeArcOffsetY = 0;
+  /** Bed sleep & morning wake-up pose state for farmhouse animations */
+  public sleepPose: 'none' | 'lying' | 'waking' = 'none';
+  public sleepPoseTimer = 0;
+  public wakeStretchTimer = 0;
 
   private lastFootstepCount = 0;
   private waterDropCooldown = 0;
@@ -83,6 +87,9 @@ export class Player {
     this.seatedBenchReturnY = 0;
     this.seatRestTimer = 0;
     this.bridgeArcOffsetY = 0;
+    this.sleepPose = 'none';
+    this.sleepPoseTimer = 0;
+    this.wakeStretchTimer = 0;
     this.animTime = 0;
     this.animFrame = 0;
     this.walkTimer = 0;
@@ -305,6 +312,13 @@ export class Player {
     bridgeZones: Rect[] = []
   ): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.05);
+
+    if (this.sleepPose === 'waking') {
+      this.wakeStretchTimer = Math.max(0, this.wakeStretchTimer - safeDt);
+      if (this.wakeStretchTimer <= 0) {
+        this.sleepPose = 'none';
+      }
+    }
 
     // Advance active tool / combat swing timer & continuous watering droplets
     if (this.actionTimer > 0) {

@@ -310,7 +310,7 @@ import { Renderer } from './renderer';
 
 export type SnapshotListener = (snapshot: GameSnapshot) => void;
 
-type SleepFadePhase = 'none' | 'fading_out' | 'summary' | 'fading_in';
+type SleepFadePhase = 'none' | 'going_to_bed' | 'fading_out' | 'summary' | 'fading_in';
 type MapFadePhase = 'none' | 'fading_out' | 'fading_in';
 
 interface ActiveToast extends NotificationToast {
@@ -444,6 +444,11 @@ export class GameEngine {
   private sleepPromptOpen = false;
   private sleepFocus: SleepPromptFocus = 'yes';
   private sleepFadePhase: SleepFadePhase = 'none';
+  private sleepBedTimer = 0;
+  private sleepBedStartX = 0;
+  private sleepBedStartY = 0;
+  private sleepBedTargetX = 0;
+  private sleepBedTargetY = 0;
   private fadeAlpha = 0;
   private pendingExhausted = false;
   private pendingClinicFaint = false;
@@ -5835,14 +5840,30 @@ export class GameEngine {
     this.radialOpen = false;
     this.cardLoreModalId = null;
     this.pendingExhausted = exhausted;
-    this.pendingClinicFaint = exhausted;
+    // Late-night 02:00 sleep wakes up safely inside the Farmhouse beside the bed (combat 0 HP defeat still rescues to Clinic!)
+    this.pendingClinicFaint = false;
     this.faintHoldTimer = 0;
     this.faintOverlayMessage = exhausted
       ? this.i18n.getLanguage() === 'pt-BR'
-        ? 'Você desmaiou de exaustão...'
-        : 'You collapsed from exhaustion...'
+        ? 'O sono chegou tarde da noite... Voltando para casa.'
+        : 'Sleep caught up with you late at night... Heading home.'
       : null;
-    this.sleepFadePhase = 'fading_out';
+
+    if (!exhausted && this.currentMap === 'house') {
+      this.player.standUpFromBench();
+      this.player.cancelAction();
+      const bedPos = this.houseMap.houseUpgraded ? { x: 518, y: 164 } : { x: 122, y: 168 };
+      this.sleepBedTimer = 0;
+      this.sleepBedStartX = this.player.x;
+      this.sleepBedStartY = this.player.y;
+      this.sleepBedTargetX = bedPos.x;
+      this.sleepBedTargetY = bedPos.y;
+      this.player.facing = 'south';
+      this.player.isMoving = false;
+      this.sleepFadePhase = 'going_to_bed';
+    } else {
+      this.sleepFadePhase = 'fading_out';
+    }
     this.playTone(exhausted ? 220 : 330, exhausted ? 0.22 : 0.14, 0.045);
     this.emitSnapshot(true);
   }
@@ -6107,11 +6128,28 @@ export class GameEngine {
   public wakeUpNextDay(): void {
     if (this.sleepFadePhase !== 'summary') return;
 
+    const wasLateNight = this.pendingExhausted;
     const spouseBonus = this.advanceWorldDaySystems();
-    if (this.currentMap !== 'farm') {
-      this.switchActiveMap('farm');
-    }
+
+    // Always wake up inside the Farmhouse beside the bed on a guaranteed walkable floor tile
+    this.switchActiveMap('house');
     this.player.reset();
+    const preferredWake = this.houseMap.houseUpgraded
+      ? { x: 442, y: 206 }
+      : { x: 188, y: 198 };
+    const safeWake = this.houseMap.findSafeWalkableSpawn(preferredWake.x, preferredWake.y, true);
+    this.player.x = safeWake.x;
+    this.player.y = safeWake.y;
+    this.player.facing = 'south';
+    this.player.sleepPose = 'waking';
+    this.player.wakeStretchTimer = 1.15;
+
+    if (wasLateNight) {
+      const lateWakePct = Math.min(0.95, 0.75 + this.getGoodnessPhysicalBonuses().sleepVigorBonus / 100);
+      this.farming.energy = Math.max(1, Math.round(this.farming.maxEnergy * lateWakePct));
+    }
+    this.pendingExhausted = false;
+    this.faintOverlayMessage = null;
 
     if (this.farming.sprinklers.length + this.farming.greenhouseSprinklers.length > 0) {
       this.pushToast(this.i18n.t('sprinklerMorningToast'), 'reward');
@@ -15248,6 +15286,33 @@ export class GameEngine {
   private updateSleepTransition(dt: number, input: ReturnType<InputManager['update']>): void {
     const FADE_SPEED = 2.2;
 
+    if (this.sleepFadePhase === 'going_to_bed') {
+      this.sleepBedTimer += dt;
+      const APPROACH_DURATION = 0.36;
+      const TOTAL_BED_HOLD = 1.25;
+      if (this.sleepBedTimer < APPROACH_DURATION) {
+        const t = Math.min(1, this.sleepBedTimer / APPROACH_DURATION);
+        const eased = t * t * (3 - 2 * t);
+        this.player.x = this.sleepBedStartX + (this.sleepBedTargetX - this.sleepBedStartX) * eased;
+        this.player.y = this.sleepBedStartY + (this.sleepBedTargetY - this.sleepBedStartY) * eased;
+        this.player.isMoving = true;
+        this.player.animTime += dt * 7;
+        this.player.animFrame = Math.floor(this.player.animTime) % 4;
+      } else {
+        this.player.x = this.sleepBedTargetX;
+        this.player.y = this.sleepBedTargetY;
+        this.player.isMoving = false;
+        this.player.animFrame = 0;
+        this.player.facing = 'south';
+        this.player.sleepPose = 'lying';
+        this.player.sleepPoseTimer += dt;
+      }
+      if (this.sleepBedTimer >= TOTAL_BED_HOLD) {
+        this.sleepFadePhase = 'fading_out';
+      }
+      return;
+    }
+
     if (this.sleepFadePhase === 'fading_out') {
       this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * FADE_SPEED);
       if (this.fadeAlpha >= 1) {
@@ -15290,6 +15355,9 @@ export class GameEngine {
         this.wakeUpNextDay();
       }
     } else if (this.sleepFadePhase === 'fading_in') {
+      if (this.player.sleepPose === 'waking' && this.player.wakeStretchTimer > 0) {
+        this.player.wakeStretchTimer = Math.max(0, this.player.wakeStretchTimer - dt * 0.65);
+      }
       this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * FADE_SPEED);
       if (this.fadeAlpha <= 0) {
         this.fadeAlpha = 0;
@@ -15650,7 +15718,7 @@ export class GameEngine {
       if (this.map.southExitZone) {
         const sz = this.map.southExitZone;
         if (this.player.y >= sz.y && this.player.x >= sz.x && this.player.x <= sz.x + sz.w) {
-          this.beginMapTransition('square', 12 * T, 2.8 * T, 'south');
+          this.beginMapTransition('square', 13 * T, 2.8 * T, 'south');
           return;
         }
       }

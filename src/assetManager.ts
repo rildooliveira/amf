@@ -963,6 +963,42 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  furnitureFogaoCasaHd: {
+    path: '/assets/furniture/fogao_casa_hd.png',
+    category: 'furniture',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  itemMadeiraHd: {
+    path: '/assets/items/madeira.png',
+    category: 'ui',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  itemSementeArvoreHd: {
+    path: '/assets/items/semente_arvore.png',
+    category: 'ui',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propFogueiraSheet: {
+    path: '/assets/props/fogueira_sheet.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  propFogueiraApagada: {
+    path: '/assets/props/fogueira_apagada.png',
+    category: 'nature',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalRaposaSheet: {
+    path: '/assets/sprites/animals/raposa_sheet.png',
+    category: 'animals',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
   itemBolsaMedia: {
     path: '/assets/items/bolsa_media.png',
     category: 'ui',
@@ -988,6 +1024,12 @@ export const ASSET_MANIFEST = {
     category: 'gear',
     frameWidth: 64,
     frameHeight: 64,
+  },
+  gearCapacete4Dir: {
+    path: '/assets/gear/capacete_4dir.png',
+    category: 'gear',
+    frameWidth: 128,
+    frameHeight: 128,
   },
   gearArmorPlate: {
     path: '/assets/gear/armor_plate.png',

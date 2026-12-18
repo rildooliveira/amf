@@ -721,6 +721,7 @@ const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
   pato_rio: 'animalPatoSheet',
   cabra: 'animalCabraSheet',
   coelho: 'animalCoelhoSheet',
+  raposa: 'animalRaposaSheet',
   cervo: 'animalCervoSheet',
   gaivota: 'animalGaivotaSheet',
   corvo: 'animalCorvoSheet',
@@ -1521,12 +1522,12 @@ export class GameMap {
     // 2. Damp cobblestone plaza & pathways (#363D4A) across expanded 48x34 Cinzaverde Square
     // West entrance avenue from Deep-Root Farm
     this.fillRectTiles(0, 10, 6, 2, TileType.Cobblestone);
-    // North avenue to Church Square (cols 11..12, rows 0..6)
-    this.fillRectTiles(11, 0, 2, 6, TileType.Cobblestone);
+    // North avenue to Church Square (cols 11..14, rows 0..6 — matches 4-tile cobblestone avenue in Church Square!)
+    this.fillRectTiles(11, 0, 4, 6, TileType.Cobblestone);
     // East avenue extending all the way to Iron & Vigor Gym (cols 25..47, rows 10..11)
     this.fillRectTiles(25, 10, 23, 2, TileType.Cobblestone);
-    // South avenue extending all the way to Beach Square & Pier (cols 14..15, rows 16..33)
-    this.fillRectTiles(14, 16, 2, 18, TileType.Cobblestone);
+    // South avenue extending all the way to Beach Square & Pier (cols 13..16, rows 16..33 — matches Beach north Cobblestone!)
+    this.fillRectTiles(13, 16, 4, 18, TileType.Cobblestone);
     // Main grand Central Square plaza
     this.fillRectTiles(4, 6, 22, 11, TileType.Cobblestone);
     // Secret damp alley behind Town Hall (cols 2..11, rows 3..5) -> Card #03!
@@ -1547,9 +1548,8 @@ export class GameMap {
     this.fillRectTiles(36, 19, 5, 2, TileType.Cobblestone);
     // Southeast rural dirt trail along the riverbank heading directly to Mist Swamp (cols 36..38, rows 27..33)
     this.fillRectTiles(36, 27, 3, 7, TileType.DirtTrail);
-    // Rural dirt approach from Farm (west gate) & southern beach road edge
+    // Rural dirt approach from Farm (west gate) & pier footpath
     this.fillRectTiles(0, 10, 3, 2, TileType.DirtTrail);
-    this.fillRectTiles(14, 30, 2, 4, TileType.DirtTrail);
     this.fillRectTiles(37, 19, 4, 2, TileType.DirtTrail);
     // Stage 2C: Continuous Navigable East River flowing north -> south along the east edge (cols 42..46)
     // Keep TileType.Water uninterrupted underneath both transparent wooden bridges so river current flows under the arches!
@@ -1586,12 +1586,12 @@ export class GameMap {
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
       { x: 0, y: this.height, w: this.width, h: 16 },
-      // Northern organic cliff/forest border split around Church avenue (cols 11..12)
+      // Northern organic cliff/forest border split around Church avenue (cols 11..14)
       { x: 0, y: 0, w: 11 * T - 2, h: 2 * T + 12 },
-      { x: 13 * T + 2, y: 0, w: this.width - (13 * T + 2), h: 2 * T + 12 },
-      // Southern organic treeline split around Beach avenue (cols 14..15) AND Swamp trail (cols 36..38)
-      { x: 0, y: 31 * T + 4, w: 14 * T - 2, h: 3 * T },
-      { x: 16 * T + 2, y: 31 * T + 4, w: 20 * T - 4, h: 3 * T },
+      { x: 15 * T + 2, y: 0, w: this.width - (15 * T + 2), h: 2 * T + 12 },
+      // Southern organic treeline split around Beach avenue (cols 13..16) AND Swamp trail (cols 36..38)
+      { x: 0, y: 31 * T + 4, w: 13 * T - 2, h: 3 * T },
+      { x: 17 * T + 2, y: 31 * T + 4, w: 19 * T - 4, h: 3 * T },
       { x: 39 * T + 2, y: 31 * T + 4, w: this.width - (39 * T + 2), h: 3 * T },
       // West organic treeline split around Farm road (rows 10..11)
       { x: 0, y: 0, w: 1 * T + 26, h: 10 * T - 2 },
@@ -1604,9 +1604,9 @@ export class GameMap {
     );
 
     // Exits from Cinzaverde Square
-    this.northExitZone = { x: 11 * T, y: 0, w: 2 * T, h: 28 };
+    this.northExitZone = { x: 11 * T, y: 0, w: 4 * T, h: 28 };
     this.eastExitZone = { x: this.width - 24, y: 10 * T - 4, w: 24, h: 2 * T + 8 };
-    this.southExitZone = { x: 14 * T - 4, y: this.height - 24, w: 2 * T + 8, h: 24 };
+    this.southExitZone = { x: 13 * T, y: this.height - 24, w: 4 * T, h: 24 };
     this.swampExitZone = { x: 36 * T - 4, y: this.height - 26, w: 3 * T + 8, h: 26 };
 
     this.addGatePost(1, 9);
@@ -2261,11 +2261,11 @@ export class GameMap {
 
     // 10. Organic Natural Borders (Mountain Rocks, Dense Bushes & Framing Pines/Oaks — ZERO gray stone walls!)
     for (let c = 0; c < this.cols; c += 3) {
-      if (c >= 10 && c <= 13) continue;
+      if (c >= 10 && c <= 15) continue;
       this.addMountainRock(c * T - 4, 1 * T + 4, c % 3, false);
     }
     for (let c = 0; c < this.cols; c += 2) {
-      if (c >= 10 && c <= 13) continue;
+      if (c >= 10 && c <= 15) continue;
       this.addTree(c * T + ((c % 3) * 3 - 4), 0 * T + 4, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
     }
     for (const c of [0, 1, 2, 18, 29, 33, 37, 41, 45]) {
@@ -4858,14 +4858,14 @@ export class GameMap {
     this.fillRectTiles(34, 14, 3, 13, TileType.Cobblestone);
     this.fillRectTiles(16, 24, 26, 2, TileType.Cobblestone);
     this.fillRectTiles(46, 24, 2, 2, TileType.Cobblestone);
-    // Continuous flowing Museum & Church Square Stream aligned with Central Square's northern river (cols 42..46):
-    // Enters from eastern cliffside (cols 42..47, rows 16..18), widens organically (cols 41..46, rows 18..22),
-    // flows beneath the wooden bridge (rows 24..25), and exits south at cols 42..46 straight into Central Square!
-    this.fillRectTiles(42, 16, 6, 3, TileType.Water);
+    // Continuous flowing Museum & Church Square Stream aligned 1:1 with Central Square's northern river (cols 42..46):
+    // Rises naturally from a mossy eastern spring (cols 42..45, rows 16..18 — enclosed inside the map, never cut flat against Graveyard!),
+    // widens organically (cols 41..46, rows 18..22), flows beneath the wooden bridge (rows 24..25), and exits south at cols 42..46 into Central Square!
+    this.fillRectTiles(42, 16, 4, 3, TileType.Water);
     this.fillRectTiles(41, 18, 6, 4, TileType.Water);
-    this.fillRectTiles(42, 22, 4, 12, TileType.Water);
+    this.fillRectTiles(42, 22, 5, 12, TileType.Water);
     // Wooden pedestrian bridge over the Museum Square stream (rows 24..25)
-    this.bridgeZones.push({ x: 41 * T + 12, y: 24 * T + 8, w: 5 * T + 4, h: 42 });
+    this.bridgeZones.push({ x: 41 * T + 12, y: 24 * T + 8, w: 5 * T + 16, h: 42 });
     // Scenic riverbank fishing spot beside the meditation garden
     this.fishingZones.push({
       x: 39 * T,
@@ -4886,18 +4886,17 @@ export class GameMap {
       { x: 39 * T + 2, y: 0, w: this.width - (39 * T + 2), h: 2 * T + 10 },
       // West border tightly aligned with visual treeline
       { x: 0, y: 0, w: 1 * T + 22, h: this.height },
-      // East border flanking Graveyard road (rows 11..13) & Eastern river inlet (rows 16..18)
+      // East border flanking Graveyard road (rows 11..13) & enclosing eastern spring naturally
       { x: 45 * T + 12, y: 0, w: 3 * T, h: 11 * T - 2 },
-      { x: 45 * T + 12, y: 14 * T + 2, w: 3 * T, h: 2 * T },
-      { x: 45 * T + 12, y: 19 * T, w: 3 * T, h: this.height - 19 * T },
+      { x: 45 * T + 12, y: 14 * T + 2, w: 3 * T, h: this.height - (14 * T + 2) },
       // South border flanking Central Square avenue (cols 13..16)
       { x: 0, y: 31 * T + 8, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 31 * T + 8, w: this.width, h: 3 * T },
       // Continuous River water colliders (leaving the wooden bridge deck at y: 24*T+6 .. 25*T+20 walkable!)
-      { x: 42 * T, y: 16 * T, w: 6 * T, h: 3 * T },
+      { x: 42 * T, y: 16 * T, w: 4 * T, h: 3 * T },
       { x: 41 * T, y: 18 * T, w: 6 * T, h: 4 * T },
-      { x: 42 * T, y: 22 * T, w: 4 * T, h: 2 * T + 4 },
-      { x: 42 * T, y: 25 * T + 22, w: 4 * T, h: 9 * T }
+      { x: 42 * T, y: 22 * T, w: 5 * T, h: 2 * T + 4 },
+      { x: 42 * T, y: 25 * T + 22, w: 5 * T, h: 9 * T }
     );
     this.southExitZone = { x: 13 * T, y: this.height - 24, w: 4 * T, h: 24 };
     this.eastExitZone = { x: this.width - 26, y: 11 * T - 4, w: 26, h: 3 * T + 8 };
@@ -5106,15 +5105,20 @@ export class GameMap {
     for (let r = 3; r <= 30; r += 2) {
       this.addTree(0 * T + 4, r * T, r % 3, false, r % 2 === 0 ? 'pine' : 'oak');
       if (r % 2 === 1) this.addDenseBush(1 * T + 2, r * T + 8, r % 2, false);
-      // Leave Graveyard road (rows 10..14) AND Eastern river inlet (rows 15..19) open
-      if ((r >= 10 && r <= 14) || (r >= 15 && r <= 19)) continue;
+      // Leave Graveyard road (rows 10..14) open; frame eastern spring (rows 16..20) with rocks & trees!
+      if (r >= 10 && r <= 14) continue;
       this.addTree(45 * T + 12, r * T, (r + 1) % 3, false, r % 2 === 0 ? 'oak' : 'pine');
-      if (r % 4 === 3) this.addMountainRock(44 * T + 14, r * T + 4, r % 3, false);
-      else this.addDenseBush(44 * T + 16, r * T + 10, r % 2, false);
+      if (r >= 15 && r <= 20) {
+        this.addMountainRock(45 * T + 8, r * T + 4, r % 3, false);
+      } else if (r % 4 === 3) {
+        this.addMountainRock(44 * T + 14, r * T + 4, r % 3, false);
+      } else {
+        this.addDenseBush(44 * T + 16, r * T + 10, r % 2, false);
+      }
     }
     for (let c = 2; c < this.cols - 2; c += 2) {
-      // Leave South Square avenue (cols 12..17) AND Southern river outflow (cols 38..42) open
-      if ((c >= 12 && c <= 17) || (c >= 38 && c <= 42)) continue;
+      // Leave South Square avenue (cols 12..17) AND Southern river outflow (cols 41..47) completely open
+      if ((c >= 12 && c <= 17) || (c >= 41 && c <= 47)) continue;
       this.addTree(c * T, 31 * T + 8, c % 3, false, c % 4 === 0 ? 'oak' : 'pine');
       if (c % 4 === 0) this.addDenseBush(c * T + 6, 30 * T + 14, c % 2, false);
     }
@@ -5873,8 +5877,9 @@ export class GameMap {
 
     // Mossy stone avenue heading North to the Sealed Ancient Gate (cols 13..16, rows 2..6)
     this.fillRectTiles(13, 2, 4, 4, TileType.Cobblestone);
-    // Secret mossy trail heading West to the Hidden Waterfall (cols 0..7, rows 14..16)
-    this.fillRectTiles(0, 14, 8, 3, TileType.GrassWild);
+    // Continuous dirt trails aligning seamlessly with Farm's north trail (cols 13..16) & Waterfall's east trail (rows 14..16)
+    this.fillRectTiles(13, 25, 4, 9, TileType.DirtTrail);
+    this.fillRectTiles(0, 14, 8, 3, TileType.DirtTrail);
 
     // World & forest perimeter colliders leaving South exit (cols 13..16) & West Waterfall exit (rows 14..16) open
     this.colliders.push(
@@ -6367,11 +6372,11 @@ export class GameMap {
     const T = this.tileSize;
     this.initBlankGrid(TileType.Grass);
 
-    // Emerald-moss clearing, sparkling waterfall basin, and outgoing eastern river channel!
+    // Emerald-moss clearing, sparkling waterfall basin, and navigable eastern river outlet toward Whispering Woods
     this.fillRectTiles(8, 3, 14, 7, TileType.Water);
     this.fillRectTiles(22, 6, 8, 4, TileType.Water);
     this.fillRectTiles(11, 10, 8, 2, TileType.Sand);
-    this.fillRectTiles(19, 12, 11, 3, TileType.GrassWild);
+    this.fillRectTiles(19, 12, 11, 3, TileType.DirtTrail);
     this.fillRectTiles(8, 12, 12, 5, TileType.Grass);
 
     this.colliders.push(
@@ -6384,7 +6389,9 @@ export class GameMap {
       { x: 0, y: 17 * T + 8, w: this.width, h: 3 * T },
       { x: 27 * T + 12, y: 0, w: 3 * T, h: 12 * T - 2 },
       { x: 27 * T + 12, y: 15 * T + 2, w: 3 * T, h: this.height - (15 * T + 2) },
-      { x: 8 * T, y: 3 * T, w: 14 * T, h: 7 * T }
+      { x: 8 * T, y: 3 * T, w: 14 * T, h: 7 * T },
+      // Solid water collider over eastern river outlet so walking players never walk across water (boat sails freely!)
+      { x: 22 * T, y: 6 * T, w: 8 * T, h: 4 * T }
     );
     this.eastExitZone = { x: this.width - 26, y: 12 * T - 4, w: 26, h: 3 * T + 8 };
 
@@ -9337,12 +9344,12 @@ export class GameMap {
         'animal-woods-fox-1',
         'raposa',
         'wildlife',
-        'faunaRaposa',
+        'animalRaposaSheet',
         { 'pt-BR': 'Raposa da Bruma', en: 'Mist Fox' },
         12 * T,
         21 * T,
         { minX: 6 * T, maxX: 20 * T, minY: 17 * T, maxY: 27 * T },
-        { speed: 38, size: 42, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 38, size: 42 }
       ),
       this.createAnimal(
         'animal-woods-squirrel-1',
@@ -9376,12 +9383,12 @@ export class GameMap {
         'animal-quarry-fox',
         'raposa',
         'wildlife',
-        'faunaRaposa',
+        'animalRaposaSheet',
         { 'pt-BR': 'Raposa das Pedras', en: 'Quarry Fox' },
         12 * T,
         13 * T,
         { minX: 7 * T, maxX: 19 * T, minY: 10 * T, maxY: 16 * T },
-        { speed: 36, size: 40, useSingleFrameHd: true, spriteFacesLeft: true }
+        { speed: 36, size: 40 }
       ),
       this.createAnimal(
         'animal-quarry-squirrel',
