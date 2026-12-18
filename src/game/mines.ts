@@ -1297,7 +1297,7 @@ export class MinesSystem {
     if (!this.floorState) return null;
 
     let bestIdx = -1;
-    let bestDist = 42;
+    let bestDist = 54;
     for (let i = 0; i < this.floorState.rocks.length; i++) {
       const r = this.floorState.rocks[i];
       const d = Math.hypot(r.x - targetX, r.y - targetY);

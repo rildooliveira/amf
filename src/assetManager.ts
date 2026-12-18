@@ -1520,6 +1520,24 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  animalPassaroAzulVoandoSheet: {
+    path: '/assets/sprites/animals/passaro_azul_voando_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalGaivotaVoandoSheet: {
+    path: '/assets/sprites/animals/gaivota_voando_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  animalCorvoVoandoSheet: {
+    path: '/assets/sprites/animals/corvo_voando_sheet.png',
+    category: 'animals',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== Dedicated 16:9 Pixel-Art Interior Scenes (640x360) =====
   interiorCasa: {

@@ -14,6 +14,7 @@ interface FireplaceCookingModalProps {
   t: TranslationDictionary;
   onSelectRecipe: (index: number) => void;
   onCookRecipe: (index: number) => void;
+  onPickupCampfire?: () => void;
   onClose: () => void;
 }
 
@@ -31,19 +32,23 @@ function countMatchingInSlots(
 }
 
 /**
- * Phase 3C — Gamepad-First 8-Recipe Cooking Book Modal (strictly inside 90% Title-Safe Area).
- * Supports Upgraded Farmhouse Kitchen Stove & Hearth, Energy/HP preview, and Timed HUD Buffs!
+ * Gamepad-First Cooking Book Modal (strictly inside 90% Title-Safe Area).
+ * Supports Farmhouse Kitchen Stove, Outdoor Campfire & Hearth with Energy/HP preview and Timed HUD Buffs.
  */
 export function FireplaceCookingModal({
   snapshot,
   t,
   onSelectRecipe,
   onCookRecipe,
+  onPickupCampfire,
   onClose,
 }: FireplaceCookingModalProps) {
   const lang = snapshot.language;
   const isXbox = snapshot.activeInput === 'gamepad';
   const secretUnlocked = snapshot.secretCookingRecipeUnlocked;
+  const isCampfire = snapshot.cookingSource === 'campfire';
+  const isStove = snapshot.cookingSource === 'stove' || snapshot.houseUpgraded;
+  const recipeCount = COOKING_RECIPES.length;
   const selectedRecipe: FireplaceRecipeDef =
     COOKING_RECIPES[snapshot.cookingSelectedIndex] ?? COOKING_RECIPES[0];
 
@@ -70,7 +75,7 @@ export function FireplaceCookingModal({
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[#4A3528] pb-2">
           <div className="flex items-center gap-2 min-w-0">
-            {snapshot.houseUpgraded ? (
+            {isStove && !isCampfire ? (
               <ChefHat className="w-5 h-5 text-[#E8A849] shrink-0" aria-hidden="true" />
             ) : (
               <Flame className="w-5 h-5 text-[#E8A849] shrink-0" aria-hidden="true" />
@@ -78,29 +83,44 @@ export function FireplaceCookingModal({
             <div className="min-w-0">
               <h2 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-lg leading-tight truncate">
                 {lang === 'pt-BR'
-                  ? snapshot.houseUpgraded
-                    ? 'Livro de Culinária — Cozinha da Fazenda'
+                  ? isCampfire
+                    ? 'Culinária na Fogueira — Fazenda ao Ar Livre'
+                    : isStove
+                    ? 'Livro de Culinária — Fogão da Cozinha'
                     : 'Livro de Culinária da Lareira'
-                  : snapshot.houseUpgraded
-                  ? 'Cooking Book — Farmhouse Kitchen'
+                  : isCampfire
+                  ? 'Campfire Cooking — Outdoor Hearth'
+                  : isStove
+                  ? 'Cooking Book — Farmhouse Stove'
                   : 'Hearth Cooking Book'}
               </h2>
               <p className="font-ui text-[#EFE4CE]/72 text-[10px] sm:text-xs truncate">
                 {lang === 'pt-BR'
-                  ? 'Prepare 8 pratos HD com buffs temporários, venda na Caixa de Envio ou presenteie moradores!'
-                  : 'Cook 8 HD dishes with timed buffs, sell in the Shipping Box, or gift to villagers!'}
+                  ? `Prepare ${recipeCount} receitas (sopas, assados, pães, chás e pratos energéticos) com buffs!`
+                  : `Cook ${recipeCount} recipes (soups, roasts, breads, teas & energy platters) with buffs!`}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.cardsAlbumClose}
-            className="parchment-button cursor-pointer p-1.5 text-[#EFE4CE] hover:text-[#D9B45B]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isCampfire && onPickupCampfire && (
+              <button
+                type="button"
+                onClick={onPickupCampfire}
+                className="parchment-button cursor-pointer px-2 py-1 font-pixel text-[10px] text-[#D9B45B] hover:text-[#EFE4CE]"
+              >
+                {lang === 'pt-BR' ? 'Recolher Fogueira' : 'Pick Up Campfire'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.cardsAlbumClose}
+              className="parchment-button cursor-pointer p-1.5 text-[#EFE4CE] hover:text-[#D9B45B]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* 2-Column Body: 8 Recipes Grid (Left) + Selected Recipe Details & Cook CTA (Right) */}

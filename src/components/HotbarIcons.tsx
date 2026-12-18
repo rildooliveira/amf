@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AssetKey, getLoadedAssetUrl } from '../assetManager';
+import { ITEM_FALLBACK_PNG_MAP, ITEM_PNG_ASSET_MAP } from '../data/itemSprites';
 import { ItemId } from '../game/farming';
 
 interface HotbarIconProps {
@@ -7,139 +8,6 @@ interface HotbarIconProps {
   className?: string;
   toolLevel?: number;
 }
-
-const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
-  hoe: 'uiHoe',
-  watering_can: 'uiWateringCan',
-  axe: 'uiAxe',
-  iron_pickaxe: 'uiPickaxe',
-  rusty_sword: 'weaponEspadaMadeira',
-  fishing_rod_basic: 'uiFishingRod',
-  fishing_rod_fiber: 'uiFishingRod',
-  food_clara_bread: 'uiClaraBread',
-  wood: 'uiWood',
-  hardwood: 'uiWood',
-  stone: 'uiStone',
-  copper_ore: 'oreCobre',
-  iron_ore: 'oreFerro',
-  gold_ore: 'oreOuro',
-  emerald_crystal: 'oreCristalBruma',
-  fish_needle: 'uiFish',
-  fish_catfish: 'uiFish',
-  fish_ghost_salmon: 'uiFish',
-  fert_organic_bio: 'uiElixirMist',
-  fert_corrosive_silas: 'uiElixirMist',
-  mist_essence: 'uiElixirMist',
-  seed_mist_turnip: 'uiSeeds',
-  seed_golden_wheat: 'uiSeeds',
-  seed_ash_fennel: 'uiSeeds',
-  seed_wall_strawberry: 'uiSeeds',
-  seed_eternal_pact_flower: 'uiSeeds',
-  crop_mist_turnip: 'cropMistTurnip',
-  crop_golden_wheat: 'cropGoldenWheat',
-  crop_ash_fennel: 'cropAshFennel',
-  crop_wall_strawberry: 'cropWallStrawberry',
-  gear_sword_iron: 'uiSword',
-  gear_sword_mist: 'gearSwordMist',
-  gear_helmet_iron: 'gearHelmetIron',
-  gear_armor_plate: 'gearArmorPlate',
-  gear_boots_iron: 'gearBootsIron',
-  flower_lirio_bruma: 'flowerLirioBruma',
-  flower_dente_ouro: 'flowerDenteOuro',
-  flower_lavanda_cinza: 'flowerLavandaCinza',
-  flower_rosa_noturna: 'flowerRosaNoturna',
-  // Stage 11B-2: Real PNGs for Machines, 4 Tools & 4 Mines Arsenal Items
-  sprinkler_basic: 'machineAspersor',
-  sprinkler_quality: 'machineAspersor',
-  sprinkler_mist: 'machineAspersor',
-  scythe: 'uiFoice',
-  milk_pail: 'uiBaldeLeite',
-  shears: 'uiTesouraTosa',
-  shovel: 'uiPaEscavacao',
-  mine_bomb: 'gearBomba',
-  gear_magnet_ring: 'gearAnelIma',
-  gear_war_hammer: 'gearMarteloGuerra',
-  gear_mist_staff: 'gearCajadoBruma',
-  flower_mist_lotus: 'flowerLirioBruma',
-  forage_wild_berries: 'itemFrutasSilvestres',
-  forage_pinecone: 'itemPinha',
-  tonic_energy_clinic: 'uiElixirMist',
-  elixir_vigor_clinic: 'uiElixirMist',
-  forage_swamp_mushroom: 'natureCogumeloPantano',
-  potion_swamp_vigor: 'uiElixirMist',
-  potion_mist_clarity: 'uiElixirMist',
-  plush_01: 'plush01',
-  plush_02: 'plush02',
-  plush_03: 'plush03',
-  plush_04: 'plush04',
-  plush_05: 'plush05',
-  plush_06: 'plush06',
-  plush_07: 'plush07',
-  plush_08: 'plush08',
-  plush_09: 'plush09',
-  plush_10: 'plush10',
-  plush_11: 'plush11',
-  plush_12: 'plush12',
-  plush_13: 'plush13',
-  plush_14: 'plush14',
-  plush_15: 'plush15',
-  plush_16: 'plush16',
-  plush_17: 'plush17',
-  plush_18: 'plush18',
-  plush_19: 'plush19',
-  plush_20: 'plush20',
-  // Stage 3B: Relics, Artisan Foods & Placeable Machines
-  relic_fossil_bruma: 'relicFossilBruma',
-  relic_sol_antigo: 'relicSolAntigo',
-  proc_artisan_cheese: 'foodQueijoArtesanal',
-  food_royal_mead: 'foodHidromelReal',
-  machine_ore_furnace: 'machineFornalhaMinerios',
-  machine_auto_sprinkler: 'machineAspersorAutomatico',
-  machine_cheese_jam_press: 'machinePrensaQueijoGeleia',
-  machine_mead_barrel: 'machineBarrilHidromel',
-  // Phase 3C: 6 New Kitchen Dishes & 8 Fishing Album Species
-  food_sopa_cogumelos: 'foodSopaCogumelos',
-  food_torta_frutas: 'foodTortaFrutas',
-  food_maca_mel: 'foodMacaMel',
-  food_bolo_pinha: 'foodBoloPinha',
-  food_peixe_grelhado: 'foodPeixeGrelhado',
-  food_cha_bruma: 'foodChaBruma',
-  fish_truta_cachoeira: 'fishTrutaCachoeira',
-  fish_carpa_dourada: 'fishCarpaDourada',
-  fish_salmao_real: 'fishSalmaoReal',
-  fish_esturjao_antigo: 'fishEsturjaoAntigo',
-  fish_bagre_pantano: 'fishBagrePantano',
-  fish_enguia_luminosa: 'fishEnguiaLuminosa',
-  fish_cavala_mar: 'fishCavalaMar',
-  fish_peixe_lua_bruma: 'fishPeixeLuaBruma',
-  seed_forbidden_mist: 'uiSeeds',
-  gear_shadow_blade: 'weaponAdagaSombras',
-  gear_forest_bow: 'weaponArcoBosque',
-  gear_solar_sword: 'weaponEspadaSolarMitica',
-  gear_leather_tunic: 'outfitTunicaCouro',
-  gear_gothic_coat: 'outfitCasacoNobre',
-  gear_crystal_armor: 'outfitArmaduraCristal',
-  gear_royal_gala: 'outfitTrajeRealGala',
-  gear_straw_hat: 'accChapeuPalha',
-  gear_witch_hat: 'accChapeuBruxo',
-  gear_winged_boots: 'accBotasAladas',
-  gear_shadow_emerald_amulet: 'accAmuletoEsmeralda',
-  gear_occult_amulet: 'accAmuletoEsmeralda',
-  engagement_amulet: 'accAmuletoEsmeralda',
-  seed_tree_common: 'itemSeedTreeCommon',
-  seed_tree_fruit: 'itemSeedTreeFruit',
-};
-
-const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
-  copper_ore: 'uiCopperOre',
-  iron_ore: 'uiIronOre',
-  gold_ore: 'uiGoldOre',
-  emerald_crystal: 'uiEmeraldCrystal',
-  machine_ore_furnace: 'machineFornalha',
-  machine_auto_sprinkler: 'machineAspersor',
-  gear_shadow_blade: 'gearSwordMist',
-  gear_solar_sword: 'gearSwordMist',
-};
 
 const MASTER_TOOL_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   hoe: 'toolEnxadaDourada',
@@ -1447,6 +1315,110 @@ export function HotbarItemIcon({
           <rect x="5" y="6" width="6" height="3" fill="#B64A2B" />
           <rect x="6" y="4" width="2" height="2" fill="#3FE0A0" />
           <rect x="9" y="4" width="2" height="2" fill="#6EA057" />
+        </svg>
+      );
+
+    case 'machine_campfire':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="11" width="12" height="3" fill="#6B7280" />
+          <rect x="4" y="10" width="8" height="3" fill="#6E4427" />
+          <rect x="5" y="9" width="6" height="2" fill="#8C5934" />
+          <rect x="5" y="5" width="6" height="5" fill="#E86A24" />
+          <rect x="6" y="3" width="4" height="6" fill="#F5A623" />
+          <rect x="7" y="5" width="2" height="4" fill="#FFF3B0" />
+        </svg>
+      );
+
+    case 'machine_stone_mill':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="8" width="10" height="6" fill="#6F7682" />
+          <rect x="4" y="5" width="8" height="4" fill="#8B93A0" />
+          <rect x="5" y="6" width="6" height="2" fill="#B4BCC8" />
+          <rect x="7" y="2" width="2" height="5" fill="#8C5934" />
+          <rect x="5" y="3" width="6" height="1" fill="#D9B45B" />
+        </svg>
+      );
+
+    case 'machine_rustic_oven':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="4" width="10" height="10" fill="#7C4A32" />
+          <rect x="4" y="3" width="8" height="2" fill="#5A3322" />
+          <rect x="6" y="1" width="4" height="3" fill="#4A3528" />
+          <rect x="5" y="8" width="6" height="5" fill="#1C1410" />
+          <rect x="6" y="10" width="4" height="3" fill="#F59E0B" />
+          <rect x="7" y="11" width="2" height="2" fill="#FEF08A" />
+        </svg>
+      );
+
+    case 'machine_alchemy_bench':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="8" width="12" height="3" fill="#6E4427" />
+          <rect x="3" y="11" width="2" height="4" fill="#4A2E1A" />
+          <rect x="11" y="11" width="2" height="4" fill="#4A2E1A" />
+          <rect x="4" y="4" width="3" height="4" fill="#3FE0A0" />
+          <rect x="9" y="3" width="3" height="5" fill="#A67BFF" />
+          <rect x="5" y="3" width="1" height="1" fill="#EFE4CE" />
+          <rect x="10" y="2" width="1" height="1" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'food_caldo_abobora_nabo':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="3" y="8" width="10" height="5" fill="#5C3B28" />
+          <rect x="4" y="7" width="8" height="3" fill="#E8A849" />
+          <rect x="5" y="8" width="6" height="1" fill="#FDE68A" />
+          <rect x="6" y="4" width="1" height="2" fill="#EFE4CE" />
+          <rect x="9" y="3" width="1" height="3" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'food_pao_alho_ervas':
+    case 'food_pao_mel_dourado':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="7" width="12" height="6" fill="#A6652A" />
+          <rect x="3" y="5" width="10" height="5" fill="#D99B43" />
+          <rect x="5" y="6" width="2" height="2" fill={itemId === 'food_pao_mel_dourado' ? '#FEF08A' : '#3FE0A0'} />
+          <rect x="9" y="6" width="2" height="2" fill={itemId === 'food_pao_mel_dourado' ? '#F59E0B' : '#6EA057'} />
+        </svg>
+      );
+
+    case 'food_cha_lavanda':
+    case 'food_cha_frutas_quente':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="4" y="7" width="7" height="6" fill="#EFE4CE" />
+          <rect x="11" y="8" width="2" height="3" fill="#D8C8AE" />
+          <rect x="5" y="8" width="5" height="3" fill={itemId === 'food_cha_lavanda' ? '#A67BFF' : '#D94B4B'} />
+          <rect x="6" y="4" width="1" height="2" fill="#EFE4CE" />
+          <rect x="8" y="3" width="1" height="3" fill="#EFE4CE" />
+        </svg>
+      );
+
+    case 'food_espetinho_fogueira':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="12" width="12" height="2" fill="#A88254" />
+          <rect x="3" y="6" width="3" height="5" fill="#A63A2B" />
+          <rect x="7" y="5" width="3" height="6" fill="#C49A6C" />
+          <rect x="11" y="6" width="3" height="5" fill="#8C2C20" />
+          <rect x="8" y="4" width="2" height="1" fill="#3FE0A0" />
+        </svg>
+      );
+
+    case 'food_prato_mineiro':
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="9" width="12" height="4" fill="#EFE4CE" />
+          <rect x="3" y="6" width="4" height="4" fill="#D99B43" />
+          <rect x="7" y="5" width="4" height="5" fill="#8C2B22" />
+          <rect x="10" y="7" width="3" height="3" fill="#FEF08A" />
+          <rect x="11" y="8" width="1" height="1" fill="#F59E0B" />
         </svg>
       );
 

@@ -200,6 +200,20 @@ export type ItemId =
   // Bloco 1: 4-Stage Tree Seeds (grow daily without watering)
   | 'seed_tree_common'
   | 'seed_tree_fruit'
+  // Buyable/Craftable Placeable Farm Stations & Campfire
+  | 'machine_stone_mill'
+  | 'machine_rustic_oven'
+  | 'machine_alchemy_bench'
+  | 'machine_smelting_furnace'
+  | 'machine_campfire'
+  // Expanded Cooking Recipes (Soups, Breads, Teas, Roasts & Energy Dishes)
+  | 'food_caldo_abobora_nabo'
+  | 'food_pao_alho_ervas'
+  | 'food_pao_mel_dourado'
+  | 'food_cha_lavanda'
+  | 'food_cha_frutas_quente'
+  | 'food_espetinho_fogueira'
+  | 'food_prato_mineiro'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -2031,6 +2045,148 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 25,
     energyRestore: null,
     weight: 0.05,
+  },
+  machine_stone_mill: {
+    id: 'machine_stone_mill',
+    kind: 'processed',
+    names: { 'pt-BR': 'Moinho de Pedra', en: 'Stone Mill' },
+    descriptions: {
+      'pt-BR':
+        'Estação móvel para a Fazenda. Posicione em qualquer espaço livre para moer Trigo Dourado em Farinha! Pode ser recolhida e movida quando quiser.',
+      en: 'Movable Farm station. Place on any open farm tile to grind Golden Wheat into Flour! Can be picked up and moved anytime.',
+    },
+    sellPrice: 120,
+    energyRestore: null,
+    weight: 2.5,
+  },
+  machine_rustic_oven: {
+    id: 'machine_rustic_oven',
+    kind: 'processed',
+    names: { 'pt-BR': 'Forno Rústico', en: 'Rustic Oven' },
+    descriptions: {
+      'pt-BR':
+        'Estação móvel para a Fazenda. Posicione onde preferir para assar Pão da Clara, Geleia, Queijo e Maionese. Pode ser recolhida e movida!',
+      en: 'Movable Farm station. Place anywhere on your Farm to bake Clara Bread, Jam, Cheese, and Mayo. Can be picked up and moved anytime!',
+    },
+    sellPrice: 160,
+    energyRestore: null,
+    weight: 3.0,
+  },
+  machine_alchemy_bench: {
+    id: 'machine_alchemy_bench',
+    kind: 'processed',
+    names: { 'pt-BR': 'Bancada de Alquimia', en: 'Alchemy & Compost Bench' },
+    descriptions: {
+      'pt-BR':
+        'Estação móvel para a Fazenda. Produz Biofertilizante, Adubo Acelerador e itens artesanais. Pode ser recolhida e movida livremente!',
+      en: 'Movable Farm station. Crafts Bio-Fertilizer, Accelerator Compost, and artisan formulas. Pick up and relocate anytime!',
+    },
+    sellPrice: 180,
+    energyRestore: null,
+    weight: 2.6,
+  },
+  machine_smelting_furnace: {
+    id: 'machine_smelting_furnace',
+    kind: 'processed',
+    names: { 'pt-BR': 'Fornalha de Fundição', en: 'Smelting Furnace' },
+    descriptions: {
+      'pt-BR':
+        'Estação móvel para a Fazenda. Funde minérios de Cobre, Ferro, Ouro e Cristal em barras puras. Pode ser recolhida e movida quando quiser!',
+      en: 'Movable Farm station. Smelts Copper, Iron, Gold, and Crystal ore into pure bars. Pick up and relocate anytime!',
+    },
+    sellPrice: 210,
+    energyRestore: null,
+    weight: 3.5,
+  },
+  machine_campfire: {
+    id: 'machine_campfire',
+    kind: 'processed',
+    names: { 'pt-BR': 'Fogueira de Acampamento', en: 'Outdoor Campfire' },
+    descriptions: {
+      'pt-BR':
+        'Posicione ao ar livre na Fazenda para iluminar a noite e cozinhar pratos quentes! Apaga automaticamente na chuva — reacenda quando o tempo firmar.',
+      en: 'Place outdoors on your Farm for warm night light and outdoor cooking! Automatically extinguishes in rain — relight once clear.',
+    },
+    sellPrice: 35,
+    energyRestore: null,
+    weight: 1.2,
+  },
+  food_caldo_abobora_nabo: {
+    id: 'food_caldo_abobora_nabo',
+    kind: 'food',
+    names: { 'pt-BR': 'Caldo Cremoso do Vale', en: 'Creamy Valley Broth' },
+    descriptions: {
+      'pt-BR': 'Caldo aveludado de nabo da bruma com leite fresco e ervas. Restaura +72 Energia e +25 HP.',
+      en: 'Velvety mist-turnip broth simmered with fresh milk and herbs. Restores +72 Energy and +25 HP.',
+    },
+    sellPrice: 95,
+    energyRestore: 72,
+  },
+  food_pao_alho_ervas: {
+    id: 'food_pao_alho_ervas',
+    kind: 'food',
+    names: { 'pt-BR': 'Pão de Ervas da Fazenda', en: 'Farmhouse Herb Bread' },
+    descriptions: {
+      'pt-BR': 'Pão dourado assado com erva-doce e ervas aromáticas. Restaura +64 Energia e reduz gasto de ferramentas.',
+      en: 'Golden crusty loaf baked with ash fennel and fragrant herbs. Restores +64 Energy and boosts vitality.',
+    },
+    sellPrice: 88,
+    energyRestore: 64,
+  },
+  food_pao_mel_dourado: {
+    id: 'food_pao_mel_dourado',
+    kind: 'food',
+    names: { 'pt-BR': 'Pão de Mel Dourado', en: 'Golden Honey Loaf' },
+    descriptions: {
+      'pt-BR': 'Bolo-pão macio glaceado com mel silvestre e maçã. Restaura +88 Energia e +10% Carisma por 3 min.',
+      en: 'Soft spiced honey loaf glazed with wild honey and apple. Restores +88 Energy and boosts Charisma.',
+    },
+    sellPrice: 125,
+    energyRestore: 88,
+  },
+  food_cha_lavanda: {
+    id: 'food_cha_lavanda',
+    kind: 'food',
+    names: { 'pt-BR': 'Chá Calmante de Lavanda', en: 'Soothing Lavender Tea' },
+    descriptions: {
+      'pt-BR': 'Infusão perfumada de lavanda cinza com mel. Restaura +58 Energia e acelera passos por 3 min.',
+      en: 'Fragrant grey-lavender infusion sweetened with honey. Restores +58 Energy and quickens footsteps.',
+    },
+    sellPrice: 78,
+    energyRestore: 58,
+  },
+  food_cha_frutas_quente: {
+    id: 'food_cha_frutas_quente',
+    kind: 'food',
+    names: { 'pt-BR': 'Chá Quente de Frutas', en: 'Spiced Berry & Apple Tea' },
+    descriptions: {
+      'pt-BR': 'Bebida aromática de maçã e frutas silvestres servida fumegante. Restaura +68 Energia.',
+      en: 'Steaming aromatic infusion of wild berries and orchard apple. Restores +68 Energy.',
+    },
+    sellPrice: 84,
+    energyRestore: 68,
+  },
+  food_espetinho_fogueira: {
+    id: 'food_espetinho_fogueira',
+    kind: 'food',
+    names: { 'pt-BR': 'Espetinho na Brasa', en: 'Campfire Ember Skewers' },
+    descriptions: {
+      'pt-BR': 'Espetinho suculento de carne e cogumelos assado na brasa viva. Restaura +92 Energia e +25% Dano por 3 min.',
+      en: 'Juicy meat and mushroom skewers roasted over glowing embers. Restores +92 Energy and +25% Damage.',
+    },
+    sellPrice: 135,
+    energyRestore: 92,
+  },
+  food_prato_mineiro: {
+    id: 'food_prato_mineiro',
+    kind: 'food',
+    names: { 'pt-BR': 'Prato Reforçado do Mineiro', en: "Miner's Hearty Platter" },
+    descriptions: {
+      'pt-BR': 'Refeição completa com ovo, queijo artesanal, carne e pão rústico. Restaura +118 Energia e +45 HP!',
+      en: 'Complete platter of egg, artisan cheese, meat, and rustic bread. Restores +118 Energy and +45 HP!',
+    },
+    sellPrice: 165,
+    energyRestore: 118,
   },
 };
 

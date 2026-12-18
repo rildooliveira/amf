@@ -24,6 +24,7 @@ export type FurnitureId =
   | 'painting_cinzaverde'
   | 'table_lamp'
   | 'wooden_crib'
+  | 'kitchen_stove'
   | 'atelier_painting_mist'
   | 'atelier_painting_valley'
   | 'plush_mist_slime'
@@ -116,6 +117,17 @@ export const FURNITURE_CATALOG: Record<FurnitureId, FurnitureDef> = {
     },
     houseX: 15 * 32,
     houseY: 6 * 32 + 12,
+  },
+  kitchen_stove: {
+    id: 'kitchen_stove',
+    price: 380,
+    names: { 'pt-BR': 'Fogão a Lenha da Cozinha', en: 'Farmhouse Wood Stove' },
+    descriptions: {
+      'pt-BR': 'Fogão de ferro fundido instalado na Casa da Fazenda. Libera todas as receitas de sopas, pães, chás e assados imediatamente!',
+      en: 'Cast-iron wood stove installed inside your Farmhouse. Unlocks all soups, breads, teas, and roasts right away!',
+    },
+    houseX: 5 * 32,
+    houseY: 5 * 32 + 16,
   },
   table_lamp: {
     id: 'table_lamp',
@@ -331,6 +343,8 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
         },
       },
       { offerId: 'gen_machine_auto_sprinkler', kind: 'item', itemId: 'machine_auto_sprinkler', price: 650 },
+      { offerId: 'gen_machine_campfire', kind: 'item', itemId: 'machine_campfire', price: 75 },
+      { offerId: 'gen_machine_stone_mill', kind: 'item', itemId: 'machine_stone_mill', price: 240 },
       { offerId: 'gen_scythe', kind: 'item', itemId: 'scythe', price: 90 },
       { offerId: 'gen_milk_pail', kind: 'item', itemId: 'milk_pail', price: 120 },
       { offerId: 'gen_shears', kind: 'item', itemId: 'shears', price: 120 },
@@ -348,14 +362,20 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     keeperNpcId: 'rafael',
     supportsSellTab: false,
     titles: {
-      'pt-BR': 'Marcenaria & Decoração Lenha-Forte',
-      en: 'Strong-Wood Furniture & Decor',
+      'pt-BR': 'Marcenaria & Estações Lenha-Forte',
+      en: 'Strong-Wood Furniture & Farm Stations',
     },
     subtitles: {
-      'pt-BR': 'Rafael Lenha-Forte · Móveis instalados diretamente no interior da sua casa.',
-      en: 'Rafael Strong-Wood · Furniture placed directly inside your farmhouse.',
+      'pt-BR': 'Rafael Lenha-Forte · Móveis (Fogão, Estante) e estações móveis posicionáveis na Fazenda.',
+      en: 'Rafael Strong-Wood · Home furniture (Stove, Bookcase) & movable Farm stations you can place anywhere.',
     },
     offers: [
+      { offerId: 'furn_kitchen_stove', kind: 'furniture', furnitureId: 'kitchen_stove', price: 380 },
+      { offerId: 'furn_machine_campfire', kind: 'item', itemId: 'machine_campfire', price: 75 },
+      { offerId: 'furn_machine_mill', kind: 'item', itemId: 'machine_stone_mill', price: 240 },
+      { offerId: 'furn_machine_oven', kind: 'item', itemId: 'machine_rustic_oven', price: 320 },
+      { offerId: 'furn_machine_alchemy', kind: 'item', itemId: 'machine_alchemy_bench', price: 360 },
+      { offerId: 'furn_machine_furnace', kind: 'item', itemId: 'machine_smelting_furnace', price: 420 },
       { offerId: 'furn_rug', kind: 'furniture', furnitureId: 'rug_rustic', price: 150 },
       { offerId: 'furn_bookshelf', kind: 'furniture', furnitureId: 'bookshelf', price: 220 },
       { offerId: 'furn_painting', kind: 'furniture', furnitureId: 'painting_cinzaverde', price: 180 },
@@ -417,6 +437,7 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: 'Helena Cold-Iron · Hand-forged weapons, armor, and gear for the Catacombs.',
     },
     offers: [
+      { offerId: 'forge_smelting_furnace', kind: 'item', itemId: 'machine_smelting_furnace', price: 390 },
       { offerId: 'forge_mine_bomb', kind: 'item', itemId: 'mine_bomb', price: 120 },
       { offerId: 'forge_forest_bow', kind: 'item', itemId: 'gear_forest_bow', price: 720 },
       { offerId: 'forge_solar_sword', kind: 'item', itemId: 'gear_solar_sword', price: 1650 },

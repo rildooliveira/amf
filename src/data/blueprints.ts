@@ -1,7 +1,7 @@
 import type { BuildingUpgradeId, Language } from '../game/config';
 import type { ItemId } from '../game/farming';
 
-export type FarmBlueprintId = 'coop' | 'barn' | 'well_silo' | 'house_upgrade' | 'shipyard';
+export type FarmBlueprintId = 'coop' | 'barn' | 'well_silo' | 'house_upgrade' | 'shipyard' | 'farm_stone_road';
 
 export interface BlueprintMaterialCost {
   itemId: ItemId;
@@ -75,6 +75,31 @@ export const BUILDING_UPGRADE_CATALOG: readonly BuildingUpgradeLineDef[] = [
           { itemId: 'wood', quantity: 120 },
           { itemId: 'marble_block', quantity: 12 },
           { itemId: 'gold_ore', quantity: 8 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'farm_stone_road',
+    legacyBlueprintId: 'farm_stone_road',
+    names: { 'pt-BR': 'Estrada de Pedra da Fazenda', en: 'Farm Cobblestone Road' },
+    category: 'farm',
+    tiers: [
+      {
+        level: 1,
+        names: { 'pt-BR': 'Pavimentar Estrada de Pedra (Nv. 1)', en: 'Pave Cobblestone Road (Lv. 1)' },
+        descriptions: {
+          'pt-BR': 'Contrate o Engenheiro Marcos para pavimentar a estrada de pedra que liga a Casa, a ponte do riacho e a saída para Cinzaverde.',
+          en: 'Hire Engineer Marcos to pave the cobblestone road linking your Farmhouse, creek bridge, and Cinzaverde exit.',
+        },
+        benefitLabels: {
+          'pt-BR': 'Pavimentação definitiva na Fazenda · +10% velocidade ao caminhar na estrada',
+          en: 'Permanent stone road on Farm · +10% movement speed while walking on stone',
+        },
+        costGold: 480,
+        materials: [
+          { itemId: 'stone', quantity: 35 },
+          { itemId: 'wood', quantity: 10 },
         ],
       },
     ],
@@ -616,6 +641,23 @@ export const FARM_BLUEPRINTS_CATALOG: readonly FarmBlueprintDef[] = [
       { itemId: 'wood', quantity: 80 },
       { itemId: 'stone', quantity: 30 },
       { itemId: 'copper_ore', quantity: 5 },
+    ],
+  },
+  {
+    id: 'farm_stone_road',
+    names: { 'pt-BR': 'Estrada de Pedra da Fazenda', en: 'Farm Cobblestone Road' },
+    descriptions: {
+      'pt-BR': 'Pavimenta a estrada principal de pedra da sua Fazenda conectando a Casa ao portão leste.',
+      en: 'Paves the main cobblestone farm road connecting your Farmhouse to the east gate.',
+    },
+    benefitLabels: {
+      'pt-BR': 'Estrada de pedra concluída na Fazenda (+10% velocidade ao caminhar)',
+      en: 'Finished Farm stone road (+10% walking speed on stone)',
+    },
+    costGold: 480,
+    materials: [
+      { itemId: 'stone', quantity: 35 },
+      { itemId: 'wood', quantity: 10 },
     ],
   },
 ];

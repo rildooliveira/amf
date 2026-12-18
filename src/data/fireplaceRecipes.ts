@@ -54,7 +54,14 @@ export interface FireplaceRecipeDef {
     | 'cha_bruma'
     | 'queijo_artesanal'
     | 'hidromel_real'
-    | 'assado_cacador';
+    | 'assado_cacador'
+    | 'caldo_abobora_nabo'
+    | 'pao_alho_ervas'
+    | 'pao_mel_dourado'
+    | 'cha_lavanda'
+    | 'cha_frutas_quente'
+    | 'espetinho_fogueira'
+    | 'prato_mineiro';
   outputItemId: ItemId;
   energyRestore: number;
   hpRestore?: number;
@@ -359,6 +366,220 @@ export const FIREPLACE_RECIPES: readonly FireplaceRecipeDef[] = [
         acceptedIds: ['crop_ash_fennel', 'rare_herb', 'crop_mist_turnip'],
         quantity: 1,
         label: { 'pt-BR': 'Erva ou Nabo', en: 'Herb or Turnip' },
+      },
+    ],
+  },
+  {
+    id: 'caldo_abobora_nabo',
+    outputItemId: 'food_caldo_abobora_nabo',
+    energyRestore: 72,
+    hpRestore: 25,
+    names: {
+      'pt-BR': 'Caldo Cremoso do Vale',
+      en: 'Creamy Valley Broth',
+    },
+    descriptions: {
+      'pt-BR': 'Sopa aveludada de Nabo da Bruma cozida com leite fresco e ervas aromáticas.',
+      en: 'Velvety Mist Turnip broth simmered with fresh farm milk and valley herbs.',
+    },
+    ingredients: [
+      {
+        acceptedIds: ['crop_mist_turnip'],
+        quantity: 1,
+        label: { 'pt-BR': 'Nabo da Bruma', en: 'Mist Turnip' },
+      },
+      {
+        acceptedIds: COOKABLE_MILK_IDS,
+        quantity: 1,
+        label: { 'pt-BR': 'Leite / Leite de Cabra', en: 'Milk / Goat Milk' },
+      },
+    ],
+  },
+  {
+    id: 'pao_alho_ervas',
+    outputItemId: 'food_pao_alho_ervas',
+    energyRestore: 64,
+    hpRestore: 15,
+    names: {
+      'pt-BR': 'Pão de Ervas da Fazenda',
+      en: 'Farmhouse Herb Bread',
+    },
+    descriptions: {
+      'pt-BR': 'Pão rústico crocante assado com farinha dourada e erva-doce do vale.',
+      en: 'Golden crusty loaf baked with golden flour and fragrant ash fennel.',
+    },
+    ingredients: [
+      {
+        acceptedIds: ['proc_golden_flour', 'crop_golden_wheat'],
+        quantity: 1,
+        label: { 'pt-BR': 'Farinha ou Trigo Dourado', en: 'Golden Flour or Wheat' },
+      },
+      {
+        acceptedIds: ['crop_ash_fennel', 'rare_herb'],
+        quantity: 1,
+        label: { 'pt-BR': 'Erva-Doce / Erva Rara', en: 'Ash-Fennel / Herb' },
+      },
+    ],
+  },
+  {
+    id: 'pao_mel_dourado',
+    outputItemId: 'food_pao_mel_dourado',
+    energyRestore: 88,
+    hpRestore: 20,
+    buffId: 'energy_regen',
+    buffValuePct: 100,
+    buffDurationSec: 180,
+    buffLabel: {
+      'pt-BR': 'Vigor Doce (Regen. de Energia 3 min)',
+      en: 'Sweet Vigor (Energy Regen 3 min)',
+    },
+    names: {
+      'pt-BR': 'Pão de Mel Dourado',
+      en: 'Golden Honey Loaf',
+    },
+    descriptions: {
+      'pt-BR': 'Pão macio perfumado com mel silvestre, ótimo para dias longos na lavoura.',
+      en: 'Soft fragrant loaf glazed with wild honey, ideal for long days in the fields.',
+    },
+    ingredients: [
+      {
+        acceptedIds: ['proc_golden_flour', 'crop_golden_wheat'],
+        quantity: 1,
+        label: { 'pt-BR': 'Farinha ou Trigo Dourado', en: 'Golden Flour or Wheat' },
+      },
+      {
+        acceptedIds: COOKABLE_HONEY_IDS,
+        quantity: 1,
+        label: { 'pt-BR': 'Mel', en: 'Honey' },
+      },
+    ],
+  },
+  {
+    id: 'cha_lavanda',
+    outputItemId: 'food_cha_lavanda',
+    energyRestore: 58,
+    buffId: 'speed',
+    buffValuePct: 15,
+    buffDurationSec: 180,
+    buffLabel: {
+      'pt-BR': '+15% Velocidade de Movimento (3 min)',
+      en: '+15% Movement Speed (3 min)',
+    },
+    names: {
+      'pt-BR': 'Chá Calmante de Lavanda',
+      en: 'Soothing Lavender Tea',
+    },
+    descriptions: {
+      'pt-BR': 'Infusão aromática de lavanda e mel que revigora e deixa seus passos mais leves.',
+      en: 'Fragrant lavender and honey infusion that refreshes vigor and lightens your steps.',
+    },
+    ingredients: [
+      {
+        acceptedIds: WILD_FLOWER_IDS,
+        quantity: 1,
+        label: { 'pt-BR': 'Lavanda ou Flor do Vale', en: 'Lavender or Wild Flower' },
+      },
+      {
+        acceptedIds: [...COOKABLE_HONEY_IDS, ...COOKABLE_BERRY_IDS],
+        quantity: 1,
+        label: { 'pt-BR': 'Mel ou Frutas Silvestres', en: 'Honey or Wild Berries' },
+      },
+    ],
+  },
+  {
+    id: 'cha_frutas_quente',
+    outputItemId: 'food_cha_frutas_quente',
+    energyRestore: 68,
+    hpRestore: 20,
+    names: {
+      'pt-BR': 'Chá Quente de Frutas',
+      en: 'Spiced Berry & Apple Tea',
+    },
+    descriptions: {
+      'pt-BR': 'Bebida fumegante preparada com maçã fresca e frutas silvestres da fazenda.',
+      en: 'Steaming fruity brew simmered with orchard apple and wild valley berries.',
+    },
+    ingredients: [
+      {
+        acceptedIds: ['forage_apple'],
+        quantity: 1,
+        label: { 'pt-BR': 'Maçã', en: 'Apple' },
+      },
+      {
+        acceptedIds: COOKABLE_BERRY_IDS,
+        quantity: 1,
+        label: { 'pt-BR': 'Frutas Silvestres / Morango', en: 'Wild Berries / Strawberry' },
+      },
+    ],
+  },
+  {
+    id: 'espetinho_fogueira',
+    outputItemId: 'food_espetinho_fogueira',
+    energyRestore: 92,
+    hpRestore: 35,
+    buffId: 'damage',
+    buffValuePct: 25,
+    buffDurationSec: 180,
+    buffLabel: {
+      'pt-BR': '+25% Dano Combate/Mineração (3 min)',
+      en: '+25% Combat & Mining Damage (3 min)',
+    },
+    names: {
+      'pt-BR': 'Espetinho na Brasa',
+      en: 'Campfire Ember Skewers',
+    },
+    descriptions: {
+      'pt-BR': 'Carne suculenta com cogumelos dourados diretamente na brasa viva.',
+      en: 'Juicy meat and forest mushrooms skewered and seared over glowing embers.',
+    },
+    ingredients: [
+      {
+        acceptedIds: COOKABLE_MEAT_IDS,
+        quantity: 1,
+        label: { 'pt-BR': 'Qualquer Carne', en: 'Any Meat' },
+      },
+      {
+        acceptedIds: ['phosphor_mushroom', 'forage_swamp_mushroom'],
+        quantity: 1,
+        label: { 'pt-BR': 'Cogumelo', en: 'Mushroom' },
+      },
+    ],
+  },
+  {
+    id: 'prato_mineiro',
+    outputItemId: 'food_prato_mineiro',
+    energyRestore: 118,
+    hpRestore: 45,
+    buffId: 'speed',
+    buffValuePct: 15,
+    buffDurationSec: 240,
+    buffLabel: {
+      'pt-BR': '+15% Velocidade + Vigor Completo (4 min)',
+      en: '+15% Speed + Full Vigor (4 min)',
+    },
+    names: {
+      'pt-BR': 'Prato Reforçado do Mineiro',
+      en: "Miner's Hearty Platter",
+    },
+    descriptions: {
+      'pt-BR': 'Refeição energética com ovo, carne ou queijo e pão para encarar as minas profundas.',
+      en: 'Hearty platter of egg, cheese or meat, and bread built for deep mine expeditions.',
+    },
+    ingredients: [
+      {
+        acceptedIds: ['animal_egg', 'animal_duck_egg'],
+        quantity: 1,
+        label: { 'pt-BR': 'Ovo Fresco / de Pato', en: 'Fresh / Duck Egg' },
+      },
+      {
+        acceptedIds: ['proc_artisan_cheese', ...COOKABLE_MEAT_IDS],
+        quantity: 1,
+        label: { 'pt-BR': 'Queijo ou Carne', en: 'Cheese or Meat' },
+      },
+      {
+        acceptedIds: ['food_clara_bread', 'food_pao_alho_ervas', 'crop_golden_wheat'],
+        quantity: 1,
+        label: { 'pt-BR': 'Pão ou Trigo', en: 'Bread or Wheat' },
       },
     ],
   },

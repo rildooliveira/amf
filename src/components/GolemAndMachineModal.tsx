@@ -266,6 +266,7 @@ interface PlacedMachineModalProps {
   snapshot: GameSnapshot;
   t: TranslationDictionary;
   onStartRecipe: (machineId: string, recipeId: string) => void;
+  onPickupMachine?: (machineId: string) => void;
   onClose: () => void;
 }
 
@@ -277,6 +278,7 @@ export function PlacedMachineModal({
   snapshot,
   t,
   onStartRecipe,
+  onPickupMachine,
   onClose,
 }: PlacedMachineModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
@@ -415,11 +417,20 @@ export function PlacedMachineModal({
           })}
         </div>
 
-        <div className="pt-2 border-t border-[#4A3528] flex items-center justify-between font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">
+        <div className="pt-2 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">
           <span className="inline-flex items-center gap-1.5">
             <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
             <span>{t.promptBack}</span>
           </span>
+          {onPickupMachine && !isBusy && (
+            <button
+              type="button"
+              onClick={() => onPickupMachine(machine.id)}
+              className="parchment-button cursor-pointer px-2.5 py-1 text-[10px] sm:text-xs text-[#D9B45B] hover:text-[#EFE4CE]"
+            >
+              {lang === 'pt-BR' ? 'Recolher / Mover' : 'Pick Up / Move'}
+            </button>
+          )}
         </div>
       </div>
     </div>

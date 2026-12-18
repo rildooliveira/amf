@@ -208,10 +208,13 @@ import { DAYS_PER_SEASON, SEASONS_ORDER, TimeManager } from '../time';
 import { AchievementId, AchievementsSystem } from './achievements';
 import {
   FarmAutomationSystem,
+  getCraftingStationIdForMachineKind,
+  getMachineKindForItemId,
   getMachineKindTitle,
   MACHINE_CRAFT_RECIPES,
   MossGolemTask,
   PlaceableMachineKind,
+  PlacedFarmMachine,
 } from './automation';
 import {
   CARD_MILESTONES,
@@ -421,6 +424,9 @@ export class GameEngine {
   private chestBoxSelectedIndex = 0;
   private cookingOpen = false;
   private cookingSelectedIndex = 0;
+  private cookingSource: 'fireplace' | 'campfire' | 'stove' = 'fireplace';
+  private activeCookingCampfireId: string | null = null;
+  private activeCraftingMachineId: string | null = null;
   private stewSpeedBuffMinutes = 0;
   private totalFlowersHarvested = 0;
   private totalAnimalProductsCollected = 0;
@@ -1171,6 +1177,7 @@ export class GameEngine {
       chestBoxSelectedIndex: this.chestBoxSelectedIndex,
       cookingOpen: this.cookingOpen,
       cookingSelectedIndex: this.cookingSelectedIndex,
+      cookingSource: this.cookingSource,
       isMountedOnHorse: this.player.isMountedOnHorse,
       stewSpeedBuffMinutes: Math.ceil(this.stewSpeedBuffMinutes),
       totalFlowersHarvested: this.totalFlowersHarvested,
@@ -1433,6 +1440,7 @@ export class GameEngine {
       snap.chestSlots.map((s) => `${s.id ?? '-'}:${s.quantity ?? '-'}`).join(','),
       snap.cookingOpen ? '1' : '0',
       snap.cookingSelectedIndex,
+      snap.cookingSource,
       snap.isMountedOnHorse ? '1' : '0',
       snap.stewSpeedBuffMinutes,
       snap.totalFlowersHarvested,
@@ -4082,6 +4090,119 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
+  public pickupPlacedMachine(machineId: string): void {
+    const lang = this.i18n.getLanguage();
+    const res = this.automation.pickupMachine(machineId, this.farming);
+    if (!res.pickedUp) {
+      if (res.inventoryFull) {
+        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      } else {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Colete o item pronto ou aguarde o processamento terminar antes de mover!'
+            : 'Collect the finished product or wait until processing completes before moving!',
+          'warning'
+        );
+      }
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+    this.activePlacedMachineId = null;
+    this.activeCookingCampfireId = null;
+    this.activeCraftingMachineId = null;
+    const title = res.kind ? getMachineKindTitle(res.kind, lang) : '';
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `📦 ${title} recolhida para a mochila! Posicione-a novamente onde preferir na Fazenda.`
+        : `📦 ${title} picked up into your backpack! Place it anywhere else on your Farm.`,
+      'reward'
+    );
+    this.playTone(523.25, 0.06, 0.04);
+    this.emitSnapshot(true);
+  }
+
+  public pickupActiveCraftingStation(): void {
+    if (!this.activeCraftingMachineId) return;
+    const targetId = this.activeCraftingMachineId;
+    this.craftingOpenStation = null;
+    this.pickupPlacedMachine(targetId);
+  }
+
+  public pickupActiveCampfire(): void {
+    if (!this.activeCookingCampfireId) return;
+    const targetId = this.activeCookingCampfireId;
+    this.cookingOpen = false;
+    this.pickupPlacedMachine(targetId);
+  }
+
+  private interactPlacedFarmMachine(nearMachine: PlacedFarmMachine): void {
+    const lang = this.i18n.getLanguage();
+    const mx = nearMachine.col * WORLD.TILE_SIZE + 16;
+    const my = nearMachine.row * WORLD.TILE_SIZE + 8;
+
+    // 1. Outdoor Campfire: auto-extinguishes in rain, relights in clear weather, opens Campfire Cooking when lit
+    if (nearMachine.kind === 'campfire') {
+      const weather = this.timeManager.getWeather();
+      const isRainingNow = weather === 'rain' || weather === 'storm';
+      if (nearMachine.lit === false) {
+        if (isRainingNow) {
+          this.pushToast(
+            lang === 'pt-BR'
+              ? '🌧️ Está chovendo! Espere a chuva passar para reacender a fogueira.'
+              : "🌧️ It's raining! Wait for the rain to clear before relighting the campfire.",
+            'warning'
+          );
+          this.playTone(210, 0.08, 0.045);
+          return;
+        }
+        this.automation.relightCampfire(nearMachine.id);
+        this.farming.spawnBurst(mx, my, '#FF8C32', '#FFE07A', 16);
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '🔥 Fogueira reacendida! Aperte [E] novamente para cozinhar.'
+            : '🔥 Campfire relit! Press [E] again to cook.',
+          'reward'
+        );
+        this.playTone(523.25, 0.07, 0.045);
+        this.emitSnapshot(true);
+        return;
+      }
+      this.openFireplaceCooking('campfire', nearMachine.id);
+      return;
+    }
+
+    // 2. Movable Crafting Stations (Stone Mill, Rustic Oven, Alchemy Bench, Smelting Furnace)
+    const craftingStId = getCraftingStationIdForMachineKind(nearMachine.kind);
+    if (craftingStId) {
+      const stSnap = this.crafting.getStationSnapshot(craftingStId);
+      if (stSnap.status === 'ready') {
+        this.collectCraftingStation(craftingStId);
+      } else {
+        this.activeCraftingMachineId = nearMachine.id;
+        this.openCraftingStation(craftingStId);
+      }
+      return;
+    }
+
+    // 3. Automation Machines (Ore Furnace, Cheese & Jam Press, Mead Barrel)
+    if (nearMachine.status === 'ready') {
+      const collected = this.automation.collectMachine(nearMachine.id, this.farming);
+      if (collected.collected && collected.itemId) {
+        const name = ITEM_CATALOG[collected.itemId].names[lang];
+        this.farming.spawnBurst(mx, my, '#3FE0A0', '#D9B45B', 14);
+        this.farming.spawnFloatingText(mx, my - 14, `+${collected.qty} ${name}`, '#3FE0A0');
+        this.grantSkillXp('farming', 12);
+        this.audio.playCoins();
+        this.emitSnapshot(true);
+      } else if (collected.inventoryFull) {
+        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+        this.playTone(190, 0.09, 0.05);
+      }
+    } else {
+      this.openPlacedMachineModal(nearMachine.id);
+    }
+  }
+
   public startPlacedMachineRecipe(machineId: string, recipeId: string): void {
     const lang = this.i18n.getLanguage();
     const res = this.automation.startMachineRecipe(machineId, recipeId, this.farming);
@@ -4357,6 +4478,7 @@ export class GameEngine {
   public closeCraftingStation(): void {
     if (this.craftingOpenStation === null) return;
     this.craftingOpenStation = null;
+    this.activeCraftingMachineId = null;
     this.playTone(392, 0.05, 0.04);
     this.emitSnapshot(true);
   }
@@ -5812,6 +5934,10 @@ export class GameEngine {
       } else if (completedOrder.structureId === 'shipyard' && completedOrder.targetLevel >= 1) {
         this.builtBlueprints.add('shipyard');
         this.boatState.unlocked = true;
+      } else if (completedOrder.structureId === 'farm_stone_road' && completedOrder.targetLevel >= 1) {
+        this.builtBlueprints.add('farm_stone_road');
+        this.farmMap.applyFarmStoneRoad(true);
+        this.renderer.rebakeGround(this.farmMap);
       } else if (
         (completedOrder.structureId === 'clock_tower' ||
           completedOrder.structureId === 'civic_buildings') &&
@@ -6004,6 +6130,7 @@ export class GameEngine {
     const morningSnap = this.timeManager.getSnapshot();
     const lang = this.i18n.getLanguage();
     if (morningSnap.weather === 'rain' || morningSnap.weather === 'storm') {
+      const extinguished = this.automation.extinguishCampfiresForRain();
       const isWinter = morningSnap.season === 'winter';
       this.pushToast(
         lang === 'pt-BR'
@@ -6015,6 +6142,14 @@ export class GameEngine {
           : '🌧️ Rain automatically watered 100% of your farm crops today!',
         'reward'
       );
+      if (extinguished > 0) {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '🌧️ A chuva apagou sua fogueira na Fazenda! Reacenda-a quando o tempo abrir.'
+            : '🌧️ The rain extinguished your Farm campfire! Relight it once the rain clears.',
+          'warning'
+        );
+      }
     } else if (morningSnap.weather === 'fog') {
       this.pushToast(
         lang === 'pt-BR'
@@ -7165,6 +7300,7 @@ export class GameEngine {
       barn: 'barn',
       well_silo: 'well_silo',
       shipyard: 'shipyard',
+      farm_stone_road: 'farm_stone_road',
     };
     const structId = mapToStruct[blueprintId];
     if (structId && BUILDING_UPGRADE_CATALOG.some((b) => b.id === structId)) {
@@ -7651,10 +7787,15 @@ export class GameEngine {
     }
   }
 
-  public openFireplaceCooking(): void {
+  public openFireplaceCooking(
+    source: 'fireplace' | 'campfire' | 'stove' = 'fireplace',
+    campfireId?: string
+  ): void {
     if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
     this.cookingOpen = true;
     this.cookingSelectedIndex = 0;
+    this.cookingSource = source;
+    this.activeCookingCampfireId = campfireId ?? null;
     this.radialOpen = false;
     this.playTone(523.25, 0.06, 0.045);
     this.emitSnapshot(true);
@@ -7663,6 +7804,7 @@ export class GameEngine {
   public closeFireplaceCooking(): void {
     if (!this.cookingOpen) return;
     this.cookingOpen = false;
+    this.activeCookingCampfireId = null;
     this.playTone(392, 0.05, 0.04);
     this.emitSnapshot(true);
   }
@@ -9297,10 +9439,10 @@ export class GameEngine {
       return;
     }
 
-    // 3g. Clicking Farmhouse Kitchen Stove / Fireplace -> 8-Recipe Cooking Book
+    // 3g. Clicking Farmhouse Kitchen Stove / Fireplace -> Expanded Cooking Book
     const fireplace = this.map.kitchenStoveZone ?? this.map.fireplaceZone;
     if (fireplace && this.isNearFireplace() && Math.hypot(worldX - fireplace.x, worldY - fireplace.y) <= 56) {
-      this.openFireplaceCooking();
+      this.openFireplaceCooking(this.map.kitchenStoveZone ? 'stove' : 'fireplace');
       return;
     }
 
@@ -9416,6 +9558,19 @@ export class GameEngine {
       return;
     }
 
+    // 6b-farm-machines. Clicking placed Farm Campfires, Movable Crafting Stations & Automation Machines
+    if (this.currentMap === 'farm') {
+      const nearMachine = this.automation.getNearestMachine(this.player.x, this.player.y);
+      if (nearMachine) {
+        const mx = nearMachine.col * WORLD.TILE_SIZE + 16;
+        const my = nearMachine.row * WORLD.TILE_SIZE + 12;
+        if (Math.hypot(worldX - mx, worldY - my) <= 38) {
+          this.interactPlacedFarmMachine(nearMachine);
+          return;
+        }
+      }
+    }
+
     // 6c. Clicking Forage Node in Whispering Woods
     if (this.currentMap === 'woods') {
       const forage = this.map.getNearestForageNode(this.player.x, this.player.y);
@@ -9473,7 +9628,7 @@ export class GameEngine {
         Math.hypot(worldX - fl.upLadder.x, worldY - fl.upLadder.y) <= 38
       ) {
         if (this.mineEntryOrigin === 'quarry') {
-          this.beginMapTransition('quarry', 15 * WORLD.TILE_SIZE, 6.2 * WORLD.TILE_SIZE, 'south');
+          this.beginMapTransition('quarry', 22.6 * WORLD.TILE_SIZE, 9.7 * WORLD.TILE_SIZE, 'south');
         } else {
           this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
         }
@@ -10240,7 +10395,79 @@ export class GameEngine {
       return true;
     }
 
+    // 3. Check Dig Spot (earth mound) ahead / clicked — clearable with Shovel, Hoe, Axe, or Pickaxe!
+    if (
+      equipped.id === 'hoe' ||
+      equipped.id === 'axe' ||
+      equipped.id === 'iron_pickaxe' ||
+      equipped.id === 'shovel'
+    ) {
+      const spot =
+        explicitX !== undefined && explicitY !== undefined
+          ? this.map.getNearestDigSpot(explicitX, explicitY, 36)
+          : this.map.getNearestDigSpot(this.player.x, this.player.y, 50);
+      if (spot && Math.hypot(this.player.x - spot.x, this.player.y - spot.y) <= 64) {
+        this.excavateDigSpot(spot, equipped.id === 'shovel');
+        return true;
+      }
+    }
+
     return false;
+  }
+
+  private excavateDigSpot(
+    spot: { x: number; y: number; dug: boolean; lootKind: 'relic' | 'bait' | 'ore' | 'gold' },
+    usedShovel: boolean
+  ): void {
+    const lang = this.i18n.getLanguage();
+    this.player.triggerAction('hoe', spot.x, spot.y);
+    this.audio.playHoe();
+    if (usedShovel) {
+      this.consumeUniversalDurability('shovel', 1);
+    }
+    spot.dug = true;
+    this.farming.spawnBurst(spot.x, spot.y, '#6B4834', '#D9B45B', 14);
+    this.grantSkillXp('mining', 15);
+    if (spot.lootKind === 'relic') {
+      const relicRoll = Math.random();
+      const relicId: ItemId =
+        relicRoll < 0.38
+          ? 'relic_fossil_bruma'
+          : relicRoll < 0.72
+          ? 'relic_sol_antigo'
+          : 'ancient_relic';
+      const added = this.farming.addItemToInventory(relicId, 1);
+      const name = ITEM_CATALOG[relicId].names[lang];
+      if (added) {
+        this.farming.spawnFloatingText(spot.x, spot.y - 18, `+1 ${name}`, '#D9B45B');
+        this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +1 ${name}`, 'reward');
+      } else {
+        this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
+      }
+    } else if (spot.lootKind === 'bait') {
+      const added = this.farming.addItemToInventory('bait_mist', 2);
+      const name = ITEM_CATALOG.bait_mist.names[lang];
+      if (added) {
+        this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#3FE0A0');
+        this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
+      }
+    } else if (spot.lootKind === 'ore') {
+      const oreId: ItemId = Math.random() < 0.6 ? 'copper_ore' : 'iron_ore';
+      const added = this.farming.addItemToInventory(oreId, 2);
+      const name = ITEM_CATALOG[oreId].names[lang];
+      if (added) {
+        this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#E8A849');
+        this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
+      }
+    } else {
+      this.farming.gold += 60;
+      this.farming.dailyGoldEarned += 60;
+      this.farming.spawnFloatingText(spot.x, spot.y - 18, '+60g', '#D9B45B');
+      this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +60 ${this.i18n.t('goldLabel')}`, 'reward');
+      this.audio.playCoins();
+    }
+    this.playTone(659.25, 0.07, 0.045);
+    this.emitSnapshot(true);
   }
 
   private openSleepPrompt(): void {
@@ -10715,17 +10942,14 @@ export class GameEngine {
       return true;
     }
 
-    // 1b. Stage 3B: Placeable Automation Machines on the Farm (Ore Furnace, Cheese & Jam Press, Mead Barrel)
-    if (
-      itemId === 'machine_ore_furnace' ||
-      itemId === 'machine_cheese_jam_press' ||
-      itemId === 'machine_mead_barrel'
-    ) {
+    // 1b. Placeable Farm Machines, Crafting Stations & Outdoor Campfire (movable anytime!)
+    const placeKind = getMachineKindForItemId(itemId);
+    if (placeKind) {
       if (this.currentMap !== 'farm') {
         this.pushToast(
           lang === 'pt-BR'
-            ? 'Posicione máquinas de automação no terreno livre da Fazenda!'
-            : 'Place automation machines on open ground on your Farm!',
+            ? 'Posicione estações, máquinas e fogueiras em qualquer tile livre da Fazenda!'
+            : 'Place stations, machines, and campfires on any open tile of your Farm!',
           'warning'
         );
         this.playTone(210, 0.08, 0.045);
@@ -10741,30 +10965,41 @@ export class GameEngine {
               this.map.cols,
               this.map.rows
             );
-      const kind: PlaceableMachineKind =
-        itemId === 'machine_ore_furnace'
-          ? 'ore_furnace'
-          : itemId === 'machine_cheese_jam_press'
-          ? 'cheese_jam_press'
-          : 'mead_barrel';
+      const curWeather = this.timeManager.getWeather();
+      const isRainingNow = curWeather === 'rain' || curWeather === 'storm';
       const placed = this.automation.placeMachine(
-        kind,
+        placeKind,
         ahead.col,
         ahead.row,
         this.farmMap,
-        this.farming
+        this.farming,
+        isRainingNow
       );
       if (placed) {
         this.farming.consumeOneFromSlot(slotIdx);
         const mx = ahead.col * WORLD.TILE_SIZE + 16;
         const my = ahead.row * WORLD.TILE_SIZE + 16;
-        this.farming.spawnBurst(mx, my, '#D9B45B', '#3FE0A0', 14);
-        this.pushToast(
-          lang === 'pt-BR'
-            ? `${getMachineKindTitle(kind, 'pt-BR')} instalada! Aperte [E] para carregar ingredientes.`
-            : `${getMachineKindTitle(kind, 'en')} placed! Press [E] to load ingredients.`,
-          'reward'
+        this.farming.spawnBurst(
+          mx,
+          my,
+          placeKind === 'campfire' ? '#FF8C32' : '#D9B45B',
+          '#3FE0A0',
+          14
         );
+        const title = getMachineKindTitle(placeKind, lang);
+        const placedMsg =
+          placeKind === 'campfire'
+            ? isRainingNow
+              ? lang === 'pt-BR'
+                ? `🔥 ${title} montada, mas apagou com a chuva! Reacenda quando o tempo abrir.`
+                : `🔥 ${title} built, but the rain put it out! Relight it once the rain stops.`
+              : lang === 'pt-BR'
+              ? `🔥 ${title} acesa! Aperte [E] para cozinhar ao ar livre ou recolher.`
+              : `🔥 ${title} lit! Press [E] to cook outdoors or pick it up.`
+            : lang === 'pt-BR'
+            ? `${title} instalada! Aperte [E] para usar ou recolher/mover.`
+            : `${title} placed! Press [E] to use or pick up/move.`;
+        this.pushToast(placedMsg, placeKind === 'campfire' && isRainingNow ? 'warning' : 'reward');
         this.playTone(587.33, 0.07, 0.05);
         setTimeout(() => this.playTone(783.99, 0.08, 0.045), 55);
         this.emitSnapshot(true);
@@ -10981,9 +11216,9 @@ export class GameEngine {
         return true;
       }
       const spot = this.map.getNearestDigSpot(this.player.x, this.player.y, 50);
-      this.player.triggerAction('hoe', spot ? spot.x : this.player.x, spot ? spot.y : this.player.y);
-      this.audio.playHoe();
       if (!spot) {
+        this.player.triggerAction('hoe', this.player.x, this.player.y);
+        this.audio.playHoe();
         this.pushToast(
           lang === 'pt-BR'
             ? 'Procure montes de terra revirada na Fazenda, Floresta ou Praia!'
@@ -10992,50 +11227,7 @@ export class GameEngine {
         );
         return true;
       }
-      this.consumeUniversalDurability('shovel', 1);
-      spot.dug = true;
-      this.farming.spawnBurst(spot.x, spot.y, '#6B4834', '#D9B45B', 14);
-      this.grantSkillXp('mining', 15);
-      if (spot.lootKind === 'relic') {
-        const relicRoll = Math.random();
-        const relicId: ItemId =
-          relicRoll < 0.38
-            ? 'relic_fossil_bruma'
-            : relicRoll < 0.72
-            ? 'relic_sol_antigo'
-            : 'ancient_relic';
-        const added = this.farming.addItemToInventory(relicId, 1);
-        const name = ITEM_CATALOG[relicId].names[lang];
-        if (added) {
-          this.farming.spawnFloatingText(spot.x, spot.y - 18, `+1 ${name}`, '#D9B45B');
-          this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +1 ${name}`, 'reward');
-        } else {
-          this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
-        }
-      } else if (spot.lootKind === 'bait') {
-        const added = this.farming.addItemToInventory('bait_mist', 2);
-        const name = ITEM_CATALOG.bait_mist.names[lang];
-        if (added) {
-          this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#3FE0A0');
-          this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
-        }
-      } else if (spot.lootKind === 'ore') {
-        const oreId: ItemId = Math.random() < 0.6 ? 'copper_ore' : 'iron_ore';
-        const added = this.farming.addItemToInventory(oreId, 2);
-        const name = ITEM_CATALOG[oreId].names[lang];
-        if (added) {
-          this.farming.spawnFloatingText(spot.x, spot.y - 18, `+2 ${name}`, '#E8A849');
-          this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +2 ${name}`, 'reward');
-        }
-      } else {
-        this.farming.gold += 60;
-        this.farming.dailyGoldEarned += 60;
-        this.farming.spawnFloatingText(spot.x, spot.y - 18, '+60g', '#D9B45B');
-        this.pushToast(`${this.i18n.t('digSpotFoundToast')}: +60 ${this.i18n.t('goldLabel')}`, 'reward');
-        this.audio.playCoins();
-      }
-      this.playTone(659.25, 0.07, 0.045);
-      this.emitSnapshot(true);
+      this.excavateDigSpot(spot, true);
       return true;
     }
 
@@ -11179,7 +11371,7 @@ export class GameEngine {
 
     // 3g. Farmhouse Kitchen Stove / Fireplace Home Cooking
     if (this.isNearFireplace()) {
-      this.openFireplaceCooking();
+      this.openFireplaceCooking(this.map.kitchenStoveZone ? 'stove' : 'fireplace');
       return;
     }
 
@@ -11290,25 +11482,7 @@ export class GameEngine {
       }
       const nearMachine = this.automation.getNearestMachine(this.player.x, this.player.y);
       if (nearMachine) {
-        if (nearMachine.status === 'ready') {
-          const collected = this.automation.collectMachine(nearMachine.id, this.farming);
-          const lang = this.i18n.getLanguage();
-          if (collected.collected && collected.itemId) {
-            const name = ITEM_CATALOG[collected.itemId].names[lang];
-            const mx = nearMachine.col * WORLD.TILE_SIZE + 16;
-            const my = nearMachine.row * WORLD.TILE_SIZE + 8;
-            this.farming.spawnBurst(mx, my, '#3FE0A0', '#D9B45B', 14);
-            this.farming.spawnFloatingText(mx, my - 14, `+${collected.qty} ${name}`, '#3FE0A0');
-            this.grantSkillXp('farming', 12);
-            this.audio.playCoins();
-            this.emitSnapshot(true);
-          } else if (collected.inventoryFull) {
-            this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
-            this.playTone(190, 0.09, 0.05);
-          }
-        } else {
-          this.openPlacedMachineModal(nearMachine.id);
-        }
+        this.interactPlacedFarmMachine(nearMachine);
         return;
       }
     }
@@ -11365,7 +11539,7 @@ export class GameEngine {
       const fl = this.mines.floorState;
       if (Math.hypot(this.player.x - fl.upLadder.x, this.player.y - fl.upLadder.y) <= fl.upLadder.radius) {
         if (this.mineEntryOrigin === 'quarry') {
-          this.beginMapTransition('quarry', 15 * WORLD.TILE_SIZE, 6.2 * WORLD.TILE_SIZE, 'south');
+          this.beginMapTransition('quarry', 22.6 * WORLD.TILE_SIZE, 9.7 * WORLD.TILE_SIZE, 'south');
         } else {
           this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
         }
@@ -13637,16 +13811,37 @@ export class GameEngine {
         const title = getMachineKindTitle(m.kind, lang);
         const mx = m.col * WORLD.TILE_SIZE + 16;
         const my = m.row * WORLD.TILE_SIZE - 18;
-        worldPrompt = {
-          x: mx,
-          y: my,
-          text:
-            m.status === 'ready'
-              ? `${isXbox ? '[A]' : '[E]'} ${
-                  lang === 'pt-BR' ? `Coletar (${title})` : `Collect (${title})`
-                }`
-              : `${isXbox ? '[A]' : '[E]'} ${title}`,
-        };
+        const btn = isXbox ? '[A]' : '[E]';
+        const craftingStId = getCraftingStationIdForMachineKind(m.kind);
+        if (m.kind === 'campfire') {
+          worldPrompt = {
+            x: mx,
+            y: my,
+            text:
+              m.lit === false
+                ? `${btn} ${lang === 'pt-BR' ? 'Reacender Fogueira' : 'Relight Campfire'}`
+                : `${btn} ${lang === 'pt-BR' ? 'Cozinhar na Fogueira' : 'Cook at Campfire'}`,
+          };
+        } else if (craftingStId) {
+          const stSnap = this.crafting.getStationSnapshot(craftingStId);
+          worldPrompt = {
+            x: mx,
+            y: my,
+            text:
+              stSnap.status === 'ready'
+                ? `${btn} ${lang === 'pt-BR' ? `Coletar (${title})` : `Collect (${title})`}`
+                : `${btn} ${title}`,
+          };
+        } else {
+          worldPrompt = {
+            x: mx,
+            y: my,
+            text:
+              m.status === 'ready'
+                ? `${btn} ${lang === 'pt-BR' ? `Coletar (${title})` : `Collect (${title})`}`
+                : `${btn} ${title}`,
+          };
+        }
       } else if (this.currentMap === 'woods') {
         const nearForage = this.map.getNearestForageNode(this.player.x, this.player.y);
         if (nearForage) {
@@ -15315,6 +15510,28 @@ export class GameEngine {
       this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength)
         ? 0.65
         : 1;
+    // +10% brisk pace when walking on the built Farm Cobblestone Road
+    const playerCol = Math.floor(this.player.x / WORLD.TILE_SIZE);
+    const playerRow = Math.floor(this.player.y / WORLD.TILE_SIZE);
+    const onFarmStoneRoad =
+      this.currentMap === 'farm' &&
+      this.map.tiles[playerRow]?.[playerCol] === TileType.Cobblestone;
+    const roadSpeedMult = onFarmStoneRoad ? 1.1 : 1;
+    // Live rain auto-extinguish for outdoor Farm campfires
+    const curWeatherNow = this.timeManager.getWeather();
+    if (curWeatherNow === 'rain' || curWeatherNow === 'storm') {
+      const extinguishedLive = this.automation.extinguishCampfiresForRain();
+      if (extinguishedLive > 0) {
+        const langNow = this.i18n.getLanguage();
+        this.pushToast(
+          langNow === 'pt-BR'
+            ? '🌧️ A chuva apagou sua fogueira na Fazenda!'
+            : '🌧️ Rain extinguished your Farm campfire!',
+          'warning'
+        );
+        this.emitSnapshot(true);
+      }
+    }
     this.player.update(
       dt,
       input,
@@ -15326,7 +15543,8 @@ export class GameEngine {
         coffeeMult *
         foodSpeedMult *
         goodnessSpeedMult *
-        overloadMult,
+        overloadMult *
+        roadSpeedMult,
       this.map.getSurfaceAt(this.player.x, this.player.y),
       this.map.bridgeZones
     );

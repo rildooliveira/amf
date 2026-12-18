@@ -5,6 +5,11 @@ import {
   getInteriorVariantKey,
 } from '../assetManager';
 import { getBlueprintById } from '../data/blueprints';
+import {
+  ITEM_FALLBACK_PNG_MAP,
+  ITEM_PNG_ASSET_MAP,
+  WORLD_DROP_EXTRA_PNG_MAP,
+} from '../data/itemSprites';
 import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
 import { MUSEUM_DONATIONS_CATALOG } from '../data/museum';
 import { getPlushieDef, PlushieItemId } from '../data/plushies';
@@ -164,6 +169,8 @@ export class Renderer {
   private vignetteGrad: CanvasGradient | null = null;
   private vignetteGradKey = '';
   private croppedBoundsCache = new Map<string, { sx: number; sy: number; sw: number; sh: number }>();
+  private currentPlacedMachines: PlacedFarmMachine[] = [];
+  private synthesizedWalkCache = new Map<AssetKey, HTMLCanvasElement[]>();
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -1457,6 +1464,12 @@ export class Renderer {
     this.currentLanguage = stage11b2?.language ?? 'pt-BR';
     this.currentPentagramKeyUnlocked = stage11b2?.pentagramKeyUnlocked ?? false;
     this.currentValdirAnim = stage11b2?.valdirAnim ?? null;
+    this.currentPlacedMachines = stage11b2?.placedMachines ?? [];
+
+    if (map.groundDirty) {
+      this.bakeStaticGround(map);
+      map.groundDirty = false;
+    }
 
     // 0. Title Screen Atmospheric Hero Art (public/assets/ui/hero_art_16x9.jpg) + Drifting Mist
     if (gameState === 'TITLE_MENU') {
@@ -1703,7 +1716,9 @@ export class Renderer {
       if (timeSnap.season === 'winter' && map.id !== 'sewers') {
         this.drawWinterGroundOverlay(ctx, map);
       }
-      this.drawFarmRiverAnimation(ctx, map, time);
+      if (map.id !== 'quarry') {
+        this.drawFarmRiverAnimation(ctx, map, time);
+      }
     } else if (map.id === 'waterfall') {
       if (timeSnap.season === 'winter') {
         this.drawWinterGroundOverlay(ctx, map);
@@ -1920,7 +1935,7 @@ export class Renderer {
           }
           renderItems.push({
             sortY: my + 28,
-            draw: () => this.drawPlacedFarmMachine(ctx, machine, time),
+            draw: () => this.drawPlacedFarmMachine(ctx, machine, time, stationMap),
           });
         }
       }
@@ -3916,6 +3931,80 @@ export class Renderer {
         ctx.restore();
         break;
       }
+      case 'house-stove': {
+        ctx.save();
+        // Grounded floor shadow beneath cast-iron stove legs
+        ctx.fillStyle = 'rgba(18, 12, 8, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h - 2, prop.w * 0.46, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const sx = Math.round(prop.x);
+        const sy = Math.round(prop.y);
+        const sw = Math.round(prop.w);
+        const sh = Math.round(prop.h);
+
+        // Chimney flue pipe behind stove
+        ctx.fillStyle = '#252930';
+        ctx.fillRect(sx + sw - 15, sy - 14, 9, 20);
+        ctx.fillStyle = '#3B424D';
+        ctx.fillRect(sx + sw - 14, sy - 14, 3, 20);
+
+        // Cast-iron legs
+        ctx.fillStyle = '#1B1F26';
+        ctx.fillRect(sx + 5, sy + sh - 7, 5, 6);
+        ctx.fillRect(sx + sw - 10, sy + sh - 7, 5, 6);
+
+        // Main stove body
+        ctx.fillStyle = '#2A303B';
+        ctx.fillRect(sx + 3, sy + 12, sw - 6, sh - 17);
+        ctx.fillStyle = '#3B4452';
+        ctx.fillRect(sx + 5, sy + 14, sw - 10, sh - 21);
+
+        // Cooktop iron plate with two burner rings
+        ctx.fillStyle = '#1F242D';
+        ctx.fillRect(sx + 1, sy + 8, sw - 2, 7);
+        ctx.fillStyle = '#4B5566';
+        ctx.fillRect(sx + 3, sy + 9, sw - 6, 3);
+        // Glowing firebox window + oven door with brass handle
+        const emberPulse = 0.72 + 0.28 * Math.sin(time * 7.2);
+        ctx.fillStyle = '#1A1412';
+        ctx.fillRect(sx + 7, sy + 19, 14, 10);
+        ctx.fillStyle = `rgba(255, 132, 42, ${emberPulse.toFixed(2)})`;
+        ctx.fillRect(sx + 9, sy + 21, 10, 6);
+        ctx.fillStyle = '#FFE47A';
+        ctx.fillRect(sx + 11, sy + 23, 6, 3);
+        // Brass oven door
+        ctx.fillStyle = '#222730';
+        ctx.fillRect(sx + 24, sy + 19, sw - 31, 16);
+        ctx.strokeStyle = '#D9B45B';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(sx + 24.5, sy + 19.5, sw - 32, 15);
+        ctx.fillStyle = '#E8C56E';
+        ctx.fillRect(sx + 28, sy + 22, sw - 39, 2);
+
+        // Simmering copper pot on left burner + rising steam wisps
+        ctx.fillStyle = '#A6562E';
+        ctx.fillRect(sx + 7, sy + 2, 15, 8);
+        ctx.fillStyle = '#D8834E';
+        ctx.fillRect(sx + 9, sy + 3, 10, 3);
+        ctx.fillStyle = '#D9B45B';
+        ctx.fillRect(sx + 6, sy + 1, 17, 2);
+        for (let i = 0; i < 3; i++) {
+          const ph = (time * 0.85 + i * 0.33) % 1;
+          ctx.fillStyle = `rgba(245, 240, 228, ${((1 - ph) * 0.52).toFixed(2)})`;
+          ctx.fillRect(
+            Math.round(sx + 13 + Math.sin(time * 3 + i * 2) * 3),
+            Math.round(sy - 2 - ph * 12),
+            3,
+            3
+          );
+        }
+        // Subtle warm glow from firebox
+        this.drawCachedGlow(ctx, sx + 14, sy + 24, 24, '255,152,64', 0.34 * emberPulse, 0.42);
+        ctx.restore();
+        break;
+      }
       case 'house-tv': {
         const tvImg = this.assets.getImage('furnitureHouseTv');
         ctx.save();
@@ -5217,8 +5306,9 @@ export class Renderer {
     const img = this.assets.getImage(assetKey);
     const isFountain = assetKey === 'propFonteCanteiroCentral';
     const isHedgeOrFence = assetKey === 'propCercaVivaSebe' || assetKey === 'propCercaMadeira';
+    const isRetainingWall = assetKey === 'propMuroArrimoEscada';
     const isSeatedGroundBasin = isFountain || assetKey === 'propCanteiroJardim';
-    const baseY = Math.round(y + h - (isSeatedGroundBasin ? 4 : 3));
+    const baseY = Math.round(y + h - (isRetainingWall ? 2 : isSeatedGroundBasin ? 4 : 3));
 
     if (img && img.naturalWidth > 0) {
       // Crop strictly to opaque pixels so large transparent bottom margins NEVER cause floating!
@@ -5226,7 +5316,7 @@ export class Renderer {
       const aspect = crop.sw / Math.max(1, crop.sh);
       let drawW = w;
       let drawH = drawW / aspect;
-      const maxH = isFountain ? h * 1.04 : isHedgeOrFence ? h * 0.86 : h * 1.12;
+      const maxH = isFountain ? h * 1.04 : isHedgeOrFence ? h * 0.86 : isRetainingWall ? h * 1.02 : h * 1.12;
       if (drawH > maxH) {
         drawH = maxH;
         drawW = drawH * aspect;
@@ -5236,16 +5326,18 @@ export class Renderer {
         drawH = Math.min(h * 0.92, drawW / Math.max(1.2, aspect));
       }
       const dx = Math.round(x + (w - drawW) * 0.5);
-      // Anchor exact opaque bottom edge directly onto baseY (+1px contact overlap)
-      const contactOverlap = isFountain ? 3 : 2;
+      // Anchor exact opaque bottom edge directly onto baseY (+contact overlap)
+      const contactOverlap = isRetainingWall ? 4 : isFountain ? 3 : 2;
       const dy = Math.round(baseY - drawH + contactOverlap);
-      const shadowRx = Math.round(drawW * (isFountain ? 0.44 : isHedgeOrFence ? 0.48 : 0.43));
-      const shadowRy = isFountain
+      const shadowRx = Math.round(drawW * (isRetainingWall ? 0.46 : isFountain ? 0.44 : isHedgeOrFence ? 0.48 : 0.43));
+      const shadowRy = isRetainingWall
+        ? 3.2
+        : isFountain
         ? Math.max(6, Math.round(drawH * 0.14))
         : Math.max(3, Math.round(drawH * 0.14));
-      const shadowCenterY = isFountain ? baseY - 2 : baseY;
+      const shadowCenterY = isRetainingWall ? baseY - 2 : isFountain ? baseY - 2 : baseY;
 
-      ctx.fillStyle = 'rgba(20, 28, 38, 0.34)';
+      ctx.fillStyle = isRetainingWall ? 'rgba(20, 28, 38, 0.28)' : 'rgba(20, 28, 38, 0.34)';
       ctx.beginPath();
       ctx.ellipse(Math.round(x + w * 0.5), shadowCenterY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -5903,7 +5995,7 @@ export class Renderer {
    */
   private getCharacterAgeScale(ageGroup?: CharacterAgeGroup): number {
     if (ageGroup === 'child') return 0.70;
-    if (ageGroup === 'teen') return 0.85;
+    if (ageGroup === 'teen') return 0.90;
     return 1.0;
   }
 
@@ -6766,6 +6858,136 @@ export class Renderer {
     ctx.restore();
   }
 
+  private drawItemSpriteOrPixelIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId | null | undefined,
+    cx: number,
+    cy: number,
+    size: number,
+    isGoldCoin = false
+  ): void {
+    const assetKey: AssetKey | undefined = itemId
+      ? ITEM_PNG_ASSET_MAP[itemId] ??
+        ITEM_FALLBACK_PNG_MAP[itemId] ??
+        WORLD_DROP_EXTRA_PNG_MAP[itemId]
+      : undefined;
+    if (assetKey) {
+      const img = this.assets.getImage(assetKey);
+      if (img && img.naturalWidth > 0) {
+        const crop = this.getCroppedBounds(assetKey, img);
+        const aspect = crop.sw / Math.max(1, crop.sh);
+        let drawW = size;
+        let drawH = size;
+        if (aspect > 1) {
+          drawH = Math.max(8, Math.round(size / aspect));
+        } else {
+          drawW = Math.max(8, Math.round(size * aspect));
+        }
+        AssetManager.drawCrisp(
+          ctx,
+          img,
+          crop.sx,
+          crop.sy,
+          crop.sw,
+          crop.sh,
+          Math.round(cx - drawW * 0.5),
+          Math.round(cy - drawH * 0.5),
+          drawW,
+          drawH
+        );
+        return;
+      }
+    }
+
+    // Crisp multi-pixel handcrafted fallback (never a flat untextured square!)
+    const r = Math.max(4, Math.round(size * 0.34));
+    if (isGoldCoin) {
+      ctx.fillStyle = '#B8862D';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F2C94C';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFF6C8';
+      ctx.fillRect(cx - 2, cy - 2, 2, 2);
+      return;
+    }
+
+    if (itemId && itemId.startsWith('seed_')) {
+      // Seed pouch with leafy ribbon
+      ctx.fillStyle = '#6E4B32';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1, r, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#B48858';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1, r - 1.5, r * 0.68, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#48B56A';
+      ctx.fillRect(cx - 2, cy - r + 1, 4, 2);
+      return;
+    }
+
+    if (itemId === 'wood' || itemId === 'hardwood') {
+      ctx.fillStyle = '#4A2F1C';
+      ctx.beginPath();
+      ctx.roundRect(cx - r, cy - r * 0.65, r * 2, r * 1.3, 2);
+      ctx.fill();
+      ctx.fillStyle = '#8C5C38';
+      ctx.fillRect(cx - r + 1, cy - r * 0.45, r * 2 - 4, r * 0.9);
+      ctx.fillStyle = '#D9B182';
+      ctx.beginPath();
+      ctx.ellipse(cx + r - 2, cy, 2.2, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    // Faceted mineral / crystal nugget
+    const mainColor =
+      itemId === 'marble_block'
+        ? '#EDEAE2'
+        : itemId === 'emerald_crystal'
+        ? '#3FE0A0'
+        : itemId === 'gold_ore' || itemId === 'bar_gold'
+        ? '#F2C94C'
+        : itemId === 'copper_ore' || itemId === 'bar_copper'
+        ? '#DF8244'
+        : itemId === 'iron_ore' || itemId === 'bar_iron'
+        ? '#B8C6D6'
+        : '#9AA8B8';
+    const darkColor =
+      itemId === 'marble_block'
+        ? '#A8A49A'
+        : itemId === 'emerald_crystal'
+        ? '#1A7A56'
+        : itemId === 'gold_ore' || itemId === 'bar_gold'
+        ? '#A6781E'
+        : itemId === 'copper_ore' || itemId === 'bar_copper'
+        ? '#8A4420'
+        : '#556272';
+    ctx.fillStyle = darkColor;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy - 1);
+    ctx.lineTo(cx + r * 0.7, cy + r);
+    ctx.lineTo(cx - r * 0.75, cy + r * 0.9);
+    ctx.lineTo(cx - r, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = mainColor;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r + 1.4);
+    ctx.lineTo(cx + r - 1.4, cy - 1);
+    ctx.lineTo(cx + r * 0.45, cy + r - 1.5);
+    ctx.lineTo(cx - r * 0.6, cy + r * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFF9E4';
+    ctx.fillRect(cx - 2, cy - r + 2, 2.5, 2);
+  }
+
   private drawWorldGroundDrop(
     ctx: CanvasRenderingContext2D,
     drop: WorldGroundDrop,
@@ -6775,7 +6997,7 @@ export class Renderer {
     const cx = Math.round(drop.x);
     const cy = Math.round(drop.y);
     ctx.save();
-    // Contact shadow & golden pickup pulse ring
+    // Grounded contact shadow & soft golden pickup pulse ring
     ctx.fillStyle = 'rgba(18, 24, 34, 0.42)';
     ctx.beginPath();
     ctx.ellipse(cx, cy + 4, 9, 3.2, 0, 0, Math.PI * 2);
@@ -6787,28 +7009,9 @@ export class Renderer {
     ctx.ellipse(cx, cy + 3, 12, 4.4, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Stylized dropped loot bundle / ore chunk with dark outline
-    const py = Math.round(cy - 5 + bob);
-    const isMarble = drop.itemId === 'marble_block';
-    const isGold = drop.itemId === 'gold_ore' || drop.itemId === 'bar_gold';
-    const isCopper = drop.itemId === 'copper_ore' || drop.itemId === 'bar_copper';
-    const isSeed = drop.itemId.startsWith('seed_');
-    const fill = isMarble
-      ? '#EFECE4'
-      : isGold
-      ? '#F2C94C'
-      : isCopper
-      ? '#DF8244'
-      : isSeed
-      ? '#59C77A'
-      : '#A7B4C4';
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = '#241B14';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.roundRect(cx - 7, py - 6, 14, 12, 3);
-    ctx.fill();
-    ctx.stroke();
+    // Real PNG item sprite (with detailed pixel-art icon fallback — zero flat colored boxes!)
+    const py = Math.round(cy - 6 + bob);
+    this.drawItemSpriteOrPixelIcon(ctx, drop.itemId, cx, py, 20, false);
 
     // Label + quantity badge
     const itemName = ITEM_CATALOG[drop.itemId]?.names[this.currentLanguage] ?? drop.itemId;
@@ -6816,11 +7019,11 @@ export class Renderer {
     ctx.font = '700 7px "Inter", "Segoe UI", system-ui, sans-serif';
     const tw = ctx.measureText(label).width;
     ctx.fillStyle = 'rgba(18, 15, 12, 0.85)';
-    ctx.fillRect(Math.round(cx - tw * 0.5 - 4), py - 19, Math.round(tw + 8), 11);
+    ctx.fillRect(Math.round(cx - tw * 0.5 - 4), py - 21, Math.round(tw + 8), 11);
     ctx.fillStyle = '#FFE49E';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, py - 13.5);
+    ctx.fillText(label, cx, py - 15.5);
     ctx.restore();
   }
 
@@ -9591,11 +9794,15 @@ export class Renderer {
     // Render equipped wearable cosmetic accessory (Straw Hat, Witch Hat, Winged Boots, Emerald Amulet, Mist Cloak, Emerald Aura, Solar Crown)
     const accId = this.currentCosmetics?.equipped.acessorio ?? null;
     const accDef = accId ? getCosmeticById(accId) : null;
+    const walkBobY =
+      !isMounted && !player.isSeatedOnBench && player.isMoving
+        ? -Math.round(Math.abs(Math.sin(player.animTime * 10.5)) * 1.6)
+        : 0;
     const headOffsetY = isMounted
       ? footY - 62 + gallopBob
       : player.isSeatedOnBench
       ? footY - (this.currentRenderIsIndoor ? 54 : 44)
-      : footY - (this.currentRenderIsIndoor ? 68 : 54);
+      : footY - (this.currentRenderIsIndoor ? 68 : 54) + walkBobY;
     const drawHatPng = (assetKey: AssetKey, size = 26, yShift = -6) => {
       const hatImg = this.assets.getImage(assetKey);
       if (hatImg && hatImg.naturalWidth > 0) {
@@ -9608,7 +9815,7 @@ export class Renderer {
         ctx.save();
         ctx.translate(cx, cy);
         if (flipX === -1) ctx.scale(-1, 1);
-        if (dir === 'north') ctx.globalAlpha = 0.9;
+        if (dir === 'north') ctx.globalAlpha = 0.96;
         AssetManager.drawCrisp(
           ctx,
           hatImg,
@@ -9721,9 +9928,11 @@ export class Renderer {
     if (this.currentEquipment) {
       const eq = this.currentEquipment;
       const headY = headOffsetY + 4;
-      const torsoY = footY - (this.currentRenderIsIndoor ? 34 : 26);
+      const torsoY = footY - (this.currentRenderIsIndoor ? 34 : 26) + walkBobY;
       ctx.save();
-      if (eq.amulet) {
+      // Hide chest amulet when player faces north (back turned to camera)
+      if (eq.amulet && player.facing !== 'north') {
+        const amOffX = player.facing === 'west' ? -2 : player.facing === 'east' ? 2 : 0;
         const isEmeraldShadow = eq.amulet === 'gear_shadow_emerald_amulet';
         const amColor = isEmeraldShadow
           ? '#3FE0A0'
@@ -9734,12 +9943,12 @@ export class Renderer {
           : '#F2C94C';
         const pulse = 0.55 + 0.4 * Math.sin(time * 4.4);
         if (isEmeraldShadow) {
-          this.drawCachedGlow(ctx, footX, torsoY + 3, 16, '63,224,160', 0.42 * pulse, 0.42);
+          this.drawCachedGlow(ctx, footX + amOffX, torsoY + 3, 16, '63,224,160', 0.42 * pulse, 0.42);
         }
         ctx.fillStyle = amColor;
         ctx.globalAlpha = pulse;
         ctx.beginPath();
-        ctx.arc(footX, torsoY + 3, isEmeraldShadow ? 3.2 : 2.5, 0, Math.PI * 2);
+        ctx.arc(footX + amOffX, torsoY + 3, isEmeraldShadow ? 3.2 : 2.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
       }
@@ -9756,8 +9965,13 @@ export class Renderer {
             ? '#E4EEF7'
             : '#D9B45B';
         ctx.fillStyle = trim;
-        ctx.fillRect(footX - 8, torsoY - 1, 4, 2);
-        ctx.fillRect(footX + 4, torsoY - 1, 4, 2);
+        if (player.facing === 'west' || player.facing === 'east') {
+          const shX = player.facing === 'west' ? footX - 4 : footX;
+          ctx.fillRect(shX, torsoY - 1, 5, 2);
+        } else {
+          ctx.fillRect(footX - 8, torsoY - 1, 4, 2);
+          ctx.fillRect(footX + 4, torsoY - 1, 4, 2);
+        }
         if (eq.armor === 'gear_crystal_armor') {
           const shimmer = 0.45 + 0.4 * Math.sin(time * 4.5);
           ctx.fillStyle = `rgba(127, 255, 212, ${shimmer.toFixed(2)})`;
@@ -9781,23 +9995,78 @@ export class Renderer {
         }
       }
       if (eq.helmet && accDef?.accessoryKind !== 'straw_hat' && accDef?.accessoryKind !== 'witch_hat') {
-        const drawnPngHat =
-          eq.helmet === 'gear_straw_hat'
-            ? drawHatPng('accChapeuPalha', this.currentRenderIsIndoor ? 34 : 26, this.currentRenderIsIndoor ? -10 : -8)
-            : eq.helmet === 'gear_witch_hat'
-            ? drawHatPng('accChapeuBruxo', this.currentRenderIsIndoor ? 36 : 28, this.currentRenderIsIndoor ? -16 : -13)
-            : eq.helmet === 'gear_helmet_iron'
-            ? drawHatPng('gearHelmetIron', this.currentRenderIsIndoor ? 28 : 22, this.currentRenderIsIndoor ? -8 : -6)
-            : false;
-        if (!drawnPngHat) {
-          const hOffX = player.facing === 'west' ? -1.5 : player.facing === 'east' ? 1.5 : 0;
-          ctx.fillStyle = eq.helmet === 'gear_helmet_iron' ? '#A4B8CC' : '#7A5434';
+        const isIronHelmet = eq.helmet === 'gear_helmet_iron';
+        if (isIronHelmet && player.facing === 'north') {
+          // Rear view of steel helmet (solid dome + neck guard + brass rim, NO front visor facing backward!)
+          const hScale = this.currentRenderIsIndoor ? 1.26 : 1.0;
+          const hr = Math.round(8.5 * hScale);
+          const hcy = Math.round(headY + 5);
+          // Back dome
+          ctx.fillStyle = '#6D7F94';
           ctx.beginPath();
-          ctx.arc(footX + hOffX, headY + 4, 7.5, Math.PI, 0);
+          ctx.arc(footX, hcy, hr, Math.PI, 0);
+          ctx.lineTo(footX + hr, hcy + Math.round(4 * hScale));
+          ctx.lineTo(footX - hr, hcy + Math.round(4 * hScale));
           ctx.closePath();
           ctx.fill();
+          // Highlight crest on crown
+          ctx.fillStyle = '#B7C8DC';
+          ctx.beginPath();
+          ctx.arc(footX, hcy - 1, hr * 0.72, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.fill();
+          // Neck guard plate & brass trim
+          ctx.fillStyle = '#546478';
+          ctx.fillRect(footX - hr, hcy + Math.round(2 * hScale), hr * 2, Math.round(4 * hScale));
           ctx.fillStyle = '#D9B45B';
-          ctx.fillRect(footX + hOffX - 7, headY + 3, 14, 1.8);
+          ctx.fillRect(footX - hr, hcy + Math.round(1.5 * hScale), hr * 2, 1.8);
+          ctx.fillRect(footX - 1.5, hcy - hr, 3, Math.round(hr * 1.1));
+        } else if (isIronHelmet && (player.facing === 'west' || player.facing === 'east')) {
+          // Side profile of steel helmet with directional visor facing the movement direction
+          const hScale = this.currentRenderIsIndoor ? 1.24 : 1.0;
+          const hr = Math.round(8.2 * hScale);
+          const dirSign = player.facing === 'west' ? -1 : 1;
+          const hcx = Math.round(footX + dirSign * 1.2);
+          const hcy = Math.round(headY + 4.5);
+          ctx.fillStyle = '#7E91A8';
+          ctx.beginPath();
+          ctx.arc(hcx, hcy, hr, Math.PI, 0);
+          ctx.lineTo(hcx + hr, hcy + Math.round(3.5 * hScale));
+          ctx.lineTo(hcx - hr, hcy + Math.round(3.5 * hScale));
+          ctx.closePath();
+          ctx.fill();
+          // Steel specular highlight
+          ctx.fillStyle = '#C4D5E8';
+          ctx.fillRect(hcx - 3, hcy - hr + 2, 6, 2.5);
+          // Side visor snout pointing in facing direction
+          ctx.fillStyle = '#536478';
+          ctx.fillRect(
+            dirSign > 0 ? hcx + 2 : hcx - hr - 2,
+            hcy - 1,
+            Math.round(8 * hScale),
+            Math.round(4.5 * hScale)
+          );
+          // Brass brow rim
+          ctx.fillStyle = '#D9B45B';
+          ctx.fillRect(hcx - hr, hcy + 1, hr * 2, 1.8);
+        } else {
+          const drawnPngHat =
+            eq.helmet === 'gear_straw_hat'
+              ? drawHatPng('accChapeuPalha', this.currentRenderIsIndoor ? 34 : 26, this.currentRenderIsIndoor ? -10 : -8)
+              : eq.helmet === 'gear_witch_hat'
+              ? drawHatPng('accChapeuBruxo', this.currentRenderIsIndoor ? 36 : 28, this.currentRenderIsIndoor ? -16 : -13)
+              : isIronHelmet
+              ? drawHatPng('gearHelmetIron', this.currentRenderIsIndoor ? 28 : 22, this.currentRenderIsIndoor ? -8 : -6)
+              : false;
+          if (!drawnPngHat) {
+            const hOffX = player.facing === 'west' ? -1.5 : player.facing === 'east' ? 1.5 : 0;
+            ctx.fillStyle = isIronHelmet ? '#A4B8CC' : '#7A5434';
+            ctx.beginPath();
+            ctx.arc(footX + hOffX, headY + 4, 7.5, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#D9B45B';
+            ctx.fillRect(footX + hOffX - 7, headY + 3, 14, 1.8);
+          }
         }
       }
       ctx.restore();
@@ -10476,6 +10745,34 @@ export class Renderer {
         color: light.color,
         intensity: light.intensity * pulse,
       });
+    }
+
+    // Dynamic warm lights for player-placed Farm Campfires (when lit) & Smelting/Baking Stations
+    if (map.id === 'farm' && this.currentPlacedMachines.length > 0) {
+      for (const m of this.currentPlacedMachines) {
+        const isLitCampfire = m.kind === 'campfire' && m.lit !== false;
+        const isActiveWarmStation =
+          m.kind === 'station_oven' ||
+          m.kind === 'station_furnace' ||
+          (m.kind === 'ore_furnace' && m.status === 'processing');
+        if (!isLitCampfire && !isActiveWarmStation) continue;
+        const wx = m.col * WORLD.TILE_SIZE + 16;
+        const wy = m.row * WORLD.TILE_SIZE + 18;
+        const sx = wx - this.camX;
+        const sy = wy - this.camY;
+        const flicker = 0.88 + 0.12 * Math.sin(time * 9.5 + m.col * 1.7 + m.row);
+        const r = (isLitCampfire ? 105 : 74) * (0.94 + 0.06 * flicker);
+        if (sx + r < 0 || sx - r > this.viewW || sy + r < 0 || sy - r > this.viewH) {
+          continue;
+        }
+        activeLights.push({
+          sx,
+          sy,
+          radius: r,
+          color: 'lamp',
+          intensity: (isLitCampfire ? 0.96 : 0.72) * flicker,
+        });
+      }
     }
 
     // Protagonist's personal lantern (automatically lit from 18:30 onwards or inside the Mines)
@@ -12198,10 +12495,12 @@ export class Renderer {
   ): void {
     const cx = Math.round(drop.x);
     const bob = Math.sin(time * 5.2 + drop.id) * 2.5;
-    const cy = Math.round(drop.y - 4 + bob);
+    const cy = Math.round(drop.y - 5 + bob);
 
     ctx.fillStyle = 'rgba(15, 22, 32, 0.45)';
-    ctx.fillRect(cx - 4, Math.round(drop.y + 3), 8, 2);
+    ctx.beginPath();
+    ctx.ellipse(cx, Math.round(drop.y + 3), 6.5, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     if (drop.itemId && drop.itemId.startsWith('flower_')) {
       const aura = ctx.createRadialGradient(cx, cy, 1, cx, cy, 12);
@@ -12211,49 +12510,9 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(cx, cy, 12, 0, Math.PI * 2);
       ctx.fill();
-
-      const flowerImg = this.assets.getImage('flowerLirioBruma');
-      if (flowerImg && flowerImg.naturalWidth > 0) {
-        AssetManager.drawCrisp(
-          ctx,
-          flowerImg,
-          0,
-          0,
-          flowerImg.naturalWidth,
-          flowerImg.naturalHeight,
-          cx - 7,
-          cy - 7,
-          14,
-          14
-        );
-      } else {
-        ctx.fillStyle = '#E892D6';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#FFF0B8';
-        ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
-      }
-      return;
     }
 
-    const color =
-      drop.gold > 0
-        ? '#D9B45B'
-        : drop.itemId === 'emerald_crystal'
-        ? '#3FE0A0'
-        : drop.itemId === 'gold_ore'
-        ? '#E8A849'
-        : drop.itemId === 'iron_ore'
-        ? '#B8C4D4'
-        : drop.itemId === 'copper_ore'
-        ? '#C87246'
-        : '#7FB2C4';
-
-    ctx.fillStyle = color;
-    ctx.fillRect(cx - 4, cy - 4, 8, 8);
-    ctx.fillStyle = '#FFF7DE';
-    ctx.fillRect(cx - 2, cy - 3, 3, 2);
+    this.drawItemSpriteOrPixelIcon(ctx, drop.itemId ?? null, cx, cy, 16, drop.gold > 0 && !drop.itemId);
   }
 
   // ================= STAGE 11B-2: AUTOMATION MACHINES, TALL GRASS, DIG SPOTS & CHARGE HIGHLIGHT =================
@@ -12522,10 +12781,121 @@ export class Renderer {
   private drawPlacedFarmMachine(
     ctx: CanvasRenderingContext2D,
     machine: PlacedFarmMachine,
-    time: number
+    time: number,
+    stationMap?: Map<string, CraftingStationSnapshot>
   ): void {
     const cx = machine.col * WORLD.TILE_SIZE + 16;
     const cy = machine.row * WORLD.TILE_SIZE + 22;
+
+    // Movable Farm Crafting Stations (bought/crafted & placed freely on the Farm!)
+    if (machine.kind === 'station_mill') {
+      this.drawStoneMill(ctx, machine.col * WORLD.TILE_SIZE - 4, machine.row * WORLD.TILE_SIZE - 16, time, stationMap?.get('mill'));
+      return;
+    }
+    if (machine.kind === 'station_oven') {
+      this.drawRusticOven(ctx, machine.col * WORLD.TILE_SIZE - 4, machine.row * WORLD.TILE_SIZE - 16, time, stationMap?.get('oven'));
+      return;
+    }
+    if (machine.kind === 'station_alchemy') {
+      this.drawAlchemyBench(ctx, machine.col * WORLD.TILE_SIZE - 4, machine.row * WORLD.TILE_SIZE - 12, time, stationMap?.get('alchemy'));
+      return;
+    }
+    if (machine.kind === 'station_furnace') {
+      this.drawSmeltingFurnace(ctx, machine.col * WORLD.TILE_SIZE - 4, machine.row * WORLD.TILE_SIZE - 16, time, stationMap?.get('furnace'));
+      return;
+    }
+
+    // Outdoor Campfire (animated flames + warm glow when lit, wet smoky charred logs when extinguished by rain!)
+    if (machine.kind === 'campfire') {
+      const isLit = machine.lit !== false;
+      ctx.save();
+      // Ground scorch & shadow
+      ctx.fillStyle = 'rgba(18, 16, 16, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 2, 15, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ring of 8 rounded river stones
+      const stones = [
+        [-11, 2], [-7, 5], [0, 6], [7, 5],
+        [11, 2], [8, -3], [0, -5], [-8, -3],
+      ];
+      for (let i = 0; i < stones.length; i++) {
+        const [ox, oy] = stones[i];
+        ctx.fillStyle = i % 2 === 0 ? '#5C646E' : '#4A515B';
+        ctx.beginPath();
+        ctx.ellipse(cx + ox, cy + oy, 3.8, 2.7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#87919E';
+        ctx.fillRect(cx + ox - 1.5, cy + oy - 1.5, 2.2, 1.2);
+      }
+
+      // Ash bed
+      ctx.fillStyle = isLit ? '#3E2318' : '#2A2C30';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1, 8, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crossed firewood logs
+      ctx.strokeStyle = isLit ? '#5E3820' : '#352A24';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, cy + 3);
+      ctx.lineTo(cx + 8, cy - 3);
+      ctx.moveTo(cx + 8, cy + 3);
+      ctx.lineTo(cx - 8, cy - 3);
+      ctx.stroke();
+
+      if (isLit) {
+        const flicker = Math.sin(time * 14 + machine.col) * 1.8;
+        const flicker2 = Math.cos(time * 18 + machine.row) * 1.4;
+        // Warm radial ground & air glow
+        this.drawCachedGlow(ctx, cx, cy - 6, 42, '255,148,54', 0.42 + Math.sin(time * 9) * 0.08, 0.42);
+        // Outer orange flame
+        ctx.fillStyle = '#E8531E';
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, cy + 1);
+        ctx.quadraticCurveTo(cx - 6, cy - 12 + flicker, cx + flicker2 * 0.6, cy - 18 + flicker);
+        ctx.quadraticCurveTo(cx + 7, cy - 11 - flicker * 0.5, cx + 7, cy + 1);
+        ctx.closePath();
+        ctx.fill();
+        // Middle golden flame
+        ctx.fillStyle = '#FF9C2E';
+        ctx.beginPath();
+        ctx.moveTo(cx - 4.5, cy + 1);
+        ctx.quadraticCurveTo(cx - 3.5, cy - 9 - flicker2, cx - flicker * 0.4, cy - 14 - flicker2);
+        ctx.quadraticCurveTo(cx + 4.5, cy - 8, cx + 4.5, cy + 1);
+        ctx.closePath();
+        ctx.fill();
+        // Hot yellow core
+        ctx.fillStyle = '#FFF094';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - 3, 2.8, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Rising glowing embers
+        for (let i = 0; i < 3; i++) {
+          const ph = (time * 1.15 + i * 0.34 + machine.col * 0.2) % 1;
+          const ex = Math.round(cx + Math.sin(time * 4 + i * 2.5) * 5);
+          const ey = Math.round(cy - 10 - ph * 20);
+          ctx.fillStyle = `rgba(255, 224, 118, ${(1 - ph).toFixed(2)})`;
+          ctx.fillRect(ex, ey, 2, 2);
+        }
+      } else {
+        // Damp extinguished logs with soft grey steam/smoke wisps
+        for (let i = 0; i < 2; i++) {
+          const ph = (time * 0.65 + i * 0.5 + machine.col * 0.13) % 1;
+          const sx = Math.round(cx + Math.sin(time * 2.4 + i * 3) * 3.5);
+          const sy = Math.round(cy - 4 - ph * 14);
+          ctx.fillStyle = `rgba(176, 188, 198, ${((1 - ph) * 0.45).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2 + ph * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      return;
+    }
 
     // Grounded shadow
     ctx.fillStyle = 'rgba(15, 22, 32, 0.42)';
@@ -12771,26 +13141,55 @@ export class Renderer {
   ): void {
     const cx = Math.round(spot.x);
     const cy = Math.round(spot.y);
-    const wiggle = Math.round(Math.sin(time * 4.5 + spot.phase) * 1.2);
+    const sway = Math.sin(time * 4.2 + spot.phase) * 1.4;
 
-    // Upturned dark earth mound
-    ctx.fillStyle = '#3B281E';
-    ctx.fillRect(cx - 9, cy - 2, 18, 7);
-    ctx.fillStyle = '#5A3E2D';
-    ctx.fillRect(cx - 7, cy - 4, 14, 5);
+    ctx.save();
+    // Soft organic upturned earth patch (rounded ellipses + pebbles — zero blocky fillRect steps!)
+    ctx.fillStyle = 'rgba(34, 24, 18, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 2, 11, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    // 3 classic swaying artifact stems
-    ctx.fillStyle = '#241711';
-    ctx.fillRect(cx - 5 + wiggle, cy - 10, 2, 7);
-    ctx.fillRect(cx - 1 - wiggle, cy - 12, 2, 9);
-    ctx.fillRect(cx + 3 + wiggle, cy - 9, 2, 6);
+    ctx.fillStyle = '#5B402D';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 0.5, 9, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Subtle golden relic glint
-    const glint = Math.sin(time * 3.8 + spot.phase * 1.9);
-    if (glint > 0.55) {
-      ctx.fillStyle = '#FFF0B8';
-      ctx.fillRect(cx - 1, cy - 7, 2, 2);
+    ctx.fillStyle = '#74543B';
+    ctx.beginPath();
+    ctx.ellipse(cx - 1.5, cy - 0.5, 5.5, 2.3, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Scattered natural soil pebbles around mound rim
+    ctx.fillStyle = '#8F877B';
+    ctx.beginPath();
+    ctx.arc(cx - 7, cy + 2, 1.5, 0, Math.PI * 2);
+    ctx.arc(cx + 6.5, cy + 1.5, 1.3, 0, Math.PI * 2);
+    ctx.arc(cx + 2, cy + 3.2, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3 curved botanical root-stems poking gently through the loose soil
+    ctx.strokeStyle = '#4B6B38';
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, cy);
+    ctx.quadraticCurveTo(cx - 5 + sway, cy - 5, cx - 3 + sway * 1.2, cy - 8);
+    ctx.moveTo(cx, cy - 1);
+    ctx.quadraticCurveTo(cx - sway, cy - 6, cx + 0.5 - sway, cy - 10);
+    ctx.moveTo(cx + 4, cy);
+    ctx.quadraticCurveTo(cx + 5 + sway, cy - 4, cx + 6 + sway, cy - 7);
+    ctx.stroke();
+
+    // Soft golden relic sparkle pulsing above the buried treasure
+    const glint = 0.5 + 0.5 * Math.sin(time * 3.8 + spot.phase * 1.9);
+    if (glint > 0.62) {
+      const a = ((glint - 0.62) / 0.38) * 0.92;
+      ctx.fillStyle = `rgba(255, 238, 170, ${a.toFixed(2)})`;
+      ctx.fillRect(cx - 0.5, cy - 7.5, 1.5, 5);
+      ctx.fillRect(cx - 2.2, cy - 5.8, 5, 1.5);
     }
+    ctx.restore();
   }
 
   private drawChargeTileHighlights(
@@ -14341,6 +14740,116 @@ export class Renderer {
     return true;
   }
 
+  /**
+   * Generates & caches a 4-frame offscreen walking cycle from any single-frame wildlife PNG
+   * (such as `fauna_raposa.png` or `fauna_esquilo.png`), articulating alternating front/hind legs,
+   * gentle body stride bob, and subtle tail sway so single-frame animals walk organically instead of sliding!
+   */
+  private getSynthesizedAnimalWalkFrames(
+    assetKey: AssetKey,
+    img: HTMLImageElement
+  ): HTMLCanvasElement[] {
+    const cached = this.synthesizedWalkCache.get(assetKey);
+    if (cached) return cached;
+
+    const crop = this.getCroppedBounds(assetKey, img);
+    const padX = Math.max(6, Math.round(crop.sw * 0.14));
+    const padY = Math.max(6, Math.round(crop.sh * 0.12));
+    const fw = Math.min(160, Math.max(48, Math.round(crop.sw * 0.32))) + padX * 2;
+    const scale = (fw - padX * 2) / Math.max(1, crop.sw);
+    const fh = Math.max(48, Math.round(crop.sh * scale)) + padY * 2;
+    const dw = Math.round(crop.sw * scale);
+    const dh = Math.round(crop.sh * scale);
+
+    // Normalize source crop once onto a clean canvas
+    const base = document.createElement('canvas');
+    base.width = dw;
+    base.height = dh;
+    const bctx = base.getContext('2d');
+    if (bctx) {
+      bctx.imageSmoothingEnabled = true;
+      bctx.imageSmoothingQuality = 'high';
+      bctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, dw, dh);
+    }
+
+    const legSplitY = Math.round(dh * 0.68);
+    const legH = dh - legSplitY;
+    const midX = Math.round(dw * 0.5);
+    const tailW = Math.round(dw * 0.28);
+
+    // 4-frame stride phases: [bodyBobY, frontLegDx, frontLegDy, hindLegDx, hindLegDy, tailTiltY]
+    const phases: Array<[number, number, number, number, number, number]> = [
+      [0, 0, 0, 0, 0, 0],
+      [-2.2, 3.6, -2.0, -3.4, 0.8, -1.8],
+      [-0.6, 0.4, 0.4, -0.4, -0.4, 0.8],
+      [-2.2, -3.4, 0.8, 3.6, -2.0, 2.0],
+    ];
+
+    const frames: HTMLCanvasElement[] = phases.map(([bobY, fDx, fDy, hDx, hDy, tailDy]) => {
+      const fc = document.createElement('canvas');
+      fc.width = fw;
+      fc.height = fh;
+      const fctx = fc.getContext('2d');
+      if (!fctx) return fc;
+      fctx.imageSmoothingEnabled = true;
+      fctx.imageSmoothingQuality = 'high';
+
+      // 1. Rear/hind legs strip (bottom 32%, left half)
+      fctx.drawImage(
+        base,
+        0,
+        legSplitY,
+        midX,
+        legH,
+        Math.round(padX + hDx),
+        Math.round(padY + legSplitY + hDy),
+        midX,
+        legH
+      );
+      // 2. Front legs strip (bottom 32%, right half)
+      fctx.drawImage(
+        base,
+        midX,
+        legSplitY,
+        dw - midX,
+        legH,
+        Math.round(padX + midX + fDx),
+        Math.round(padY + legSplitY + fDy),
+        dw - midX,
+        legH
+      );
+      // 3. Upper body & head (top 72%, slight stride overlap for seamless joint)
+      const bodyH = Math.min(dh, legSplitY + Math.round(dh * 0.06));
+      fctx.drawImage(
+        base,
+        tailW,
+        0,
+        dw - tailW,
+        bodyH,
+        Math.round(padX + tailW),
+        Math.round(padY + bobY),
+        dw - tailW,
+        bodyH
+      );
+      // 4. Tail zone (left 28% upper section with soft vertical wag)
+      fctx.drawImage(
+        base,
+        0,
+        0,
+        tailW,
+        bodyH,
+        padX,
+        Math.round(padY + bobY + tailDy),
+        tailW,
+        bodyH
+      );
+      return fc;
+    });
+
+    this.synthesizedWalkCache.set(assetKey, frames);
+    return frames;
+  }
+
   private drawWorldAnimal(
     ctx: CanvasRenderingContext2D,
     animal: WorldAnimalEntity,
@@ -14366,7 +14875,49 @@ export class Renderer {
     const drawSize = Math.round(animal.size * 1.15);
     const phaseTime = time + (animal.homeX * 0.013 + animal.homeY * 0.007);
 
-    if (isParrot) {
+    // Real 4x1 horizontal flight spritesheets for airborne Bluebird, Seagull & Crow!
+    const flightSheetKey: AssetKey | null =
+      airborne && animal.species === 'passaro_azul'
+        ? 'animalPassaroAzulVoandoSheet'
+        : airborne && animal.species === 'gaivota'
+        ? 'animalGaivotaVoandoSheet'
+        : airborne && animal.species === 'corvo'
+        ? 'animalCorvoVoandoSheet'
+        : null;
+    const flightSheetImg = flightSheetKey ? this.assets.getImage(flightSheetKey) : null;
+
+    if (flightSheetImg && flightSheetImg.naturalWidth >= 4) {
+      const shadowRx = Math.max(4.5, Math.round(animal.size * 0.25 * shadowScale));
+      const shadowRy = Math.max(1.8, Math.round(animal.size * 0.085 * shadowScale));
+      ctx.fillStyle = `rgba(20, 30, 42, ${shadowAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const frameCount = 4;
+      const fw = Math.floor(flightSheetImg.naturalWidth / frameCount);
+      const fh = flightSheetImg.naturalHeight;
+      const frameIdx = Math.floor(time * 10.5 + animal.homeX * 0.1) % frameCount;
+      const wingSpanSize = Math.round(animal.size * 1.38);
+
+      ctx.save();
+      this.configureSpriteSmoothing(ctx, fw, wingSpanSize);
+      ctx.translate(footX, Math.round(footY - flightLift - Math.round(wingSpanSize * 0.36)));
+      const shouldFlipX = animal.facingLeft;
+      if (shouldFlipX) ctx.scale(-1, 1);
+      ctx.drawImage(
+        flightSheetImg,
+        frameIdx * fw,
+        0,
+        fw,
+        fh,
+        Math.round(-wingSpanSize * 0.5),
+        Math.round(-wingSpanSize * 0.5),
+        wingSpanSize,
+        wingSpanSize
+      );
+      ctx.restore();
+    } else if (isParrot) {
       const shadowRx = Math.max(4, Math.round(animal.size * 0.24 * shadowScale));
       const shadowRy = Math.max(1.8, Math.round(animal.size * 0.08 * shadowScale));
       ctx.fillStyle = `rgba(20, 30, 42, ${shadowAlpha.toFixed(2)})`;
@@ -14421,34 +14972,6 @@ export class Renderer {
           shadowAlpha,
         }
       );
-      // Draw crisp flapping wing silhouette overlays when sheet birds (seagulls/crows) take flight!
-      if (drewSheet && airborne) {
-        const wingFlap = Math.sin(time * 16.5 + animal.homeX) * 7.5;
-        const wingColor = animal.species === 'corvo' ? '#1E2330' : '#F2F6FA';
-        const wingEdge = animal.species === 'corvo' ? '#0F121A' : '#8FA3B8';
-        const wy = footY - Math.round(drawSize * 0.45) + yOffset;
-        ctx.save();
-        ctx.strokeStyle = wingEdge;
-        ctx.fillStyle = wingColor;
-        ctx.lineWidth = 1.1;
-        // Left & right sweeping bird wings
-        ctx.beginPath();
-        ctx.moveTo(footX - 3, wy);
-        ctx.quadraticCurveTo(footX - 11, wy - 5 - wingFlap, footX - 17, wy - 1 - wingFlap * 0.8);
-        ctx.quadraticCurveTo(footX - 10, wy + 2 - wingFlap * 0.3, footX - 3, wy + 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(footX + 3, wy);
-        ctx.quadraticCurveTo(footX + 11, wy - 5 - wingFlap, footX + 17, wy - 1 - wingFlap * 0.8);
-        ctx.quadraticCurveTo(footX + 10, wy + 2 - wingFlap * 0.3, footX + 3, wy + 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
       if (!drewSheet) {
         const img = this.assets.getImage(animal.assetKey);
         const shadowRx = Math.max(4.5, Math.round(animal.size * 0.24 * shadowScale));
@@ -14479,16 +15002,6 @@ export class Renderer {
       }
     } else {
       const img = this.assets.getImage(animal.assetKey);
-      const stride = animal.isMoving ? Math.abs(Math.sin(animal.animTime * 10.5)) : 0;
-      const hop = airborne ? 0 : stride * 2.8;
-      const idleBreath = !animal.isMoving && !airborne ? Math.sin(phaseTime * 2.6) * 0.035 : 0;
-      const trotSquashX = animal.isMoving && !airborne ? 1 + (stride - 0.5) * 0.1 : 1 + idleBreath;
-      const trotSquashY = animal.isMoving && !airborne ? 1 - (stride - 0.5) * 0.09 : 1 - idleBreath;
-      const bankRot = airborne
-        ? Math.sin(time * 8 + animal.homeX) * 0.12 + (animal.facingLeft ? -0.08 : 0.08)
-        : animal.isMoving
-        ? Math.sin(animal.animTime * 10.5) * 0.06
-        : 0;
       const shadowRx = Math.max(4.5, Math.round(animal.size * 0.24 * shadowScale));
       const shadowRy = Math.max(1.8, Math.round(animal.size * 0.082 * shadowScale));
       ctx.fillStyle = `rgba(20, 30, 42, ${shadowAlpha.toFixed(2)})`;
@@ -14496,47 +15009,52 @@ export class Renderer {
       ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
       if (img && img.naturalWidth > 0) {
-        const crop = this.getCroppedBounds(animal.assetKey, img);
+        const frames = !airborne ? this.getSynthesizedAnimalWalkFrames(animal.assetKey, img) : null;
+        const frameIdx =
+          frames && animal.isMoving ? Math.floor(animal.animTime * 8.5) % frames.length : 0;
+        const activeFrame = frames ? frames[frameIdx] : null;
+        const idleBreath = !animal.isMoving && !airborne ? Math.sin(phaseTime * 2.6) * 0.025 : 0;
         ctx.save();
-        const drawW = animal.size;
-        const drawH = Math.round((crop.sh / Math.max(1, crop.sw)) * drawW);
-        this.configureSpriteSmoothing(ctx, crop.sw, drawW);
-        ctx.translate(footX, Math.round(footY - hop - flightLift));
-        const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
-        if (shouldFlipX) {
-          ctx.scale(-1, 1);
-        }
-        ctx.rotate(bankRot);
-        ctx.scale(trotSquashX, trotSquashY);
-        ctx.drawImage(
-          img,
-          crop.sx,
-          crop.sy,
-          crop.sw,
-          crop.sh,
-          Math.round(-drawW * 0.5),
-          Math.round(-drawH + 2),
-          drawW,
-          drawH
-        );
-        // Animated flapping bluebird wings when soaring between trees/landmarks!
-        if (airborne && animal.species === 'passaro_azul') {
-          const wingFlap = Math.sin(time * 18.0 + animal.homeX) * 6.5;
-          ctx.fillStyle = '#3A8CE0';
-          ctx.strokeStyle = '#183C66';
-          ctx.lineWidth = 0.9;
-          ctx.beginPath();
-          ctx.moveTo(0, -drawH * 0.52);
-          ctx.quadraticCurveTo(-7, -drawH * 0.72 - wingFlap, -13, -drawH * 0.56 - wingFlap * 0.9);
-          ctx.quadraticCurveTo(-6, -drawH * 0.36 - wingFlap * 0.25, 0, -drawH * 0.42);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+        if (activeFrame) {
+          const drawW = Math.round(animal.size * 1.18);
+          const drawH = Math.round((activeFrame.height / Math.max(1, activeFrame.width)) * drawW);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.translate(footX, Math.round(footY - flightLift));
+          const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
+          if (shouldFlipX) ctx.scale(-1, 1);
+          if (idleBreath !== 0) ctx.scale(1 + idleBreath, 1 - idleBreath);
+          ctx.drawImage(
+            activeFrame,
+            Math.round(-drawW * 0.5),
+            Math.round(-drawH + Math.round(drawH * 0.12)),
+            drawW,
+            drawH
+          );
+        } else {
+          const crop = this.getCroppedBounds(animal.assetKey, img);
+          const drawW = animal.size;
+          const drawH = Math.round((crop.sh / Math.max(1, crop.sw)) * drawW);
+          this.configureSpriteSmoothing(ctx, crop.sw, drawW);
+          ctx.translate(footX, Math.round(footY - flightLift));
+          const shouldFlipX = animal.spriteFacesLeft ? !animal.facingLeft : animal.facingLeft;
+          if (shouldFlipX) ctx.scale(-1, 1);
+          ctx.drawImage(
+            img,
+            crop.sx,
+            crop.sy,
+            crop.sw,
+            crop.sh,
+            Math.round(-drawW * 0.5),
+            Math.round(-drawH + 2),
+            drawW,
+            drawH
+          );
         }
         ctx.restore();
       } else {
         ctx.fillStyle = PALETTE.uiText;
-        ctx.fillRect(footX - 10, Math.round(footY - 22 - hop - flightLift), 20, 18);
+        ctx.fillRect(footX - 10, Math.round(footY - 22 - flightLift), 20, 18);
       }
     }
     const hop = babyHop + flightLift;

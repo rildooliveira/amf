@@ -113,6 +113,7 @@ export type PropKind =
   | 'house-crib'
   | 'house-crib-baby'
   | 'house-wardrobe'
+  | 'house-stove'
   | 'pier-bollard'
   // Stage 08C Props
   | 'gnarled-tree'
@@ -912,6 +913,8 @@ export class GameMap {
   public swampExitZone: Rect | null = null;
   /** Walkable transparent river bridges spanning over continuous TileType.Water */
   public bridgeZones: Rect[] = [];
+  /** Marks static ground canvas dirty when dynamic ground works (e.g., Farm Stone Road) finish */
+  public groundDirty = false;
   /** Ranged Forest Bow emerald arrows flying across Catacombs / Swamp / Overworld */
   public worldArrows: WorldArrowEntity[] = [];
   private nextWorldArrowId = 1;
@@ -1083,18 +1086,8 @@ export class GameMap {
     // 2. Open Stardew-style Farm Meadow (players can hoe & plant on ANY unobstructed grass tile!)
     // A clean 6x6 grass clearing (cols 8..13, rows 8..13) stays obstacle-free in front of the Farmhouse door.
 
-    // 3. Cobblestone road network (#363D4A) + Craft Yard apron beside the Barn + Expanded East Road to Square
-    this.fillRectTiles(2, 8, 3, 4, TileType.Cobblestone);
-    this.fillRectTiles(4, 7, 2, 2, TileType.Cobblestone);
-    this.fillRectTiles(5, 8, 6, 1, TileType.Cobblestone);
-    this.fillRectTiles(10, 7, 2, 2, TileType.Cobblestone);
-    this.fillRectTiles(10, 8, 12, 1, TileType.Cobblestone);
-    this.fillRectTiles(16, 7, 2, 1, TileType.Cobblestone);
-    this.fillRectTiles(21, 8, 2, 4, TileType.Cobblestone);
-    this.fillRectTiles(21, 10, 27, 2, TileType.Cobblestone);
-    // Gentle dirt/stone apron leading south to the Horse hitch & Animal Corral gate
-    this.fillRectTiles(26, 12, 3, 6, TileType.Cobblestone);
-    this.fillRectTiles(28, 17, 3, 2, TileType.Cobblestone);
+    // 3. Natural dirt farm trails at start (upgradable to paid Stone Road via Engineer Marcos!)
+    this.applyFarmStoneRoad(false);
 
     // 4. World boundary invisible safety colliders
     this.colliders.push(
@@ -1135,113 +1128,9 @@ export class GameMap {
       phase: 0.4,
     });
 
-    // 5b. Stage 07 — 3 Crafting Benches in the Workshop Yard south of the Ancient Barn
-    // 1) Stone Mill ("Moinho de Pedra")
-    const millX = 2 * T + 6;
-    const millY = 8 * T + 4;
-    this.props.push({
-      id: 'station-mill',
-      kind: 'station-mill',
-      x: millX,
-      y: millY,
-      w: 36,
-      h: 40,
-      sortY: millY + 34,
-    });
-    this.colliders.push({ x: millX + 4, y: millY + 14, w: 28, h: 22 });
-    this.craftingZones.push({
-      stationId: 'mill',
-      x: millX + 18,
-      y: millY + 26,
-      radius: 46,
-    });
-
-    // 2) Rustic Oven ("Forno Rústico")
-    const ovenX = 3 * T + 26;
-    const ovenY = 9 * T + 6;
-    this.props.push({
-      id: 'station-oven',
-      kind: 'station-oven',
-      x: ovenX,
-      y: ovenY,
-      w: 38,
-      h: 40,
-      sortY: ovenY + 34,
-    });
-    this.colliders.push({ x: ovenX + 4, y: ovenY + 14, w: 30, h: 22 });
-    this.craftingZones.push({
-      stationId: 'oven',
-      x: ovenX + 19,
-      y: ovenY + 26,
-      radius: 46,
-    });
-    this.lights.push({
-      x: ovenX + 19,
-      y: ovenY + 24,
-      radius: 46,
-      color: 'lamp',
-      intensity: 0.52,
-      flickerSpeed: 4.8,
-      phase: 1.3,
-    });
-
-    // 3) Alchemy & Compost Bench ("Mesa Alquímica / Composteira")
-    const alchX = 2 * T + 10;
-    const alchY = 11 * T + 2;
-    this.props.push({
-      id: 'station-alchemy',
-      kind: 'station-alchemy',
-      x: alchX,
-      y: alchY,
-      w: 40,
-      h: 34,
-      sortY: alchY + 30,
-    });
-    this.colliders.push({ x: alchX + 4, y: alchY + 12, w: 32, h: 20 });
-    this.craftingZones.push({
-      stationId: 'alchemy',
-      x: alchX + 20,
-      y: alchY + 22,
-      radius: 46,
-    });
-    this.lights.push({
-      x: alchX + 22,
-      y: alchY + 12,
-      radius: 38,
-      color: 'rune',
-      intensity: 0.42,
-      flickerSpeed: 2.6,
-      phase: 2.1,
-    });
-
-    // 4) Stage 11B-2: Smelting Furnace ("Fornalha de Fundição") beside the Craft Yard
-    const furnX = 4 * T + 2;
-    const furnY = 11 * T + 2;
-    this.props.push({
-      id: 'station-furnace',
-      kind: 'station-furnace',
-      x: furnX,
-      y: furnY,
-      w: 40,
-      h: 44,
-      sortY: furnY + 38,
-    });
-    this.colliders.push({ x: furnX + 4, y: furnY + 16, w: 32, h: 24 });
-    this.craftingZones.push({
-      stationId: 'furnace',
-      x: furnX + 20,
-      y: furnY + 28,
-      radius: 48,
-    });
-    this.lights.push({
-      x: furnX + 20,
-      y: furnY + 24,
-      radius: 56,
-      color: 'lamp',
-      intensity: 0.64,
-      flickerSpeed: 5.4,
-      phase: 0.7,
-    });
+    // 5b. Farm crafting stations (Stone Mill, Rustic Oven, Alchemy Bench, Smelting Furnace, Campfire)
+    // are no longer pre-built on the road — players buy/craft them, place them on any free Farm tile,
+    // and can pick up & relocate them anytime via FarmAutomationSystem!
 
     // 5) Stage 11B-2: Farm Beehive ("Colmeia") beside the sunny flower edge of the crop plot
     const hiveX = 19 * T + 18;
@@ -1423,8 +1312,8 @@ export class GameMap {
       { x: 46 * T + 4, y: 12 * T + 2, w: 2 * T, h: this.height - (12 * T + 2) }
     );
 
-    // Cobblestone trail north to Whispering Woods (cols 19..21, rows 0..8)
-    this.fillRectTiles(19, 0, 3, 8, TileType.Cobblestone);
+    // Natural dirt trail north to Whispering Woods (paved to Cobblestone when Farm Stone Road is built!)
+    this.fillRectTiles(19, 0, 3, 8, TileType.DirtTrail);
     this.northExitZone = { x: 19 * T, y: 0, w: 3 * T, h: 28 };
     this.addGatePost(18, 3);
     this.addGatePost(22, 3);
@@ -4908,6 +4797,35 @@ export class GameMap {
         sortY: 166,
       });
     }
+
+    // Buyable Kitchen Wood Stove installed inside the Farmhouse (enables full stove cooking even at Lv. 1!)
+    if (ownedFurniture.includes('kitchen_stove')) {
+      if (!this.houseUpgraded) {
+        const sx = 152;
+        const sy = 122;
+        this.props.push({
+          id: 'dyn-furn-kitchen-stove',
+          kind: 'house-stove',
+          x: sx,
+          y: sy,
+          w: 44,
+          h: 48,
+          sortY: sy + 44,
+        });
+        this.kitchenStoveZone = { x: sx + 22, y: sy + 52, radius: 62 };
+        this.lights.push({
+          x: sx + 22,
+          y: sy + 28,
+          radius: 76,
+          color: 'lamp',
+          intensity: 0.44,
+          flickerSpeed: 4.6,
+          phase: 0.5,
+        });
+      }
+    } else if (!this.houseUpgraded) {
+      this.kitchenStoveZone = null;
+    }
   }
 
   /**
@@ -4938,24 +4856,23 @@ export class GameMap {
     this.fillRectTiles(35, 0, 4, 12, TileType.Cobblestone);
     // Serene eastern meditation garden & southern overlook walkways + wooden bridge across the river
     this.fillRectTiles(34, 14, 3, 13, TileType.Cobblestone);
-    this.fillRectTiles(16, 24, 23, 2, TileType.Cobblestone);
-    this.fillRectTiles(42, 24, 3, 2, TileType.Cobblestone);
-    // Continuous flowing Museum & Church Square Stream:
-    // Enters from the eastern cliffside (cols 42..47, rows 16..18), widens organically through the garden
-    // (cols 39..43, rows 17..22), flows beneath the wooden bridge (rows 24..25), and exits south (cols 39..41, rows 23..33)!
+    this.fillRectTiles(16, 24, 26, 2, TileType.Cobblestone);
+    this.fillRectTiles(46, 24, 2, 2, TileType.Cobblestone);
+    // Continuous flowing Museum & Church Square Stream aligned with Central Square's northern river (cols 42..46):
+    // Enters from eastern cliffside (cols 42..47, rows 16..18), widens organically (cols 41..46, rows 18..22),
+    // flows beneath the wooden bridge (rows 24..25), and exits south at cols 42..46 straight into Central Square!
     this.fillRectTiles(42, 16, 6, 3, TileType.Water);
-    this.fillRectTiles(40, 17, 5, 3, TileType.Water);
-    this.fillRectTiles(39, 18, 4, 5, TileType.Water);
-    this.fillRectTiles(39, 23, 3, 11, TileType.Water);
+    this.fillRectTiles(41, 18, 6, 4, TileType.Water);
+    this.fillRectTiles(42, 22, 4, 12, TileType.Water);
     // Wooden pedestrian bridge over the Museum Square stream (rows 24..25)
-    this.bridgeZones.push({ x: 38 * T + 12, y: 24 * T + 8, w: 4 * T + 8, h: 42 });
+    this.bridgeZones.push({ x: 41 * T + 12, y: 24 * T + 8, w: 5 * T + 4, h: 42 });
     // Scenic riverbank fishing spot beside the meditation garden
     this.fishingZones.push({
-      x: 37 * T,
+      x: 39 * T,
       y: 19 * T,
       w: 2 * T,
       h: 4 * T,
-      waterX: 40 * T + 16,
+      waterX: 43 * T + 16,
       waterY: 20 * T + 16,
     });
 
@@ -4978,10 +4895,9 @@ export class GameMap {
       { x: 17 * T + 2, y: 31 * T + 8, w: this.width, h: 3 * T },
       // Continuous River water colliders (leaving the wooden bridge deck at y: 24*T+6 .. 25*T+20 walkable!)
       { x: 42 * T, y: 16 * T, w: 6 * T, h: 3 * T },
-      { x: 40 * T, y: 17 * T, w: 5 * T, h: 3 * T },
-      { x: 39 * T, y: 18 * T, w: 4 * T, h: 5 * T },
-      { x: 39 * T, y: 23 * T, w: 3 * T, h: 1 * T + 4 },
-      { x: 39 * T, y: 25 * T + 22, w: 3 * T, h: 9 * T }
+      { x: 41 * T, y: 18 * T, w: 6 * T, h: 4 * T },
+      { x: 42 * T, y: 22 * T, w: 4 * T, h: 2 * T + 4 },
+      { x: 42 * T, y: 25 * T + 22, w: 4 * T, h: 9 * T }
     );
     this.southExitZone = { x: 13 * T, y: this.height - 24, w: 4 * T, h: 24 };
     this.eastExitZone = { x: this.width - 26, y: 11 * T - 4, w: 26, h: 3 * T + 8 };
@@ -5942,8 +5858,8 @@ export class GameMap {
     this.fillRectTiles(24, 12, 18, 14, TileType.Grass);
     this.fillRectTiles(6, 18, 18, 9, TileType.GrassWild);
 
-    // Stage 2C: Continuous flowing East River channel descending from the Waterfall through the eastern woods!
-    this.fillRectTiles(40, 2, 5, 31, TileType.Water);
+    // Stage 2C: Continuous flowing East River channel from north edge to south edge (no flat cutoff!)
+    this.fillRectTiles(40, 0, 5, 34, TileType.Water);
     this.boatPiers.push({
       id: 'woods-river-pier',
       x: 39 * T + 12,
@@ -5972,7 +5888,8 @@ export class GameMap {
       { x: 45 * T + 14, y: 0, w: 3 * T, h: this.height },
       { x: 0, y: 31 * T + 4, w: 13 * T - 2, h: 3 * T },
       { x: 17 * T + 2, y: 31 * T + 4, w: this.width, h: 3 * T },
-      { x: 39 * T, y: 15 * T, w: 5 * T, h: 11 * T }
+      // Continuous east river collider along entire channel
+      { x: 40 * T, y: 0, w: 5 * T, h: this.height }
     );
     this.southExitZone = { x: 13 * T, y: this.height - 28, w: 4 * T, h: 28 };
     this.westExitZone = { x: 0, y: 14 * T - 4, w: 26, h: 3 * T + 8 };
@@ -6295,117 +6212,91 @@ export class GameMap {
    */
   private buildQuarry(): void {
     const T = this.tileSize;
-    this.initBlankGrid(TileType.GrassWild);
+    this.initBlankGrid(TileType.DirtTrail);
 
-    // Crushed stone quarry floor & south road back to Church Square
-    this.fillRectTiles(4, 5, 22, 11, TileType.Cobblestone);
-    this.fillRectTiles(13, 15, 4, 5, TileType.Cobblestone);
-    // Crisp Alpine Lake in the northwest
-    this.fillRectTiles(3, 3, 7, 5, TileType.Water);
+    // Crushed stone quarry yard floor (aligned cleanly to cenario_pedreira_hd.jpg — NO pasted blue water rectangle!)
+    this.fillRectTiles(5, 8, 22, 10, TileType.Cobblestone);
+    this.fillRectTiles(13, 16, 5, 4, TileType.Cobblestone);
 
+    // Solid colliders mapped 1:1 to every cliff, crane, minecart, crate, barrel, wheelbarrow,
+    // log pile, tool rack, stone block stack, and workbench in cenario_pedreira_hd.jpg (30x20 tiles)
     this.colliders.push(
+      // Outer world safety bounds
       { x: -16, y: 0, w: 16, h: this.height },
       { x: this.width, y: 0, w: 16, h: this.height },
       { x: 0, y: -16, w: this.width, h: 16 },
       { x: 0, y: this.height, w: this.width, h: 16 },
-      { x: 0, y: 0, w: this.width, h: 2 * T + 8 },
-      { x: 0, y: 0, w: 2 * T, h: this.height },
-      { x: 27 * T + 12, y: 0, w: 3 * T, h: this.height },
-      { x: 0, y: 17 * T + 8, w: 13 * T - 2, h: 3 * T },
-      { x: 17 * T + 2, y: 17 * T + 8, w: this.width, h: 3 * T },
-      { x: 3 * T, y: 3 * T, w: 7 * T, h: 5 * T }
+      // Upper-left rock cliff, wooden crane & upper terrace
+      { x: 0, y: 0, w: 13.0 * T, h: 10.6 * T },
+      // Center-north rock cliff wall
+      { x: 13.0 * T, y: 0, w: 8.2 * T, h: 8.6 * T },
+      // Top frame directly above the real painted mine entrance mouth
+      { x: 21.2 * T, y: 0, w: 2.8 * T, h: 7.9 * T },
+      // Upper-right rock cliff wall
+      { x: 24.0 * T, y: 0, w: 6.0 * T, h: 10.6 * T },
+      // Left lower quarry cliff face
+      { x: 0, y: 10.6 * T, w: 5.4 * T, h: 9.4 * T },
+      // East cliff wall
+      { x: 27.2 * T, y: 0, w: 2.8 * T, h: this.height },
+      // South cliff & fence flanking south exit road (cols 13.6..17.6 open)
+      { x: 0, y: 18.6 * T, w: 13.6 * T, h: 1.6 * T },
+      { x: 17.6 * T, y: 18.6 * T, w: 12.4 * T, h: 1.6 * T },
+      // Painted Quarry Props — solid collision so player never walks through carts/crates/barrels!
+      // Stacked logs (left yard)
+      { x: 5.8 * T, y: 12.2 * T, w: 2.2 * T, h: 1.9 * T },
+      // Wooden tool rack (left-center)
+      { x: 7.9 * T, y: 11.4 * T, w: 2.4 * T, h: 1.9 * T },
+      // Carved stone blocks (center)
+      { x: 11.4 * T, y: 11.4 * T, w: 2.4 * T, h: 1.9 * T },
+      { x: 13.4 * T, y: 9.2 * T, w: 2.0 * T, h: 2.1 * T },
+      // Workbench & supply crate left of mine entrance
+      { x: 18.0 * T, y: 9.0 * T, w: 3.3 * T, h: 1.8 * T },
+      // Barrel, crate & wheelbarrow right of mine entrance
+      { x: 23.6 * T, y: 9.2 * T, w: 2.6 * T, h: 2.0 * T },
+      // Bottom-left double wooden minecarts
+      { x: 10.8 * T, y: 14.7 * T, w: 3.1 * T, h: 1.7 * T },
+      // Right iron minecart sitting on rails
+      { x: 24.0 * T, y: 12.1 * T, w: 1.9 * T, h: 1.5 * T },
+      // Right oak barrel & lower-right wheelbarrow
+      { x: 25.8 * T, y: 14.0 * T, w: 1.4 * T, h: 1.6 * T },
+      { x: 24.6 * T, y: 15.8 * T, w: 1.9 * T, h: 1.6 * T },
+      // Bottom-left wooden wheelbarrow near south road
+      { x: 11.5 * T, y: 17.4 * T, w: 2.0 * T, h: 1.6 * T }
     );
-    this.southExitZone = { x: 13 * T, y: this.height - 26, w: 4 * T, h: 26 };
+    this.southExitZone = { x: 13.5 * T, y: this.height - 26, w: 4.2 * T, h: 26 };
 
-    // Fishable Alpine Lake shore zone
-    this.fishingZones.push({
-      x: 3 * T,
-      y: 8 * T - 6,
-      w: 7 * T,
-      h: 48,
-      waterX: 6.5 * T,
-      waterY: 6 * T,
-    });
-
-    // Capital Stagecoach Station (estacao_diligencia.png) — North-East Quarry
-    const stX = 19 * T;
-    const stY = 3 * T;
-    const stW = 6 * T;
-    const stH = 4 * T;
-    this.props.push({
-      id: 'quarry-stagecoach',
-      kind: 'estacao-diligencia',
-      x: stX,
-      y: stY,
-      w: stW,
-      h: stH,
-      sortY: stY + stH - 4,
-    });
-    this.colliders.push({ x: stX + 12, y: stY + 42, w: stW - 24, h: stH - 46 });
-    this.stagecoachZone = { x: stX + stW * 0.5, y: stY + stH + 10, radius: 50 };
-    this.lights.push({
-      x: stX + stW * 0.5,
-      y: stY + stH - 12,
-      radius: 86,
-      color: 'lamp',
-      intensity: 0.65,
-      flickerSpeed: 3.1,
-      phase: 0.4,
-    });
-
-    // Stage 3B: Mountain Mine Entrance (Minas de Cinzaverde — 10 Procedural Floors + Elevator)
-    const mineX = 12 * T;
-    const mineY = 1.5 * T;
-    const mineW = 4 * T;
-    const mineH = 3 * T;
-    this.props.push({
-      id: 'quarry-mine-entrance',
-      kind: 'mine-entrance',
-      x: mineX,
-      y: mineY,
-      w: mineW,
-      h: mineH,
-      sortY: mineY + mineH - 4,
-    });
+    // Real Painted Mine Entrance in cenario_pedreira_hd.jpg (cols 21.3..24.0, rows 6.0..8.8) — NO duplicate fake mine prop!
     this.mineEntranceZone = {
-      x: mineX + mineW * 0.5,
-      y: mineY + mineH + 14,
-      radius: 56,
+      x: 22.6 * T,
+      y: 8.9 * T,
+      radius: 58,
     };
-    this.lights.push({
-      x: mineX + mineW * 0.5,
-      y: mineY + mineH - 16,
-      radius: 96,
-      color: 'rune',
-      intensity: 0.72,
-      flickerSpeed: 2.6,
-      phase: 1.2,
-    });
-
-    // Mountain framing along cliffs (leave Mine Entrance arch cols 11..16 clear!)
-    for (let c = 1; c < this.cols - 1; c += 3) {
-      if (c >= 10 && c <= 17) continue;
-      this.addMountainRock(c * T, 1 * T + 6, c % 3, false);
-    }
-    this.addIronLamp(12, 15, 0);
-    this.addIronLamp(17, 15, 1);
-
-    // Continuous quarry cliff rocks & timber fences sealing all non-exit Quarry borders
-    this.sealBorderVisuals(
-      'horizontal',
-      1.65 * T,
-      2.0,
-      27.0,
-      'rural',
-      [
-        [11.4, 16.6],
-        [18.5, 25.6],
-      ],
-      'quarry-n'
+    this.lights.push(
+      {
+        x: 21.4 * T,
+        y: 7.4 * T,
+        radius: 92,
+        color: 'lamp',
+        intensity: 0.75,
+        flickerSpeed: 3.2,
+        phase: 0.6,
+      },
+      {
+        x: 22.6 * T,
+        y: 8.4 * T,
+        radius: 82,
+        color: 'rune',
+        intensity: 0.55,
+        flickerSpeed: 2.4,
+        phase: 1.5,
+      }
     );
-    this.sealBorderVisuals('vertical', 1.25 * T, 2.4, 16.8, 'rural', [[3.0, 8.2]], 'quarry-w');
-    this.sealBorderVisuals('vertical', 26.9 * T, 2.4, 16.8, 'rural', [], 'quarry-e');
-    this.sealBorderVisuals('horizontal', 16.85 * T, 2.0, 27.0, 'rural', [[12.6, 17.3]], 'quarry-s');
+
+    // Capital Stagecoach travel stop neatly positioned at the southern quarry road edge (doesn't cover painted cliff)
+    this.stagecoachZone = { x: 19.4 * T, y: 17.0 * T, radius: 52 };
+    this.addGatePost(19, 16);
+    this.addIronLamp(13, 17, 0);
+    this.addIronLamp(18, 17, 1);
 
     this.respawnQuarryRocks();
   }
@@ -6422,24 +6313,22 @@ export class GameMap {
     this.props = this.props.filter((p) => !p.id.startsWith('quarry-ore-'));
 
     const T = this.tileSize;
-    // Graveyard-Keeper-style Quarry: Stone, Coal, Copper, Iron, Gold & White Marble Blocks!
+    // Every ore rock sits on open walkable Quarry floor (verified clear of cliffs, minecarts, crates, and mine mouth!)
     const spots: Array<[number, number, 'stone' | 'copper' | 'iron' | 'gold' | 'coal' | 'marble']> = [
-      [5, 11, 'stone'],
-      [7, 13, 'coal'],
-      [9, 10, 'copper'],
-      [11, 8, 'coal'],
-      [13, 6, 'iron'],
-      [16, 8, 'marble'],
-      [11, 13, 'copper'],
-      [18, 11, 'iron'],
-      [21, 10, 'marble'],
-      [24, 12, 'gold'],
-      [20, 14, 'coal'],
-      [15, 12, 'stone'],
-      [23, 10, 'marble'],
-      [10, 15, 'iron'],
-      [17, 14, 'copper'],
       [6, 15, 'stone'],
+      [8, 15, 'coal'],
+      [9, 14, 'copper'],
+      [7, 17, 'stone'],
+      [15, 13, 'iron'],
+      [17, 11, 'marble'],
+      [16, 14, 'copper'],
+      [18, 13, 'iron'],
+      [20, 12, 'marble'],
+      [22, 13, 'gold'],
+      [21, 15, 'coal'],
+      [19, 15, 'stone'],
+      [22, 16, 'marble'],
+      [15, 16, 'iron'],
     ];
     spots.forEach(([col, row, oreKind], idx) => {
       const x = col * T + 4;
@@ -7027,8 +6916,10 @@ export class GameMap {
       'construction-site-coop',
       'construction-site-barn',
       'construction-site-shipyard',
+      'construction-site-farm_stone_road',
     ]);
     this.props = this.props.filter((p) => !dynamicIds.has(p.id));
+    this.applyFarmStoneRoad(this.builtBlueprints.has('farm_stone_road'));
     for (const col of this.blueprintDynamicColliders) {
       const idx = this.colliders.indexOf(col);
       if (idx !== -1) this.colliders.splice(idx, 1);
@@ -7209,6 +7100,40 @@ export class GameMap {
         constructionLabel: shipOrder?.names,
       });
     }
+
+    // 5) Farm Stone Road construction banner while Engineer Marcos is paving the road
+    const roadOrder = findOrder('farm_stone_road');
+    if (roadOrder && !this.builtBlueprints.has('farm_stone_road')) {
+      addOverlaySite(
+        'construction-site-farm_stone_road',
+        21 * T,
+        9 * T + 12,
+        5 * T,
+        2.5 * T,
+        roadOrder
+      );
+    }
+  }
+
+  /**
+   * Switches the Farm's main roads between natural DirtTrail (default) and paved Cobblestone
+   * (once Engineer Marcos finishes the paid "Estrada de Pedra da Fazenda" construction project).
+   */
+  public applyFarmStoneRoad(built: boolean): void {
+    if (this.id !== 'farm') return;
+    const roadTile = built ? TileType.Cobblestone : TileType.DirtTrail;
+    this.fillRectTiles(2, 8, 3, 4, roadTile);
+    this.fillRectTiles(4, 7, 2, 2, roadTile);
+    this.fillRectTiles(5, 8, 6, 1, roadTile);
+    this.fillRectTiles(10, 7, 2, 2, roadTile);
+    this.fillRectTiles(10, 8, 12, 1, roadTile);
+    this.fillRectTiles(16, 7, 2, 1, roadTile);
+    this.fillRectTiles(21, 8, 2, 4, roadTile);
+    this.fillRectTiles(21, 10, 27, 2, roadTile);
+    this.fillRectTiles(26, 12, 3, 6, roadTile);
+    this.fillRectTiles(28, 17, 3, 2, roadTile);
+    this.fillRectTiles(19, 0, 3, 8, roadTile);
+    this.groundDirty = true;
   }
 
   /**
@@ -8007,10 +7932,15 @@ export class GameMap {
     this.fillRectTiles(20, 12, 16, 12, TileType.Grass);
 
     // Wide greenish-emerald navigable river along the western side (cols 4..10, rows 0..33)
-    // plus winding marsh backwaters in the east/south!
+    // plus organic stepped marsh lagoons in the east & south (no sharp boxy rectangles!)
     this.fillRectTiles(4, 0, 7, 34, TileType.Water);
-    this.fillRectTiles(36, 22, 8, 8, TileType.Water);
-    this.fillRectTiles(14, 24, 11, 5, TileType.Water);
+    // Organic eastern lagoon contour
+    this.fillRectTiles(37, 22, 6, 8, TileType.Water);
+    this.fillRectTiles(36, 23, 8, 6, TileType.Water);
+    this.fillRectTiles(38, 21, 4, 1, TileType.Water);
+    // Organic southern marsh backwater contour
+    this.fillRectTiles(15, 24, 9, 5, TileType.Water);
+    this.fillRectTiles(14, 25, 11, 3, TileType.Water);
 
     // Weathered wooden boardwalk approaches on west/east riverbanks only — river flows freely under transparent bridge!
     this.fillRectTiles(0, 13, 4, 3, TileType.WoodFloor);
@@ -9620,11 +9550,11 @@ export class GameMap {
             a.isFlying = false;
             a.altitude = 0;
             a.flightTimer = 0;
-            a.flightCooldown = 3.2 + Math.random() * 5.2;
+            a.flightCooldown = 1.4 + Math.random() * 2.6;
           }
         } else {
           a.altitude = 0;
-          a.flightCooldown = Math.max(0, (a.flightCooldown ?? 3.5) - safeDt);
+          a.flightCooldown = Math.max(0, (a.flightCooldown ?? 1.2) - safeDt);
         }
       } else {
         a.isFlying = false;
@@ -9641,15 +9571,15 @@ export class GameMap {
         if (a.waitTimer <= 0) {
           a.targetX = a.bounds.minX + Math.random() * Math.max(8, a.bounds.maxX - a.bounds.minX);
           a.targetY = a.bounds.minY + Math.random() * Math.max(8, a.bounds.maxY - a.bounds.minY);
-          // Birds periodically take off and soar across their territory between perches/trees!
-          if (isBird && (a.flightCooldown ?? 0) <= 0 && Math.hypot(a.targetX - a.x, a.targetY - a.y) > 42) {
+          // Birds periodically take off and soar across their territory using real 4x1 flight spritesheets!
+          if (isBird && (a.flightCooldown ?? 0) <= 0 && Math.hypot(a.targetX - a.x, a.targetY - a.y) > 24) {
             a.isFlying = true;
             a.flightTimer = 0;
-            const flightSpeed = a.speed * 1.8;
+            const flightSpeed = a.speed * 1.95;
             const flightDist = Math.hypot(a.targetX - a.x, a.targetY - a.y);
-            a.flightDuration = Math.max(2.0, Math.min(4.2, flightDist / Math.max(28, flightSpeed)));
-            a.flightPeakAlt = a.species === 'gaivota' ? 28 : 22;
-            a.altitude = 1;
+            a.flightDuration = Math.max(1.8, Math.min(4.0, flightDist / Math.max(28, flightSpeed)));
+            a.flightPeakAlt = a.species === 'gaivota' ? 32 : 26;
+            a.altitude = 2;
           }
         }
         continue;
@@ -9666,8 +9596,8 @@ export class GameMap {
         a.vy = 0;
         a.animFrame = 0;
         a.animTimer = 0;
-        a.waitTimer = isBird ? 1.6 + Math.random() * 2.8 : 1.8 + Math.random() * 3.2;
-        if (isBird) a.flightCooldown = 2.6 + Math.random() * 4.5;
+        a.waitTimer = isBird ? 1.0 + Math.random() * 2.0 : 1.8 + Math.random() * 3.2;
+        if (isBird) a.flightCooldown = 1.2 + Math.random() * 2.4;
         continue;
       }
 
@@ -10069,7 +9999,7 @@ export class GameMap {
       const cy = p.y + p.h * 0.55;
       const distToTarget = Math.hypot(tx - cx, ty - cy);
       const distToPlayer = Math.hypot(px - cx, py - cy);
-      if (distToTarget <= 38 && distToPlayer <= 68 && distToTarget < bestDist) {
+      if (distToTarget <= 46 && distToPlayer <= 78 && distToTarget < bestDist) {
         best = p;
         bestDist = distToTarget;
       }
@@ -10103,10 +10033,34 @@ export class GameMap {
       const cy = p.y + p.h * 0.5;
       const distToTarget = Math.hypot(tx - cx, ty - cy);
       const distToPlayer = Math.hypot(px - cx, py - cy);
-      if (distToTarget <= 46 && distToPlayer <= 84 && distToTarget < bestDist) {
+      if (distToTarget <= 54 && distToPlayer <= 92 && distToTarget < bestDist) {
         best = p;
         bestDist = distToTarget;
       }
+    }
+    if (best) return best;
+
+    // Facing-hemisphere fallback so no reachable Quarry or Farm ore rock is ever missed
+    if (explicitX === undefined && explicitY === undefined) {
+      const fx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
+      const fy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
+      let nearest: WorldProp | null = null;
+      let nearestDist = 66;
+      for (const p of this.props) {
+        if (p.kind !== 'rock' || !p.breakable) continue;
+        const cx = p.x + p.w * 0.5;
+        const cy = p.y + p.h * 0.5;
+        const dx = cx - px;
+        const dy = cy - py;
+        const d = Math.hypot(dx, dy);
+        if (d > nearestDist) continue;
+        const dot = (dx * fx + dy * fy) / Math.max(1, d);
+        if (dot >= -0.25) {
+          nearest = p;
+          nearestDist = d;
+        }
+      }
+      return nearest;
     }
     if (best) return best;
 

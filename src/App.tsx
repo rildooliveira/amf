@@ -363,6 +363,7 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   chestBoxSelectedIndex: 0,
   cookingOpen: false,
   cookingSelectedIndex: 0,
+  cookingSource: 'fireplace',
   isMountedOnHorse: false,
   stewSpeedBuffMinutes: 0,
   totalFlowersHarvested: 0,
@@ -2279,6 +2280,9 @@ export default function App() {
                   onStartRecipe={(machineId, recipeId) =>
                     engineRef.current?.startPlacedMachineRecipe(machineId, recipeId)
                   }
+                  onPickupMachine={(machineId) =>
+                    engineRef.current?.pickupPlacedMachine(machineId)
+                  }
                   onClose={() => engineRef.current?.closePlacedMachineModal()}
                 />
               )}
@@ -2319,6 +2323,11 @@ export default function App() {
                   t={t}
                   onSelectRecipe={(idx) => engineRef.current?.selectCookingRecipe(idx)}
                   onCookRecipe={(idx) => engineRef.current?.cookFireplaceRecipe(idx)}
+                  onPickupCampfire={
+                    snapshot.cookingSource === 'campfire'
+                      ? () => engineRef.current?.pickupActiveCampfire()
+                      : undefined
+                  }
                   onClose={() => engineRef.current?.closeFireplaceCooking()}
                 />
               )}
@@ -2379,6 +2388,11 @@ export default function App() {
                   onClose={() => engineRef.current?.closeCraftingStation()}
                   onSelectRecipe={(idx) => engineRef.current?.selectCraftingRecipe(idx)}
                   onStartRecipe={(recipeId) => engineRef.current?.startSelectedRecipe(recipeId)}
+                  onPickupStation={
+                    snapshot.currentMap === 'farm'
+                      ? () => engineRef.current?.pickupActiveCraftingStation()
+                      : undefined
+                  }
                 />
               )}
 

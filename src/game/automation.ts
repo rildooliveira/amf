@@ -3,7 +3,15 @@ import { WORLD } from './config';
 import type { FarmingSystem, ItemId } from './farming';
 import type { GameMap } from './map';
 
-export type PlaceableMachineKind = 'ore_furnace' | 'cheese_jam_press' | 'mead_barrel';
+export type PlaceableMachineKind =
+  | 'ore_furnace'
+  | 'cheese_jam_press'
+  | 'mead_barrel'
+  | 'station_mill'
+  | 'station_oven'
+  | 'station_alchemy'
+  | 'station_furnace'
+  | 'campfire';
 
 export type MossGolemTask = 'water' | 'harvest' | 'collect_animals';
 
@@ -36,6 +44,8 @@ export interface PlacedFarmMachine {
   outputQuantity: number;
   elapsedMinutes: number;
   totalMinutes: number;
+  /** Outdoor campfires burn when lit===true and extinguish in rain (lit===false) */
+  lit?: boolean;
 }
 
 export interface SavedPlacedMachine {
@@ -49,6 +59,7 @@ export interface SavedPlacedMachine {
   outputQuantity: number;
   elapsedMinutes: number;
   totalMinutes: number;
+  lit?: boolean;
 }
 
 export interface MossGolemEntity {
@@ -92,6 +103,88 @@ export const MOSS_GOLEM_AWAKEN_COST: ReadonlyArray<{ itemId: ItemId; quantity: n
  * 4 Craftable Automation & Artisan Machines available in the Inventory Crafting Tab.
  */
 export const MACHINE_CRAFT_RECIPES: readonly MachineCraftRecipe[] = [
+  {
+    id: 'craft_machine_campfire',
+    outputItemId: 'machine_campfire',
+    ingredients: [
+      { itemId: 'wood', quantity: 10 },
+      { itemId: 'stone', quantity: 8 },
+    ],
+    names: {
+      'pt-BR': 'Fogueira de Acampamento',
+      en: 'Outdoor Campfire',
+    },
+    descriptions: {
+      'pt-BR': 'Cozinhe ao ar livre e ilumine a Fazenda à noite! Apaga automaticamente na chuva.',
+      en: 'Cook outdoors and light up your Farm at night! Extinguishes automatically in rain.',
+    },
+  },
+  {
+    id: 'craft_machine_stone_mill',
+    outputItemId: 'machine_stone_mill',
+    ingredients: [
+      { itemId: 'stone', quantity: 16 },
+      { itemId: 'wood', quantity: 10 },
+    ],
+    names: {
+      'pt-BR': 'Moinho de Pedra',
+      en: 'Stone Mill',
+    },
+    descriptions: {
+      'pt-BR': 'Estação móvel para moer Trigo Dourado em Farinha. Posicione e mova onde quiser na Fazenda!',
+      en: 'Movable station to mill Golden Wheat into Flour. Place and relocate anywhere on your Farm!',
+    },
+  },
+  {
+    id: 'craft_machine_rustic_oven',
+    outputItemId: 'machine_rustic_oven',
+    ingredients: [
+      { itemId: 'stone', quantity: 20 },
+      { itemId: 'wood', quantity: 12 },
+      { itemId: 'copper_ore', quantity: 3 },
+    ],
+    names: {
+      'pt-BR': 'Forno Rústico',
+      en: 'Rustic Oven',
+    },
+    descriptions: {
+      'pt-BR': 'Estação móvel para assar Pão da Clara, Geleias, Queijos e Maionese. Pode ser movida depois!',
+      en: 'Movable station to bake Clara Bread, Jams, Cheese, and Mayo. Relocatable anytime!',
+    },
+  },
+  {
+    id: 'craft_machine_alchemy_bench',
+    outputItemId: 'machine_alchemy_bench',
+    ingredients: [
+      { itemId: 'wood', quantity: 16 },
+      { itemId: 'stone', quantity: 10 },
+      { itemId: 'copper_ore', quantity: 3 },
+    ],
+    names: {
+      'pt-BR': 'Bancada de Alquimia',
+      en: 'Alchemy Bench',
+    },
+    descriptions: {
+      'pt-BR': 'Estação móvel para fabricar Biofertilizantes e compostos da Fazenda. Pode ser recolhida!',
+      en: 'Movable station for Bio-Fertilizer and Farm blends. Pick up and relocate anytime!',
+    },
+  },
+  {
+    id: 'craft_machine_smelting_furnace',
+    outputItemId: 'machine_smelting_furnace',
+    ingredients: [
+      { itemId: 'stone', quantity: 22 },
+      { itemId: 'copper_ore', quantity: 5 },
+    ],
+    names: {
+      'pt-BR': 'Fornalha de Fundição',
+      en: 'Smelting Furnace',
+    },
+    descriptions: {
+      'pt-BR': 'Estação móvel para fundir minérios em barras de Cobre, Ferro, Ouro e Cristal. Recolhível!',
+      en: 'Movable station to smelt ore into Copper, Iron, Gold, and Crystal bars. Relocatable!',
+    },
+  },
   {
     id: 'craft_machine_ore_furnace',
     outputItemId: 'machine_ore_furnace',
@@ -310,11 +403,78 @@ export function getRecipesForMachineKind(kind: PlaceableMachineKind): MachinePro
 }
 
 export function getMachineKindTitle(kind: PlaceableMachineKind, lang: Language): string {
-  if (kind === 'ore_furnace') return lang === 'pt-BR' ? 'Fornalha de Minérios' : 'Ore Furnace';
-  if (kind === 'cheese_jam_press') {
-    return lang === 'pt-BR' ? 'Prensa de Queijo e Geleia' : 'Cheese & Jam Press';
+  switch (kind) {
+    case 'ore_furnace':
+      return lang === 'pt-BR' ? 'Fornalha de Minérios' : 'Ore Furnace';
+    case 'cheese_jam_press':
+      return lang === 'pt-BR' ? 'Prensa de Queijo e Geleia' : 'Cheese & Jam Press';
+    case 'mead_barrel':
+      return lang === 'pt-BR' ? 'Barril de Hidromel' : 'Mead Barrel';
+    case 'station_mill':
+      return lang === 'pt-BR' ? 'Moinho de Pedra' : 'Stone Mill';
+    case 'station_oven':
+      return lang === 'pt-BR' ? 'Forno Rústico' : 'Rustic Oven';
+    case 'station_alchemy':
+      return lang === 'pt-BR' ? 'Bancada de Alquimia' : 'Alchemy Bench';
+    case 'station_furnace':
+      return lang === 'pt-BR' ? 'Fornalha de Fundição' : 'Smelting Furnace';
+    case 'campfire':
+      return lang === 'pt-BR' ? 'Fogueira' : 'Campfire';
   }
-  return lang === 'pt-BR' ? 'Barril de Hidromel' : 'Mead Barrel';
+}
+
+export function getItemIdForMachineKind(kind: PlaceableMachineKind): ItemId {
+  switch (kind) {
+    case 'ore_furnace':
+      return 'machine_ore_furnace';
+    case 'cheese_jam_press':
+      return 'machine_cheese_jam_press';
+    case 'mead_barrel':
+      return 'machine_mead_barrel';
+    case 'station_mill':
+      return 'machine_stone_mill';
+    case 'station_oven':
+      return 'machine_rustic_oven';
+    case 'station_alchemy':
+      return 'machine_alchemy_bench';
+    case 'station_furnace':
+      return 'machine_smelting_furnace';
+    case 'campfire':
+      return 'machine_campfire';
+  }
+}
+
+export function getMachineKindForItemId(itemId: ItemId): PlaceableMachineKind | null {
+  switch (itemId) {
+    case 'machine_ore_furnace':
+      return 'ore_furnace';
+    case 'machine_cheese_jam_press':
+      return 'cheese_jam_press';
+    case 'machine_mead_barrel':
+      return 'mead_barrel';
+    case 'machine_stone_mill':
+      return 'station_mill';
+    case 'machine_rustic_oven':
+      return 'station_oven';
+    case 'machine_alchemy_bench':
+      return 'station_alchemy';
+    case 'machine_smelting_furnace':
+      return 'station_furnace';
+    case 'machine_campfire':
+      return 'campfire';
+    default:
+      return null;
+  }
+}
+
+export function getCraftingStationIdForMachineKind(
+  kind: PlaceableMachineKind
+): 'mill' | 'oven' | 'alchemy' | 'furnace' | null {
+  if (kind === 'station_mill') return 'mill';
+  if (kind === 'station_oven') return 'oven';
+  if (kind === 'station_alchemy') return 'alchemy';
+  if (kind === 'station_furnace') return 'furnace';
+  return null;
 }
 
 export interface GolemTickResult {
@@ -381,10 +541,24 @@ export class FarmAutomationSystem {
     col: number,
     row: number,
     farmMap: GameMap,
-    farming: FarmingSystem
+    farming: FarmingSystem,
+    isRaining = false
   ): PlacedFarmMachine | null {
     if (this.getMachineAtTile(col, row)) return null;
-    if (!farmMap.canTillFarmTile(col, row)) return null;
+    if (col < 1 || row < 1 || col >= farmMap.cols - 1 || row >= farmMap.rows - 1) return null;
+    // Allow placing on any unobstructed walkable ground tile on the farm (grass, soil, dirt, cobblestone)
+    const T = WORLD.TILE_SIZE;
+    const tile = farmMap.tiles[row]?.[col];
+    if (tile === undefined || tile === 5 || tile === 6) return null; // Water or WoodBridge
+    const probe: Rect = { x: col * T + 4, y: row * T + 4, w: T - 8, h: T - 8 };
+    const blockedByCollider = farmMap.colliders.some(
+      (c) =>
+        probe.x < c.x + c.w &&
+        probe.x + probe.w > c.x &&
+        probe.y < c.y + c.h &&
+        probe.y + probe.h > c.y
+    );
+    if (blockedByCollider) return null;
     // Prevent placing on an existing sprinkler
     if (farming.sprinklers.some((s) => s.col === col && s.row === row)) return null;
     // Prevent placing directly on a planted crop
@@ -402,9 +576,47 @@ export class FarmAutomationSystem {
       outputQuantity: 0,
       elapsedMinutes: 0,
       totalMinutes: 0,
+      ...(kind === 'campfire' ? { lit: !isRaining } : {}),
     };
     this.machines.push(machine);
     return machine;
+  }
+
+  public pickupMachine(
+    machineId: string,
+    farming: FarmingSystem
+  ): { pickedUp: boolean; inventoryFull: boolean; busy: boolean; kind?: PlaceableMachineKind } {
+    const idx = this.machines.findIndex((m) => m.id === machineId);
+    if (idx < 0) return { pickedUp: false, inventoryFull: false, busy: false };
+    const m = this.machines[idx];
+    if (m.status === 'processing' || m.status === 'ready') {
+      return { pickedUp: false, inventoryFull: false, busy: true, kind: m.kind };
+    }
+    const itemId = getItemIdForMachineKind(m.kind);
+    const added = farming.addItemToInventory(itemId, 1);
+    if (!added) {
+      return { pickedUp: false, inventoryFull: true, busy: false, kind: m.kind };
+    }
+    this.machines.splice(idx, 1);
+    return { pickedUp: true, inventoryFull: false, busy: false, kind: m.kind };
+  }
+
+  public extinguishCampfiresForRain(): number {
+    let count = 0;
+    for (const m of this.machines) {
+      if (m.kind === 'campfire' && m.lit !== false) {
+        m.lit = false;
+        count++;
+      }
+    }
+    return count;
+  }
+
+  public relightCampfire(machineId: string): boolean {
+    const m = this.machines.find((item) => item.id === machineId && item.kind === 'campfire');
+    if (!m) return false;
+    m.lit = true;
+    return true;
   }
 
   public startMachineRecipe(
@@ -796,12 +1008,18 @@ export class FarmAutomationSystem {
   public restoreMachines(saved: SavedPlacedMachine[] | undefined): void {
     this.machines = [];
     if (!Array.isArray(saved)) return;
+    const validKinds = new Set<PlaceableMachineKind>([
+      'ore_furnace',
+      'cheese_jam_press',
+      'mead_barrel',
+      'station_mill',
+      'station_oven',
+      'station_alchemy',
+      'station_furnace',
+      'campfire',
+    ]);
     for (const m of saved) {
-      if (
-        m.kind !== 'ore_furnace' &&
-        m.kind !== 'cheese_jam_press' &&
-        m.kind !== 'mead_barrel'
-      ) {
+      if (!validKinds.has(m.kind)) {
         continue;
       }
       this.machines.push({
@@ -815,6 +1033,7 @@ export class FarmAutomationSystem {
         outputQuantity: m.outputQuantity ?? 1,
         elapsedMinutes: m.elapsedMinutes ?? 0,
         totalMinutes: m.totalMinutes ?? 0,
+        ...(m.kind === 'campfire' ? { lit: m.lit !== false } : {}),
       });
     }
   }

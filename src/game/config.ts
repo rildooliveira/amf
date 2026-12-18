@@ -212,6 +212,7 @@ export type BuildingUpgradeId =
   | 'barn'
   | 'well_silo'
   | 'shipyard'
+  | 'farm_stone_road'
   | 'village_shops'
   | 'workshop'
   | 'clock_tower'
@@ -226,6 +227,7 @@ export const DEFAULT_BUILDING_LEVELS: BuildingLevels = {
   barn: 0,
   well_silo: 0,
   shipyard: 0,
+  farm_stone_road: 0,
   village_shops: 1,
   workshop: 1,
   clock_tower: 1,
@@ -455,6 +457,7 @@ export interface GameSnapshot {
   chestBagSelectedIndex: number;
   chestBoxSelectedIndex: number;
   cookingOpen: boolean;
+  cookingSource: 'fireplace' | 'campfire' | 'stove';
   cookingSelectedIndex: number;
   isMountedOnHorse: boolean;
   stewSpeedBuffMinutes: number;

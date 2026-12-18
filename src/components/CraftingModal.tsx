@@ -18,6 +18,7 @@ interface CraftingModalProps {
   onClose: () => void;
   onSelectRecipe: (index: number) => void;
   onStartRecipe: (recipeId: string) => void;
+  onPickupStation?: () => void;
 }
 
 /**
@@ -31,6 +32,7 @@ export function CraftingModal({
   onClose,
   onSelectRecipe,
   onStartRecipe,
+  onPickupStation,
 }: CraftingModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
@@ -335,14 +337,25 @@ export function CraftingModal({
 
         {/* Footer Prompts */}
         <div className="pt-2 border-t border-[#4A3528] flex flex-wrap items-center justify-between gap-2 font-pixel text-[10px] sm:text-xs text-[#EFE4CE]/80">
-          <span className="inline-flex items-center gap-1">
-            <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
-            <span>{t.craftingStartAction}</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
-            <span>{t.promptBack}</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1">
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+              <span>{t.craftingStartAction}</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <ControlPromptBadge isXbox={isXbox} xboxButton="B" keyboardKey="Esc" />
+              <span>{t.promptBack}</span>
+            </span>
+          </div>
+          {onPickupStation && !isBusy && (
+            <button
+              type="button"
+              onClick={onPickupStation}
+              className="parchment-button cursor-pointer px-2.5 py-1 text-[10px] sm:text-xs text-[#D9B45B] hover:text-[#EFE4CE]"
+            >
+              {lang === 'pt-BR' ? 'Recolher / Mover' : 'Pick Up / Move'}
+            </button>
+          )}
         </div>
       </div>
     </div>
