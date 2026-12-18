@@ -3932,6 +3932,7 @@ export class Renderer {
         break;
       }
       case 'house-stove': {
+        const stoveImg = this.assets.getImage('furnitureFogaoCasaHd');
         ctx.save();
         // Grounded floor shadow beneath cast-iron stove legs
         ctx.fillStyle = 'rgba(18, 12, 8, 0.42)';
@@ -3943,6 +3944,41 @@ export class Renderer {
         const sy = Math.round(prop.y);
         const sw = Math.round(prop.w);
         const sh = Math.round(prop.h);
+        const emberPulse = 0.72 + 0.28 * Math.sin(time * 7.2);
+
+        if (stoveImg && stoveImg.naturalWidth > 0) {
+          const drawW = Math.round(sw + 10);
+          const drawH = Math.round(sh + 14);
+          const drawX = Math.round(sx + sw * 0.5 - drawW * 0.5);
+          const drawY = Math.round(sy + sh - drawH + 3);
+          this.configureSpriteSmoothing(ctx, stoveImg.naturalWidth, drawH);
+          ctx.drawImage(
+            stoveImg,
+            0,
+            0,
+            stoveImg.naturalWidth,
+            stoveImg.naturalHeight,
+            drawX,
+            drawY,
+            drawW,
+            drawH
+          );
+          // Rising steam wisps from simmering stovetop pot
+          for (let i = 0; i < 3; i++) {
+            const ph = (time * 0.85 + i * 0.33) % 1;
+            ctx.fillStyle = `rgba(245, 240, 228, ${((1 - ph) * 0.48).toFixed(2)})`;
+            ctx.fillRect(
+              Math.round(sx + sw * 0.36 + Math.sin(time * 3 + i * 2) * 3),
+              Math.round(sy - 4 - ph * 12),
+              3,
+              3
+            );
+          }
+          // Subtle warm firebox glow
+          this.drawCachedGlow(ctx, sx + sw * 0.5, sy + sh * 0.62, 26, '255,152,64', 0.3 * emberPulse, 0.42);
+          ctx.restore();
+          break;
+        }
 
         // Chimney flue pipe behind stove
         ctx.fillStyle = '#252930';
@@ -3967,7 +4003,6 @@ export class Renderer {
         ctx.fillStyle = '#4B5566';
         ctx.fillRect(sx + 3, sy + 9, sw - 6, 3);
         // Glowing firebox window + oven door with brass handle
-        const emberPulse = 0.72 + 0.28 * Math.sin(time * 7.2);
         ctx.fillStyle = '#1A1412';
         ctx.fillRect(sx + 7, sy + 19, 14, 10);
         ctx.fillStyle = `rgba(255, 132, 42, ${emberPulse.toFixed(2)})`;
@@ -6340,36 +6375,56 @@ export class Renderer {
           ? 'natureTreeOak'
           : 'natureTreePine';
     }
-    const treeImg =
-      this.assets.getImage(treeAssetKey) ??
-      this.assets.getImage(
-        style === 'apple' && !prop.harvested
-          ? 'natureMacieiraFrutos'
-          : style === 'oak' || style === 'apple' || style === 'willow'
-          ? 'natureTreeOak'
-          : 'natureTreePine'
-      );
+    const fallbackTreeKey: AssetKey =
+      style === 'apple' && !prop.harvested
+        ? 'natureMacieiraFrutos'
+        : style === 'oak' || style === 'apple' || style === 'willow'
+        ? 'natureTreeOak'
+        : 'natureTreePine';
+    const primaryTreeImg = this.assets.getImage(treeAssetKey);
+    const loadedTreeKey: AssetKey = primaryTreeImg ? treeAssetKey : fallbackTreeKey;
+    const treeImg = primaryTreeImg ?? this.assets.getImage(fallbackTreeKey);
 
-    if (treeImg) {
-      // Crisp pixel-art tree planted flush on ground (scaled smoothly per growth stage 1..4)
+    if (treeImg && treeImg.naturalWidth > 0) {
+      // Grounded elliptical contact shadow seated directly beneath the tree trunk base
       const isSwampGiant = growthStage >= 4 && (style === 'willow' || style === 'cypress');
-      const drawW =
-        growthStage === 1 ? 36 : growthStage === 2 ? 52 : growthStage === 3 ? 72 : isSwampGiant ? 96 : 88;
-      const drawH =
-        growthStage === 1 ? 40 : growthStage === 2 ? 64 : growthStage === 3 ? 88 : isSwampGiant ? 118 : 110;
+      const shadowRx =
+        growthStage === 1 ? 11 : growthStage === 2 ? 16 : growthStage === 3 ? 22 : isSwampGiant ? 30 : 26;
+      const shadowRy =
+        growthStage === 1 ? 4 : growthStage === 2 ? 5.5 : growthStage === 3 ? 7 : 8.5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(18, 28, 36, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(Math.round(cx + shakeX * 0.35), Math.round(trunkBaseY + 1), shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Crop opaque bounds so transparent bottom margins never make trees float above their shadow
+      const crop = this.getCroppedBounds(loadedTreeKey, treeImg);
+      const targetH =
+        growthStage === 1 ? 38 : growthStage === 2 ? 60 : growthStage === 3 ? 84 : isSwampGiant ? 114 : 106;
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const maxW =
+        growthStage === 1 ? 38 : growthStage === 2 ? 56 : growthStage === 3 ? 76 : isSwampGiant ? 102 : 92;
+      let drawH = targetH;
+      let drawW = drawH * aspect;
+      if (drawW > maxW) {
+        drawW = maxW;
+        drawH = drawW / Math.max(0.4, aspect);
+      }
       const drawX = Math.round(cx - drawW * 0.5 + shakeX);
-      const drawY = Math.round(trunkBaseY - drawH + (growthStage <= 2 ? 4 : 8));
+      const drawY = Math.round(trunkBaseY - drawH + 3);
       AssetManager.drawCrisp(
         ctx,
         treeImg,
-        0,
-        0,
-        treeImg.naturalWidth,
-        treeImg.naturalHeight,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
         drawX,
         drawY,
-        drawW,
-        drawH
+        Math.round(drawW),
+        Math.round(drawH)
       );
       return;
     }
@@ -7096,25 +7151,40 @@ export class Renderer {
     time: number,
     lit: boolean
   ): void {
-    const lampImg =
-      this.assets.getImage('propLuminariaPedra') ?? this.assets.getImage('naturePosteLampiao');
+    const primaryLampImg = this.assets.getImage('propLuminariaPedra');
+    const lampKey: AssetKey = primaryLampImg ? 'propLuminariaPedra' : 'naturePosteLampiao';
+    const lampImg = primaryLampImg ?? this.assets.getImage('naturePosteLampiao');
     if (lampImg && lampImg.naturalWidth > 0) {
+      const cx = Math.round(x + 16);
+      const baseY = Math.round(y + 45);
+      // Grounded elliptical contact shadow directly beneath the lamp base
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY, 10, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
       if (lit) {
         const pulse = 0.24 + 0.08 * Math.sin(time * 4.2 + x * 0.1);
-        this.drawCachedGlow(ctx, x + 16, y + 10, 28, '255,224,130', pulse * 2.25, 0.42);
+        this.drawCachedGlow(ctx, cx, y + 10, 28, '255,224,130', pulse * 2.25, 0.42);
       }
 
+      const crop = this.getCroppedBounds(lampKey, lampImg);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const drawH = 50;
+      const drawW = Math.min(38, Math.round(drawH * aspect));
       AssetManager.drawCrisp(
         ctx,
         lampImg,
-        0,
-        0,
-        lampImg.naturalWidth,
-        lampImg.naturalHeight,
-        Math.round(x - 2),
-        Math.round(y - 6),
-        36,
-        52
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        Math.round(cx - drawW * 0.5),
+        Math.round(baseY - drawH + 2),
+        drawW,
+        drawH
       );
       return;
     }
@@ -7263,17 +7333,30 @@ export class Renderer {
   private drawNoticeBoard(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     const boardImg = this.assets.getImage('propQuadroAvisos');
     if (boardImg && boardImg.naturalWidth > 0) {
+      const cx = Math.round(x + 18);
+      const baseY = Math.round(y + 33);
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY, 18, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const crop = this.getCroppedBounds('propQuadroAvisos', boardImg);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const drawH = 44;
+      const drawW = Math.min(50, Math.round(drawH * aspect));
       AssetManager.drawCrisp(
         ctx,
         boardImg,
-        0,
-        0,
-        boardImg.naturalWidth,
-        boardImg.naturalHeight,
-        Math.round(x - 6),
-        Math.round(y - 10),
-        48,
-        46
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        Math.round(cx - drawW * 0.5),
+        Math.round(baseY - drawH + 2),
+        drawW,
+        drawH
       );
       return;
     }
@@ -9299,69 +9382,30 @@ export class Renderer {
     ctx.ellipse(cx, baseY, 10.5, 3.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Iron mounting plate collar at timber base
-    ctx.fillStyle = '#2B323C';
-    ctx.beginPath();
-    ctx.ellipse(cx, baseY - 1, 8.5, 3.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Weathered cylindrical timber mooring post with left highlight & right shading
-    ctx.fillStyle = '#3D2719';
-    ctx.fillRect(cx - 7, baseY - 21, 14, 20);
-    ctx.fillStyle = '#6E492F';
-    ctx.fillRect(cx - 6, baseY - 21, 10, 20);
-    ctx.fillStyle = '#8F6343';
-    ctx.fillRect(cx - 5, baseY - 20, 4, 18);
-    // Vertical timber grain lines
-    ctx.fillStyle = '#4A2F1D';
-    ctx.fillRect(cx - 1, baseY - 19, 1, 16);
-    ctx.fillRect(cx + 3, baseY - 18, 1, 15);
-
-    // Wrought-iron mooring crossbar cleat
-    ctx.fillStyle = '#242A32';
-    ctx.fillRect(cx - 10, baseY - 16, 20, 3.5);
-    ctx.fillStyle = '#667585';
-    ctx.fillRect(cx - 9, baseY - 15.5, 18, 1.2);
-
-    // Coiled nautical hemp rope wrapped around the post with trailing knot
-    ctx.strokeStyle = '#6B522D';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx - 7.5, baseY - 10);
-    ctx.quadraticCurveTo(cx, baseY - 7, cx + 7.5, baseY - 10);
-    ctx.moveTo(cx - 7.5, baseY - 6.5);
-    ctx.quadraticCurveTo(cx, baseY - 3.5, cx + 7.5, baseY - 6.5);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#C9A76A';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(cx - 7, baseY - 10.2);
-    ctx.quadraticCurveTo(cx, baseY - 7.2, cx + 7, baseY - 10.2);
-    ctx.moveTo(cx - 7, baseY - 6.7);
-    ctx.quadraticCurveTo(cx, baseY - 3.7, cx + 7, baseY - 6.7);
-    ctx.stroke();
-    // Trailing rope loop resting on dock planks
-    ctx.strokeStyle = '#B89356';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx + 5, baseY - 6);
-    ctx.quadraticCurveTo(cx + 11, baseY - 2, cx + 8, baseY + 1);
-    ctx.stroke();
-
-    // Beveled brass-rimmed top cap
-    ctx.fillStyle = '#2B323C';
-    ctx.beginPath();
-    ctx.ellipse(cx, baseY - 21, 7.5, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#B88D48';
-    ctx.beginPath();
-    ctx.ellipse(cx, baseY - 21.5, 6.2, 2.3, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#E6C77E';
-    ctx.beginPath();
-    ctx.ellipse(cx - 1.5, baseY - 22, 2.8, 1.1, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const img = this.assets.getImage('propPostePierHd');
+    if (img && img.naturalWidth > 0) {
+      const crop = this.getCroppedBounds('propPostePierHd', img);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      let drawH = 31;
+      let drawW = drawH * aspect;
+      if (drawW > 28) {
+        drawW = 28;
+        drawH = drawW / Math.max(0.4, aspect);
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        img,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        Math.round(cx - drawW * 0.5),
+        Math.round(baseY - drawH + 2),
+        Math.round(drawW),
+        Math.round(drawH)
+      );
+    }
     ctx.restore();
   }
 
@@ -9620,7 +9664,9 @@ export class Renderer {
       const frameH = Math.floor(customSheet.height / 4);
 
       const isSeated = player.isSeatedOnBench && !isMounted;
-      if (!isMounted && !isSeated) {
+      const isLyingInBed = player.sleepPose === 'lying' && !isMounted;
+      const isWakingStretch = player.sleepPose === 'waking' && player.wakeStretchTimer > 0 && !isMounted;
+      if (!isMounted && !isSeated && !isLyingInBed) {
         // Clean fixed elliptical ground shadow under protagonist's feet scaled by bodyType & room size
         const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
         const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
@@ -9728,12 +9774,72 @@ export class Renderer {
           dstSeatedH
         );
         ctx.restore();
-      } else {
+      } else if (isLyingInBed) {
+        // Cozy tucked-in-bed sleep posture with subtle breathing motion and floating Zzz letters
+        const breathY = Math.sin(time * 2.8) * 1.1;
+        const srcUpperH = Math.floor(frameH * 0.54);
+        const dstUpperH = Math.round(drawH * 0.54);
         const drawX = Math.round(footX - drawW * 0.5);
-        const drawY = Math.round(footY - drawH + 3);
+        const drawY = Math.round(footY - dstUpperH - 8 + breathY);
 
         ctx.save();
-        this.configureSpriteSmoothing(ctx, frameW, drawH);
+        this.configureSpriteSmoothing(ctx, frameW, dstUpperH);
+        ctx.drawImage(
+          customSheet,
+          0,
+          0,
+          frameW,
+          srcUpperH,
+          drawX,
+          drawY,
+          drawW,
+          dstUpperH
+        );
+        // Cozy quilt fold gently tucked over the protagonist's shoulders
+        ctx.fillStyle = '#6F3C3A';
+        ctx.beginPath();
+        ctx.roundRect(footX - 24, footY - 14 + breathY * 0.5, 48, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = '#EFE4CE';
+        ctx.beginPath();
+        ctx.roundRect(footX - 24, footY - 15 + breathY * 0.5, 48, 6, 3);
+        ctx.fill();
+
+        // Floating discreet Zzz sleep glyphs drifting upward
+        const zChars = ['z', 'Z', 'Z'];
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i < 3; i++) {
+          const ph = (time * 0.72 + i * 0.33) % 1;
+          const zx = Math.round(footX + 12 + i * 5 + Math.sin(time * 2.4 + i) * 3.5);
+          const zy = Math.round(drawY + 8 - ph * 26);
+          const alpha = ph < 0.2 ? ph / 0.2 : 1 - (ph - 0.2) / 0.8;
+          ctx.font = `bold ${10 + i * 2}px Georgia, serif`;
+          ctx.fillStyle = `rgba(24, 28, 42, ${(alpha * 0.65).toFixed(2)})`;
+          ctx.fillText(zChars[i], zx + 1, zy + 1);
+          ctx.fillStyle = `rgba(239, 228, 206, ${(alpha * 0.92).toFixed(2)})`;
+          ctx.fillText(zChars[i], zx, zy);
+        }
+        ctx.restore();
+      } else {
+        // Gentle morning wake-up stretch when rising beside the bed at 06:00
+        let stretchScaleX = 1;
+        let stretchScaleY = 1;
+        let stretchLiftY = 0;
+        if (isWakingStretch) {
+          const progress = 1 - Math.max(0, Math.min(1, player.wakeStretchTimer / 1.15));
+          const wave = Math.sin(progress * Math.PI);
+          stretchScaleX = 1 - wave * 0.05;
+          stretchScaleY = 1 + wave * 0.08;
+          stretchLiftY = -Math.round(wave * 3);
+        }
+        const finalW = Math.round(drawW * stretchScaleX);
+        const finalH = Math.round(drawH * stretchScaleY);
+        const drawX = Math.round(footX - finalW * 0.5);
+        const drawY = Math.round(footY - finalH + 3 + stretchLiftY);
+
+        ctx.save();
+        this.configureSpriteSmoothing(ctx, frameW, finalH);
         ctx.drawImage(
           customSheet,
           col * frameW,
@@ -9742,9 +9848,18 @@ export class Renderer {
           frameH,
           drawX,
           drawY,
-          drawW,
-          drawH
+          finalW,
+          finalH
         );
+        if (isWakingStretch) {
+          const sparkAlpha = Math.sin((player.wakeStretchTimer / 1.15) * Math.PI) * 0.85;
+          const sy = Math.round(drawY + 6 - Math.sin(time * 4) * 2);
+          ctx.fillStyle = `rgba(255, 232, 148, ${sparkAlpha.toFixed(2)})`;
+          ctx.fillRect(footX - 14, sy, 5, 1.5);
+          ctx.fillRect(footX - 12, sy - 2, 1.5, 5);
+          ctx.fillRect(footX + 10, sy - 3, 5, 1.5);
+          ctx.fillRect(footX + 12, sy - 5, 1.5, 5);
+        }
         ctx.restore();
       }
     } else {
@@ -9994,9 +10109,46 @@ export class Renderer {
           ctx.fillRect(footX + 2, footY - 5, 4, 4);
         }
       }
-      if (eq.helmet && accDef?.accessoryKind !== 'straw_hat' && accDef?.accessoryKind !== 'witch_hat') {
+      if (
+        eq.helmet &&
+        player.sleepPose !== 'lying' &&
+        accDef?.accessoryKind !== 'straw_hat' &&
+        accDef?.accessoryKind !== 'witch_hat'
+      ) {
         const isIronHelmet = eq.helmet === 'gear_helmet_iron';
-        if (isIronHelmet && player.facing === 'north') {
+        const helmet4DirImg = isIronHelmet ? this.assets.getImage('gearCapacete4Dir') : null;
+        if (isIronHelmet && helmet4DirImg && helmet4DirImg.naturalWidth >= 128) {
+          // 4x1 horizontal strip: 0=down(south), 1=left(west), 2=right(east), 3=up(north)
+          const dirIdx =
+            player.facing === 'west'
+              ? 1
+              : player.facing === 'east'
+              ? 2
+              : player.facing === 'north'
+              ? 3
+              : 0;
+          const srcW = Math.floor(helmet4DirImg.naturalWidth / 4);
+          const srcH = helmet4DirImg.naturalHeight;
+          const drawSize = this.currentRenderIsIndoor ? 31 : 24;
+          const dirOffsetX = player.facing === 'west' ? -1 : player.facing === 'east' ? 1 : 0;
+          const dirOffsetY = player.facing === 'north' ? -1 : 0;
+          const drawX = Math.round(footX + dirOffsetX - drawSize * 0.5);
+          const drawY = Math.round(headOffsetY + (this.currentRenderIsIndoor ? -9 : -7) + dirOffsetY);
+          ctx.save();
+          this.configureSpriteSmoothing(ctx, srcW, drawSize);
+          ctx.drawImage(
+            helmet4DirImg,
+            dirIdx * srcW,
+            0,
+            srcW,
+            srcH,
+            drawX,
+            drawY,
+            drawSize,
+            drawSize
+          );
+          ctx.restore();
+        } else if (isIronHelmet && player.facing === 'north') {
           // Rear view of steel helmet (solid dome + neck guard + brass rim, NO front visor facing backward!)
           const hScale = this.currentRenderIsIndoor ? 1.26 : 1.0;
           const hr = Math.round(8.5 * hScale);
@@ -11701,10 +11853,10 @@ export class Renderer {
     const cy = Math.round(rock.y);
     const flash = rock.hitFlash > 0;
 
-    // Ground shadow
+    // Ground shadow anchored flush under stone base
     ctx.fillStyle = 'rgba(12, 18, 28, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + 7, 13, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + 8, 13, 4.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Colored ore glow halo according to mineral vein
@@ -11726,21 +11878,27 @@ export class Renderer {
       this.drawCachedGlow(ctx, cx, cy - 2, glowSpec.rad, glowSpec.rgba, glowSpec.base * pulse, 0.42);
     }
 
-    // Use HD pedra_fazenda.png sprite base when loaded, else handcrafted pixel rock
+    // Use HD pedra_fazenda.png cropped to opaque base so rock touches its shadow with zero gap
     const rockImg = this.assets.getImage('naturePedraFazenda');
     if (rockImg && rockImg.naturalWidth > 0) {
+      const crop = this.getCroppedBounds('naturePedraFazenda', rockImg);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const drawW = 26;
+      const drawH = Math.min(24, Math.max(16, Math.round(drawW / Math.max(0.6, aspect))));
+      const drawX = Math.round(cx - drawW * 0.5);
+      const drawY = Math.round(cy + 10 - drawH);
       ctx.save();
       AssetManager.drawCrisp(
         ctx,
         rockImg,
-        0,
-        0,
-        rockImg.naturalWidth,
-        rockImg.naturalHeight,
-        cx - 14,
-        cy - 16,
-        28,
-        26
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        drawX,
+        drawY,
+        drawW,
+        drawH
       );
       if (flash) {
         ctx.globalCompositeOperation = 'lighter';
@@ -11748,14 +11906,14 @@ export class Renderer {
         AssetManager.drawCrisp(
           ctx,
           rockImg,
-          0,
-          0,
-          rockImg.naturalWidth,
-          rockImg.naturalHeight,
-          cx - 14,
-          cy - 16,
-          28,
-          26
+          crop.sx,
+          crop.sy,
+          crop.sw,
+          crop.sh,
+          drawX,
+          drawY,
+          drawW,
+          drawH
         );
       }
       ctx.restore();
@@ -12730,6 +12888,9 @@ export class Renderer {
     h: number,
     time: number
   ): void {
+    // Quarry already renders the hand-painted mine cave mouth inside cenario_pedreira_hd.jpg;
+    // keep only the interactive [E] Entrar na Mina zone without stamping procedural rectangles over it.
+    if (this.lastCameraMapId === 'quarry') return;
     const cx = Math.round(x + w * 0.5);
     const baseY = Math.round(y + h);
 
@@ -12805,17 +12966,79 @@ export class Renderer {
       return;
     }
 
-    // Outdoor Campfire (animated flames + warm glow when lit, wet smoky charred logs when extinguished by rain!)
+    // Outdoor Campfire (4x1 animated HD fire strip + warm glow when lit, HD extinguished logs + wisps when rained out!)
     if (machine.kind === 'campfire') {
       const isLit = machine.lit !== false;
       ctx.save();
       // Ground scorch & shadow
       ctx.fillStyle = 'rgba(18, 16, 16, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 2, 15, 6.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy + 2, 16, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Ring of 8 rounded river stones
+      const litSheet = isLit ? this.assets.getImage('propFogueiraSheet') : null;
+      const outImg = !isLit ? this.assets.getImage('propFogueiraApagada') : null;
+
+      if (isLit && litSheet && litSheet.naturalWidth >= 128) {
+        const frameW = Math.floor(litSheet.naturalWidth / 4);
+        const frameH = litSheet.naturalHeight;
+        const frameIdx = Math.floor(time * 8 + machine.col * 1.7 + machine.row) % 4;
+        const drawSize = 44;
+        // Warm radial ground & air glow
+        this.drawCachedGlow(ctx, cx, cy - 6, 46, '255,148,54', 0.45 + Math.sin(time * 9) * 0.08, 0.42);
+        this.configureSpriteSmoothing(ctx, frameW, drawSize);
+        ctx.drawImage(
+          litSheet,
+          frameIdx * frameW,
+          0,
+          frameW,
+          frameH,
+          Math.round(cx - drawSize * 0.5),
+          Math.round(cy - drawSize + 10),
+          drawSize,
+          drawSize
+        );
+        // Subtle rising glowing embers
+        for (let i = 0; i < 3; i++) {
+          const ph = (time * 1.15 + i * 0.34 + machine.col * 0.2) % 1;
+          const ex = Math.round(cx + Math.sin(time * 4 + i * 2.5) * 5);
+          const ey = Math.round(cy - 14 - ph * 18);
+          ctx.fillStyle = `rgba(255, 224, 118, ${(1 - ph).toFixed(2)})`;
+          ctx.fillRect(ex, ey, 2, 2);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (!isLit && outImg && outImg.naturalWidth > 0) {
+        const drawSize = 42;
+        this.configureSpriteSmoothing(ctx, outImg.naturalWidth, drawSize);
+        ctx.drawImage(
+          outImg,
+          0,
+          0,
+          outImg.naturalWidth,
+          outImg.naturalHeight,
+          Math.round(cx - drawSize * 0.5),
+          Math.round(cy - drawSize + 10),
+          drawSize,
+          drawSize
+        );
+        // Damp extinguished smoke wisps
+        for (let i = 0; i < 2; i++) {
+          const ph = (time * 0.65 + i * 0.5 + machine.col * 0.13) % 1;
+          const sx = Math.round(cx + Math.sin(time * 2.4 + i * 3) * 3.5);
+          const sy = Math.round(cy - 6 - ph * 14);
+          ctx.fillStyle = `rgba(176, 188, 198, ${((1 - ph) * 0.45).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2 + ph * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      // Procedural fallback if campfire sprites are still loading
       const stones = [
         [-11, 2], [-7, 5], [0, 6], [7, 5],
         [11, 2], [8, -3], [0, -5], [-8, -3],
@@ -12830,13 +13053,11 @@ export class Renderer {
         ctx.fillRect(cx + ox - 1.5, cy + oy - 1.5, 2.2, 1.2);
       }
 
-      // Ash bed
       ctx.fillStyle = isLit ? '#3E2318' : '#2A2C30';
       ctx.beginPath();
       ctx.ellipse(cx, cy + 1, 8, 3.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Crossed firewood logs
       ctx.strokeStyle = isLit ? '#5E3820' : '#352A24';
       ctx.lineWidth = 3.2;
       ctx.lineCap = 'round';
@@ -12850,9 +13071,7 @@ export class Renderer {
       if (isLit) {
         const flicker = Math.sin(time * 14 + machine.col) * 1.8;
         const flicker2 = Math.cos(time * 18 + machine.row) * 1.4;
-        // Warm radial ground & air glow
         this.drawCachedGlow(ctx, cx, cy - 6, 42, '255,148,54', 0.42 + Math.sin(time * 9) * 0.08, 0.42);
-        // Outer orange flame
         ctx.fillStyle = '#E8531E';
         ctx.beginPath();
         ctx.moveTo(cx - 7, cy + 1);
@@ -12860,7 +13079,6 @@ export class Renderer {
         ctx.quadraticCurveTo(cx + 7, cy - 11 - flicker * 0.5, cx + 7, cy + 1);
         ctx.closePath();
         ctx.fill();
-        // Middle golden flame
         ctx.fillStyle = '#FF9C2E';
         ctx.beginPath();
         ctx.moveTo(cx - 4.5, cy + 1);
@@ -12868,30 +13086,10 @@ export class Renderer {
         ctx.quadraticCurveTo(cx + 4.5, cy - 8, cx + 4.5, cy + 1);
         ctx.closePath();
         ctx.fill();
-        // Hot yellow core
         ctx.fillStyle = '#FFF094';
         ctx.beginPath();
         ctx.ellipse(cx, cy - 3, 2.8, 4.2, 0, 0, Math.PI * 2);
         ctx.fill();
-        // Rising glowing embers
-        for (let i = 0; i < 3; i++) {
-          const ph = (time * 1.15 + i * 0.34 + machine.col * 0.2) % 1;
-          const ex = Math.round(cx + Math.sin(time * 4 + i * 2.5) * 5);
-          const ey = Math.round(cy - 10 - ph * 20);
-          ctx.fillStyle = `rgba(255, 224, 118, ${(1 - ph).toFixed(2)})`;
-          ctx.fillRect(ex, ey, 2, 2);
-        }
-      } else {
-        // Damp extinguished logs with soft grey steam/smoke wisps
-        for (let i = 0; i < 2; i++) {
-          const ph = (time * 0.65 + i * 0.5 + machine.col * 0.13) % 1;
-          const sx = Math.round(cx + Math.sin(time * 2.4 + i * 3) * 3.5);
-          const sy = Math.round(cy - 4 - ph * 14);
-          ctx.fillStyle = `rgba(176, 188, 198, ${((1 - ph) * 0.45).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 2 + ph * 2.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
       }
       ctx.restore();
       return;
@@ -14350,18 +14548,31 @@ export class Renderer {
     h: number
   ): void {
     const img = this.assets.getImage('natureVasoFlores');
-    if (img) {
+    if (img && img.naturalWidth > 0) {
+      const cx = Math.round(x + w * 0.5);
+      const baseY = Math.round(y + h - 2);
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY, Math.max(10, w * 0.36), 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const crop = this.getCroppedBounds('natureVasoFlores', img);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const drawH = Math.round(h + 6);
+      const drawW = Math.min(Math.round(w + 10), Math.round(drawH * aspect));
       AssetManager.drawCrisp(
         ctx,
         img,
-        0,
-        0,
-        img.naturalWidth,
-        img.naturalHeight,
-        Math.round(x - 4),
-        Math.round(y - 8),
-        Math.round(w + 8),
-        Math.round(h + 8)
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        Math.round(cx - drawW * 0.5),
+        Math.round(baseY - drawH + 2),
+        drawW,
+        drawH
       );
       return;
     }
@@ -14426,64 +14637,123 @@ export class Renderer {
     time: number,
     isFlying = false
   ): void {
-    const flap = isFlying ? Math.sin(time * 14) * 3.5 : Math.sin(time * 5.2) * 1.1;
+    const wingBeat = isFlying ? Math.sin(time * 15.5) : Math.sin(time * 4.2) * 0.18;
+    const bodyBob = isFlying ? -wingBeat * 1.4 : Math.sin(time * 3.1) * 0.5;
     ctx.save();
-    ctx.translate(Math.round(cx), Math.round(cy));
+    ctx.translate(Math.round(cx), Math.round(cy + bodyBob));
     if (facingLeft) ctx.scale(-1, 1);
     ctx.scale(scale, scale);
 
-    // Scarlet & gold tail feathers
-    ctx.fillStyle = '#C93838';
-    ctx.fillRect(-10, -4, 6, 5);
-    ctx.fillStyle = '#E8A849';
-    ctx.fillRect(-12, -2, 5, 3);
+    // Far flapping wing behind body when airborne (mirrors valley birds)
+    if (isFlying) {
+      const farTipY = -12 - wingBeat * 10.5;
+      ctx.fillStyle = '#195D8A';
+      ctx.beginPath();
+      ctx.moveTo(1, -10);
+      ctx.quadraticCurveTo(4, farTipY - 2, -6, farTipY);
+      ctx.quadraticCurveTo(-4, -10, 1, -7);
+      ctx.closePath();
+      ctx.fill();
+    }
 
-    // Emerald green plump body
+    // Fanned scarlet & gold curved tail feathers
+    ctx.fillStyle = '#C93838';
+    ctx.beginPath();
+    ctx.moveTo(-4, -6);
+    ctx.quadraticCurveTo(-11, -5, -14, -1.5);
+    ctx.quadraticCurveTo(-9.5, -1, -5, -3.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#E8A849';
+    ctx.beginPath();
+    ctx.moveTo(-5, -4.5);
+    ctx.quadraticCurveTo(-12, -2.5, -15, 0.8);
+    ctx.quadraticCurveTo(-9.5, 0.8, -5.5, -2.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Emerald green plump body with soft chest highlight
     ctx.fillStyle = '#1E7A48';
     ctx.beginPath();
-    ctx.ellipse(0, -8, 8, 7, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(0, -8, 8, 6.8, -0.22, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#36B86C';
     ctx.beginPath();
-    ctx.ellipse(1, -9, 6, 5, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(1.2, -9, 6, 4.8, -0.18, 0, Math.PI * 2);
     ctx.fill();
 
-    // Animated tropical wing (cobalt & gold trim)
+    // Sweeping animated tropical wing (curved feathers with cobalt & gold trim)
+    const tipY = isFlying ? -10 - wingBeat * 12.5 : -7.5 + wingBeat * 2.5;
+    const tipX = isFlying ? -9.5 : -7.8;
     ctx.fillStyle = '#2574A9';
     ctx.beginPath();
-    ctx.ellipse(-2, -9 + flap * 0.45, 5.5, 3.6, -0.35 + flap * 0.08, 0, Math.PI * 2);
+    ctx.moveTo(2, -10);
+    ctx.quadraticCurveTo(-2, tipY - (isFlying ? 3.5 : 1), tipX, tipY);
+    ctx.quadraticCurveTo(-5.5, -5.5, 2, -6.2);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#F2C94C';
-    ctx.fillRect(-4, -10 + Math.round(flap * 0.35), 4, 2);
 
-    // Head + cheerful crest
+    // Golden covert feather accent curving along the wing arch
+    ctx.strokeStyle = '#F2C94C';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0.8, -9.2);
+    ctx.quadraticCurveTo(-2.5, (tipY - 9.2) * 0.55 - 4.5, tipX * 0.72, tipY * 0.88 - 1);
+    ctx.stroke();
+
+    // Head + curved tropical scarlet/gold crest plumes
     ctx.fillStyle = '#36B86C';
     ctx.beginPath();
-    ctx.arc(5, -14, 5, 0, Math.PI * 2);
+    ctx.arc(5.2, -13.8, 4.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#E84A4A';
-    ctx.fillRect(3, -20, 3, 3);
-    ctx.fillStyle = '#F2C94C';
-    ctx.fillRect(6, -19, 2, 2);
-
-    // Curved golden beak & bright eye
+    ctx.beginPath();
+    ctx.moveTo(3.5, -18.2);
+    ctx.quadraticCurveTo(1.5, -21.8, 5.2, -20.5);
+    ctx.quadraticCurveTo(6.2, -18.8, 5, -17.6);
+    ctx.closePath();
+    ctx.fill();
     ctx.fillStyle = '#F2C94C';
     ctx.beginPath();
-    ctx.moveTo(9, -15);
-    ctx.lineTo(13, -13);
-    ctx.lineTo(10, -10);
+    ctx.moveTo(5.6, -18);
+    ctx.quadraticCurveTo(7.4, -21, 8.2, -18.6);
+    ctx.quadraticCurveTo(7, -17.4, 5.8, -17.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Curved hooked golden beak & bright circular eye
+    ctx.fillStyle = '#F2C94C';
+    ctx.beginPath();
+    ctx.moveTo(8.8, -15.2);
+    ctx.quadraticCurveTo(13.8, -14.2, 11.4, -10.2);
+    ctx.quadraticCurveTo(9.4, -11.4, 8.8, -12.6);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(6, -15, 2.5, 2.5);
+    ctx.beginPath();
+    ctx.arc(6.8, -14.4, 1.55, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#1D1816';
-    ctx.fillRect(7, -14.5, 1.4, 1.4);
+    ctx.beginPath();
+    ctx.arc(7.1, -14.3, 0.85, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Little golden feet when perched
+    // Curved golden perched claws when resting
     if (!isFlying) {
-      ctx.fillStyle = '#D9B45B';
-      ctx.fillRect(-2, -2, 2, 3);
-      ctx.fillRect(2, -2, 2, 3);
+      ctx.strokeStyle = '#D9B45B';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-1.2, -2.4);
+      ctx.lineTo(-1.2, 0.5);
+      ctx.moveTo(-2.6, 0.4);
+      ctx.lineTo(0.2, 0.6);
+      ctx.moveTo(2.4, -2.4);
+      ctx.lineTo(2.4, 0.5);
+      ctx.moveTo(1.1, 0.6);
+      ctx.lineTo(3.8, 0.4);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -15524,107 +15794,63 @@ export class Renderer {
     time: number
   ): void {
     const civicLvl = this.currentBuildingLevels?.civic_buildings ?? 1;
-    const img = this.getEvolvedBuildingImage('buildingMuseuCinzaverde', civicLvl);
+    const img =
+      this.getEvolvedBuildingImage('buildingMuseuCinzaverde', civicLvl) ??
+      this.assets.getImage('buildingMuseuCinzaverde');
     const rx = Math.round(x);
     const ry = Math.round(y);
     const rw = Math.round(w);
     const rh = Math.round(h);
+    const baseY = ry + rh - 2;
 
-    // Subtle ground contact shadow
-    ctx.fillStyle = 'rgba(20, 28, 38, 0.34)';
+    // Grounded elliptical contact shadow seated directly beneath the museum steps
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 28, 38, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(rx + rw * 0.5, ry + rh - 4, rw * 0.46, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(rx + rw * 0.5, baseY, rw * 0.46, 11, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (img && img.naturalWidth > 0) {
-      this.drawBuildingAsset(ctx, img, rx, ry - 18, rw, rh + 18);
-      return;
+      const cropKey = `buildingMuseuCinzaverde_lv${civicLvl}`;
+      const crop = this.getCroppedBounds(cropKey, img);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      let drawW = rw + 8;
+      let drawH = drawW / Math.max(0.5, aspect);
+      const maxH = rh + 24;
+      if (drawH > maxH) {
+        drawH = maxH;
+        drawW = drawH * aspect;
+      }
+      const drawX = Math.round(rx + (rw - drawW) * 0.5);
+      const drawY = Math.round(baseY - drawH + 4);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        img,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        drawX,
+        drawY,
+        Math.round(drawW),
+        Math.round(drawH)
+      );
+
+      if (isNight) {
+        const pulse = 0.78 + 0.14 * Math.sin(time * 2.4);
+        this.drawCachedGlow(
+          ctx,
+          Math.round(rx + rw * 0.5),
+          Math.round(baseY - drawH * 0.24),
+          42,
+          '255,214,126',
+          0.32 * pulse,
+          0.42
+        );
+      }
     }
-
-    // Crisp Cozy-Gothic Limestone & Brass Museum Facade Fallback
-    // Stone base plinth & grand steps
-    ctx.fillStyle = '#4B5260';
-    ctx.fillRect(rx + 8, ry + rh - 20, rw - 16, 18);
-    ctx.fillStyle = '#6A7282';
-    ctx.fillRect(rx + Math.floor(rw / 2) - 34, ry + rh - 10, 68, 10);
-
-    // Main ashlar limestone facade
-    ctx.fillStyle = '#CFC7B6';
-    ctx.fillRect(rx + 14, ry + 48, rw - 28, rh - 66);
-    ctx.fillStyle = '#B5AC9A';
-    ctx.fillRect(rx + 14, ry + 48, rw - 28, 8);
-
-    // Neo-classical pediment & copper-emerald dome roof
-    ctx.fillStyle = '#2E5951';
-    ctx.beginPath();
-    ctx.arc(rx + rw * 0.5, ry + 36, 46, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#3FE0A0';
-    ctx.fillRect(rx + Math.floor(rw / 2) - 2, ry - 14, 4, 14);
-    ctx.fillStyle = '#D9B45B';
-    ctx.fillRect(rx + Math.floor(rw / 2) - 4, ry - 16, 8, 5);
-
-    ctx.fillStyle = '#8F8575';
-    ctx.beginPath();
-    ctx.moveTo(rx + 6, ry + 52);
-    ctx.lineTo(rx + rw * 0.5, ry + 18);
-    ctx.lineTo(rx + rw - 6, ry + 52);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#D9B45B';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // 4 Classical Fluted Columns
-    const colXs = [rx + 26, rx + 64, rx + rw - 78, rx + rw - 40];
-    for (const cx of colXs) {
-      ctx.fillStyle = '#E5DEC9';
-      ctx.fillRect(cx, ry + 54, 14, rh - 74);
-      ctx.fillStyle = '#B5AC9A';
-      ctx.fillRect(cx + 10, ry + 54, 4, rh - 74);
-      ctx.fillStyle = '#D9B45B';
-      ctx.fillRect(cx - 2, ry + 52, 18, 4);
-      ctx.fillRect(cx - 2, ry + rh - 22, 18, 4);
-    }
-
-    // Tall arched gallery windows (warm amber glow at night)
-    const glow = isNight ? 0.92 + 0.08 * Math.sin(time * 2.4) : 0.45;
-    ctx.fillStyle = isNight ? `rgba(232, 168, 73, ${glow.toFixed(2)})` : '#2B3E4E';
-    ctx.fillRect(rx + 44, ry + 74, 16, 42);
-    ctx.fillRect(rx + rw - 60, ry + 74, 16, 42);
-    ctx.strokeStyle = '#D9B45B';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(rx + 44, ry + 74, 16, 42);
-    ctx.strokeRect(rx + rw - 60, ry + 74, 16, 42);
-
-    // Grand mahogany double entrance doors
-    const dx = rx + Math.floor(rw / 2) - 22;
-    const dy = ry + rh - 64;
-    ctx.fillStyle = '#3E251E';
-    ctx.fillRect(dx, dy, 44, 54);
-    ctx.strokeStyle = '#D9B45B';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(dx, dy, 44, 54);
-    ctx.fillStyle = '#D9B45B';
-    ctx.fillRect(dx + 21, dy, 2, 54);
-    ctx.fillRect(dx + 16, dy + 28, 3, 5);
-    ctx.fillRect(dx + 25, dy + 28, 3, 5);
-
-    // Golden plaque above entrance
-    ctx.fillStyle = '#241E1C';
-    ctx.fillRect(rx + Math.floor(rw / 2) - 44, ry + 56, 88, 14);
-    ctx.strokeStyle = '#D9B45B';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(rx + Math.floor(rw / 2) - 44, ry + 56, 88, 14);
-    ctx.fillStyle = '#EFE4CE';
-    ctx.font = '700 8px "Inter", "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      this.currentLanguage === 'pt-BR' ? 'MUSEU' : 'MUSEUM',
-      rx + rw * 0.5,
-      ry + 66
-    );
-    ctx.textAlign = 'left';
+    ctx.restore();
   }
 
   private drawUpgradedHouseInteriorFallback(
@@ -16094,7 +16320,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** Phase 3D: Detailed Cozy-Gothic Coastal Lighthouse with stonework, cylindrical shading, iron gallery & sweeping beacon */
+  /** Phase 3D: HD Coastal Lighthouse (`farol_costeiro_hd.png`) with grounded shadow & animated sweeping golden beacon */
   private drawCoastalLighthouse(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -16104,176 +16330,46 @@ export class Renderer {
   ): void {
     const lx = Math.round(x);
     const ly = Math.round(y);
+    const baseY = ly + 54;
     ctx.save();
 
     // Grounded coastal rock foundation shadow
-    ctx.fillStyle = 'rgba(14, 24, 34, 0.48)';
+    ctx.fillStyle = 'rgba(14, 24, 34, 0.46)';
     ctx.beginPath();
-    ctx.ellipse(lx, ly + 54, 27, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(lx, baseY, 27, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tiered octagonal stone plinth foundation with ashlar brick courses
-    ctx.fillStyle = '#2E3640';
-    ctx.beginPath();
-    ctx.moveTo(lx - 22, ly + 53);
-    ctx.lineTo(lx - 19, ly + 39);
-    ctx.lineTo(lx + 19, ly + 39);
-    ctx.lineTo(lx + 22, ly + 53);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#4B5563';
-    ctx.fillRect(lx - 18, ly + 40, 36, 11);
-    ctx.fillStyle = '#687485';
-    ctx.fillRect(lx - 19, ly + 39, 38, 2.5);
-    // Stone masonry seams
-    ctx.fillStyle = '#28303A';
-    ctx.fillRect(lx - 18, ly + 45, 36, 1);
-    for (let sx = lx - 12; sx <= lx + 12; sx += 8) {
-      ctx.fillRect(sx, ly + 40, 1, 5);
-      ctx.fillRect(sx + 4, ly + 45, 1, 6);
+    let beamY = ly - 28;
+    const img = this.assets.getImage('propFarolCosteiroHd');
+    if (img && img.naturalWidth > 0) {
+      const crop = this.getCroppedBounds('propFarolCosteiroHd', img);
+      const aspect = crop.sw / Math.max(1, crop.sh);
+      const drawH = 114;
+      const drawW = Math.min(82, Math.round(drawH * aspect));
+      const drawX = Math.round(lx - drawW * 0.5);
+      const drawY = Math.round(baseY - drawH + 5);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        img,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+      beamY = Math.round(drawY + drawH * 0.22);
     }
-
-    // Tapered cylindrical lighthouse tower body with volumetric left-to-right shading
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(lx - 15, ly + 41);
-    ctx.lineTo(lx - 9.5, ly - 18);
-    ctx.lineTo(lx + 9.5, ly - 18);
-    ctx.lineTo(lx + 15, ly + 41);
-    ctx.closePath();
-    ctx.clip();
-
-    const towerGrad = ctx.createLinearGradient(lx - 15, ly, lx + 15, ly);
-    towerGrad.addColorStop(0, '#CFC4AE');
-    towerGrad.addColorStop(0.32, '#F4ECDA');
-    towerGrad.addColorStop(0.68, '#DCD1BC');
-    towerGrad.addColorStop(1, '#8D8373');
-    ctx.fillStyle = towerGrad;
-    ctx.fillRect(lx - 16, ly - 20, 32, 64);
-
-    // Classic deep crimson coastal bands with matching cylindrical shadow
-    const redGrad = ctx.createLinearGradient(lx - 14, ly, lx + 14, ly);
-    redGrad.addColorStop(0, '#782022');
-    redGrad.addColorStop(0.32, '#B83436');
-    redGrad.addColorStop(0.7, '#8E2426');
-    redGrad.addColorStop(1, '#4F1215');
-    ctx.fillStyle = redGrad;
-    ctx.fillRect(lx - 16, ly + 15, 32, 12);
-    ctx.fillRect(lx - 16, ly - 7, 32, 11);
-
-    // Subtle horizontal masonry brick courses across the tower shaft
-    ctx.fillStyle = 'rgba(34, 28, 24, 0.16)';
-    for (let rowY = ly - 14; rowY <= ly + 36; rowY += 5) {
-      ctx.fillRect(lx - 16, rowY, 32, 1);
-      const offset = (rowY % 10 === 0) ? 3 : 0;
-      for (let bx = lx - 12 + offset; bx <= lx + 12; bx += 6) {
-        ctx.fillRect(bx, rowY, 1, 5);
-      }
-    }
-    ctx.restore();
-
-    // Crisp architectural outline around tower shaft
-    ctx.strokeStyle = '#26211F';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(lx - 15, ly + 41);
-    ctx.lineTo(lx - 9.5, ly - 18);
-    ctx.lineTo(lx + 9.5, ly - 18);
-    ctx.lineTo(lx + 15, ly + 41);
-    ctx.stroke();
-
-    // Arched oak entrance door at base & warm circular porthole windows
-    ctx.fillStyle = '#2B1B12';
-    ctx.beginPath();
-    ctx.arc(lx, ly + 33, 4.2, Math.PI, 0);
-    ctx.lineTo(lx + 4.2, ly + 41);
-    ctx.lineTo(lx - 4.2, ly + 41);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#5E3B23';
-    ctx.fillRect(lx - 3, ly + 33, 6, 8);
-    ctx.fillStyle = '#D9B45B';
-    ctx.fillRect(lx + 1.2, ly + 36, 1.2, 1.4);
-
-    for (const wy of [ly + 20, ly + 9, ly - 2]) {
-      ctx.fillStyle = '#242A32';
-      ctx.beginPath();
-      ctx.arc(lx, wy, 2.7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = lit ? '#FFE182' : '#4E6275';
-      ctx.beginPath();
-      ctx.arc(lx, wy, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Corbeled stone cornice + wrought-iron balcony gallery & railing
-    ctx.fillStyle = '#38414C';
-    ctx.fillRect(lx - 13, ly - 21, 26, 4);
-    ctx.fillStyle = '#5E6B7A';
-    ctx.fillRect(lx - 13, ly - 21, 26, 1.2);
-    // Iron balustrade posts & rail
-    ctx.strokeStyle = '#1E232B';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(lx - 13.5, ly - 26, 27, 5);
-    for (let rx = lx - 10; rx <= lx + 10; rx += 4) {
-      ctx.beginPath();
-      ctx.moveTo(rx, ly - 26);
-      ctx.lineTo(rx, ly - 21);
-      ctx.stroke();
-    }
-
-    // Multi-pane glass lantern room housing
-    ctx.fillStyle = lit ? '#FFF1A8' : '#586A7A';
-    ctx.fillRect(lx - 8, ly - 36, 16, 15);
-    if (lit) {
-      // Glowing Fresnel lens core
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(lx, ly - 28.5, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = 'rgba(210, 232, 248, 0.28)';
-      ctx.fillRect(lx - 6, ly - 35, 3, 12);
-    }
-    // Iron glass mullions
-    ctx.strokeStyle = '#1F242C';
-    ctx.lineWidth = 1.1;
-    ctx.strokeRect(lx - 8, ly - 36, 16, 15);
-    ctx.beginPath();
-    ctx.moveTo(lx - 2.6, ly - 36);
-    ctx.lineTo(lx - 2.6, ly - 21);
-    ctx.moveTo(lx + 2.6, ly - 36);
-    ctx.lineTo(lx + 2.6, ly - 21);
-    ctx.moveTo(lx - 8, ly - 28.5);
-    ctx.lineTo(lx + 8, ly - 28.5);
-    ctx.stroke();
-
-    // Copper-verdigris cupola dome + brass weather finial
-    ctx.fillStyle = '#23383E';
-    ctx.beginPath();
-    ctx.moveTo(lx - 11, ly - 36);
-    ctx.quadraticCurveTo(lx, ly - 49, lx + 11, ly - 36);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#3B646B';
-    ctx.beginPath();
-    ctx.moveTo(lx - 7, ly - 36.5);
-    ctx.quadraticCurveTo(lx - 2, ly - 45.5, lx + 1, ly - 36.5);
-    ctx.closePath();
-    ctx.fill();
-    // Brass ball & lightning rod
-    ctx.fillStyle = '#E6C260';
-    ctx.beginPath();
-    ctx.arc(lx, ly - 45.5, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(lx - 0.6, ly - 51, 1.2, 5.5);
 
     if (lit) {
       // Sweeping soft volumetric golden lighthouse beacon beam across sea & pier
       const angle = Math.sin(time * 0.85) * 0.65 + Math.PI * 0.62;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.translate(lx, ly - 28.5);
+      ctx.translate(lx, beamY);
       ctx.rotate(angle);
       const beam = ctx.createLinearGradient(0, 0, 235, 0);
       beam.addColorStop(0, 'rgba(255, 240, 170, 0.56)');
@@ -16289,7 +16385,7 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
 
-      this.drawCachedGlow(ctx, lx, ly - 28.5, 38, '255,238,168', 0.88, 0.42);
+      this.drawCachedGlow(ctx, lx, beamY, 38, '255,238,168', 0.88, 0.42);
     }
     ctx.restore();
   }
