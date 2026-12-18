@@ -48,6 +48,9 @@ export class Player {
   public actionTimer = 0;
   public actionDuration = 0.28;
   public actionFacing: Direction = 'south';
+  public actionImpactX: number | null = null;
+  public actionImpactY: number | null = null;
+  private actionImpactSparked = false;
 
   public dustParticles: DustParticle[] = [];
   public appearance: PlayerAppearance = { ...DEFAULT_APPEARANCE };
@@ -57,12 +60,12 @@ export class Player {
   public seatedBenchReturnX = 0;
   public seatedBenchReturnY = 0;
   public seatRestTimer = 0;
+  /** Smooth 0..1 pose blend for sitting down / standing up */
+  public sitBlend = 0;
   /** Smooth vertical parabolic arch offset (`-Math.sin(t * Math.PI) * 14`) when crossing curved wooden bridges */
   public bridgeArcOffsetY = 0;
-  /** Bed sleep & morning wake-up pose state for farmhouse animations */
-  public sleepPose: 'none' | 'lying' | 'waking' = 'none';
-  public sleepPoseTimer = 0;
-  public wakeStretchTimer = 0;
+  /** Continuous organic breathing phase for idle and seated poses */
+  public idleBreathPhase = 0;
 
   private lastFootstepCount = 0;
   private waterDropCooldown = 0;
@@ -86,16 +89,18 @@ export class Player {
     this.seatedBenchReturnX = 0;
     this.seatedBenchReturnY = 0;
     this.seatRestTimer = 0;
+    this.sitBlend = 0;
     this.bridgeArcOffsetY = 0;
-    this.sleepPose = 'none';
-    this.sleepPoseTimer = 0;
-    this.wakeStretchTimer = 0;
+    this.idleBreathPhase = 0;
     this.animTime = 0;
     this.animFrame = 0;
     this.walkTimer = 0;
     this.currentSpeed = 0;
     this.actionTool = null;
     this.actionTimer = 0;
+    this.actionImpactX = null;
+    this.actionImpactY = null;
+    this.actionImpactSparked = false;
     this.lastFootstepCount = 0;
     this.waterDropCooldown = 0;
     this.vx = 0;
@@ -115,6 +120,7 @@ export class Player {
     this.seatedBenchReturnX = standX;
     this.seatedBenchReturnY = standY;
     this.seatRestTimer = 0;
+    this.sitBlend = 0.08;
     this.x = seatX;
     this.y = seatY;
     this.facing = 'south';
@@ -132,6 +138,7 @@ export class Player {
     this.isSeatedOnBench = false;
     this.seatedBenchId = null;
     this.seatRestTimer = 0;
+    this.sitBlend = 0.65;
     this.x = this.seatedBenchReturnX;
     this.y = this.seatedBenchReturnY;
     this.vx = 0;
@@ -148,10 +155,14 @@ export class Player {
   public cancelAction(): void {
     this.actionTool = null;
     this.actionTimer = 0;
+    this.actionImpactX = null;
+    this.actionImpactY = null;
+    this.actionImpactSparked = false;
   }
 
   /**
-   * Triggers a 0.28s directional tool/combat swing animation with forward lunge and themed particles.
+   * Triggers a smooth anticipation -> impact -> return directional tool/combat swing
+   * with target-aligned dust/sparks at the peak impact point.
    */
   public triggerAction(
     tool: PlayerActionTool,
@@ -161,20 +172,30 @@ export class Player {
     this.actionTool = tool;
     this.actionDuration =
       tool === 'watering_can'
-        ? 0.34
+        ? 0.36
         : tool === 'fishing_rod'
-        ? 0.3
+        ? 0.32
         : tool === 'unarmed'
-        ? 0.18
-        : 0.28;
+        ? 0.2
+        : 0.3;
     this.actionTimer = this.actionDuration;
     this.actionFacing = this.facing;
     this.waterDropCooldown = 0;
 
     const dirVec = this.getDirectionVector(this.facing);
-    const fx = impactX ?? this.x + dirVec.x * (tool === 'unarmed' ? 16 : 22);
-    const fy = impactY ?? this.y - 6 + dirVec.y * (tool === 'unarmed' ? 14 : 18);
+    const fx = impactX ?? this.x + dirVec.x * (tool === 'unarmed' ? 16 : 24);
+    const fy = impactY ?? this.y - 6 + dirVec.y * (tool === 'unarmed' ? 14 : 20);
+    this.actionImpactX = fx;
+    this.actionImpactY = fy;
+    this.actionImpactSparked = false;
 
+    if (tool === 'watering_can' || tool === 'fishing_rod' || tool === 'unarmed') {
+      this.spawnToolImpactParticles(tool, fx, fy);
+      this.actionImpactSparked = true;
+    }
+  }
+
+  private spawnToolImpactParticles(tool: PlayerActionTool, fx: number, fy: number): void {
     if (tool === 'hoe') {
       // Earth clods (#4A3528, #604534) & cream soil dust (#EFE4CE)
       this.spawnActionBurst(fx, fy, ['#4A3528', '#604534', '#EFE4CE'], 9, 44, 150);
@@ -205,13 +226,34 @@ export class Player {
     return Math.max(0, Math.min(1, 1 - this.actionTimer / this.actionDuration));
   }
 
-  /** Slight forward body lunge offset during tool / combat action */
+  /** Smooth 3-phase anticipation -> impact -> return body lunge during tool / combat action */
   public getActionLunge(): { x: number; y: number } {
     if (!this.actionTool || this.actionTimer <= 0) return { x: 0, y: 0 };
     const p = this.getActionProgress();
-    // Quick snap forward peaking around 40% of the animation, easing smoothly back
-    const impulse = Math.sin(Math.pow(p, 0.72) * Math.PI);
-    const dist = this.actionTool === 'rusty_sword' ? 5.5 : this.actionTool === 'unarmed' ? 3.2 : 3.8;
+    let impulse = 0;
+    if (p < 0.24) {
+      // Anticipation pullback before strike
+      const t = p / 0.24;
+      impulse = -0.32 * Math.sin(t * Math.PI * 0.5);
+    } else if (p < 0.54) {
+      // Snappy forward strike into peak impact
+      const t = (p - 0.24) / 0.3;
+      const eased = 1 - Math.pow(1 - t, 2.6);
+      impulse = -0.32 + 1.32 * eased;
+    } else {
+      // Smooth ease-out return to idle stance
+      const t = (p - 0.54) / 0.46;
+      const eased = 1 - Math.pow(1 - t, 2.2);
+      impulse = 1.0 * (1 - eased);
+    }
+    const dist =
+      this.actionTool === 'rusty_sword'
+        ? 5.2
+        : this.actionTool === 'watering_can'
+        ? 2.2
+        : this.actionTool === 'unarmed'
+        ? 3.0
+        : 3.8;
     const vec = this.getDirectionVector(this.actionFacing);
     return {
       x: vec.x * impulse * dist,
@@ -312,17 +354,28 @@ export class Player {
     bridgeZones: Rect[] = []
   ): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.05);
+    this.idleBreathPhase = (this.idleBreathPhase + safeDt * 2.4) % (Math.PI * 2);
 
-    if (this.sleepPose === 'waking') {
-      this.wakeStretchTimer = Math.max(0, this.wakeStretchTimer - safeDt);
-      if (this.wakeStretchTimer <= 0) {
-        this.sleepPose = 'none';
-      }
-    }
+    // Smooth pose transition blend (sit/stand) eliminating abrupt cuts
+    const poseLerp = 1 - Math.exp(-10 * safeDt);
+    const targetSit = this.isSeatedOnBench ? 1 : 0;
+    this.sitBlend += (targetSit - this.sitBlend) * poseLerp;
+    if (Math.abs(this.sitBlend - targetSit) < 0.005) this.sitBlend = targetSit;
 
-    // Advance active tool / combat swing timer & continuous watering droplets
+    // Advance active tool / combat swing timer, trigger peak-impact sparks, & pour watering droplets
     if (this.actionTimer > 0) {
       this.actionTimer = Math.max(0, this.actionTimer - safeDt);
+      const actionProg = this.getActionProgress();
+      if (
+        !this.actionImpactSparked &&
+        this.actionTool &&
+        actionProg >= 0.42 &&
+        this.actionImpactX !== null &&
+        this.actionImpactY !== null
+      ) {
+        this.spawnToolImpactParticles(this.actionTool, this.actionImpactX, this.actionImpactY);
+        this.actionImpactSparked = true;
+      }
       if (this.actionTool === 'watering_can') {
         this.waterDropCooldown -= safeDt;
         if (this.waterDropCooldown <= 0) {
@@ -345,6 +398,9 @@ export class Player {
       }
       if (this.actionTimer <= 0) {
         this.actionTool = null;
+        this.actionImpactX = null;
+        this.actionImpactY = null;
+        this.actionImpactSparked = false;
       }
     }
 

@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { AssetKey, getLoadedAssetUrl } from '../assetManager';
-import { ITEM_FALLBACK_PNG_MAP, ITEM_PNG_ASSET_MAP } from '../data/itemSprites';
+import {
+  getItemPixelSvgDataUrl,
+  ITEM_FALLBACK_PNG_MAP,
+  ITEM_PNG_ASSET_MAP,
+} from '../data/itemSprites';
 import { ItemId } from '../game/farming';
 
 interface HotbarIconProps {
@@ -102,7 +106,8 @@ export function HotbarItemIcon({
 
   const primaryPngUrl = primaryKey ? getLoadedAssetUrl(primaryKey) : null;
   const fallbackPngUrl = fallbackKey ? getLoadedAssetUrl(fallbackKey) : null;
-  const pngUrl = primaryPngUrl ?? fallbackPngUrl;
+  const customPixelSvgUrl = !primaryKey ? getItemPixelSvgDataUrl(itemId) : null;
+  const pngUrl = primaryPngUrl ?? fallbackPngUrl ?? customPixelSvgUrl;
   const tierFilter = getTierMaterialFilter(itemId, lv, hasDedicatedMasterPng);
 
   if (pngUrl && !imgFailed) {
@@ -113,7 +118,13 @@ export function HotbarItemIcon({
         aria-hidden="true"
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        style={tierFilter ? { filter: tierFilter } : undefined}
+        style={
+          customPixelSvgUrl && pngUrl === customPixelSvgUrl
+            ? { imageRendering: 'pixelated' }
+            : tierFilter
+            ? { filter: tierFilter }
+            : undefined
+        }
         className={`${className} object-contain select-none pointer-events-none`}
       />
     );
@@ -1423,7 +1434,17 @@ export function HotbarItemIcon({
       );
 
     default:
-      return null;
+      return (
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+          <rect x="2" y="3" width="12" height="10" fill="#2B1D14" />
+          <rect x="3" y="4" width="10" height="8" fill="#8C6242" />
+          <rect x="4" y="5" width="8" height="6" fill="#B5855A" />
+          <rect x="7" y="4" width="2" height="8" fill="#D9B45B" />
+          <rect x="3" y="7" width="10" height="2" fill="#D9B45B" />
+          <rect x="6" y="6" width="4" height="4" fill="#3FE0A0" />
+          <rect x="7" y="7" width="2" height="2" fill="#C9FFEE" />
+        </svg>
+      );
   }
 }
 

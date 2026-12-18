@@ -69,6 +69,7 @@ import {
   buildClaraBark,
   buildClinicFaintWakeDialogue,
   buildCryptLoreDialogue,
+  buildGraveyardTombstoneDialogue,
   buildDatingScene,
   buildFamilyQuestScene,
   buildFamilyStartScene,
@@ -310,7 +311,14 @@ import { Renderer } from './renderer';
 
 export type SnapshotListener = (snapshot: GameSnapshot) => void;
 
-type SleepFadePhase = 'none' | 'going_to_bed' | 'fading_out' | 'summary' | 'fading_in';
+type SleepFadePhase =
+  | 'none'
+  | 'night_fade_in'
+  | 'night_hold'
+  | 'dawn_fade_out'
+  | 'fading_out'
+  | 'summary'
+  | 'fading_in';
 type MapFadePhase = 'none' | 'fading_out' | 'fading_in';
 
 interface ActiveToast extends NotificationToast {
@@ -444,11 +452,10 @@ export class GameEngine {
   private sleepPromptOpen = false;
   private sleepFocus: SleepPromptFocus = 'yes';
   private sleepFadePhase: SleepFadePhase = 'none';
-  private sleepBedTimer = 0;
-  private sleepBedStartX = 0;
-  private sleepBedStartY = 0;
-  private sleepBedTargetX = 0;
-  private sleepBedTargetY = 0;
+  private sleepCutsceneTimer = 0;
+  private sleepFromDay = 1;
+  private sleepToDay = 2;
+  private sleepDayAdvanced = false;
   private fadeAlpha = 0;
   private pendingExhausted = false;
   private pendingClinicFaint = false;
@@ -3646,8 +3653,8 @@ export class GameEngine {
       : def?.names[lang] ?? itemId;
     this.pushToast(
       lang === 'pt-BR'
-        ? `💥 ${name} está quebrado(a)! Conserte na Forja da Helena (Ouro + material original).`
-        : `💥 ${name} is broken! Repair it at Helena's Forge (Gold + original material).`,
+        ? `💥 ${name} quebrada — repare no ferreiro (Forja da Helena)!`
+        : `💥 ${name} is broken — repair at the blacksmith (Helena's Forge)!`,
       'warning'
     );
     this.playTone(135, 0.11, 0.06);
@@ -3830,6 +3837,12 @@ export class GameEngine {
     this.playTone(150, 0.09, 0.075);
     setTimeout(() => this.playTone(95, 0.14, 0.08), 55);
     setTimeout(() => this.playTone(68, 0.16, 0.065), 120);
+  }
+
+  private playMetallicRicochetSfx(): void {
+    this.playTone(980, 0.06, 0.055);
+    setTimeout(() => this.playTone(1440, 0.09, 0.045), 38);
+    setTimeout(() => this.playTone(640, 0.08, 0.03), 85);
   }
 
   private notifyBrokenTool(toolId: UpgradableToolId): void {
@@ -5840,30 +5853,19 @@ export class GameEngine {
     this.radialOpen = false;
     this.cardLoreModalId = null;
     this.pendingExhausted = exhausted;
-    // Late-night 02:00 sleep wakes up safely inside the Farmhouse beside the bed (combat 0 HP defeat still rescues to Clinic!)
+    // Both bed sleep ([E] Dormir) and 02:00 late-night cutoff use the smooth Night Sky -> Dawn cutscene
     this.pendingClinicFaint = false;
     this.faintHoldTimer = 0;
-    this.faintOverlayMessage = exhausted
-      ? this.i18n.getLanguage() === 'pt-BR'
-        ? 'O sono chegou tarde da noite... Voltando para casa.'
-        : 'Sleep caught up with you late at night... Heading home.'
-      : null;
-
-    if (!exhausted && this.currentMap === 'house') {
-      this.player.standUpFromBench();
-      this.player.cancelAction();
-      const bedPos = this.houseMap.houseUpgraded ? { x: 518, y: 164 } : { x: 122, y: 168 };
-      this.sleepBedTimer = 0;
-      this.sleepBedStartX = this.player.x;
-      this.sleepBedStartY = this.player.y;
-      this.sleepBedTargetX = bedPos.x;
-      this.sleepBedTargetY = bedPos.y;
-      this.player.facing = 'south';
-      this.player.isMoving = false;
-      this.sleepFadePhase = 'going_to_bed';
-    } else {
-      this.sleepFadePhase = 'fading_out';
-    }
+    this.faintOverlayMessage = null;
+    this.player.standUpFromBench();
+    this.player.cancelAction();
+    this.player.isMoving = false;
+    const snap = this.timeManager.getSnapshot();
+    this.sleepFromDay = snap.day;
+    this.sleepToDay = snap.day >= DAYS_PER_SEASON ? 1 : snap.day + 1;
+    this.sleepCutsceneTimer = 0;
+    this.sleepDayAdvanced = false;
+    this.sleepFadePhase = 'night_fade_in';
     this.playTone(exhausted ? 220 : 330, exhausted ? 0.22 : 0.14, 0.045);
     this.emitSnapshot(true);
   }
@@ -5900,6 +5902,7 @@ export class GameEngine {
     this.relationships.resetDailyGifts();
     this.characterStats.resetDailyLimits();
     this.woodsMap.respawnWoodsForage();
+    this.graveyardMap.respawnGraveyardForage();
     this.farmMap.respawnDailyFlowers();
     this.squareMap.respawnDailyFlowers();
     this.churchMap.respawnDailyFlowers();
@@ -6125,13 +6128,23 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
-  public wakeUpNextDay(): void {
-    if (this.sleepFadePhase !== 'summary') return;
+  private completeNightToDawnAdvance(): void {
+    const lang = this.i18n.getLanguage();
+    const earnedGold = this.farming.dailyGoldEarned + this.civic.getDailyPassiveGold();
+    const familyRes = this.relationships.advanceFamilyDay();
+    let familyMilestoneNote: string | null = null;
+    if (familyRes.milestone === 'day7') {
+      familyMilestoneNote = this.i18n.t('familyDay7Note');
+    } else if (familyRes.milestone === 'day13') {
+      familyMilestoneNote = this.i18n.t('familyDay13Note');
+    } else if (familyRes.milestone === 'born') {
+      this.pendingChildArrival = true;
+      this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, true);
+    }
 
-    const wasLateNight = this.pendingExhausted;
     const spouseBonus = this.advanceWorldDaySystems();
 
-    // Always wake up inside the Farmhouse beside the bed on a guaranteed walkable floor tile
+    // Always wake up standing awake right beside the bed inside interior_house at 06:00 with 100% energy
     this.switchActiveMap('house');
     this.player.reset();
     const preferredWake = this.houseMap.houseUpgraded
@@ -6141,16 +6154,22 @@ export class GameEngine {
     this.player.x = safeWake.x;
     this.player.y = safeWake.y;
     this.player.facing = 'south';
-    this.player.sleepPose = 'waking';
-    this.player.wakeStretchTimer = 1.15;
-
-    if (wasLateNight) {
-      const lateWakePct = Math.min(0.95, 0.75 + this.getGoodnessPhysicalBonuses().sleepVigorBonus / 100);
-      this.farming.energy = Math.max(1, Math.round(this.farming.maxEnergy * lateWakePct));
-    }
+    this.farming.energy = this.farming.maxEnergy;
     this.pendingExhausted = false;
     this.faintOverlayMessage = null;
+    this.daySummary = null;
 
+    if (earnedGold > 0) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `☀️ Bom dia! Ganhos do dia anterior: +${earnedGold}g · Energia 100%!`
+          : `☀️ Good morning! Previous day earnings: +${earnedGold}g · 100% Energy!`,
+        'reward'
+      );
+    }
+    if (familyMilestoneNote) {
+      this.pushToast(familyMilestoneNote, 'affinity');
+    }
     if (this.farming.sprinklers.length + this.farming.greenhouseSprinklers.length > 0) {
       this.pushToast(this.i18n.t('sprinklerMorningToast'), 'reward');
     }
@@ -6164,9 +6183,7 @@ export class GameEngine {
       this.pendingMorningPetToasts = [];
     }
 
-    // Stage 3A: Morning Weather, Birthday & Festival Announcements
     const morningSnap = this.timeManager.getSnapshot();
-    const lang = this.i18n.getLanguage();
     if (morningSnap.weather === 'rain' || morningSnap.weather === 'storm') {
       const extinguished = this.automation.extinguishCampfiresForRain();
       const isWinter = morningSnap.season === 'winter';
@@ -6220,9 +6237,15 @@ export class GameEngine {
       );
     }
 
-    this.daySummary = null;
-    this.sleepFadePhase = 'fading_in';
     this.saveGameNow(false);
+    this.emitSnapshot(true);
+  }
+
+  public wakeUpNextDay(): void {
+    if (this.sleepFadePhase !== 'summary') return;
+    this.completeNightToDawnAdvance();
+    this.sleepCutsceneTimer = 0;
+    this.sleepFadePhase = 'dawn_fade_out';
     this.playTone(523.25, 0.08, 0.05);
     setTimeout(() => this.playTone(659.25, 0.12, 0.045), 75);
     this.emitSnapshot(true);
@@ -6997,7 +7020,7 @@ export class GameEngine {
   }
 
   private tryForageWoods(): boolean {
-    if (this.currentMap !== 'woods') return false;
+    if (this.currentMap !== 'woods' && this.currentMap !== 'graveyard') return false;
     const node = this.map.getNearestForageNode(this.player.x, this.player.y);
     if (!node) return false;
 
@@ -7051,7 +7074,7 @@ export class GameEngine {
   public exitCatacombs(): void {
     this.audio.playDoorClose();
     if (this.catacombEntryOrigin === 'graveyard') {
-      this.beginMapTransition('graveyard', 20 * WORLD.TILE_SIZE, 7.6 * WORLD.TILE_SIZE, 'south');
+      this.beginMapTransition('graveyard', 15 * WORLD.TILE_SIZE, 7.2 * WORLD.TILE_SIZE, 'south');
     } else {
       this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
     }
@@ -8741,6 +8764,11 @@ export class GameEngine {
 
   private handleDialogueCustomAction(actionId: string): void {
     const lang = this.i18n.getLanguage();
+    if (actionId.startsWith('restore_tomb:')) {
+      const tombId = actionId.slice('restore_tomb:'.length);
+      this.tryRestoreTombstoneById(tombId);
+      return;
+    }
     if (actionId === 'grant_pentagram_key') {
       if (!this.pentagramKeyUnlocked) {
         this.pentagramKeyUnlocked = true;
@@ -9230,6 +9258,12 @@ export class GameEngine {
     if (toolKind === 'axe') {
       this.attackCooldownMax = 0.6;
       this.attackCooldown = 0.6;
+      if (this.mines.hasRockNear(targetX, targetY, 54)) {
+        this.pushToast(this.i18n.t('needPickaxeToast'), 'warning');
+        this.playMetallicRicochetSfx();
+        this.player.triggerAction('axe', targetX, targetY);
+        return;
+      }
       this.player.triggerAction('axe', targetX, targetY);
       this.audio.playHoe();
       return;
@@ -9258,6 +9292,23 @@ export class GameEngine {
     if (!res) {
       this.player.triggerAction('iron_pickaxe', targetX, targetY);
       this.audio.playPickaxe(false);
+      return;
+    }
+
+    if (res.blockedByLevel) {
+      const lang = this.i18n.getLanguage();
+      const reqLv = res.requiredPickaxeLevel ?? 2;
+      const tierName = getToolTierDef(reqLv).names[lang];
+      this.player.triggerAction('iron_pickaxe', res.x, res.y);
+      this.renderer.triggerCameraShake(0.8, 0.08);
+      this.farming.spawnBurst(res.x, res.y - 4, '#FFFFFF', '#D9B45B', 6);
+      this.playMetallicRicochetSfx();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `⛏️ Requer Picareta Nv. ${reqLv} (${tierName})! Aprimore no ferreiro.`
+          : `⛏️ Requires Pickaxe Lv. ${reqLv} (${tierName})! Upgrade at the blacksmith.`,
+        'warning'
+      );
       return;
     }
 
@@ -9616,8 +9667,8 @@ export class GameEngine {
       }
     }
 
-    // 6c. Clicking Forage Node in Whispering Woods
-    if (this.currentMap === 'woods') {
+    // 6c. Clicking Forage Node in Whispering Woods or Graveyard
+    if (this.currentMap === 'woods' || this.currentMap === 'graveyard') {
       const forage = this.map.getNearestForageNode(this.player.x, this.player.y);
       if (forage && Math.hypot(worldX - forage.x, worldY - forage.y) <= 36) {
         this.tryForageWoods();
@@ -10003,6 +10054,26 @@ export class GameEngine {
 
       if (this.attackCooldown > 0) return true;
       const axeLevel = this.toolLevels.axe;
+      const requiredAxeLevel =
+        !tree.stump && (tree.treeStyle === 'cypress' || tree.treeStyle === 'willow') ? 2 : 1;
+      if (axeLevel < requiredAxeLevel) {
+        const tierName = getToolTierDef(requiredAxeLevel).names[lang];
+        const trunkX = tree.x + 22;
+        const trunkY = tree.sortY - 12;
+        this.attackCooldownMax = 0.45;
+        this.attackCooldown = 0.45;
+        tree.shakeTimer = 0.16;
+        this.player.triggerAction('axe', trunkX, trunkY);
+        this.farming.spawnBurst(trunkX, trunkY - 4, '#FFFFFF', '#D9B45B', 6);
+        this.playMetallicRicochetSfx();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `🪓 Requer Machado Nv. ${requiredAxeLevel} (${tierName}) para cortar esta árvore! Aprimore no ferreiro.`
+            : `🪓 Requires Axe Lv. ${requiredAxeLevel} (${tierName}) to chop this tree! Upgrade at the blacksmith.`,
+          'warning'
+        );
+        return true;
+      }
       const isObsidianAxe = axeLevel >= 6;
       const isGoldAxe = axeLevel === 5;
       const axeBaseEnergy = Math.max(1, 4 - Math.floor((axeLevel - 1) / 2));
@@ -10359,6 +10430,31 @@ export class GameEngine {
 
       if (this.attackCooldown > 0) return true;
       const pickLevel = this.toolLevels.iron_pickaxe;
+      const requiredPickLevel =
+        rock.oreKind === 'gold' || rock.oreKind === 'marble'
+          ? 3
+          : rock.oreKind === 'iron'
+          ? 2
+          : 1;
+      if (pickLevel < requiredPickLevel) {
+        const tierName = getToolTierDef(requiredPickLevel).names[lang];
+        const rx = rock.x + rock.w * 0.5;
+        const ry = rock.y + rock.h * 0.42;
+        this.attackCooldownMax = 0.45;
+        this.attackCooldown = 0.45;
+        rock.shakeTimer = 0.16;
+        this.player.triggerAction('iron_pickaxe', rx, ry);
+        this.renderer.triggerCameraShake(0.8, 0.08);
+        this.farming.spawnBurst(rx, ry, '#FFFFFF', '#D9B45B', 6);
+        this.playMetallicRicochetSfx();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `⛏️ Requer Picareta Nv. ${requiredPickLevel} (${tierName}) para quebrar esta pedra! Aprimore no ferreiro.`
+            : `⛏️ Requires Pickaxe Lv. ${requiredPickLevel} (${tierName}) to break this rock! Upgrade at the blacksmith.`,
+          'warning'
+        );
+        return true;
+      }
       const pickBaseEnergy = Math.max(1, 3 - Math.floor((pickLevel - 1) / 2));
       const energyCost = Math.max(
         1,
@@ -10394,22 +10490,26 @@ export class GameEngine {
       this.farming.energy = Math.max(0, this.farming.energy - energyCost);
       this.player.triggerAction('iron_pickaxe', rx, ry);
       this.renderer.triggerCameraShake(nextHp <= 0 ? 2.2 : 1.0, 0.12);
+      const oreBurstColors: Record<string, [string, string, string]> = {
+        marble: ['#F7F5EE', '#D9D4C8', '#F5EFE0'],
+        gold: ['#F5CC58', '#FFF2B2', '#F5CC58'],
+        iron: ['#C8D4E6', '#8E9DB3', '#D6E2F2'],
+        copper: ['#E8964A', '#F5C482', '#F0AD67'],
+        coal: ['#3A3F4B', '#E8A849', '#C8C5CE'],
+        stone: ['#8E96A4', '#D9B45B', '#E8D8B0'],
+      };
+      const [burstPrimary, burstSecondary, hitTint] =
+        oreBurstColors[rock.oreKind ?? 'stone'] ?? oreBurstColors.stone;
       this.farming.spawnBurst(
         rx,
         ry,
-        rock.oreKind === 'marble' ? '#F2EFE9' : '#7F8898',
-        '#D9B45B',
-        nextHp <= 0 ? 14 : 7
+        burstPrimary,
+        burstSecondary,
+        nextHp <= 0 ? 15 : 8
       );
       this.audio.playPickaxe(nextHp <= 0);
 
       if (nextHp > 0) {
-        const hitTint =
-          rock.oreKind === 'marble'
-            ? '#F5EFE0'
-            : rock.oreKind === 'gold'
-            ? '#F5CC58'
-            : '#E8D8B0';
         this.farming.spawnFloatingText(
           rx,
           ry - 14,
@@ -11533,8 +11633,8 @@ export class GameEngine {
       }
     }
 
-    // 6c. Whispering Woods Forage Nodes
-    if (this.currentMap === 'woods' && this.tryForageWoods()) {
+    // 6c. Whispering Woods & Graveyard Forage / Relic Nodes
+    if ((this.currentMap === 'woods' || this.currentMap === 'graveyard') && this.tryForageWoods()) {
       return;
     }
 
@@ -12169,19 +12269,10 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
-  private interactTombstone(tomb: { id: string; x: number; y: number; radius: number }): void {
+  private tryRestoreTombstoneById(tombId: string): void {
     const lang = this.i18n.getLanguage();
-    if (this.restoredTombstoneIds.has(tomb.id)) {
-      this.pushToast(
-        lang === 'pt-BR'
-          ? 'Esta lápide já floresce em paz sob velas acesas.'
-          : 'This tombstone already rests in peace with candles and blooms.',
-        'affinity'
-      );
-      this.playTone(440, 0.05, 0.03);
-      return;
-    }
-
+    if (this.restoredTombstoneIds.has(tombId)) return;
+    const tomb = this.graveyardMap.tombstoneZones.find((t) => t.id === tombId);
     const flowerIds: ItemId[] = [
       'flower_lirio_bruma',
       'flower_dente_ouro',
@@ -12205,12 +12296,14 @@ export class GameEngine {
 
     this.farming.consumeItemsById('stone', 1);
     this.farming.consumeItemsById(ownedFlower, 1);
-    this.restoredTombstoneIds.add(tomb.id);
+    this.restoredTombstoneIds.add(tombId);
     this.graveyardMap.syncRestoredTombstones(this.restoredTombstoneIds);
     this.relationships.addReputation('benefactor', 15);
     this.characterStats.addAttribute('wisdom', 10);
     this.civic.civicSeals += 1;
-    this.farming.spawnBurst(tomb.x, tomb.y - 12, '#D9B45B', '#3FE0A0', 20);
+    if (tomb) {
+      this.farming.spawnBurst(tomb.x, tomb.y - 12, '#D9B45B', '#3FE0A0', 20);
+    }
     this.playCardDiscoveryChime();
     this.pushToast(
       lang === 'pt-BR'
@@ -12218,6 +12311,23 @@ export class GameEngine {
         : 'Tombstone restored! +15 Faith/Benefactor, +10 Wisdom, +1 Civic Seal!',
       'reward'
     );
+    this.emitSnapshot(true);
+  }
+
+  private interactTombstone(tomb: { id: string; x: number; y: number; radius: number }): void {
+    const isRestored = this.restoredTombstoneIds.has(tomb.id);
+    const flowerIds: ItemId[] = [
+      'flower_lirio_bruma',
+      'flower_dente_ouro',
+      'flower_lavanda_cinza',
+      'flower_rosa_noturna',
+      'flower_mist_lotus',
+    ];
+    const hasFlower = flowerIds.some((fid) => this.farming.getItemCount(fid) > 0);
+    const hasStone = this.farming.getItemCount('stone') > 0;
+    const nodes = buildGraveyardTombstoneDialogue(tomb.id, isRestored, hasStone && hasFlower);
+    this.dialogue.start(`graveyard_${tomb.id}`, nodes, 'tomb_1', this.getDialogueCallbacks());
+    this.playTone(isRestored ? 440 : 349.23, 0.08, 0.04);
     this.emitSnapshot(true);
   }
 
@@ -13888,7 +13998,7 @@ export class GameEngine {
                 : `${btn} ${title}`,
           };
         }
-      } else if (this.currentMap === 'woods') {
+      } else if (this.currentMap === 'woods' || this.currentMap === 'graveyard') {
         const nearForage = this.map.getNearestForageNode(this.player.x, this.player.y);
         if (nearForage) {
           worldPrompt = {
@@ -14248,11 +14358,11 @@ export class GameEngine {
               text: `${keyBtn} ${
                 this.restoredTombstoneIds.has(nearTomb.id)
                   ? lang === 'pt-BR'
-                    ? 'Lápide Restaurada'
-                    : 'Restored Tombstone'
+                    ? 'Ler Epitáfio'
+                    : 'Read Epitaph'
                   : lang === 'pt-BR'
-                  ? 'Restaurar Lápide (1 Pedra + 1 Flor)'
-                  : 'Restore Tombstone (1 Stone + 1 Flower)'
+                  ? 'Ler Epitáfio / Restaurar Lápide'
+                  : 'Read Epitaph / Restore'
               }`,
             };
           }
@@ -14752,6 +14862,23 @@ export class GameEngine {
             huffSteam,
           };
         })(),
+        sleepCutscene:
+          this.sleepFadePhase === 'night_fade_in' ||
+          this.sleepFadePhase === 'night_hold' ||
+          this.sleepFadePhase === 'dawn_fade_out'
+            ? {
+                phase: this.sleepFadePhase,
+                progress:
+                  this.sleepFadePhase === 'night_fade_in'
+                    ? Math.min(1, this.sleepCutsceneTimer / 0.85)
+                    : this.sleepFadePhase === 'night_hold'
+                    ? Math.min(1, this.sleepCutsceneTimer / 1.45)
+                    : Math.min(1, this.sleepCutsceneTimer / 1.15),
+                fromDay: this.sleepFromDay,
+                toDay: this.sleepToDay,
+                exhausted: this.pendingExhausted,
+              }
+            : null,
       }
     );
 
@@ -15293,34 +15420,63 @@ export class GameEngine {
 
   private updateSleepTransition(dt: number, input: ReturnType<InputManager['update']>): void {
     const FADE_SPEED = 2.2;
+    const NIGHT_FADE_IN_DUR = 0.85;
+    const NIGHT_HOLD_DUR = 1.45;
+    const DAWN_FADE_OUT_DUR = 1.15;
 
-    if (this.sleepFadePhase === 'going_to_bed') {
-      this.sleepBedTimer += dt;
-      const APPROACH_DURATION = 0.36;
-      const TOTAL_BED_HOLD = 1.25;
-      if (this.sleepBedTimer < APPROACH_DURATION) {
-        const t = Math.min(1, this.sleepBedTimer / APPROACH_DURATION);
-        const eased = t * t * (3 - 2 * t);
-        this.player.x = this.sleepBedStartX + (this.sleepBedTargetX - this.sleepBedStartX) * eased;
-        this.player.y = this.sleepBedStartY + (this.sleepBedTargetY - this.sleepBedStartY) * eased;
-        this.player.isMoving = true;
-        this.player.animTime += dt * 7;
-        this.player.animFrame = Math.floor(this.player.animTime) % 4;
-      } else {
-        this.player.x = this.sleepBedTargetX;
-        this.player.y = this.sleepBedTargetY;
-        this.player.isMoving = false;
-        this.player.animFrame = 0;
-        this.player.facing = 'south';
-        this.player.sleepPose = 'lying';
-        this.player.sleepPoseTimer += dt;
-      }
-      if (this.sleepBedTimer >= TOTAL_BED_HOLD) {
-        this.sleepFadePhase = 'fading_out';
+    // 1. Full-screen Night Sky -> Dawn sleep transition (used by [E] Dormir & 02:00 cutoff)
+    if (this.sleepFadePhase === 'night_fade_in') {
+      this.sleepCutsceneTimer += dt;
+      this.fadeAlpha = Math.min(1, this.sleepCutsceneTimer / NIGHT_FADE_IN_DUR);
+      if (this.sleepCutsceneTimer >= NIGHT_FADE_IN_DUR) {
+        this.sleepCutsceneTimer = 0;
+        this.fadeAlpha = 1;
+        this.sleepFadePhase = 'night_hold';
       }
       return;
     }
 
+    if (this.sleepFadePhase === 'night_hold') {
+      this.sleepCutsceneTimer += dt;
+      this.fadeAlpha = 1;
+      if (!this.sleepDayAdvanced && this.sleepCutsceneTimer >= 0.32) {
+        this.sleepDayAdvanced = true;
+        this.completeNightToDawnAdvance();
+      }
+      if (this.sleepCutsceneTimer >= NIGHT_HOLD_DUR) {
+        this.sleepCutsceneTimer = 0;
+        this.sleepFadePhase = 'dawn_fade_out';
+        this.playTone(523.25, 0.08, 0.045);
+        setTimeout(() => this.playTone(659.25, 0.12, 0.04), 80);
+      }
+      return;
+    }
+
+    if (this.sleepFadePhase === 'dawn_fade_out') {
+      this.sleepCutsceneTimer += dt;
+      this.fadeAlpha = Math.max(0, 1 - this.sleepCutsceneTimer / DAWN_FADE_OUT_DUR);
+      if (this.sleepCutsceneTimer >= DAWN_FADE_OUT_DUR) {
+        this.sleepCutsceneTimer = 0;
+        this.fadeAlpha = 0;
+        this.sleepFadePhase = 'none';
+        if (this.pendingChildArrival && this.relationships.spouseId) {
+          this.pendingChildArrival = false;
+          this.dialogue.start(
+            'family_quest_new_generation',
+            buildFamilyQuestScene(this.relationships.spouseId, this.player.appearance.gender),
+            'fq_1',
+            this.getDialogueCallbacks()
+          );
+          this.playCardDiscoveryChime();
+          this.emitSnapshot(true);
+        } else {
+          this.emitSnapshot(true);
+        }
+      }
+      return;
+    }
+
+    // 2. Clinic Faint Rescue dark fade transition (0 HP combat defeat)
     if (this.sleepFadePhase === 'fading_out') {
       this.fadeAlpha = Math.min(1, this.fadeAlpha + dt * FADE_SPEED);
       if (this.fadeAlpha >= 1) {
@@ -15332,40 +15488,16 @@ export class GameEngine {
           }
           return;
         }
-
-        const snap = this.timeManager.getSnapshot();
-        const familyRes = this.relationships.advanceFamilyDay();
-        let familyMilestoneNote: string | null = null;
-        if (familyRes.milestone === 'day7') {
-          familyMilestoneNote = this.i18n.t('familyDay7Note');
-        } else if (familyRes.milestone === 'day13') {
-          familyMilestoneNote = this.i18n.t('familyDay13Note');
-        } else if (familyRes.milestone === 'born') {
-          this.pendingChildArrival = true;
-          this.houseMap.applyHouseFurniture(this.ownedFurnitureIds, true);
-        }
-
-        this.daySummary = {
-          day: snap.day,
-          season: snap.season,
-          weekdayIndex: snap.weekdayIndex,
-          goldEarned: this.farming.dailyGoldEarned,
-          passiveGoldEarned: this.civic.getDailyPassiveGold(),
-          harvestsCount: this.farming.dailyHarvests,
-          shippedItemsCount: this.farming.shippedItemsToday,
-          exhausted: this.pendingExhausted,
-          familyMilestoneNote,
-        };
-        this.sleepFadePhase = 'summary';
+        // Fallback if any non-clinic caller reaches fading_out
+        this.sleepCutsceneTimer = 0;
+        this.sleepDayAdvanced = false;
+        this.sleepFadePhase = 'night_hold';
       }
     } else if (this.sleepFadePhase === 'summary') {
       if (input.justPressed.confirm || input.justPressed.harvestOrInteract) {
         this.wakeUpNextDay();
       }
     } else if (this.sleepFadePhase === 'fading_in') {
-      if (this.player.sleepPose === 'waking' && this.player.wakeStretchTimer > 0) {
-        this.player.wakeStretchTimer = Math.max(0, this.player.wakeStretchTimer - dt * 0.65);
-      }
       this.fadeAlpha = Math.max(0, this.fadeAlpha - dt * FADE_SPEED);
       if (this.fadeAlpha <= 0) {
         this.fadeAlpha = 0;
