@@ -10086,13 +10086,49 @@ export class Renderer {
    * (256x256 PNG, 64x64 frames: row 0=south, 1=west, 2=east, 3=north), clean fixed ground shadow,
    * and directional PNG tool/combat swing arcs.
    */
+  /**
+   * Returns true when the player is executing a strike-tool action
+   * (pickaxe, axe, hoe or any upgraded variant) that uses the dedicated 4x4 tool-action spritesheet.
+   */
+  private isStrikeToolAction(player: Player): boolean {
+    if (player.actionTimer <= 0 || !player.actionTool) return false;
+    const tool = String(player.actionTool);
+    return (
+      tool === 'iron_pickaxe' ||
+      tool === 'axe' ||
+      tool === 'hoe' ||
+      tool === 'iron_axe' ||
+      tool === 'iron_hoe' ||
+      tool.includes('pickaxe') ||
+      tool.includes('axe') ||
+      tool.includes('hoe')
+    );
+  }
+
   private drawPlayer(
     ctx: CanvasRenderingContext2D,
     player: Player,
     time: number,
     lanternActive: boolean
   ): void {
-    const lunge = player.getActionLunge();
+    const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
+    const isSeated = player.isSeatedOnBench && !isMounted;
+
+    // Resolve dedicated 4x4 tool-action spritesheet when striking with pickaxe, axe, hoe (or upgraded variants)
+    const actionSheetKey: AssetKey =
+      player.appearance.gender === 'female'
+        ? 'playerFemaleActionSheet'
+        : 'playerMaleActionSheet';
+    const actionSheetCandidate =
+      !isMounted && !isSeated && this.isStrikeToolAction(player)
+        ? this.assets.getImage(actionSheetKey)
+        : null;
+    const usingToolActionSheet = Boolean(
+      actionSheetCandidate && actionSheetCandidate.naturalWidth > 0 && actionSheetCandidate.naturalHeight > 0
+    );
+
+    // Keep feet and elliptical shadow locked to the exact walking anchor (no visual jump) when using the 4x4 action sheet
+    const lunge = usingToolActionSheet ? { x: 0, y: 0 } : player.getActionLunge();
     const bridgeArcY = player.isSeatedOnBench ? 0 : player.bridgeArcOffsetY ?? 0;
     const footX = Math.round(player.x + lunge.x);
     const footY = Math.round(player.y - 1 + lunge.y + bridgeArcY);
@@ -10111,21 +10147,21 @@ export class Renderer {
       player.appearance.hairColor === 'chestnut' &&
       ((player.appearance.gender === 'male' && player.appearance.hairStyle === 'short') ||
         (player.appearance.gender === 'female' && player.appearance.hairStyle === 'long'));
-    const sheetImg = useUnifiedDefault
+    const walkSheetImg = useUnifiedDefault
       ? this.assets.getImage(fallbackGenderKey) ?? this.assets.getImage(completeKey)
       : this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
+    const sheetImg = usingToolActionSheet ? actionSheetCandidate : walkSheetImg;
 
     const facingNorthAction =
       player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
 
-    // When swinging north, draw tool slightly behind the protagonist for natural depth
-    if (facingNorthAction) {
+    // When swinging north, draw loose tool behind the protagonist ONLY when not already baked into the 4x4 action sheet
+    if (facingNorthAction && !usingToolActionSheet) {
       this.drawPlayerActionTool(ctx, player, footX, footY, time);
     } else if (player.facing === 'north' && !(player.actionTool && player.actionTimer > 0)) {
       this.drawHeldHotbarItemIdle(ctx, player, footX, footY, time);
     }
 
-    const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
     const gallopBob = isMounted && player.isMoving ? Math.round(Math.abs(Math.sin(time * 12)) * -2) : 0;
 
     if (isMounted) {
@@ -10192,9 +10228,8 @@ export class Renderer {
       const frameW = Math.floor(customSheet.width / 4);
       const frameH = Math.floor(customSheet.height / 4);
 
-      const isSeated = player.isSeatedOnBench && !isMounted;
       if (!isMounted && !isSeated) {
-        // Clean fixed elliptical ground shadow under protagonist's feet scaled by bodyType & room size
+        // Clean fixed elliptical ground shadow flush under protagonist's feet (identical alignment for walk & tool action)
         const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
         const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
         ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
@@ -10203,18 +10238,25 @@ export class Renderer {
         ctx.fill();
       }
 
-      // Map cardinal facing direction to exact 4x4 spritesheet row (seated on bench always faces forward)
+      // Map cardinal facing direction to exact 4x4 spritesheet row (0=south, 1=west, 2=east, 3=north)
+      const activeFacing = usingToolActionSheet ? player.actionFacing : player.facing;
       const row = isSeated
         ? 0
-        : player.facing === 'west'
+        : activeFacing === 'west'
         ? 1
-        : player.facing === 'east'
+        : activeFacing === 'east'
         ? 2
-        : player.facing === 'north'
+        : activeFacing === 'north'
         ? 3
         : 0; // 'south'
-      // When mounted on horse or seated on bench, stay in still pose (col = 0)
-      const col = isMounted || isSeated ? 0 : player.isMoving ? player.animFrame % 4 : 0;
+      // During tool action, map strike progress (0 -> 1) across the 4 frames: 0=preparo, 1=erguer, 2=impacto, 3=retorno
+      const col = usingToolActionSheet
+        ? Math.min(3, Math.floor(player.getActionProgress() * 4))
+        : isMounted || isSeated
+        ? 0
+        : player.isMoving
+        ? player.animFrame % 4
+        : 0;
 
       // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
       const drawW = Math.round(baseSize * bodyScaleX * (isMounted ? 0.88 : 1));
@@ -10309,11 +10351,11 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing & smooth stand-up settle from bench
-        const idleBreath = !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
+        // Fluid idle breathing & smooth stand-up settle from bench (locked to exact walk height during 4x4 action frames)
+        const idleBreath = !usingToolActionSheet && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
         const stretchScaleX = 1 - idleBreath * 0.008;
         const stretchScaleY = 1 + idleBreath * 0.015;
-        const stretchLiftY = player.sitBlend > 0.02 ? Math.round(player.sitBlend * 2.5) : 0;
+        const stretchLiftY = !usingToolActionSheet && player.sitBlend > 0.02 ? Math.round(player.sitBlend * 2.5) : 0;
         const finalW = Math.round(drawW * stretchScaleX);
         const finalH = Math.round(drawH * stretchScaleY);
         const drawX = Math.round(footX - finalW * 0.5);
@@ -10723,8 +10765,8 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Draw held PNG tool in front for south / east / west actions
-    if (!facingNorthAction && player.actionTool && player.actionTimer > 0) {
+    // Draw loose held PNG tool in front ONLY when not already rendered inside the 4x4 tool-action spritesheet
+    if (!usingToolActionSheet && !facingNorthAction && player.actionTool && player.actionTimer > 0) {
       this.drawPlayerActionTool(ctx, player, footX, footY, time);
     }
 

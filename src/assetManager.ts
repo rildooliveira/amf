@@ -296,6 +296,18 @@ export const ASSET_MANIFEST = {
     frameWidth: 256,
     frameHeight: 256,
   },
+  playerMaleActionSheet: {
+    path: '/assets/sprites/player_male_action_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  playerFemaleActionSheet: {
+    path: '/assets/sprites/player_female_action_sheet.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
   playerOtherSheet: {
     path: '/assets/sprites/player_other_sheet.png',
     category: 'sprites',
