@@ -81,7 +81,7 @@ export function SalonModal({
     selectedBody !== normalizeBodyType(appearance.bodyType);
   const canAffordRefresh = gold >= SALON_REFRESH_BUFF_COST && !salonCharismaBuffActive;
 
-  const activeBodyKey = getPaperDollBodyKey(selectedBody);
+  const activeBodyKey = getPaperDollBodyKey(appearance.gender);
   const activeHairKey = getPaperDollHairKey(selectedStyle);
   const activeOutfitSpec = resolvePaperDollOutfitSpec(appearance, equippedArmorId, null);
 
@@ -107,9 +107,9 @@ export function SalonModal({
     };
 
     const keys: AssetKey[] = [
-      'pdBodySlim',
+      'pdBodyMaleBase',
+      'pdBodyFemaleBase',
       'pdBodyStandard',
-      'pdBodySturdy',
       'pdHairShort',
       'pdHairLong',
       'pdHairPonytail',
@@ -142,7 +142,7 @@ export function SalonModal({
     const getLayer = (key: AssetKey): HTMLImageElement | null =>
       layerCacheRef.current[key] ?? getLoadedAssetImage(key) ?? null;
 
-    const bodyImg = getLayer(activeBodyKey);
+    const bodyImg = getLayer(activeBodyKey) ?? getLayer('pdBodyStandard');
     const primaryOutfitImg = getLayer(activeOutfitSpec.primaryKey);
     const usedFallbackOutfit = !primaryOutfitImg;
     const outfitImg = primaryOutfitImg ?? getLayer(activeOutfitSpec.fallbackKey);

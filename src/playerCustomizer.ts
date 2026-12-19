@@ -1035,10 +1035,9 @@ export interface PaperDollHeadgearSpec {
   kind: PaperDollHeadgearKind;
 }
 
-export function getPaperDollBodyKey(bodyType: BodyTypeId): AssetKey {
-  const norm = normalizeBodyType(bodyType);
-  if (norm === 'slim') return 'pdBodySlim';
-  if (norm === 'sturdy') return 'pdBodySturdy';
+export function getPaperDollBodyKey(gender?: GenderId): AssetKey {
+  if (gender === 'male') return 'pdBodyMaleBase';
+  if (gender === 'female') return 'pdBodyFemaleBase';
   return 'pdBodyStandard';
 }
 
@@ -1404,28 +1403,29 @@ interface BodyRowAnchor {
 }
 
 /**
- * Calibrated per-body, per-direction anchors measured directly from the 512x512 (128x128/cell)
- * base body spritesheets (`body_slim`, `body_standard`, `body_sturdy`), guaranteeing uniform
- * alignment of outfits, hair, and headgear across all directions, animations, and UI previews.
+ * Calibrated per-gender, per-direction anchors measured directly from the 512x512 (128x128/cell)
+ * gender base body spritesheets (`body_male_base`, `body_female_base`, `body_standard`).
+ * All 3 sheets normalize into the exact same UNIFIED_PD_* head box and foot baseline so head scale
+ * and vertical alignment are 100% identical across all genders and Slim/Standard/Sturdy body builds.
  */
-const PAPERDOLL_BODY_ANCHORS: Record<BodyTypeId, readonly BodyRowAnchor[]> = {
-  slim: [
-    { headCx: 63.5, headTopY: 12, headW: 38, neckY: 50, torsoCx: 63.5, torsoW: 54, botY: 122 }, // south
-    { headCx: 63.5, headTopY: 12, headW: 36, neckY: 50, torsoCx: 64.0, torsoW: 44, botY: 123 }, // west
-    { headCx: 63.5, headTopY: 12, headW: 36, neckY: 50, torsoCx: 63.0, torsoW: 44, botY: 123 }, // east
-    { headCx: 63.5, headTopY: 12, headW: 38, neckY: 49, torsoCx: 63.5, torsoW: 54, botY: 122 }, // north
+const PAPERDOLL_GENDER_BODY_ANCHORS: Record<GenderId, readonly BodyRowAnchor[]> = {
+  male: [
+    { headCx: 63.5, headTopY: 14, headW: 40, neckY: 51, torsoCx: 63.5, torsoW: 54, botY: 125 }, // south
+    { headCx: 63.5, headTopY: 15, headW: 36, neckY: 51, torsoCx: 63.5, torsoW: 44, botY: 123 }, // west
+    { headCx: 63.5, headTopY: 15, headW: 36, neckY: 51, torsoCx: 63.5, torsoW: 44, botY: 123 }, // east
+    { headCx: 63.5, headTopY: 14, headW: 40, neckY: 51, torsoCx: 63.5, torsoW: 54, botY: 124 }, // north
   ],
-  standard: [
-    { headCx: 63.5, headTopY: 19, headW: 32, neckY: 50, torsoCx: 64.0, torsoW: 53, botY: 122 }, // south
-    { headCx: 63.5, headTopY: 19, headW: 30, neckY: 51, torsoCx: 62.5, torsoW: 50, botY: 120 }, // west
-    { headCx: 63.5, headTopY: 19, headW: 30, neckY: 51, torsoCx: 65.0, torsoW: 50, botY: 120 }, // east
-    { headCx: 63.5, headTopY: 19, headW: 32, neckY: 50, torsoCx: 63.5, torsoW: 52, botY: 121 }, // north
+  female: [
+    { headCx: 63.5, headTopY: 14, headW: 38, neckY: 51, torsoCx: 63.5, torsoW: 48, botY: 125 }, // south
+    { headCx: 63.5, headTopY: 15, headW: 34, neckY: 51, torsoCx: 63.5, torsoW: 42, botY: 124 }, // west
+    { headCx: 63.5, headTopY: 15, headW: 34, neckY: 51, torsoCx: 63.5, torsoW: 42, botY: 123 }, // east
+    { headCx: 63.5, headTopY: 14, headW: 38, neckY: 51, torsoCx: 63.5, torsoW: 48, botY: 125 }, // north
   ],
-  sturdy: [
-    { headCx: 63.5, headTopY: 15, headW: 36, neckY: 50, torsoCx: 63.0, torsoW: 59, botY: 125 }, // south
-    { headCx: 63.5, headTopY: 15, headW: 34, neckY: 51, torsoCx: 64.0, torsoW: 47, botY: 125 }, // west
-    { headCx: 63.5, headTopY: 15, headW: 34, neckY: 51, torsoCx: 63.5, torsoW: 47, botY: 125 }, // east
-    { headCx: 63.5, headTopY: 15, headW: 36, neckY: 50, torsoCx: 63.5, torsoW: 58, botY: 125 }, // north
+  other: [
+    { headCx: 63.5, headTopY: 19, headW: 32, neckY: 49, torsoCx: 64.0, torsoW: 53, botY: 122 }, // south
+    { headCx: 63.5, headTopY: 19, headW: 30, neckY: 50, torsoCx: 62.5, torsoW: 50, botY: 120 }, // west
+    { headCx: 63.5, headTopY: 19, headW: 30, neckY: 50, torsoCx: 65.0, torsoW: 50, botY: 120 }, // east
+    { headCx: 63.5, headTopY: 19, headW: 32, neckY: 49, torsoCx: 63.5, torsoW: 52, botY: 121 }, // north
   ],
 };
 
@@ -1437,8 +1437,50 @@ const PAPERDOLL_BODY_ANCHORS: Record<BodyTypeId, readonly BodyRowAnchor[]> = {
 const UNIFIED_PD_CX = 64;
 const UNIFIED_PD_HEAD_TOP_Y = 17;
 const UNIFIED_PD_NECK_Y = 51;
-const UNIFIED_PD_HEAD_H = UNIFIED_PD_NECK_Y - UNIFIED_PD_HEAD_TOP_Y; // 34px identical for all 3 bodies
+const UNIFIED_PD_HEAD_H = UNIFIED_PD_NECK_Y - UNIFIED_PD_HEAD_TOP_Y; // 34px identical for all genders & body builds
 const UNIFIED_PD_BOT_Y = 123;
+
+interface HairFitOffset {
+  scaleX: number;
+  scaleY: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/**
+ * Explicit per-hairstyle, per-direction (dirRow: 0=south, 1=west, 2=east, 3=north) fit table
+ * in canonical 128x128 Paper-Doll space so every hairstyle sits naturally over the crown,
+ * temples, and nape with zero bald-skull bleed in profile or back views.
+ */
+export const HAIR_FIT_OFFSETS: Record<
+  HairStyleId,
+  readonly [HairFitOffset, HairFitOffset, HairFitOffset, HairFitOffset]
+> = {
+  short: [
+    { scaleX: 1.02, scaleY: 1.02, offsetX: 0, offsetY: 1 }, // 0: south
+    { scaleX: 1.04, scaleY: 1.04, offsetX: 2, offsetY: 2 }, // 1: west (cover nape completely)
+    { scaleX: 1.04, scaleY: 1.04, offsetX: -2, offsetY: 2 }, // 2: east (cover nape completely)
+    { scaleX: 1.04, scaleY: 1.06, offsetX: 0, offsetY: 2 }, // 3: north (cover nape down to collar)
+  ],
+  long: [
+    { scaleX: 1.08, scaleY: 1.06, offsetX: 0, offsetY: 3 }, // 0: south
+    { scaleX: 1.08, scaleY: 1.06, offsetX: 3, offsetY: 4 }, // 1: west (shift back +3px X -> zero bald back)
+    { scaleX: 1.08, scaleY: 1.06, offsetX: -3, offsetY: 4 }, // 2: east (shift back -3px X -> zero bald back)
+    { scaleX: 1.08, scaleY: 1.06, offsetX: 0, offsetY: 4 }, // 3: north (drape seamlessly over nape & collar)
+  ],
+  ponytail: [
+    { scaleX: 1.04, scaleY: 1.04, offsetX: 0, offsetY: 2 }, // 0: south
+    { scaleX: 1.04, scaleY: 1.04, offsetX: 5, offsetY: 2 }, // 1: west (bangs on brow, tail trails back)
+    { scaleX: 1.04, scaleY: 1.04, offsetX: -5, offsetY: 2 }, // 2: east (bangs on brow, tail trails back)
+    { scaleX: 1.04, scaleY: 1.04, offsetX: 0, offsetY: 2 }, // 3: north
+  ],
+  bob: [
+    { scaleX: 1.04, scaleY: 1.04, offsetX: 0, offsetY: 2 }, // 0: south
+    { scaleX: 1.04, scaleY: 1.04, offsetX: 2, offsetY: 2 }, // 1: west
+    { scaleX: 1.04, scaleY: 1.04, offsetX: -2, offsetY: 2 }, // 2: east
+    { scaleX: 1.04, scaleY: 1.04, offsetX: 0, offsetY: 2 }, // 3: north
+  ],
+};
 
 interface CellBox {
   minX: number;
@@ -1522,13 +1564,13 @@ const PD_LAYER_CACHE = new Map<string, HTMLCanvasElement>();
 
 function getTintedPaperDollBody(
   bodyImg: HTMLImageElement,
-  bodyType: BodyTypeId,
+  bodyTag: string,
   skinTone: SkinToneId
 ): HTMLImageElement | HTMLCanvasElement {
   const skinTarget = SKIN_TARGETS[skinTone] ?? null;
   if (!skinTarget) return bodyImg;
 
-  const key = `body|${bodyType}|${skinTone}|${bodyImg.currentSrc || bodyImg.src}`;
+  const key = `body|${bodyTag}|${skinTone}|${bodyImg.currentSrc || bodyImg.src}`;
   const cached = PD_LAYER_CACHE.get(key);
   if (cached) return cached;
 
@@ -1589,16 +1631,167 @@ function getTintedPaperDollBody(
 }
 
 /**
- * Produces a shoulder-stripped & undershirt-stripped skin-only lower underlay (wrists/hands & optional shins)
- * so bare grey shoulders/upper arms from base bodies NEVER poke out past cloaks, coats, or vests.
+ * Classifies genuine skin pixels directly on the untinted base body spritesheet (`body_male_base`,
+ * `body_female_base`, `body_standard`), where skin ALWAYS has strong warm chroma (r-b >= 28, r-g >= 16)
+ * whereas grey tank-tops & shorts have warm-grey neutral chroma (r-b <= 20, r-g <= 11).
+ * Running classification against the untinted base guarantees 100% precision across ALL 4 skin tones.
  */
-function getOutfitSafeSkinUnderlay(
+function isRawBaseSkinPixel(r: number, g: number, b: number): boolean {
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (lum < 64) return false;
+  if (r > 232 && g > 232 && b > 232 && Math.abs(r - b) < 16) return false;
+  return r - b >= 28 && r - g >= 16 && g >= b - 2;
+}
+
+/** Reads raw RGBA pixel buffer from an HTMLImageElement (cached via WeakMap) for exact skin masking. */
+const RAW_IMAGE_DATA_CACHE = new WeakMap<HTMLImageElement, Uint8ClampedArray | null>();
+
+function getRawImagePixels(img: HTMLImageElement): Uint8ClampedArray | null {
+  if (RAW_IMAGE_DATA_CACHE.has(img)) return RAW_IMAGE_DATA_CACHE.get(img) ?? null;
+  const w = img.naturalWidth || 512;
+  const h = img.naturalHeight || 512;
+  const tmp = document.createElement('canvas');
+  tmp.width = w;
+  tmp.height = h;
+  const ctx = tmp.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    RAW_IMAGE_DATA_CACHE.set(img, null);
+    return null;
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0, w, h);
+  try {
+    const data = ctx.getImageData(0, 0, w, h).data;
+    RAW_IMAGE_DATA_CACHE.set(img, data);
+    return data;
+  } catch {
+    RAW_IMAGE_DATA_CACHE.set(img, null);
+    return null;
+  }
+}
+
+interface CuffTipPair {
+  left: { x: number; y: number } | null;
+  right: { x: number; y: number } | null;
+}
+
+const OUTFIT_CUFF_CACHE = new WeakMap<HTMLImageElement, CuffTipPair[]>();
+
+/**
+ * Measures the exact left & right sleeve cuff openings on South (row 0) and North (row 3) frames
+ * directly from an ungloved open-cuff outfit spritesheet so discreet skin hands sit 100% flush
+ * inside the cuff opening — never protruding outside sleeves or overlapping cloaks.
+ */
+function measureOutfitOpenCuffs(outfitImg: HTMLImageElement, boxes: readonly CellBox[]): CuffTipPair[] {
+  const cached = OUTFIT_CUFF_CACHE.get(outfitImg);
+  if (cached) return cached;
+
+  const w = outfitImg.naturalWidth || 512;
+  const h = outfitImg.naturalHeight || 512;
+  const cellW = Math.max(1, Math.floor(w / 4));
+  const cellH = Math.max(1, Math.floor(h / 4));
+  const rawPixels = getRawImagePixels(outfitImg);
+  const result: CuffTipPair[] = [];
+
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const idx = row * 4 + col;
+      if (!rawPixels || (row !== 0 && row !== 3)) {
+        result.push({ left: null, right: null });
+        continue;
+      }
+      const b = boxes[idx];
+      const yMin = Math.max(0, b.minY + Math.floor(b.h * 0.22));
+      const yMax = Math.min(cellH - 1, b.minY + Math.floor(b.h * 0.58));
+      const x0 = col * cellW;
+      const y0 = row * cellH;
+
+      let lMinX = cellW;
+      let lYAtMinX = -1;
+      let rMaxX = -1;
+      let rYAtMaxX = -1;
+
+      for (let ly = yMin; ly <= yMax; ly++) {
+        const rowOff = (y0 + ly) * w + x0;
+        for (let lx = b.minX; lx <= Math.min(cellW - 1, b.minX + 16); lx++) {
+          if (rawPixels[(rowOff + lx) * 4 + 3] > 24) {
+            if (lx < lMinX || (lx === lMinX && ly > lYAtMinX)) {
+              lMinX = lx;
+              lYAtMinX = ly;
+            }
+          }
+        }
+        for (let lx = Math.max(0, b.minX + b.w - 17); lx < b.minX + b.w; lx++) {
+          if (rawPixels[(rowOff + lx) * 4 + 3] > 24) {
+            if (lx > rMaxX || (lx === rMaxX && ly > rYAtMaxX)) {
+              rMaxX = lx;
+              rYAtMaxX = ly;
+            }
+          }
+        }
+      }
+
+      // Trace downward along the outermost sleeve tip (+3px inward) to find exact cuff bottom
+      const findCuffBottom = (cx: number, startY: number): { x: number; y: number } | null => {
+        if (startY < 0 || cx < 0 || cx >= cellW) return null;
+        let botY = startY;
+        const limitY = Math.min(cellH - 1, startY + 14);
+        for (let ly = startY; ly <= limitY; ly++) {
+          const a = rawPixels[((y0 + ly) * w + x0 + cx) * 4 + 3];
+          if (a > 24) botY = ly;
+          else if (ly > startY + 2) break;
+        }
+        return { x: cx, y: botY };
+      };
+
+      const left = lYAtMinX >= 0 ? findCuffBottom(Math.min(cellW - 1, lMinX + 4), lYAtMinX) : null;
+      const right = rYAtMaxX >= 0 ? findCuffBottom(Math.max(0, rMaxX - 4), rYAtMaxX) : null;
+      result.push({ left, right });
+    }
+  }
+
+  OUTFIT_CUFF_CACHE.set(outfitImg, result);
+  return result;
+}
+
+/**
+ * Draws a tiny, crisp, discreet pixel-art hand/cuff plug in `SKIN_TARGETS` color strictly inside
+ * an open sleeve opening (zero floating rectangles, zero base-body arm bleed).
+ */
+function drawDiscreetCuffHand(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  skinRgb: Rgb
+): void {
+  const x = Math.round(cx);
+  const y = Math.round(cy);
+  const outline = `rgb(${clampByte(skinRgb.r * 0.32)}, ${clampByte(skinRgb.g * 0.28)}, ${clampByte(skinRgb.b * 0.28)})`;
+  const mid = `rgb(${clampByte(skinRgb.r * 0.96)}, ${clampByte(skinRgb.g * 0.94)}, ${clampByte(skinRgb.b * 0.93)})`;
+  const shade = `rgb(${clampByte(skinRgb.r * 0.80)}, ${clampByte(skinRgb.g * 0.76)}, ${clampByte(skinRgb.b * 0.75)})`;
+
+  // 5x5 rounded pixel hand silhouette (3x3 warm skin interior + 1px dark rim)
+  ctx.fillStyle = outline;
+  ctx.fillRect(x - 1, y - 2, 3, 5);
+  ctx.fillRect(x - 2, y - 1, 5, 3);
+  ctx.fillStyle = mid;
+  ctx.fillRect(x - 1, y - 1, 3, 2);
+  ctx.fillStyle = shade;
+  ctx.fillRect(x - 1, y + 1, 3, 1);
+}
+
+/**
+ * Produces a clean head + skin-only neck cutout (y: 0..neckY+5) where grey shirt/shoulder pixels
+ * below neckY are stripped to transparent so the head & neck sit cleanly over open collars with zero seam.
+ */
+function getPaperDollHeadNeckCutout(
+  rawBodyImg: HTMLImageElement,
   tintedBody: HTMLImageElement | HTMLCanvasElement,
-  bodyType: BodyTypeId,
+  bodyTag: string,
   skinTone: SkinToneId,
-  includeShins: boolean
+  rawAnchors: readonly BodyRowAnchor[]
 ): HTMLCanvasElement {
-  const key = `underlay|${bodyType}|${skinTone}|${includeShins ? 'shins' : 'hands'}`;
+  const key = `head_neck_v2|${bodyTag}|${skinTone}`;
   const cached = PD_LAYER_CACHE.get(key);
   if (cached) return cached;
 
@@ -1606,6 +1799,7 @@ function getOutfitSafeSkinUnderlay(
   const h = tintedBody instanceof HTMLImageElement ? tintedBody.naturalHeight || 512 : tintedBody.height || 512;
   const cellW = Math.max(1, Math.floor(w / 4));
   const cellH = Math.max(1, Math.floor(h / 4));
+  const rawPixels = getRawImagePixels(rawBodyImg);
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -1619,30 +1813,25 @@ function getOutfitSafeSkinUnderlay(
   try {
     const imgData = ctx.getImageData(0, 0, w, h);
     const data = imgData.data;
+    const srcRef = rawPixels && rawPixels.length === data.length ? rawPixels : data;
     for (let py = 0; py < h; py++) {
       const ly = py % cellH;
       const row = Math.min(3, Math.floor(py / cellH));
       const isSide = row === 1 || row === 2;
+      const neckY = rawAnchors[row].neckY;
+      if (ly <= neckY) continue; // preserve 100% of head/face/chin above neckY
       for (let px = 0; px < w; px++) {
         const idx = (py * w + px) * 4;
         if (data[idx + 3] < 24) continue;
         const lx = px % cellW;
-        const dxCenter = Math.abs(lx - 63.5);
-
-        // Keep ONLY lower forearms/hands (front/back) and optional shins below skirt; strip 100% of shoulders/torso/feet
-        const inHandZone = !isSide && ly >= 74 && ly <= 94 && dxCenter >= 12 && dxCenter <= 28;
-        const inShinZone = includeShins && ly >= 92 && ly <= 109 && dxCenter <= (isSide ? 18 : 14);
-        if (!inHandZone && !inShinZone) {
+        const dxCenter = Math.abs(lx - rawAnchors[row].headCx);
+        const maxNeckHalfW = isSide ? 5.5 : 6.5;
+        if (ly > neckY + 5 || dxCenter > maxNeckHalfW) {
           data[idx + 3] = 0;
           continue;
         }
-        // Strip any stray grey undershirt/shorts pixels (low chroma) inside the allowed zones
-        const r = data[idx];
-        const g = data[idx + 1];
-        const b = data[idx + 2];
-        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (chroma < 12 && lum > 72) {
+        // Inside the lower neck extension, keep ONLY genuine warm skin pixels (strip 100% of grey shirt rim!)
+        if (!isRawBaseSkinPixel(srcRef[idx], srcRef[idx + 1], srcRef[idx + 2])) {
           data[idx + 3] = 0;
         }
       }
@@ -1788,89 +1977,6 @@ function getTintedPaperDollOutfit(
   return canvas;
 }
 
-/**
- * Subtle, crisp pixel-art facial differentiation between Male, Female, and Other
- * applied directly on the canonical normalized 34x34 head (rows 0=south, 1=west, 2=east; never row 3=north).
- */
-function drawGenderFacialAccents(
-  ctx: CanvasRenderingContext2D,
-  cellX: number,
-  cellY: number,
-  headTopY: number,
-  gender: GenderId,
-  row: number,
-  skinTone: SkinToneId,
-  hairColor: HairColorId
-): void {
-  if (row === 3 || gender === 'other') return;
-
-  const ramp = PAPERDOLL_HAIR_RAMPS[hairColor] ?? PAPERDOLL_HAIR_RAMPS.chestnut;
-  const browR = Math.round(ramp.dark.r * 0.44);
-  const browG = Math.round(ramp.dark.g * 0.42);
-  const browB = Math.round(ramp.dark.b * 0.42);
-
-  ctx.save();
-  if (gender === 'male') {
-    // Defined, straighter eyebrows + subtle jawline structure
-    ctx.fillStyle = `rgba(${browR}, ${browG}, ${browB}, 0.78)`;
-    const browY = Math.round(cellY + headTopY + 16);
-    if (row === 0) {
-      // Crisp straight brows above both eyes
-      ctx.fillRect(cellX + 55, browY, 6, 1);
-      ctx.fillRect(cellX + 67, browY, 6, 1);
-      // Subtle lower-jaw angular shadow
-      ctx.fillStyle = skinTone === 'deep' ? 'rgba(34, 18, 12, 0.26)' : 'rgba(84, 48, 34, 0.20)';
-      ctx.fillRect(cellX + 53, Math.round(cellY + headTopY + 27), 1, 2);
-      ctx.fillRect(cellX + 74, Math.round(cellY + headTopY + 27), 1, 2);
-    } else if (row === 1) {
-      // Facing west
-      ctx.fillRect(cellX + 52, browY, 6, 1);
-    } else if (row === 2) {
-      // Facing east
-      ctx.fillRect(cellX + 70, browY, 6, 1);
-    }
-  } else if (gender === 'female') {
-    // Delicate outer-corner eyelashes + soft natural cheek warmth
-    const lashY = Math.round(cellY + headTopY + 20);
-    const cheekY = Math.round(cellY + headTopY + 25);
-    const lashColor = 'rgba(36, 22, 20, 0.76)';
-    const blushColor =
-      skinTone === 'deep'
-        ? 'rgba(182, 82, 92, 0.24)'
-        : skinTone === 'olive'
-        ? 'rgba(216, 108, 112, 0.24)'
-        : 'rgba(228, 122, 128, 0.26)';
-
-    if (row === 0) {
-      // Delicate outer-corner lash wing on each eye
-      ctx.fillStyle = lashColor;
-      ctx.fillRect(cellX + 54, lashY, 2, 1);
-      ctx.fillRect(cellX + 53, lashY - 1, 1, 1);
-      ctx.fillRect(cellX + 72, lashY, 2, 1);
-      ctx.fillRect(cellX + 74, lashY - 1, 1, 1);
-      // Soft cheek warmth
-      ctx.fillStyle = blushColor;
-      ctx.fillRect(cellX + 53, cheekY, 3, 2);
-      ctx.fillRect(cellX + 72, cheekY, 3, 2);
-    } else if (row === 1) {
-      // Facing west: delicate outer lash at eye edge + soft cheek blush
-      ctx.fillStyle = lashColor;
-      ctx.fillRect(cellX + 57, lashY, 2, 1);
-      ctx.fillRect(cellX + 58, lashY - 1, 1, 1);
-      ctx.fillStyle = blushColor;
-      ctx.fillRect(cellX + 56, cheekY, 3, 2);
-    } else if (row === 2) {
-      // Facing east: mirrored outer lash + soft cheek blush
-      ctx.fillStyle = lashColor;
-      ctx.fillRect(cellX + 69, lashY, 2, 1);
-      ctx.fillRect(cellX + 69, lashY - 1, 1, 1);
-      ctx.fillStyle = blushColor;
-      ctx.fillRect(cellX + 69, cheekY, 3, 2);
-    }
-  }
-  ctx.restore();
-}
-
 function isHighCollarOrCloakKey(key: AssetKey): boolean {
   return (
     key === 'pdOutfitNeutralTravelerCloak' ||
@@ -2009,12 +2115,23 @@ export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasE
   const skinTone = appearance.skinTone ?? 'warm';
   const activeOutfitKey: AssetKey = usedFallbackOutfit ? outfitSpec.fallbackKey : outfitSpec.primaryKey;
 
+  const bodySrc = bodyImg.currentSrc || bodyImg.src || '';
+  const resolvedAnchorGender: GenderId = bodySrc.includes('body_male_base')
+    ? 'male'
+    : bodySrc.includes('body_female_base')
+    ? 'female'
+    : bodySrc.includes('body_standard')
+    ? 'other'
+    : gender;
+
   const cacheKey = [
     gender,
+    resolvedAnchorGender,
     bodyType,
     skinTone,
     hairStyle,
     hairColor,
+    bodySrc,
     outfitSpec.id,
     usedFallbackOutfit ? 'fb' : 'pri',
     outfitImg ? outfitImg.currentSrc || outfitImg.src : 'no_outfit',
@@ -2038,7 +2155,7 @@ export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasE
   if (!ctx) return canvas;
   ctx.imageSmoothingEnabled = false;
 
-  const tintedBody = getTintedPaperDollBody(bodyImg, bodyType, skinTone);
+  const tintedBody = getTintedPaperDollBody(bodyImg, resolvedAnchorGender, skinTone);
   const bodyBoxes = measureSheetCellBoxes(bodyImg);
 
   const activeTint = usedFallbackOutfit ? outfitSpec.fallbackTintRgb : outfitSpec.tintRgb;
@@ -2052,23 +2169,35 @@ export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasE
     : null;
   const outfitBoxes = outfitImg ? measureSheetCellBoxes(outfitImg) : null;
 
-  const needsUnderlay = Boolean(tintedOutfit && needsOpenCuffSkinUnderlay(activeOutfitKey));
-  const includeShins = activeOutfitKey === 'pdOutfitDressCottage';
-  const skinUnderlay = needsUnderlay
-    ? getOutfitSafeSkinUnderlay(tintedBody, bodyType, skinTone, includeShins)
-    : null;
+  const rawBodyAnchors = PAPERDOLL_GENDER_BODY_ANCHORS[resolvedAnchorGender];
+  const highCollar = isHighCollarOrCloakKey(activeOutfitKey);
+  const isTravelerCloak = activeOutfitKey === 'pdOutfitNeutralTravelerCloak';
+  const openCuffOutfit = needsOpenCuffSkinUnderlay(activeOutfitKey);
+
+  // Base body supplies STRICTLY HEAD / FACE / NECK when wearing an outfit — NEVER draw base-body arms or torso behind/over outfits!
+  const outfitCuffs =
+    outfitImg && outfitBoxes && openCuffOutfit ? measureOutfitOpenCuffs(outfitImg, outfitBoxes) : null;
+  const headNeckCutout = getPaperDollHeadNeckCutout(
+    bodyImg,
+    tintedBody,
+    resolvedAnchorGender,
+    skinTone,
+    rawBodyAnchors
+  );
+
+  // Resolve continuous neck & discreet cuff-hand skin colors matched to the active skin tone
+  const skinRgb: Rgb = SKIN_TARGETS[skinTone] ?? { r: 224, g: 168, b: 128 };
+  const neckMidColor = `rgb(${clampByte(skinRgb.r * 0.94)}, ${clampByte(skinRgb.g * 0.92)}, ${clampByte(skinRgb.b * 0.91)})`;
+  const neckShadowColor = `rgb(${clampByte(skinRgb.r * 0.78)}, ${clampByte(skinRgb.g * 0.74)}, ${clampByte(skinRgb.b * 0.73)})`;
 
   const tintedHair = hairImg ? getTintedPaperDollHair(hairImg, hairStyle, hairColor) : null;
   const hairBoxes = hairImg ? measureSheetCellBoxes(hairImg) : null;
 
   const hatBoxes = headgearImg ? measureSheetCellBoxes(headgearImg) : null;
 
-  const rawBodyAnchors = PAPERDOLL_BODY_ANCHORS[bodyType];
-  const highCollar = isHighCollarOrCloakKey(activeOutfitKey);
-
-  // Subtle gender silhouette factor (never duplicates silhouettes; gently tapers Female vs straight Male)
+  // Subtle torso/shoulder silhouette nuance per gender (strictly torso/outfit width, never head!)
   const genderWidthFactor =
-    gender === 'male' ? 1.03 : gender === 'female' ? 0.94 : 1.0;
+    gender === 'male' ? 1.03 : gender === 'female' ? 0.95 : 1.0;
 
   for (let row = 0; row < 4; row++) {
     const rawAnchor = rawBodyAnchors[row];
@@ -2111,17 +2240,16 @@ export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasE
         botY: UNIFIED_PD_BOT_Y,
       };
 
-      // 1. LOWER BODY / UNDERLAY PASS (normalized to unified neck -> feet baseline)
+      // 1. NECK BRIDGE ONLY (or bare-body fallback when no outfit is equipped)
       const srcTorsoY = Math.max(0, Math.round(rawAnchor.neckY + rawBobDelta));
       const srcTorsoH = Math.max(16, rawAnchor.botY - srcTorsoY + 1);
       const dstTorsoY = dyCell + unifiedAnchor.neckY;
       const dstTorsoH = Math.max(16, unifiedAnchor.botY - unifiedAnchor.neckY + 1);
+      const torsoScaleX =
+        (bodyType === 'slim' ? 0.87 : bodyType === 'sturdy' ? 1.07 : 0.97) * genderWidthFactor;
 
       if (!tintedOutfit) {
-        // Bare body fallback (no outfit): draw full lower body normalized to UNIFIED_PD_BOT_Y
-        const bodyTorsoScaleX =
-          (bodyType === 'slim' ? 0.9 : bodyType === 'sturdy' ? 1.05 : 1.0) * genderWidthFactor;
-        const dstTorsoW = Math.round(cellW * bodyTorsoScaleX);
+        const dstTorsoW = Math.round(cellW * torsoScaleX);
         ctx.drawImage(
           tintedBody,
           col * cellW,
@@ -2134,49 +2262,21 @@ export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasE
           dstTorsoH
         );
       } else {
-        // Wearing an outfit:
-        // (a) Draw ONLY a narrow skin neck bridge centered inside the collar opening (zero shoulder leak!)
-        const neckSrcW = 12;
-        const neckSrcX = Math.round(rawAnchor.headCx - neckSrcW / 2);
-        const neckSrcY = Math.max(0, Math.round(rawAnchor.neckY + rawBobDelta) - 1);
-        const neckSrcH = 6;
-        ctx.drawImage(
-          tintedBody,
-          col * cellW + neckSrcX,
-          row * cellH + neckSrcY,
-          neckSrcW,
-          neckSrcH,
-          dxCell + UNIFIED_PD_CX - 6,
-          dyCell + unifiedAnchor.neckY - 1,
-          12,
-          8
-        );
-
-        // (b) For open-cuff / short-sleeve / skirt outfits ONLY, draw stripped skin wrists/hands (zero grey shoulders!)
-        if (skinUnderlay) {
-          const underlayScaleX =
-            (bodyType === 'slim' ? 0.88 : bodyType === 'sturdy' ? 1.04 : 0.97) * genderWidthFactor;
-          const dstUnderW = Math.round(cellW * underlayScaleX);
-          ctx.drawImage(
-            skinUnderlay,
-            col * cellW,
-            row * cellH + srcTorsoY,
-            cellW,
-            srcTorsoH,
-            Math.round(dxCell + UNIFIED_PD_CX - dstUnderW / 2),
-            dstTorsoY,
-            dstUnderW,
-            dstTorsoH
-          );
-        }
+        // Narrow skin-toned neck column strictly behind the collar/V-neck opening (ZERO arms or torso from base body!)
+        const neckFillW = isSide ? 8 : 10;
+        const neckFillX = Math.round(dxCell + UNIFIED_PD_CX - neckFillW / 2);
+        const neckFillY = dyCell + unifiedAnchor.neckY - 3;
+        ctx.fillStyle = neckShadowColor;
+        ctx.fillRect(neckFillX, neckFillY, neckFillW, 5);
+        ctx.fillStyle = neckMidColor;
+        ctx.fillRect(neckFillX, neckFillY + 4, neckFillW, 6);
       }
 
-      // 2. OUTFIT LAYER (offset downward +5..+6px vs legacy neckY-2 so collars/scarves sit snugly below chin, boots flush at UNIFIED_PD_BOT_Y)
+      // 2. OUTFIT LAYER (seated snugly up against the chin/neck seam — zero floating head gap!)
+      // Traveler's Cloak rises -3px so the green scarf hugs the chin cleanly; other high-collars -2px; open collars -1px.
       if (tintedOutfit && outfitBoxes && refOutfitBox && refOutfitBox.h > 0) {
         const oBox = outfitBoxes[idx];
-        // Calibrated downward collar offset in 128x128 space:
-        // Snug under chin/neck with head/chin re-drawn cleanly on top in Layer 3
-        const collarOffsetFromNeck = highCollar ? (row === 3 ? 1 : 2) : 1;
+        const collarOffsetFromNeck = isTravelerCloak ? -3 : highCollar ? -2 : -1;
         const outfitTopY = unifiedAnchor.neckY + collarOffsetFromNeck;
         const outfitBotY = unifiedAnchor.botY;
         const targetH = Math.max(48, outfitBotY - outfitTopY + 1);
@@ -2212,25 +2312,43 @@ export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasE
           Math.round(drawW),
           Math.round(drawH)
         );
+
+        // 2B. DISCREET CUFF HANDS STRICTLY INSIDE OPEN SLEEVE CUFFS (never on cloaks/gloves!)
+        // For ungloved open-cuff outfits (Base Tunic, Overalls, Cottage Dress, Tunic Vest, Apron),
+        // plug the dark hollow cuff opening on South/North with a tiny 5x5 rounded pixel hand in SKIN_TARGETS color.
+        if (openCuffOutfit && outfitCuffs && !isSide) {
+          const cuff = outfitCuffs[idx];
+          const mapX = (sx: number) => drawX + ((sx - oBox.minX) / Math.max(1, oBox.w)) * drawW;
+          const mapY = (sy: number) => drawY + ((sy - oBox.minY) / Math.max(1, oBox.h)) * drawH;
+          if (cuff.left) {
+            drawDiscreetCuffHand(ctx, mapX(cuff.left.x), mapY(cuff.left.y) + 1, skinRgb);
+          }
+          if (cuff.right) {
+            drawDiscreetCuffHand(ctx, mapX(cuff.right.x), mapY(cuff.right.y) + 1, skinRgb);
+          }
+        }
       }
 
-      // 3. NORMALIZED HEAD / FACE RE-DRAW ON TOP OF OUTFIT
-      // Guarantees identical head size/height across Slim, Standard, and Sturdy AND keeps chin/mouth 100% above collars!
+      // 3. NORMALIZED HEAD / FACE / CHIN RE-DRAW DIRECTLY OVER COLLAR OPENING
+      // Zero conflicting vertical offset: chin sits snugly onto the collar/scarf with identical scale across all builds!
       const headPad = 2;
       const srcHeadX = Math.max(0, Math.round(rawAnchor.headCx - rawAnchor.headW / 2) - headPad);
       const srcHeadW = Math.min(cellW - srcHeadX, rawAnchor.headW + headPad * 2);
       const srcHeadY = Math.max(0, Math.round(rawAnchor.headTopY + rawBobDelta));
-      // Stop strictly at the narrow neck line (never grabbing grey shirt/shoulder rows below neckY!)
-      const srcHeadEndY = Math.min(cellH, Math.round(rawAnchor.neckY + rawBobDelta) + (isSide ? 1 : 0));
+      // For scarf/high-collar outfits, stop right at chin/neck base (neckExtraSrc = 0) so scarf wraps right under chin;
+      // for open-collar outfits, extend skin-only neck +2px seamlessly into the collar opening.
+      const neckExtraSrc = !tintedOutfit ? 2 : highCollar ? 0 : 2;
+      const srcBaseHeadH = Math.max(20, Math.round(rawAnchor.neckY + rawBobDelta) - srcHeadY);
+      const srcHeadEndY = Math.min(cellH, srcHeadY + srcBaseHeadH + neckExtraSrc);
       const srcHeadH = Math.max(20, srcHeadEndY - srcHeadY);
 
       const dstHeadW = unifiedHeadW + headPad * 2;
-      const dstHeadH = UNIFIED_PD_HEAD_H;
+      const dstHeadH = Math.round((srcHeadH / srcBaseHeadH) * UNIFIED_PD_HEAD_H);
       const dstHeadX = Math.round(dxCell + UNIFIED_PD_CX - dstHeadW / 2);
       const dstHeadY = Math.round(dyCell + unifiedAnchor.headTopY);
 
       ctx.drawImage(
-        tintedBody,
+        headNeckCutout,
         col * cellW + srcHeadX,
         row * cellH + srcHeadY,
         srcHeadW,
@@ -2241,47 +2359,32 @@ export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasE
         dstHeadH
       );
 
-      // 4. SUBTLE GENDER FACIAL DIFFERENTIATION (Male / Female / Other; crisp pixel-art on normalized head)
-      drawGenderFacialAccents(
-        ctx,
-        dxCell,
-        dyCell,
-        unifiedAnchor.headTopY,
-        gender,
-        row,
-        skinTone,
-        hairColor
-      );
-
-      // 5. HAIR LAYER (anchored to unified head crown & center, identical across all 3 body builds)
+      // 4. HAIR LAYER (using explicit HAIR_FIT_OFFSETS per hairstyle & dirRow 0..3)
       if (tintedHair && hairBoxes && refHairBox && refHairBox.w > 0) {
         const hBox = hairBoxes[idx];
-        let widthMult = 1.22;
-        let topOverhang = 5;
-        let sideShiftX = 0;
+        const fit = HAIR_FIT_OFFSETS[hairStyle][row];
+        let baseWidthMult = 1.22;
+        let baseTopOverhang = 5;
 
         if (hairStyle === 'short') {
-          widthMult = isSide ? 1.18 : 1.22;
-          topOverhang = 5;
+          baseWidthMult = isSide ? 1.18 : 1.22;
+          baseTopOverhang = 5;
         } else if (hairStyle === 'long') {
-          widthMult = isSide ? 1.24 : 1.28;
-          topOverhang = 6;
+          baseWidthMult = isSide ? 1.24 : 1.28;
+          baseTopOverhang = 6;
         } else if (hairStyle === 'bob') {
-          widthMult = isSide ? 1.3 : 1.34;
-          topOverhang = 8;
+          baseWidthMult = isSide ? 1.3 : 1.34;
+          baseTopOverhang = 8;
         } else if (hairStyle === 'ponytail') {
-          widthMult = isSide ? 1.52 : 1.28;
-          topOverhang = 5;
-          // Shift side ponytail slightly backward so bangs stay centered on brow & tail trails behind
-          if (row === 1) sideShiftX = 5; // facing west -> ponytail trails east (+)
-          else if (row === 2) sideShiftX = -5; // facing east -> ponytail trails west (-)
+          baseWidthMult = isSide ? 1.52 : 1.28;
+          baseTopOverhang = 5;
         }
 
-        const scale = (unifiedAnchor.headW * widthMult) / refHairBox.w;
-        const drawW = hBox.w * scale;
-        const drawH = hBox.h * scale;
-        const drawX = dxCell + unifiedAnchor.headCx + sideShiftX - drawW / 2;
-        const drawY = dyCell + unifiedAnchor.headTopY - topOverhang;
+        const baseScale = (unifiedAnchor.headW * baseWidthMult) / refHairBox.w;
+        const drawW = hBox.w * baseScale * fit.scaleX;
+        const drawH = hBox.h * baseScale * fit.scaleY;
+        const drawX = dxCell + unifiedAnchor.headCx + fit.offsetX - drawW / 2;
+        const drawY = dyCell + unifiedAnchor.headTopY - baseTopOverhang + fit.offsetY;
 
         ctx.drawImage(
           tintedHair,
@@ -2362,7 +2465,8 @@ export function getPaperDollSheetFromAssets(
   const resolveImg = (key: AssetKey): HTMLImageElement | null =>
     options?.assets ? options.assets.getImage(key) : getLoadedAssetImage(key);
 
-  const bodyImg = resolveImg(getPaperDollBodyKey(appearance.bodyType));
+  const bodyImg =
+    resolveImg(getPaperDollBodyKey(appearance.gender)) ?? resolveImg('pdBodyStandard');
   if (!bodyImg) return null;
 
   const outfitSpec = resolvePaperDollOutfitSpec(

@@ -108,11 +108,11 @@ export function CharacterCreatorModal({
   const [selectedDirIdx, setSelectedDirIdx] = useState(0);
   const [autoRotate, setAutoRotate] = useState(true);
 
-  const activeBodyKey = getPaperDollBodyKey(appearance.bodyType);
+  const activeBodyKey = getPaperDollBodyKey(appearance.gender);
   const activeHairKey = getPaperDollHairKey(appearance.hairStyle);
   const activeOutfitSpec = resolvePaperDollOutfitSpec(appearance, null, null);
 
-  // Preload modular Paper-Doll layers (3 real bodies, 4 hairstyles, starter & unisex outfits)
+  // Preload modular Paper-Doll layers (distinct Male / Female / Other base bodies, 4 hairstyles, starter & unisex outfits)
   useEffect(() => {
     let mounted = true;
     const ensureKey = (key: AssetKey) => {
@@ -135,9 +135,9 @@ export function CharacterCreatorModal({
     };
 
     const keysToWarm: AssetKey[] = [
-      'pdBodySlim',
+      'pdBodyMaleBase',
+      'pdBodyFemaleBase',
       'pdBodyStandard',
-      'pdBodySturdy',
       'pdHairShort',
       'pdHairLong',
       'pdHairPonytail',
@@ -168,7 +168,7 @@ export function CharacterCreatorModal({
     const getLayer = (key: AssetKey): HTMLImageElement | null =>
       layerCacheRef.current[key] ?? getLoadedAssetImage(key) ?? null;
 
-    const bodyImg = getLayer(activeBodyKey);
+    const bodyImg = getLayer(activeBodyKey) ?? getLayer('pdBodyStandard');
     const primaryOutfitImg = getLayer(activeOutfitSpec.primaryKey);
     const usedFallbackOutfit = !primaryOutfitImg;
     const outfitImg = primaryOutfitImg ?? getLayer(activeOutfitSpec.fallbackKey);

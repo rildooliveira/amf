@@ -2531,7 +2531,9 @@ export const ASSET_MANIFEST = {
   interiorBoticaNv3: { path: '/assets/interiors/interior_botica_nv3.jpg', category: 'interiors' },
 
   // ===== Modular Paper-Doll Protagonist Architecture (512x512 4x4 sheets & 128x128 icons) =====
-  // Base bodies (bald, tintable skin tone)
+  // Base bodies (bald, tintable skin tone; distinct Male / Female / Neutral bases)
+  pdBodyMaleBase: { path: '/assets/sprites/paperdoll/bodies/body_male_base_walk_sheet.png', category: 'sprites' },
+  pdBodyFemaleBase: { path: '/assets/sprites/paperdoll/bodies/body_female_base_walk_sheet.png', category: 'sprites' },
   pdBodySlim: { path: '/assets/sprites/paperdoll/bodies/body_slim_walk_sheet.png', category: 'sprites' },
   pdBodyStandard: { path: '/assets/sprites/paperdoll/bodies/body_standard_walk_sheet.png', category: 'sprites' },
   pdBodySturdy: { path: '/assets/sprites/paperdoll/bodies/body_sturdy_walk_sheet.png', category: 'sprites' },
