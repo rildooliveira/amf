@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "sheetSize": [
+    512,
+    512
+  ],
+  "grid": [
+    4,
+    4
+  ],
+  "cellSize": [
+    128,
+    128
+  ],
+  "rowDirections": {
+    "0": "south",
+    "1": "west",
+    "2": "east",
+    "3": "north"
+  },
+  "layerOrder": [
+    "body",
+    "outfit",
+    "hair",
+    "headgear",
+    "tool"
+  ],
+  "notes": {
+    "skinTint": "Apply SKIN_TARGETS to body layer only (protects dark outlines and eyes).",
+    "outfitTint": "Apply OUTFIT_TINTS / ARMOR_TINTS to neutral light-gray tunic pixels in outfit layer only.",
+    "hairTint": "Hair sheets are pure neutral silver-white grayscale; multiply/remap luminance with HairColorId palette (ebony, chestnut, auburn, golden, silver).",
+    "headgearAnchor": "Centered horizontally on head anchor; follows walk bob offset per frame."
+  },
+  "assets": {
+    "bodies": {
+      "slim": "public/assets/sprites/paperdoll/bodies/body_slim_walk_sheet.png",
+      "standard": "public/assets/sprites/paperdoll/bodies/body_standard_walk_sheet.png",
+      "sturdy": "public/assets/sprites/paperdoll/bodies/body_sturdy_walk_sheet.png"
+    },
+    "hair": {
+      "short": "public/assets/sprites/paperdoll/hair/hair_short_sheet.png",
+      "long": "public/assets/sprites/paperdoll/hair/hair_long_sheet.png",
+      "ponytail": "public/assets/sprites/paperdoll/hair/hair_ponytail_sheet.png",
+      "bob": "public/assets/sprites/paperdoll/hair/hair_bob_sheet.png"
+    },
+    "outfits": {
+      "tunic_base": "public/assets/sprites/paperdoll/outfits/outfit_tunic_base_sheet.png"
+    },
+    "headgear": {
+      "straw_hat": "public/assets/sprites/paperdoll/headgear/hat_straw_sheet.png",
+      "iron_helm": "public/assets/sprites/paperdoll/headgear/hat_iron_helm_sheet.png"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "outfit_blacksmith_apron",
+      "slot": "outfit",
+      "source": "loja_ferreiro",
+      "path": "public/assets/sprites/paperdoll/outfits/outfit_blacksmith_apron_sheet.png"
+    },
+    {
+      "id": "outfit_merchant_vest",
+      "slot": "outfit",
+      "source": "loja_geral",
+      "path": "public/assets/sprites/paperdoll/outfits/outfit_merchant_vest_sheet.png"
+    },
+    {
+      "id": "outfit_alchemist_robe",
+      "slot": "outfit",
+      "source": "loja_alquimia",
+      "path": "public/assets/sprites/paperdoll/outfits/outfit_alchemist_robe_sheet.png"
+    },
+    {
+      "id": "outfit_druid_tunic",
+      "slot": "outfit",
+      "source": "conquista_botanica",
+      "path": "public/assets/sprites/paperdoll/outfits/outfit_druid_tunic_sheet.png"
+    },
+    {
+      "id": "outfit_pirate_coat",
+      "slot": "outfit",
+      "source": "loja_porto",
+      "path": "public/assets/sprites/paperdoll/outfits/outfit_pirate_coat_sheet.png"
+    },
+    {
+      "id": "outfit_dress_cottage",
+      "slot": "outfit",
+      "source": "loja_atelie",
+      "path": "public/assets/sprites/paperdoll/outfits/outfit_dress_cottage_sheet.png"
+    }
+  ]
+}
