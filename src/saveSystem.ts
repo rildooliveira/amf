@@ -154,6 +154,11 @@ export interface SaveGameData {
     attributes: Record<AttributeId, number>;
     skills: SavedSkillState[];
     workoutsToday: number;
+    extraWorkoutsToday?: number;
+    strengthXp?: number;
+    enduranceProgress?: number;
+    hasLiftingBelt?: boolean;
+    proteinShakeBuffActive?: boolean;
     churchCharityDoneToday: boolean;
     churchStudyDoneToday: boolean;
     mariaTaskDoneToday: boolean;
@@ -212,8 +217,6 @@ export interface SaveGameData {
     /** Irmão Valdir progression (4-heart Mystic Card secret + pamphlets accepted) */
     valdirFourHeartUnlocked?: boolean;
     valdirPamphletsAccepted?: number;
-    /** Samira one-time romance confession revealed state */
-    samiraSecretRevealed?: boolean;
   };
   equipment?: EquipmentLoadout;
   settings?: {

@@ -64,6 +64,10 @@ export const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   forage_pinecone: 'itemPinha',
   tonic_energy_clinic: 'uiElixirMist',
   elixir_vigor_clinic: 'uiElixirMist',
+  gym_protein_shake: 'uiElixirMist',
+  gym_isotonic_water: 'uiElixirMist',
+  gym_lifting_belt: 'gearArmorPlate',
+  gym_extra_pass: 'relicSolAntigo',
   forage_swamp_mushroom: 'natureCogumeloPantano',
   phosphor_mushroom: 'natureCogumeloPantano',
   potion_swamp_vigor: 'uiElixirMist',
@@ -132,23 +136,6 @@ export const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   engagement_amulet: 'accAmuletoEsmeralda',
   seed_tree_common: 'itemSementeArvoreHd',
   seed_tree_fruit: 'itemSeedTreeFruit',
-  // Paper-Doll Modular Gear (Headgear, Boots, Gloves & Weapons)
-  hat_straw: 'accChapeuPalha',
-  hat_iron_helm: 'gearHelmetIron',
-  hat_witch: 'accChapeuBruxo',
-  hat_crown: 'pdHatCrown',
-  boots_leather: 'pdIconBootsLeather',
-  boots_ranger: 'pdIconBootsRanger',
-  boots_steel: 'pdIconBootsSteel',
-  boots_mystic: 'pdIconBootsMystic',
-  gloves_leather: 'pdIconGlovesLeather',
-  gloves_archer: 'pdIconGlovesArcher',
-  gloves_iron: 'pdIconGlovesIron',
-  gloves_noble: 'pdIconGlovesNoble',
-  weapon_oak_bow: 'pdIconWeaponOakBow',
-  weapon_mystic_staff: 'pdIconWeaponMysticStaff',
-  weapon_runic_sword: 'pdIconWeaponRunicSword',
-  weapon_obsidian_axe: 'pdIconWeaponObsidianAxe',
 };
 
 function wrapPixelSvg(inner: string): string {
@@ -680,153 +667,6 @@ export const ITEM_PIXEL_ART_SVG_MAP: Partial<Record<ItemId, string>> = {
     <rect x="10" y="7" width="3" height="3" fill="#FEF08A"/>
     <rect x="11" y="8" width="1" height="1" fill="#F59E0B"/>
   `),
-  // ===== Paper-Doll Modular Gear Crisp 16x16 Pixel-Art Fallbacks =====
-  hat_crown: wrapPixelSvg(`
-    <rect x="2" y="10" width="12" height="4" fill="#3B250C"/>
-    <rect x="2" y="5" width="3" height="6" fill="#3B250C"/>
-    <rect x="6" y="3" width="4" height="8" fill="#3B250C"/>
-    <rect x="11" y="5" width="3" height="6" fill="#3B250C"/>
-    <rect x="3" y="6" width="2" height="5" fill="#F2C94C"/>
-    <rect x="7" y="4" width="2" height="7" fill="#FFF0A8"/>
-    <rect x="11" y="6" width="2" height="5" fill="#F2C94C"/>
-    <rect x="3" y="10" width="10" height="3" fill="#D9A83B"/>
-    <rect x="4" y="10" width="8" height="2" fill="#F2C94C"/>
-    <rect x="7" y="10" width="2" height="2" fill="#3FE0A0"/>
-    <rect x="4" y="10" width="1" height="1" fill="#C94245"/>
-    <rect x="11" y="10" width="1" height="1" fill="#C94245"/>
-  `),
-  boots_leather: wrapPixelSvg(`
-    <rect x="3" y="3" width="6" height="9" fill="#26170E"/>
-    <rect x="3" y="10" width="10" height="4" fill="#26170E"/>
-    <rect x="4" y="4" width="4" height="7" fill="#7D4E2D"/>
-    <rect x="5" y="4" width="2" height="6" fill="#A3693E"/>
-    <rect x="4" y="11" width="8" height="2" fill="#633D22"/>
-    <rect x="8" y="10" width="3" height="2" fill="#8C5934"/>
-    <rect x="4" y="5" width="4" height="1" fill="#D9B45B"/>
-  `),
-  boots_ranger: wrapPixelSvg(`
-    <rect x="3" y="2" width="6" height="10" fill="#18241C"/>
-    <rect x="3" y="10" width="10" height="4" fill="#18241C"/>
-    <rect x="4" y="3" width="4" height="8" fill="#2E593F"/>
-    <rect x="5" y="4" width="2" height="6" fill="#467D5B"/>
-    <rect x="4" y="11" width="8" height="2" fill="#5C3B24"/>
-    <rect x="8" y="10" width="3" height="2" fill="#7A4F30"/>
-    <rect x="4" y="4" width="4" height="1" fill="#D9B45B"/>
-    <rect x="4" y="8" width="4" height="1" fill="#D9B45B"/>
-  `),
-  boots_steel: wrapPixelSvg(`
-    <rect x="3" y="2" width="6" height="10" fill="#1C222B"/>
-    <rect x="3" y="10" width="10" height="4" fill="#1C222B"/>
-    <rect x="4" y="3" width="4" height="8" fill="#7B8799"/>
-    <rect x="5" y="3" width="2" height="7" fill="#C9D4E3"/>
-    <rect x="4" y="11" width="8" height="2" fill="#4E5869"/>
-    <rect x="8" y="10" width="3" height="2" fill="#9AA7B8"/>
-    <rect x="4" y="6" width="4" height="1" fill="#3FE0A0"/>
-  `),
-  boots_mystic: wrapPixelSvg(`
-    <rect x="3" y="2" width="6" height="10" fill="#1A152B"/>
-    <rect x="3" y="10" width="10" height="4" fill="#1A152B"/>
-    <rect x="4" y="3" width="4" height="8" fill="#4C2E7A"/>
-    <rect x="5" y="3" width="2" height="7" fill="#7A4FC2"/>
-    <rect x="4" y="11" width="8" height="2" fill="#2E1D4D"/>
-    <rect x="8" y="10" width="3" height="2" fill="#5D3A99"/>
-    <rect x="4" y="4" width="4" height="1" fill="#3FE0A0"/>
-    <rect x="9" y="11" width="2" height="1" fill="#A6FFE0"/>
-  `),
-  gloves_leather: wrapPixelSvg(`
-    <rect x="3" y="3" width="10" height="10" fill="#26170E"/>
-    <rect x="2" y="7" width="3" height="4" fill="#26170E"/>
-    <rect x="4" y="4" width="2" height="4" fill="#9E653B"/>
-    <rect x="7" y="4" width="2" height="4" fill="#A86E42"/>
-    <rect x="10" y="4" width="2" height="4" fill="#8C5934"/>
-    <rect x="4" y="8" width="8" height="4" fill="#75492A"/>
-    <rect x="3" y="8" width="2" height="2" fill="#9E653B"/>
-    <rect x="4" y="11" width="8" height="1" fill="#D9B45B"/>
-  `),
-  gloves_archer: wrapPixelSvg(`
-    <rect x="3" y="3" width="10" height="10" fill="#18241C"/>
-    <rect x="2" y="7" width="3" height="4" fill="#18241C"/>
-    <rect x="4" y="4" width="2" height="4" fill="#8C5934"/>
-    <rect x="7" y="4" width="2" height="4" fill="#9E653B"/>
-    <rect x="10" y="4" width="2" height="4" fill="#75492A"/>
-    <rect x="4" y="8" width="8" height="4" fill="#2E593F"/>
-    <rect x="3" y="8" width="2" height="2" fill="#467D5B"/>
-    <rect x="5" y="10" width="6" height="2" fill="#D9B45B"/>
-  `),
-  gloves_iron: wrapPixelSvg(`
-    <rect x="3" y="3" width="10" height="10" fill="#1C222B"/>
-    <rect x="2" y="7" width="3" height="4" fill="#1C222B"/>
-    <rect x="4" y="4" width="2" height="4" fill="#9AA7B8"/>
-    <rect x="7" y="4" width="2" height="4" fill="#C9D4E3"/>
-    <rect x="10" y="4" width="2" height="4" fill="#7B8799"/>
-    <rect x="4" y="8" width="8" height="4" fill="#5D687A"/>
-    <rect x="3" y="8" width="2" height="2" fill="#9AA7B8"/>
-    <rect x="5" y="9" width="6" height="1" fill="#E6EEF7"/>
-    <rect x="4" y="11" width="8" height="1" fill="#3FE0A0"/>
-  `),
-  gloves_noble: wrapPixelSvg(`
-    <rect x="3" y="3" width="10" height="10" fill="#2B181E"/>
-    <rect x="2" y="7" width="3" height="4" fill="#2B181E"/>
-    <rect x="4" y="4" width="2" height="4" fill="#F5EFE2"/>
-    <rect x="7" y="4" width="2" height="4" fill="#FFFFFF"/>
-    <rect x="10" y="4" width="2" height="4" fill="#E3D6BE"/>
-    <rect x="4" y="8" width="8" height="4" fill="#8C2434"/>
-    <rect x="3" y="8" width="2" height="2" fill="#EFE4CE"/>
-    <rect x="4" y="10" width="8" height="2" fill="#F2C94C"/>
-  `),
-  weapon_oak_bow: wrapPixelSvg(`
-    <rect x="3" y="2" width="3" height="12" fill="#2B1B10"/>
-    <rect x="5" y="1" width="4" height="3" fill="#2B1B10"/>
-    <rect x="8" y="3" width="3" height="4" fill="#2B1B10"/>
-    <rect x="9" y="6" width="3" height="4" fill="#2B1B10"/>
-    <rect x="8" y="9" width="3" height="4" fill="#2B1B10"/>
-    <rect x="5" y="12" width="4" height="3" fill="#2B1B10"/>
-    <rect x="4" y="3" width="1" height="10" fill="#EFE4CE"/>
-    <rect x="6" y="2" width="2" height="2" fill="#9E653B"/>
-    <rect x="8" y="4" width="2" height="3" fill="#8C532B"/>
-    <rect x="9" y="6" width="2" height="4" fill="#6E401F"/>
-    <rect x="8" y="9" width="2" height="3" fill="#8C532B"/>
-    <rect x="6" y="12" width="2" height="2" fill="#9E653B"/>
-    <rect x="9" y="7" width="2" height="2" fill="#D9B45B"/>
-  `),
-  weapon_mystic_staff: wrapPixelSvg(`
-    <rect x="2" y="11" width="4" height="4" fill="#241610"/>
-    <rect x="5" y="8" width="4" height="4" fill="#241610"/>
-    <rect x="8" y="5" width="4" height="4" fill="#241610"/>
-    <rect x="9" y="1" width="6" height="6" fill="#182C2A"/>
-    <rect x="3" y="12" width="2" height="2" fill="#6E4427"/>
-    <rect x="6" y="9" width="2" height="2" fill="#8C5934"/>
-    <rect x="9" y="6" width="2" height="2" fill="#6E4427"/>
-    <rect x="10" y="2" width="4" height="4" fill="#D9B45B"/>
-    <rect x="11" y="2" width="3" height="3" fill="#3FE0A0"/>
-    <rect x="12" y="3" width="1" height="1" fill="#E6FFF5"/>
-  `),
-  weapon_runic_sword: wrapPixelSvg(`
-    <rect x="2" y="11" width="4" height="4" fill="#1A1E29"/>
-    <rect x="4" y="8" width="5" height="5" fill="#2B2014"/>
-    <rect x="6" y="5" width="5" height="5" fill="#1A2636"/>
-    <rect x="9" y="2" width="5" height="5" fill="#1A2636"/>
-    <rect x="11" y="1" width="4" height="4" fill="#1A2636"/>
-    <rect x="3" y="12" width="2" height="2" fill="#8C5934"/>
-    <rect x="5" y="9" width="3" height="3" fill="#F2C94C"/>
-    <rect x="7" y="6" width="3" height="3" fill="#A8C4E0"/>
-    <rect x="10" y="3" width="3" height="3" fill="#DCEEFF"/>
-    <rect x="12" y="2" width="2" height="2" fill="#FFFFFF"/>
-    <rect x="8" y="7" width="1" height="1" fill="#3FE0A0"/>
-    <rect x="10" y="5" width="1" height="1" fill="#3FE0A0"/>
-  `),
-  weapon_obsidian_axe: wrapPixelSvg(`
-    <rect x="2" y="11" width="4" height="4" fill="#1A1224"/>
-    <rect x="5" y="8" width="4" height="4" fill="#1A1224"/>
-    <rect x="7" y="2" width="8" height="8" fill="#140D1C"/>
-    <rect x="3" y="12" width="2" height="2" fill="#5C3B24"/>
-    <rect x="6" y="9" width="2" height="2" fill="#75492A"/>
-    <rect x="8" y="3" width="6" height="6" fill="#35204D"/>
-    <rect x="9" y="3" width="5" height="4" fill="#5D358A"/>
-    <rect x="11" y="2" width="3" height="5" fill="#B87AFF"/>
-    <rect x="13" y="3" width="1" height="3" fill="#F0DBFF"/>
-    <rect x="9" y="7" width="2" height="1" fill="#3FE0A0"/>
-  `),
 };
 
 const pixelSvgDataUrlCache = new Map<ItemId, string>();
@@ -876,17 +716,6 @@ export const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
   gear_solar_sword: 'gearSwordMist',
   seed_tree_common: 'itemSeedTreeCommon',
   seed_tree_fruit: 'uiSeeds',
-  hat_straw: 'accChapeuPalha',
-  hat_iron_helm: 'gearHelmetIron',
-  hat_witch: 'accChapeuBruxo',
-  boots_leather: 'gearBootsIron',
-  boots_ranger: 'gearBootsIron',
-  boots_steel: 'gearBootsIron',
-  boots_mystic: 'accBotasAladas',
-  weapon_oak_bow: 'weaponArcoBosque',
-  weapon_mystic_staff: 'gearCajadoBruma',
-  weapon_runic_sword: 'gearSwordMist',
-  weapon_obsidian_axe: 'toolMachadoObsidiana',
 };
 
 /**
@@ -953,17 +782,4 @@ export const WORLD_DROP_EXTRA_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
   machine_rustic_oven: 'machineFornalhaMinerios',
   machine_alchemy_bench: 'machineBarrilHidromel',
   machine_campfire: 'propFogueiraApagada',
-  hat_crown: 'gearHelmetIron',
-  boots_leather: 'gearBootsIron',
-  boots_ranger: 'gearBootsIron',
-  boots_steel: 'gearBootsIron',
-  boots_mystic: 'accBotasAladas',
-  gloves_leather: 'gearAnelIma',
-  gloves_archer: 'gearAnelIma',
-  gloves_iron: 'gearArmorPlate',
-  gloves_noble: 'accAmuletoEsmeralda',
-  weapon_oak_bow: 'weaponArcoBosque',
-  weapon_mystic_staff: 'gearCajadoBruma',
-  weapon_runic_sword: 'gearSwordMist',
-  weapon_obsidian_axe: 'toolMachadoObsidiana',
 };

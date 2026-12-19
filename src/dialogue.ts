@@ -2693,147 +2693,36 @@ export function buildWaterfallDateDialogue(partnerId: NpcId): Record<string, Dia
   };
 }
 
-export function buildSamiraBark(
-  barkCounter: number,
-  secretRevealed = false
-): Record<string, DialogueNode> {
-  const preConfessionLines: Array<Record<Language, string>> = [
+export function buildSamiraBark(barkCounter: number): Record<string, DialogueNode> {
+  const lines: Array<Record<Language, string>> = [
     {
       'pt-BR':
-        'Chegou quem faltava, meu bem! Bem-vindo(a) ao Brilho da Bruma! Senta nessa cadeira de veludo — um corte certo e um sorriso sincero mudam o dia inteiro de qualquer pessoa.',
-      en: 'Look who finally walked in, sweetheart! Welcome to Mist Glow! Have a seat in this velvet chair—the right haircut and an honest smile can turn a whole day around.',
+        'Chegou quem faltava, meu amorzinho! Bem-vindo(a) ao Brilho da Bruma! Senta numa dessas cadeiras de veludo que hoje a gente vai deixar esse visual estupendo — aqui ninguém sai sem brilhar!',
+      en: 'Look who finally walked in, my darling! Welcome to Mist Glow! Hop into one of these velvet chairs because today we are making your look stupendous — nobody leaves here without shining!',
     },
     {
       'pt-BR':
-        'Sabe o que eu mais amo nesse espelho, {name}? Ele não cobra ninguém de ser outra pessoa. Na cidade grande eu vivi anos tentando caber em moldes apertados... aqui em Cinzaverde, finalmente posso respirar.',
-      en: 'You know what I love most about this mirror, {name}? It never asks anyone to be someone else. Back in the big city I spent years trying to fit cramped molds... here in Cinzaverde, I can finally breathe.',
+        'Ai, {name}, é o maior babado esse teu talento na Fazenda Raiz-Funda! Mas escuta a Samira: uma hidratação com ervas do vale e um corte novo levantam a autoestima lá nas nuvens. Arrasa, meu bem!',
+      en: 'Oh, {name}, your talent over at Deep-Root Farm is the talk of the whole valley! Listen to Samira: an herbal valley treatment and a crisp new cut lift your confidence sky-high. Own it, sweetheart!',
     },
     {
       'pt-BR':
-        'Deixei a capital para trás levando só minhas tesouras, alguns frascos de essência e a coragem de recomeçar do zero. Cada vez que alguém sai daqui se reconhecendo no espelho, sei que fiz a escolha certa.',
-      en: 'I left the capital behind carrying only my shears, a few bottles of perfume, and the courage to start fresh. Every time someone walks out recognizing themselves in the mirror, I know I made the right choice.',
+        'Troquei o caos da capital pela brisa de Cinzaverde para abrir esse salão dos sonhos, meu amorzinho, e foi a decisão mais estupenda da minha vida! Quer testar uma cor nova ou fazer o Visual Renovado?',
+      en: 'I traded the chaos of the capital for the breeze of Cinzaverde to open my dream salon, darling, and it was the most stupendous choice of my life! Ready to try a new shade or a Fresh Look boost?',
     },
     {
       'pt-BR':
-        'Adoro ver o quanto você floresceu na Fazenda Raiz-Funda, {name}. Recomeçar com as próprias mãos — e com a própria voz — tem um brilho que nenhuma cidade grande consegue apagar.',
-      en: 'I love watching how much you have blossomed at Deep-Root Farm, {name}. Starting over with your own hands—and your own voice—carries a glow no big city could ever dim.',
+        'Olha essa postura, {name} — arrasa, meu bem! Quando quiser chegar chegando na Praça ou na Taberna, passa no meu espelho porque aqui ninguém sai sem brilhar!',
+      en: 'Look at that poise, {name} — work it, sweetheart! Anytime you want to make an entrance on the Square or at the Tavern, swing by my mirror because nobody leaves here without shining!',
     },
   ];
-
-  const postConfessionLines: Array<Record<Language, string>> = [
-    {
-      'pt-BR':
-        'Oi, meu amor... ♥ Desde aquela conversa nossa, até a luz que entra pela janela do salão parece mais macia. Obrigada por me olhar e enxergar exatamente quem eu sou, {name}.',
-      en: 'Hi, my love... ♥ Ever since our talk, even the sunlight streaming through the salon window feels softer. Thank you for looking at me and seeing exactly who I am, {name}.',
-    },
-    {
-      'pt-BR':
-        'Quando eu fechava o salão antes de te conhecer, às vezes ainda me pegava lembrando daquele espelho antigo da capital. Hoje, {name}, só lembro do quanto tive sorte de escolher esse caminho e encontrar você nele. ♥',
-      en: 'When I used to lock up the salon before meeting you, I sometimes still remembered that old mirror in the capital. Today, {name}, I only think about how lucky I am to have chosen this path and found you along it. ♥',
-    },
-    {
-      'pt-BR':
-        'Passa aqui mais tarde se sobrar um tempinho, {name}? Separei chá de flores silvestres e uma cadeira só para a gente conversar sem pressa — com você eu não preciso esconder nada. ♥',
-      en: 'Will you stop by later if you have a quiet moment, {name}? I set aside wildflower tea and a chair just for us to talk unhurriedly—with you, I never have to hide a single part of myself. ♥',
-    },
-    {
-      'pt-BR':
-        'Você fica lindo(a) até com poeira de terra da fazenda, sabia? Vem cá dar um abraço na Samira antes de voltar para a lida! ♥',
-      en: 'You look wonderful even with farm dust on your sleeves, you know? Come give Samira a hug before heading back to work! ♥',
-    },
-  ];
-
-  const pool = secretRevealed ? postConfessionLines : preConfessionLines;
-  const chosen = pool[barkCounter % pool.length];
+  const chosen = lines[barkCounter % lines.length];
   return {
     bark: {
       id: 'bark',
       speakerId: 'samira',
       expression: 'happy',
       text: chosen,
-      nextNodeId: null,
-    },
-  };
-}
-
-/**
- * One-time intimate bilingual romance confession for Samira.
- * Strictly gated behind active romance (love unlocked + >= 30% Romance Bar).
- */
-export function buildSamiraConfessionDialogue(): Record<string, DialogueNode> {
-  return {
-    confess_1: {
-      id: 'confess_1',
-      speakerId: 'samira',
-      expression: 'neutral',
-      text: {
-        'pt-BR':
-          '{name}... espera um pouquinho antes de ir. Fechei a plaquinha da porta por alguns minutos porque tem algo muito meu que eu nunca contei a ninguém aqui em Cinzaverde — mas o meu coração não me deixa guardar isso de você.',
-        en: '{name}... stay just a moment before you go. I flipped the door sign closed for a few minutes because there is something deeply personal I have never told anyone here in Cinzaverde—yet my heart will not let me keep it from you.',
-      },
-      nextNodeId: 'confess_2',
-    },
-    confess_2: {
-      id: 'confess_2',
-      speakerId: 'samira',
-      expression: 'neutral',
-      text: {
-        'pt-BR':
-          'Eu sempre brinco que fugi da capital só pelo barulho do trânsito... mas a verdade é mais fundo do que isso. Lá atrás, eu nasci num corpo e num nome que nunca me pertenceram. Passei anos encarando um espelho que não devolvia quem eu realmente era.',
-        en: 'I always joke that I left the capital just because of the traffic noise... yet the truth runs much deeper. Long ago, I was born into a name and a body that never felt like mine. I spent years staring into a mirror that refused to show who I really was.',
-      },
-      nextNodeId: 'confess_3',
-    },
-    confess_3: {
-      id: 'confess_3',
-      speakerId: 'samira',
-      expression: 'happy',
-      text: {
-        'pt-BR':
-          'Sou uma mulher trans, {name}. Escolhi o nome Samira com as minhas próprias mãos, juntei cada centavo que tinha e vim para Cinzaverde para viver em paz, sem ter que provar o meu direito de existir todos os dias. Quando te conheci e senti esse carinho crescer entre nós... quis que você me conhecesse por inteiro, sem sombras.',
-        en: 'I am a trans woman, {name}. I chose the name Samira with my own hands, saved every coin I had, and came to Cinzaverde to live in peace—without having to defend my right to exist every single day. When I met you and felt this love growing between us... I wanted you to know all of me, with no shadows between us.',
-      },
-      choices: [
-        {
-          archetype: 'empathetic',
-          text: {
-            'pt-BR': 'Obrigado(a) por confiar em mim, Samira. Eu me apaixonei pela mulher incrível que você é — isso só me faz te admirar ainda mais. ♥',
-            en: 'Thank you for trusting me, Samira. I fell for the wonderful woman you are—knowing your journey only makes me admire and love you even more. ♥',
-          },
-          affinityDelta: { npcId: 'samira', amount: 45 },
-          nextNodeId: 'confess_reply_warm',
-        },
-        {
-          archetype: 'empathetic',
-          text: {
-            'pt-BR': 'Sua coragem de escolher quem você é me inspira, Samira. Aqui comigo você nunca vai precisar esconder nada. ♥',
-            en: 'Your courage to choose who you truly are inspires me, Samira. With me, you will never have to hide a single thing. ♥',
-          },
-          affinityDelta: { npcId: 'samira', amount: 45 },
-          nextNodeId: 'confess_reply_tender',
-        },
-      ],
-    },
-    confess_reply_warm: {
-      id: 'confess_reply_warm',
-      speakerId: 'samira',
-      expression: 'happy',
-      text: {
-        'pt-BR':
-          'Aiii, {name}... olha você me fazendo lacrimejar no meio do salão! ♥ Nunca me senti tão segura, tão leve e tão amada como agora. Obrigada por segurar a minha mão assim — prometo cuidar do seu coração com o mesmo carinho todos os dias.',
-        en: 'Oh, {name}... look at you making me tear up right in the middle of the salon! ♥ I have never felt so safe, so light, and so cherished as I do right now. Thank you for holding my hand like this—I promise to treasure your heart with that same warmth every single day.',
-      },
-      nextNodeId: null,
-    },
-    confess_reply_tender: {
-      id: 'confess_reply_tender',
-      speakerId: 'samira',
-      expression: 'happy',
-      text: {
-        'pt-BR':
-          'Você não faz ideia do peso que acabou de sair dos meus ombros, {name}... ♥ Durante tanto tempo achei que teria que escolher entre ser eu mesma e ser amada de verdade. Com você, eu finalmente tenho os dois.',
-        en: 'You have no idea what a weight just lifted from my shoulders, {name}... ♥ For so long I thought I had to choose between being myself and being truly loved. With you, I finally have both.',
-      },
       nextNodeId: null,
     },
   };
@@ -2899,10 +2788,27 @@ export function buildShadowMerchantBark(barkCounter: number): Record<string, Dia
   };
 }
 
+export type ClinicFaintReason = 'energy' | 'hp' | 'midnight';
+
 export function buildClinicFaintWakeDialogue(
   attendant: 'henrique' | 'joselia',
-  feePaid: number
+  feePaid: number,
+  reason: ClinicFaintReason = 'midnight',
+  energyPct = 60
 ): Record<string, DialogueNode> {
+  const causePt =
+    reason === 'hp'
+      ? 'Encontramos você ferido e desacordado após a batalha e trouxemos direto para um leito do Hospital de Cinzaverde.'
+      : reason === 'energy'
+      ? 'Você forçou o corpo até zerar toda a sua energia e desmaiou de exaustão! Trouxemos você correndo para um leito do Hospital de Cinzaverde.'
+      : 'Você ficou acordado até tarde demais e desmaiou de exaustão! Resgatamos você e trouxemos em segurança para um leito do Hospital de Cinzaverde.';
+  const causeEn =
+    reason === 'hp'
+      ? 'We found you injured and unconscious after combat and brought you straight to a bed here at Cinzaverde Hospital.'
+      : reason === 'energy'
+      ? 'You pushed yourself until your energy hit zero and collapsed from exhaustion! We hurried you straight to a bed here at Cinzaverde Hospital.'
+      : 'You stayed up way too late and collapsed from exhaustion! We rescued you and brought you safely to a bed here at Cinzaverde Hospital.';
+
   if (attendant === 'joselia') {
     return {
       wake_1: {
@@ -2910,9 +2816,8 @@ export function buildClinicFaintWakeDialogue(
         speakerId: 'joselia',
         expression: 'neutral',
         text: {
-          'pt-BR':
-            'Ufa, você finalmente acordou, {name}! Encontramos você desmaiado de cansaço quando o relógio bateu 00:00 e trouxemos correndo para a Clínica Médica.',
-          en: 'Phew, you are finally awake, {name}! We found you collapsed from exhaustion right when the clock struck 00:00 and hurried you to the Medical Clinic.',
+          'pt-BR': `Ufa, você finalmente acordou, {name}! ${causePt}`,
+          en: `Phew, you are finally awake, {name}! ${causeEn}`,
         },
         nextNodeId: 'wake_2',
       },
@@ -2923,12 +2828,12 @@ export function buildClinicFaintWakeDialogue(
         text: {
           'pt-BR':
             feePaid > 0
-              ? `Cuidamos do seu repouso até as 06:00 (60% de energia recuperada) e cobramos apenas a taxa médica simbólica de ${feePaid} ouros. Promete dormir na sua cama hoje à noite, {name}?`
-              : 'Cuidamos do seu repouso até as 06:00 (60% de energia recuperada) e hoje não cobramos nada pelo atendimento. Promete dormir na sua cama hoje à noite, {name}?',
+              ? `Cuidei do seu repouso até o amanhecer: sua Saúde está em 100% e sua Energia recuperou para ${energyPct}%. A taxa médica ficou em ${feePaid} ouros. Cuide melhor do seu ritmo hoje, {name}!`
+              : `Cuidei do seu repouso até o amanhecer: sua Saúde está em 100% e sua Energia recuperou para ${energyPct}%. Como você estava com pouco ouro, o atendimento hoje foi gratuito. Cuide melhor do seu ritmo, {name}!`,
           en:
             feePaid > 0
-              ? `We cared for you until 06:00 (60% energy restored) and charged a modest medical fee of ${feePaid} gold. Promise me you will sleep in your bed tonight, {name}?`
-              : 'We cared for you until 06:00 (60% energy restored) and waived the clinic fee today. Promise me you will sleep in your bed tonight, {name}?',
+              ? `I watched over your rest until dawn: your HP is back to 100% and your Energy is restored to ${energyPct}%. The medical care fee came to ${feePaid} gold. Please pace yourself better today, {name}!`
+              : `I watched over your rest until dawn: your HP is back to 100% and your Energy is restored to ${energyPct}%. Since your purse was light, today's care is completely free. Please pace yourself better, {name}!`,
         },
         nextNodeId: null,
       },
@@ -2941,9 +2846,8 @@ export function buildClinicFaintWakeDialogue(
       speakerId: 'henrique',
       expression: 'neutral',
       text: {
-        'pt-BR':
-          'Bom dia, {name}... que susto nos deu ontem à meia-noite! Você desmaiou de exaustão em pleno vale e trouxemos você para um dos leitos da Clínica.',
-        en: 'Good morning, {name}... you gave us quite a scare at midnight! You collapsed from exhaustion out in the valley, so we brought you to a bed here at the Clinic.',
+        'pt-BR': `Bom dia, {name}... ${causePt}`,
+        en: `Good morning, {name}... ${causeEn}`,
       },
       nextNodeId: 'wake_2',
     },
@@ -2954,12 +2858,12 @@ export function buildClinicFaintWakeDialogue(
       text: {
         'pt-BR':
           feePaid > 0
-            ? `Já são 06:00 e você recuperou 60% da sua energia. A taxa de atendimento médico ficou em ${feePaid} ouros. Descanse melhor esta noite e leve um Tônico se precisar!`
-            : 'Já são 06:00 e você recuperou 60% da sua energia. Hoje dispensamos a taxa médica para que possa se reerguer. Cuide bem da sua saúde!',
+            ? `Sua Saúde voltou para 100% e sua Energia está em ${energyPct}%. A taxa médica ficou em ${feePaid} ouros. Descanse melhor esta noite!`
+            : `Sua Saúde voltou para 100% e sua Energia está em ${energyPct}%. Hoje dispensamos a taxa médica para que possa se reerguer!`,
         en:
           feePaid > 0
-            ? `It is 06:00 now and you have recovered 60% of your energy. The medical care fee came to ${feePaid} gold. Get proper rest tonight and pick up a Tonic if needed!`
-            : 'It is 06:00 now and you have recovered 60% of your energy. We waived the medical fee today so you can get back on your feet. Please take care of your health!',
+            ? `Your HP is back to 100% and your Energy is at ${energyPct}%. The medical care fee came to ${feePaid} gold. Get proper rest tonight!`
+            : `Your HP is back to 100% and your Energy is at ${energyPct}%. We waived the medical fee today so you can recover!`,
       },
       nextNodeId: null,
     },
@@ -6983,15 +6887,8 @@ const EXPANDED_NPC_DAILY_POOLS: Partial<
     {
       expression: 'happy',
       text: {
-        'pt-BR': 'Bem-vindo(a), {name}! Um novo corte ou cuidado no Salão renova o carisma e abre portas em toda Cinzaverde — passe na cadeira quando quiser se sentir ainda mais você!',
-        en: 'Welcome, {name}! A fresh cut or style at the Salon lifts your charisma and opens doors across Cinzaverde—hop in the chair whenever you want to feel even more yourself!',
-      },
-    },
-    {
-      expression: 'happy',
-      text: {
-        'pt-BR': 'Sabe, {name}, eu costumava ter medo de espelhos lá na capital... mas aqui em Cinzaverde cada manhã parece um convite gentil para ser quem a gente escolheu ser.',
-        en: 'You know, {name}, I used to shy away from mirrors back in the capital... yet here in Cinzaverde every morning feels like a gentle invitation to be whoever you chose to become.',
+        'pt-BR': 'Bem-vindo(a), {name}! Um novo corte ou cuidado no Salão renova o carisma e abre portas em toda Cinzaverde — passe na cadeira quando quiser brilhar!',
+        en: 'Welcome, {name}! A fresh cut or style at the Salon lifts your charisma and opens doors across Cinzaverde—hop in the chair whenever you want to shine!',
       },
     },
     {

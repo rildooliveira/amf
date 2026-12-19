@@ -8,12 +8,10 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { ASSET_MANIFEST, getLoadedAssetImage, type AssetKey } from '../assetManager';
 import {
   BODY_TYPE_LABELS,
   BODY_TYPE_OPTIONS,
   BodyTypeId,
-  CREATOR_STARTER_OUTFIT_OPTIONS,
   CreatorRowId,
   GENDER_OPTIONS,
   GenderId,
@@ -38,10 +36,10 @@ import {
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
 import {
-  composePaperDollSheet,
-  getPaperDollBodyKey,
-  getPaperDollHairKey,
-  resolvePaperDollOutfitSpec,
+  getBodyScaleX,
+  getBodyScaleY,
+  getCompletePlayerSheetUrl,
+  getCustomizedPlayerSheet,
 } from '../playerCustomizer';
 import { ControlPromptBadge } from './ControlPrompts';
 
@@ -103,90 +101,60 @@ export function CharacterCreatorModal({
 }: CharacterCreatorModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const layerCacheRef = useRef<Partial<Record<AssetKey, HTMLImageElement>>>({});
+  const completeSheetCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const [sheetReadyTick, setSheetReadyTick] = useState(0);
   const [selectedDirIdx, setSelectedDirIdx] = useState(0);
   const [autoRotate, setAutoRotate] = useState(true);
 
-  const activeBodyKey = getPaperDollBodyKey(appearance.gender);
-  const activeHairKey = getPaperDollHairKey(appearance.hairStyle);
-  const activeOutfitSpec = resolvePaperDollOutfitSpec(appearance, null, null);
+  const activeSheetUrl = getCompletePlayerSheetUrl(appearance);
 
-  // Preload modular Paper-Doll layers (distinct Male / Female / Other base bodies, 4 hairstyles, starter & unisex outfits)
+  // Load the exact complete 4x4 protagonist spritesheet on demand & cache all viewed combinations
   useEffect(() => {
     let mounted = true;
-    const ensureKey = (key: AssetKey) => {
-      if (layerCacheRef.current[key]) return;
-      const alreadyLoaded = getLoadedAssetImage(key);
-      if (alreadyLoaded && alreadyLoaded.naturalWidth > 0) {
-        layerCacheRef.current[key] = alreadyLoaded;
-        setSheetReadyTick((n) => n + 1);
-        return;
-      }
-      const entry = ASSET_MANIFEST[key];
-      if (!entry) return;
+    const ensureLoaded = (url: string) => {
+      if (completeSheetCacheRef.current[url]) return;
       const img = new Image();
       img.onload = () => {
-        if (!mounted || img.naturalWidth <= 0) return;
-        layerCacheRef.current[key] = img;
+        if (!mounted) return;
+        completeSheetCacheRef.current[url] = img;
         setSheetReadyTick((n) => n + 1);
       };
-      img.src = entry.path;
+      img.src = url;
     };
 
-    const keysToWarm: AssetKey[] = [
-      'pdBodyMaleBase',
-      'pdBodyFemaleBase',
-      'pdBodyStandard',
-      'pdHairShort',
-      'pdHairLong',
-      'pdHairPonytail',
-      'pdHairBob',
-      'pdOutfitTunicBase',
-      'pdOutfitNeutralTunicVest',
-      'pdOutfitNeutralOveralls',
-      'pdOutfitNeutralTravelerCloak',
-      activeBodyKey,
-      activeHairKey,
-      activeOutfitSpec.primaryKey,
-      activeOutfitSpec.fallbackKey,
-    ];
-    for (const k of keysToWarm) ensureKey(k);
-
+    // Preload default starter sheet and active sheet immediately so the HD sprite appears cleanly
+    ensureLoaded('/assets/sprites/player/complete/player_m_curto_castanho.png');
+    ensureLoaded(activeSheetUrl);
+    // Warm the 5 hair colors for the currently chosen gender & length for instant clicks
+    for (const pal of HAIR_COLOR_PALETTES) {
+      ensureLoaded(
+        getCompletePlayerSheetUrl({
+          gender: appearance.gender,
+          hairStyle: appearance.hairStyle,
+          hairColor: pal.id,
+        })
+      );
+    }
     return () => {
       mounted = false;
     };
-  }, [activeBodyKey, activeHairKey, activeOutfitSpec.primaryKey, activeOutfitSpec.fallbackKey]);
+  }, [activeSheetUrl, appearance.gender, appearance.hairStyle]);
 
-  // Live 3x animated Paper-Doll preview matching Gameplay, Salon, and Ledger 1:1
+  // Live 3x animated pixel-art preview using ONE complete 512x512 4x4 spritesheet
   useEffect(() => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const getLayer = (key: AssetKey): HTMLImageElement | null =>
-      layerCacheRef.current[key] ?? getLoadedAssetImage(key) ?? null;
-
-    const bodyImg = getLayer(activeBodyKey) ?? getLayer('pdBodyStandard');
-    const primaryOutfitImg = getLayer(activeOutfitSpec.primaryKey);
-    const usedFallbackOutfit = !primaryOutfitImg;
-    const outfitImg = primaryOutfitImg ?? getLayer(activeOutfitSpec.fallbackKey);
-    const hairImg = getLayer(activeHairKey);
-
+    const normBody = normalizeBodyType(appearance.bodyType);
+    const completeImg = completeSheetCacheRef.current[activeSheetUrl] ?? null;
     const customSheet =
-      bodyImg && bodyImg.complete && bodyImg.naturalWidth >= 256
-        ? composePaperDollSheet({
-            appearance,
-            bodyImg,
-            outfitImg,
-            outfitSpec: activeOutfitSpec,
-            usedFallbackOutfit,
-            hairImg,
-            headgearImg: null,
-            headgearSpec: null,
-          })
+      completeImg && completeImg.complete && completeImg.naturalWidth >= 256
+        ? getCustomizedPlayerSheet(completeImg, appearance, null)
         : null;
+    const bodyScaleX = getBodyScaleX(normBody);
+    const bodyScaleY = getBodyScaleY(normBody);
 
     let rafId = 0;
     const startTs = performance.now();
@@ -202,7 +170,7 @@ export function CharacterCreatorModal({
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
 
-      // Subtle Cozy-Gothic stone pedestal & crisp elliptical ground shadow
+      // Subtle Cozy-Gothic stone pedestal & crisp elliptical ground shadow scaled with body type
       ctx.fillStyle = '#2A2320';
       ctx.fillRect(36, 166, 120, 18);
       ctx.fillStyle = '#363D4A';
@@ -212,17 +180,17 @@ export function CharacterCreatorModal({
 
       ctx.fillStyle = 'rgba(20, 30, 42, 0.52)';
       ctx.beginPath();
-      ctx.ellipse(96, 166, 34, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(96, 166, Math.round(34 * bodyScaleX), 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (customSheet) {
         const row = PREVIEW_DIR_ROW[facing];
         const frameW = Math.floor(customSheet.width / 4);
         const frameH = Math.floor(customSheet.height / 4);
-        const drawW = 176;
-        const drawH = 176;
+        const drawW = Math.round(192 * bodyScaleX);
+        const drawH = Math.round(192 * bodyScaleY);
         const drawX = Math.round(96 - drawW * 0.5);
-        const drawY = Math.round(176 - drawH);
+        const drawY = Math.round(178 - drawH);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(
           customSheet,
@@ -236,6 +204,7 @@ export function CharacterCreatorModal({
           drawH
         );
       } else {
+        // Subtle golden loading aura on the pedestal while the HD spritesheet finishes loading
         const shimmer = 0.25 + 0.2 * Math.sin(elapsed * 4.5);
         const aura = ctx.createRadialGradient(96, 152, 6, 96, 152, 46);
         aura.addColorStop(0, `rgba(217, 180, 91, ${shimmer.toFixed(2)})`);
@@ -252,22 +221,7 @@ export function CharacterCreatorModal({
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [
-    appearance,
-    appearance.gender,
-    appearance.bodyType,
-    appearance.skinTone,
-    appearance.hairStyle,
-    appearance.hairColor,
-    appearance.outfitId,
-    appearance.starterOutfitColor,
-    activeBodyKey,
-    activeHairKey,
-    activeOutfitSpec,
-    selectedDirIdx,
-    autoRotate,
-    sheetReadyTick,
-  ]);
+  }, [appearance, activeSheetUrl, selectedDirIdx, autoRotate, sheetReadyTick]);
 
   const genderLabel = (id: GenderId): string => {
     if (id === 'male') return t.genderMale;
@@ -520,11 +474,7 @@ export function CharacterCreatorModal({
                         aria-pressed={appearance.gender === g}
                         onClick={() => {
                           onFocusRow('gender');
-                          if (g === 'other' && (!appearance.outfitId || appearance.outfitId === 'farm_default')) {
-                            onSetField({ gender: g, outfitId: 'outfit_neutral_tunic_vest' });
-                          } else {
-                            onSetField({ gender: g });
-                          }
+                          onSetField({ gender: g });
                         }}
                         className={`cursor-pointer py-0.5 px-1.5 font-pixel text-[10px] sm:text-[11px] transition-colors ${
                           appearance.gender === g
@@ -705,18 +655,17 @@ export function CharacterCreatorModal({
                   <div className="grid grid-cols-5 gap-1">
                     {STARTING_OUTFIT_COLORS.map((pal) => {
                       const activeColor = appearance.starterOutfitColor ?? 'classic';
-                      const usingBaseTunic = !appearance.outfitId || appearance.outfitId === 'farm_default' || appearance.outfitId === 'outfit_tunic_base';
                       return (
                         <button
                           key={pal.id}
                           type="button"
-                          aria-pressed={usingBaseTunic && activeColor === pal.id}
+                          aria-pressed={activeColor === pal.id}
                           onClick={() => {
                             onFocusRow('outfitColor');
-                            onSetField({ starterOutfitColor: pal.id, outfitId: 'farm_default' });
+                            onSetField({ starterOutfitColor: pal.id });
                           }}
                           className={`cursor-pointer py-0.5 px-1 flex items-center justify-center gap-1 font-pixel text-[9px] sm:text-[10px] transition-colors ${
-                            usingBaseTunic && activeColor === pal.id
+                            activeColor === pal.id
                               ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
                               : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
                           }`}
@@ -732,35 +681,6 @@ export function CharacterCreatorModal({
                             <rect x="7" y="7" width="4" height="4" fill={pal.accent} />
                           </svg>
                           <span className="truncate">{pal.labels[language]}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="grid grid-cols-4 gap-1 pt-0.5">
-                    {CREATOR_STARTER_OUTFIT_OPTIONS.map((opt) => {
-                      const isSelected =
-                        opt.id === 'farm_default'
-                          ? !appearance.outfitId || appearance.outfitId === 'farm_default' || appearance.outfitId === 'outfit_tunic_base'
-                          : appearance.outfitId === opt.id;
-                      const highlightUnisex = appearance.gender === 'other' && opt.unisex;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            onFocusRow('outfitColor');
-                            onSetField({ outfitId: opt.id });
-                          }}
-                          className={`cursor-pointer py-0.5 px-1 font-pixel text-[8px] sm:text-[9px] transition-colors truncate ${
-                            isSelected
-                              ? 'bg-[#3FE0A0] text-[#1B2A38] font-bold border border-[#3FE0A0]'
-                              : highlightUnisex
-                              ? 'bg-[#1A2A28] text-[#9FE6C5] border border-[#3FE0A0]/55 hover:border-[#3FE0A0]'
-                              : 'bg-[#241E1C] text-[#EFE4CE]/75 border border-[#4A3528] hover:border-[#D9B45B]/60'
-                          }`}
-                        >
-                          {opt.labels[language]}
                         </button>
                       );
                     })}
@@ -804,7 +724,7 @@ export function CharacterCreatorModal({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                  <div className="grid grid-cols-2 gap-1">
                     {HAIR_STYLE_OPTIONS.map((styleId) => (
                       <button
                         key={styleId}

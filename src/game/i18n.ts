@@ -424,10 +424,16 @@ export interface TranslationDictionary {
   churchTaskDoneTodayToast: string;
   gymWeightsPromptXbox: string;
   gymWeightsPromptKeyboard: string;
+  gymBenchPressPromptXbox: string;
+  gymBenchPressPromptKeyboard: string;
+  gymPunchingBagPromptXbox: string;
+  gymPunchingBagPromptKeyboard: string;
   gymMirrorPromptXbox: string;
   gymMirrorPromptKeyboard: string;
   gymRopesPromptXbox: string;
   gymRopesPromptKeyboard: string;
+  gymShopPromptXbox: string;
+  gymShopPromptKeyboard: string;
   gymLimitReachedToast: string;
   gymNotEnoughEnergyToast: string;
   gymWorkoutCompleteToast: string;
@@ -1073,13 +1079,19 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     mariaTaskAction: 'Cuidar dos Lírios (+1 Fé)',
     mariaHintAction: 'Pedir Pista de Carta',
     churchTaskDoneTodayToast: 'Você já realizou esta atividade na capela hoje.',
-    gymWeightsPromptXbox: '[A] Pesos (+1 Força · 15 En · 1h)',
-    gymWeightsPromptKeyboard: '[E] Pesos (+1 Força · 15 En · 1h)',
-    gymMirrorPromptXbox: '[A] Espelho (+1 Carisma · 15 En · 1h)',
-    gymMirrorPromptKeyboard: '[E] Espelho (+1 Carisma · 15 En · 1h)',
-    gymRopesPromptXbox: '[A] Cordas (+1 Resistência · 15 En · 1h)',
-    gymRopesPromptKeyboard: '[E] Cordas (+1 Resistência · 15 En · 1h)',
-    gymLimitReachedToast: 'Limite de 2 treinos diários atingido! Descanse até amanhã.',
+    gymWeightsPromptXbox: '[A] Halteres (+25 XP Força · 15 En)',
+    gymWeightsPromptKeyboard: '[E] Halteres (+25 XP Força · 15 En)',
+    gymBenchPressPromptXbox: '[A] Supino (+35 XP Força · 22 En)',
+    gymBenchPressPromptKeyboard: '[E] Supino (+35 XP Força · 22 En)',
+    gymPunchingBagPromptXbox: '[A] Saco de Pancadas (+22 XP Força + Resist. · 18 En)',
+    gymPunchingBagPromptKeyboard: '[E] Saco de Pancadas (+22 XP Força + Resist. · 18 En)',
+    gymMirrorPromptXbox: '[A] Espelho (+1 Carisma · 12 En)',
+    gymMirrorPromptKeyboard: '[E] Espelho (+1 Carisma · 12 En)',
+    gymRopesPromptXbox: '[A] Cordas (+1 Resistência · 16 En)',
+    gymRopesPromptKeyboard: '[E] Cordas (+1 Resistência · 16 En)',
+    gymShopPromptXbox: '[A] Balcão da Academia (Suplementos & Cinto)',
+    gymShopPromptKeyboard: '[E] Balcão da Academia (Suplementos & Cinto)',
+    gymLimitReachedToast: 'Limite diário de treinos atingido! Use um Passe Extra ou descanse até amanhã.',
     gymNotEnoughEnergyToast: 'Precisa de pelo menos 15 de Energia para treinar!',
     gymWorkoutCompleteToast: 'Treino concluído',
     gymWorkoutsHudLabel: 'Treinos hoje',
@@ -1718,13 +1730,19 @@ export const DICTIONARY: Record<Language, TranslationDictionary> = {
     mariaTaskAction: 'Tend Lilies (+1 Faith)',
     mariaHintAction: 'Ask for a Card Hint',
     churchTaskDoneTodayToast: 'You already completed this chapel activity today.',
-    gymWeightsPromptXbox: '[A] Weights (+1 Strength · 15 En · 1h)',
-    gymWeightsPromptKeyboard: '[E] Weights (+1 Strength · 15 En · 1h)',
-    gymMirrorPromptXbox: '[A] Mirror (+1 Charisma · 15 En · 1h)',
-    gymMirrorPromptKeyboard: '[E] Mirror (+1 Charisma · 15 En · 1h)',
-    gymRopesPromptXbox: '[A] Ropes (+1 Endurance · 15 En · 1h)',
-    gymRopesPromptKeyboard: '[E] Ropes (+1 Endurance · 15 En · 1h)',
-    gymLimitReachedToast: 'Daily limit of 2 workouts reached! Rest until tomorrow.',
+    gymWeightsPromptXbox: '[A] Dumbbells (+25 STR XP · 15 En)',
+    gymWeightsPromptKeyboard: '[E] Dumbbells (+25 STR XP · 15 En)',
+    gymBenchPressPromptXbox: '[A] Bench Press (+35 STR XP · 22 En)',
+    gymBenchPressPromptKeyboard: '[E] Bench Press (+35 STR XP · 22 En)',
+    gymPunchingBagPromptXbox: '[A] Punching Bag (+22 STR XP + Endur. · 18 En)',
+    gymPunchingBagPromptKeyboard: '[E] Punching Bag (+22 STR XP + Endur. · 18 En)',
+    gymMirrorPromptXbox: '[A] Mirror (+1 Charisma · 12 En)',
+    gymMirrorPromptKeyboard: '[E] Mirror (+1 Charisma · 12 En)',
+    gymRopesPromptXbox: '[A] Ropes (+1 Endurance · 16 En)',
+    gymRopesPromptKeyboard: '[E] Ropes (+1 Endurance · 16 En)',
+    gymShopPromptXbox: '[A] Gym Counter (Supplements & Gear)',
+    gymShopPromptKeyboard: '[E] Gym Counter (Supplements & Gear)',
+    gymLimitReachedToast: 'Daily workout limit reached! Use an Extra Pass or rest until tomorrow.',
     gymNotEnoughEnergyToast: 'Need at least 15 Energy to train!',
     gymWorkoutCompleteToast: 'Workout complete',
     gymWorkoutsHudLabel: 'Workouts today',

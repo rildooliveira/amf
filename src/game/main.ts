@@ -68,6 +68,7 @@ import {
   buildCitizenDialogueNodes,
   buildClaraBark,
   buildClinicFaintWakeDialogue,
+  type ClinicFaintReason,
   buildCryptLoreDialogue,
   buildGraveyardTombstoneDialogue,
   buildDatingScene,
@@ -85,7 +86,6 @@ import {
   buildPrologueScene01,
   buildRomanceNpcBark,
   buildSamiraBark,
-  buildSamiraConfessionDialogue,
   buildShadowMerchantBark,
   buildSquareScene02,
   buildStoryActNpcDialogue,
@@ -207,7 +207,7 @@ import {
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
 import { DAYS_PER_SEASON, SEASONS_ORDER, TimeManager } from '../time';
-import { AchievementId, AchievementsSystem, getAchievementDef } from './achievements';
+import { AchievementId, AchievementsSystem } from './achievements';
 import {
   FarmAutomationSystem,
   getCraftingStationIdForMachineKind,
@@ -351,6 +351,7 @@ const SHOPKEEPER_MAP: Partial<Record<NpcId, ShopId>> = {
   henrique: 'clinic',
   vespera: 'witch',
   shadow_merchant: 'sewer',
+  bruto: 'gym',
 };
 
 const PAUSE_OPTIONS: readonly PauseOptionId[] = [
@@ -460,11 +461,14 @@ export class GameEngine {
   private fadeAlpha = 0;
   private pendingExhausted = false;
   private pendingClinicFaint = false;
+  private pendingFaintReason: ClinicFaintReason = 'midnight';
   private faintHoldTimer = 0;
   private faintOverlayMessage: string | null = null;
   private pendingClinicWakeDialogue: {
     attendant: 'henrique' | 'joselia';
     feePaid: number;
+    reason: ClinicFaintReason;
+    energyPct: number;
   } | null = null;
   private daySummary: DaySummaryData | null = null;
 
@@ -640,7 +644,6 @@ export class GameEngine {
   // Irmão Valdir: daily routine (Evangelical Church <-> Central Square), 3x phone-slam tantrum & comical speech bubbles
   private valdirTantrumRetreatToday = false;
   private valdirFourHeartUnlocked = false;
-  private samiraSecretRevealed = false;
   private valdirPamphletsAccepted = 0;
   private valdirPamphletReadCounter = 0;
   private pendingValdirTantrum = false;
@@ -1093,12 +1096,9 @@ export class GameEngine {
       backpackTier: this.farming.backpackTier,
       backpackUpgraded: this.farming.backpackUpgraded,
       inventoryWeightKg: this.farming.getInventoryWeightKg(),
-      maxInventoryWeightKg: this.farming.getMaxCarryWeightKg(
-        this.characterStats.attributes.strength
-      ),
+      maxInventoryWeightKg: this.getEffectiveMaxCarryWeightKg(),
       isOverencumbered:
-        this.farming.getInventoryWeightKg() >
-        this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength),
+        this.farming.getInventoryWeightKg() > this.getEffectiveMaxCarryWeightKg(),
       unlockedCardIds: this.cards.getUnlockedIds(),
       recentCardBannerId: this.recentCardBannerId,
       card01BonusActive: this.cards.isUnlocked(1),
@@ -1353,7 +1353,7 @@ export class GameEngine {
       .join(',');
     const appKey = `${snap.playerName}:${snap.playerAppearance.gender}:${snap.playerAppearance.bodyType}:${snap.playerAppearance.skinTone}:${snap.playerAppearance.hairStyle}:${snap.playerAppearance.hairColor}:${snap.playerAppearance.starterOutfitColor ?? 'classic'}:${snap.playerAppearance.outfitId}:${snap.creatorFocusRow}:${snap.virtualKeyboardOpen ? 1 : 0}:${snap.virtualKeyboardRow}:${snap.virtualKeyboardCol}`;
     const achKey = `${snap.unlockedAchievementIds.join(',')}:${snap.activeAchievementBanner?.id ?? 'none'}`;
-    const statsKey = `${snap.characterStats.workoutsToday}:${snap.characterStats.pendingProfessionSkill ?? 'none'}:${snap.professionChoiceIndex}:${Object.values(snap.characterStats.attributes).join(',')}:${snap.characterStats.skills.map((s) => `${s.level}-${s.xp}-${s.professionId ?? ''}`).join(',')}`;
+    const statsKey = `${snap.characterStats.workoutsToday}/${snap.characterStats.maxWorkoutsPerDay}:${snap.characterStats.strengthXp}:${snap.characterStats.hasLiftingBelt ? 1 : 0}:${snap.characterStats.proteinShakeBuffActive ? 1 : 0}:${snap.characterStats.pendingProfessionSkill ?? 'none'}:${snap.professionChoiceIndex}:${Object.values(snap.characterStats.attributes).join(',')}:${snap.characterStats.skills.map((s) => `${s.level}-${s.xp}-${s.professionId ?? ''}`).join(',')}`;
 
     const key = [
       snap.gameState,
@@ -1442,7 +1442,7 @@ export class GameEngine {
       snap.elevatorModalOpen ? '1' : '0',
       snap.elevatorSelectedIndex,
       snap.eternalPactUnlocked ? '1' : '0',
-      `${snap.equipment.helmet ?? '-'}:${snap.equipment.armor ?? '-'}:${snap.equipment.gloves ?? '-'}:${snap.equipment.boots ?? '-'}:${snap.equipment.weapon ?? '-'}:${snap.equipment.amulet ?? '-'}`,
+      `${snap.equipment.helmet ?? '-'}:${snap.equipment.armor ?? '-'}:${snap.equipment.boots ?? '-'}:${snap.equipment.weapon ?? '-'}:${snap.equipment.amulet ?? '-'}`,
       snap.characterEquipSelectedIndex,
       snap.worldMapOpen ? '1' : '0',
       snap.worldMapUrl ? '1' : '0',
@@ -2014,56 +2014,9 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
-  private grantAchievementRewards(id: AchievementId, silent = false): void {
-    const def = getAchievementDef(id);
-    if (!def.rewards) return;
-    let grantedAny = false;
-
-    if (def.rewards.outfitIds) {
-      for (const outfitId of def.rewards.outfitIds) {
-        if (!this.ownedOutfitIds.includes(outfitId)) {
-          this.ownedOutfitIds.push(outfitId);
-          grantedAny = true;
-        }
-      }
-    }
-
-    if (def.rewards.itemIds) {
-      for (const itemId of def.rewards.itemIds) {
-        const alreadyHas =
-          this.farming.hasItem(itemId) ||
-          this.farming.chest.some((s) => s.id === itemId && (s.quantity ?? 0) > 0) ||
-          Object.values(this.equipment).includes(itemId);
-        if (!alreadyHas) {
-          const addedToBag = this.farming.addItemToInventory(itemId, 1);
-          if (!addedToBag) {
-            // Deposit directly into farmhouse chest if inventory is full
-            const emptyChest = this.farming.chest.find((s) => s.id === null);
-            if (emptyChest) {
-              emptyChest.id = itemId;
-              emptyChest.quantity = 1;
-            }
-          }
-          grantedAny = true;
-        }
-      }
-    }
-
-    if (grantedAny && !silent) {
-      const lang = this.i18n.getLanguage();
-      this.pushToast(
-        lang === 'pt-BR'
-          ? `Recompensa desbloqueada: ${def.rewards.summary['pt-BR']}`
-          : `Reward unlocked: ${def.rewards.summary.en}`,
-        'reward'
-      );
-    }
-  }
-
   private unlockAchievement(id: AchievementId): void {
     const newlyUnlocked = this.achievements.unlock(id);
     if (newlyUnlocked) {
-      this.grantAchievementRewards(id, false);
       this.audio.playAchievement();
       this.emitSnapshot(true);
     }
@@ -2238,11 +2191,7 @@ export class GameEngine {
     if (row === 'gender') {
       const idx = GENDER_OPTIONS.indexOf(current.gender);
       const next = GENDER_OPTIONS[(idx + step + GENDER_OPTIONS.length) % GENDER_OPTIONS.length];
-      if (next === 'other' && (!current.outfitId || current.outfitId === 'farm_default' || current.outfitId === 'outfit_tunic_base')) {
-        this.setPlayerAppearanceField({ gender: next, outfitId: 'outfit_neutral_tunic_vest' });
-      } else {
-        this.setPlayerAppearanceField({ gender: next });
-      }
+      this.setPlayerAppearanceField({ gender: next });
     } else if (row === 'bodyType') {
       const idx = BODY_TYPE_OPTIONS.indexOf(current.bodyType);
       const next =
@@ -2280,13 +2229,6 @@ export class GameEngine {
   public confirmCharacterCreation(): void {
     if (this.gameState === 'PLAYING' || this.gameState === 'INTRO_CUTSCENE') return;
     this.playerName = resolveDisplayName(this.playerName, this.i18n.getLanguage());
-    const chosenStarterOutfit = this.player.appearance.outfitId as OutfitId;
-    if (chosenStarterOutfit && OUTFIT_CATALOG[chosenStarterOutfit] && !this.ownedOutfitIds.includes(chosenStarterOutfit)) {
-      this.ownedOutfitIds.push(chosenStarterOutfit);
-    }
-    if (!this.ownedOutfitIds.includes('farm_default')) {
-      this.ownedOutfitIds.unshift('farm_default');
-    }
     this.virtualKeyboardOpen = false;
     this.ledgerOpen = false;
     this.worldMapOpen = false;
@@ -2345,7 +2287,6 @@ export class GameEngine {
       this.ambientApparitions = [];
       this.valdirTantrumRetreatToday = false;
       this.valdirFourHeartUnlocked = false;
-      this.samiraSecretRevealed = false;
       this.valdirPamphletsAccepted = 0;
       this.pendingValdirTantrum = false;
       this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
@@ -2670,10 +2611,6 @@ export class GameEngine {
         (this.valdirTantrum.active ||
           (this.relationships.getHearts('valdir') >= 4 && !this.valdirFourHeartUnlocked) ||
           (this.currentMap === 'square' && !this.valdirTantrumRetreatToday))) ||
-      (npcId === 'samira' &&
-        !this.samiraSecretRevealed &&
-        this.relationships.isLoveUnlocked('samira') &&
-        this.relationships.getLovePoints('samira') >= RELATIONSHIP_CONFIG.MAX_POINTS * 0.3) ||
       (npcId === 'shadow_merchant' && !this.pentagramKeyUnlocked && this.morality > 80);
 
     const isRainingNow = timeSnap.weather === 'rain' || timeSnap.weather === 'storm';
@@ -2757,20 +2694,7 @@ export class GameEngine {
       const nodes = buildChurchOrGymNpcBark(npcId, this.barkCounters[npcId]++);
       this.dialogue.start(`${npcId}_bark`, nodes, 'bark', this.getDialogueCallbacks());
     } else if (npcId === 'samira') {
-      if (
-        !this.samiraSecretRevealed &&
-        this.relationships.isLoveUnlocked('samira') &&
-        this.relationships.getLovePoints('samira') >= RELATIONSHIP_CONFIG.MAX_POINTS * 0.3
-      ) {
-        this.samiraSecretRevealed = true;
-        const nodes = buildSamiraConfessionDialogue();
-        this.dialogue.start('samira_confession', nodes, 'confess_1', this.getDialogueCallbacks());
-        this.playTone(523.25, 0.08, 0.045);
-        setTimeout(() => this.playTone(659.25, 0.09, 0.04), 70);
-        this.emitSnapshot(true);
-        return;
-      }
-      const nodes = buildSamiraBark(this.barkCounters.samira++, this.samiraSecretRevealed);
+      const nodes = buildSamiraBark(this.barkCounters.samira++);
       this.dialogue.start('samira_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else if (npcId === 'henrique') {
       const nodes = buildHenriqueBark(this.barkCounters.henrique++);
@@ -3192,54 +3116,156 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
+  private getEffectiveMaxCarryWeightKg(): number {
+    return this.farming.getMaxCarryWeightKg(
+      this.characterStats.attributes.strength,
+      this.characterStats.getLiftingBeltBonusKg()
+    );
+  }
+
+  private grantStrengthXp(amount: number, source: 'task' | 'gym'): {
+    xpGained: number;
+    leveledUp: boolean;
+    newLevel: number;
+    buffConsumed: boolean;
+  } {
+    const res = this.characterStats.addStrengthXp(amount, { fromGym: source === 'gym' });
+    if (res.leveledUp) {
+      const lang = this.i18n.getLanguage();
+      const maxKg = this.getEffectiveMaxCarryWeightKg();
+      const addedKg = res.levelsGained * 5;
+      this.farming.spawnBurst(this.player.x, this.player.y - 24, '#3FE0A0', '#E8A849', 14);
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 52,
+        lang === 'pt-BR'
+          ? `Força Nv.${res.newLevel}! +${addedKg} kg carga`
+          : `Strength Lv.${res.newLevel}! +${addedKg} kg carry`,
+        '#3FE0A0'
+      );
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `💪 Força subiu para o Nível ${res.newLevel}! Capacidade máxima: ${maxKg.toFixed(0)} kg (+${addedKg} kg).`
+          : `💪 Strength reached Level ${res.newLevel}! Max carry weight: ${maxKg.toFixed(0)} kg (+${addedKg} kg).`,
+        'reward'
+      );
+      this.playTone(659.25, 0.08, 0.05);
+      setTimeout(() => this.playTone(880, 0.1, 0.045), 75);
+    }
+    return {
+      xpGained: res.xpGained,
+      leveledUp: res.leveledUp,
+      newLevel: res.newLevel,
+      buffConsumed: res.buffConsumed,
+    };
+  }
+
   public trainAtGym(activityId: GymActivityId): void {
-    if (this.characterStats.workoutsToday >= GYM_CONFIG.MAX_WORKOUTS_PER_DAY) {
+    const lang = this.i18n.getLanguage();
+    const maxToday = this.characterStats.getMaxWorkoutsPerDay();
+    if (this.characterStats.workoutsToday >= maxToday) {
       this.pushToast(this.i18n.t('gymLimitReachedToast'), 'warning');
       this.playTone(190, 0.1, 0.05);
       return;
     }
-    if (this.farming.energy < GYM_CONFIG.ENERGY_COST) {
-      this.pushToast(this.i18n.t('gymNotEnoughEnergyToast'), 'warning');
+
+    const cfg = GYM_CONFIG.ACTIVITIES[activityId];
+    if (this.farming.energy < cfg.energyCost) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `Precisa de pelo menos ${cfg.energyCost} de Energia para ${cfg.names['pt-BR']}!`
+          : `Need at least ${cfg.energyCost} Energy for ${cfg.names.en}!`,
+        'warning'
+      );
       this.triggerEnergyWarning();
       return;
     }
 
-    this.farming.energy = Math.max(0, this.farming.energy - GYM_CONFIG.ENERGY_COST);
+    this.farming.energy = Math.max(0, this.farming.energy - cfg.energyCost);
     this.characterStats.workoutsToday += 1;
 
-    const attrId =
-      activityId === 'weights'
-        ? 'strength'
-        : activityId === 'mirror'
-        ? 'charisma'
-        : 'endurance';
-    const newLvl = this.characterStats.addAttribute(attrId, 1);
-    if (attrId === 'endurance') {
-      this.farming.addMaxEnergy(GYM_CONFIG.ENDURANCE_MAX_ENERGY_PER_LEVEL);
-    }
-
     const beforeMin = this.timeManager.getMinutes();
-    const hitExhaustion = this.timeManager.advanceHours(1);
+    const hitExhaustion = this.timeManager.advanceHours(cfg.minutesCost / 60);
     this.advanceCraftingByClockDelta(beforeMin, this.timeManager.getMinutes());
 
-    const lang = this.i18n.getLanguage();
-    const attrName = ATTRIBUTE_CATALOG[attrId].names[lang];
     this.farming.spawnBurst(this.player.x, this.player.y - 24, '#E8A849', '#D9B45B', 16);
-    this.farming.spawnFloatingText(
-      this.player.x,
-      this.player.y - 44,
-      `+1 ${attrName}`,
-      '#E8A849'
-    );
-    this.pushToast(
-      `${this.i18n.t('gymWorkoutCompleteToast')}: +1 ${attrName} (${newLvl})`,
-      'reward'
-    );
+
+    if (cfg.strengthXp > 0) {
+      const strRes = this.grantStrengthXp(cfg.strengthXp, 'gym');
+      const buffTag = strRes.buffConsumed
+        ? lang === 'pt-BR'
+          ? ' (2× Shake!)'
+          : ' (2× Shake!)'
+        : '';
+      if (!strRes.leveledUp) {
+        this.farming.spawnFloatingText(
+          this.player.x,
+          this.player.y - 44,
+          lang === 'pt-BR'
+            ? `+${strRes.xpGained} XP Força${buffTag}`
+            : `+${strRes.xpGained} STR XP${buffTag}`,
+          '#E8A849'
+        );
+      }
+
+      let enduranceNote = '';
+      if (cfg.enduranceProgress > 0) {
+        const endRes = this.characterStats.addEnduranceProgress(cfg.enduranceProgress);
+        if (endRes.leveledUp) {
+          this.farming.addMaxEnergy(GYM_CONFIG.ENDURANCE_MAX_ENERGY_PER_LEVEL);
+          enduranceNote =
+            lang === 'pt-BR'
+              ? ` · +1 Resistência (${endRes.newLevel})`
+              : ` · +1 Endurance (${endRes.newLevel})`;
+        } else {
+          enduranceNote =
+            lang === 'pt-BR' ? ' · +Resistência (1/2)' : ' · +Endurance (1/2)';
+        }
+      }
+
+      this.pushToast(
+        `${this.i18n.t('gymWorkoutCompleteToast')} (${cfg.names[lang]}): +${strRes.xpGained} ${
+          lang === 'pt-BR' ? 'XP de Força' : 'Strength XP'
+        }${buffTag}${enduranceNote}`,
+        'reward'
+      );
+    } else if (cfg.directCharisma > 0) {
+      const newLvl = this.characterStats.addAttribute('charisma', cfg.directCharisma);
+      const attrName = ATTRIBUTE_CATALOG.charisma.names[lang];
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        `+${cfg.directCharisma} ${attrName}`,
+        '#E8A849'
+      );
+      this.pushToast(
+        `${this.i18n.t('gymWorkoutCompleteToast')} (${cfg.names[lang]}): +${cfg.directCharisma} ${attrName} (${newLvl})`,
+        'reward'
+      );
+    } else if (cfg.directEndurance > 0) {
+      const newLvl = this.characterStats.addAttribute('endurance', cfg.directEndurance);
+      this.farming.addMaxEnergy(GYM_CONFIG.ENDURANCE_MAX_ENERGY_PER_LEVEL * cfg.directEndurance);
+      const attrName = ATTRIBUTE_CATALOG.endurance.names[lang];
+      this.farming.spawnFloatingText(
+        this.player.x,
+        this.player.y - 44,
+        `+${cfg.directEndurance} ${attrName}`,
+        '#E8A849'
+      );
+      this.pushToast(
+        `${this.i18n.t('gymWorkoutCompleteToast')} (${cfg.names[lang]}): +${cfg.directEndurance} ${attrName} (${newLvl})`,
+        'reward'
+      );
+    }
+
     this.playTone(523.25, 0.075, 0.05);
     setTimeout(() => this.playTone(783.99, 0.1, 0.05), 75);
 
+    if (this.checkEnergyCollapse()) {
+      return;
+    }
     if (hitExhaustion) {
-      this.confirmSleep(true);
+      this.triggerClinicFaint('midnight');
     } else {
       this.emitSnapshot(true);
     }
@@ -3768,7 +3794,6 @@ export class GameEngine {
     const pieces: Array<ItemId | null> = [
       this.equipment.helmet,
       this.equipment.armor,
-      this.equipment.gloves,
       this.equipment.boots,
       this.equipment.amulet,
     ];
@@ -3790,7 +3815,6 @@ export class GameEngine {
       this.equipment.weapon,
       this.equipment.helmet,
       this.equipment.armor,
-      this.equipment.gloves,
       this.equipment.boots,
       this.equipment.amulet,
     ];
@@ -4481,6 +4505,37 @@ export class GameEngine {
     }
 
     if (offer.kind === 'item' && offer.itemId) {
+      if (offer.itemId === 'gym_lifting_belt') {
+        if (this.characterStats.hasLiftingBelt) {
+          this.pushToast(
+            lang === 'pt-BR'
+              ? 'Você já possui o Cinto de Levantamento (+8 kg de carga ativo)!'
+              : 'You already own the Lifting Belt (+8 kg carry bonus active)!',
+            'warning'
+          );
+          this.playTone(190, 0.08, 0.05);
+          return;
+        }
+        if (this.farming.gold < finalPrice) {
+          this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+          this.playTone(190, 0.1, 0.055);
+          return;
+        }
+        this.farming.gold -= finalPrice;
+        this.characterStats.hasLiftingBelt = true;
+        const maxKg = this.getEffectiveMaxCarryWeightKg();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `🏋️ Cinto de Levantamento equipado! +8 kg de capacidade (máx. ${maxKg.toFixed(0)} kg).`
+            : `🏋️ Lifting Belt equipped! +8 kg carry capacity (max ${maxKg.toFixed(0)} kg).`,
+          'reward'
+        );
+        this.audio.playCoins();
+        this.playCardDiscoveryChime();
+        this.emitSnapshot(true);
+        return;
+      }
+
       const res = this.farming.buyShopItem(offer.itemId, finalPrice);
       if (res.bought) {
         const gearToCosmeticMap: Partial<Record<ItemId, string>> = {
@@ -5666,8 +5721,14 @@ export class GameEngine {
     const hasHerbalist = this.characterStats.hasProfession('botany_herbalist');
     const needsHp = this.mines.hp < this.mines.maxHp;
     const isShadowPotion = eatenItemId === 'shadow_potion';
+    const isProteinShake = eatenItemId === 'gym_protein_shake';
+    const isExtraGymPass = eatenItemId === 'gym_extra_pass';
     const grantsBuffOrHp = Boolean(
-      isShadowPotion || cookedRecipe?.buffId || (cookedRecipe?.hpRestore && needsHp)
+      isShadowPotion ||
+        isProteinShake ||
+        isExtraGymPass ||
+        cookedRecipe?.buffId ||
+        (cookedRecipe?.hpRestore && needsHp)
     );
     const res = this.farming.eatFromSlot(index, hasHerbalist, needsHp || grantsBuffOrHp);
     if (res.ate) {
@@ -5676,13 +5737,34 @@ export class GameEngine {
       const hpHealed = needsHp ? this.mines.heal(healAmount) : 0;
       const label = this.i18n.t('energyRestoredToast');
       const hpSuffix = hpHealed > 0 ? ` · +${hpHealed} HP` : '';
-      this.farming.spawnFloatingText(
-        this.player.x,
-        this.player.y - 44,
-        `+${res.restored} ${label}${hpSuffix}`,
-        '#3FE0A0'
-      );
-      if (isShadowPotion) {
+      if (res.restored > 0 || hpHealed > 0) {
+        this.farming.spawnFloatingText(
+          this.player.x,
+          this.player.y - 44,
+          `+${res.restored} ${label}${hpSuffix}`,
+          '#3FE0A0'
+        );
+      }
+      if (isProteinShake) {
+        this.characterStats.proteinShakeBuffActive = true;
+        const lang = this.i18n.getLanguage();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '🥤 Shake Proteico ativado: +100% XP de Força no próximo treino na Academia hoje!'
+            : '🥤 Protein Shake active: +100% Strength XP on your next Gym workout today!',
+          'reward'
+        );
+      } else if (isExtraGymPass) {
+        this.characterStats.extraWorkoutsToday += 1;
+        const lang = this.i18n.getLanguage();
+        const maxToday = this.characterStats.getMaxWorkoutsPerDay();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `🎟️ Passe de Treino Extra usado! Limite da Academia hoje: ${maxToday} treinos.`
+            : `🎟️ Extra Training Pass redeemed! Today's Gym limit: ${maxToday} workouts.`,
+          'reward'
+        );
+      } else if (isShadowPotion) {
         this.applyFoodBuff('speed', 25, 120, false);
         this.applyFoodBuff('damage', 25, 120, false);
         const lang = this.i18n.getLanguage();
@@ -5913,7 +5995,7 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
-  public confirmSleep(exhausted = false): void {
+  private triggerClinicFaint(reason: ClinicFaintReason, areaLabel?: string): void {
     if (this.sleepFadePhase !== 'none') return;
     this.sleepPromptOpen = false;
     this.ledgerOpen = false;
@@ -5932,8 +6014,73 @@ export class GameEngine {
     this.npcActionMenu = null;
     this.radialOpen = false;
     this.cardLoreModalId = null;
-    this.pendingExhausted = exhausted;
-    // Both bed sleep ([E] Dormir) and 02:00 late-night cutoff use the smooth Night Sky -> Dawn cutscene
+    this.player.standUpFromBench();
+    this.player.cancelAction();
+    this.player.isMoving = false;
+    this.mines.restoreFullHp();
+
+    const lang = this.i18n.getLanguage();
+    this.pendingFaintReason = reason;
+    this.pendingClinicFaint = true;
+    this.pendingExhausted = true;
+    this.faintHoldTimer = 0;
+
+    if (reason === 'hp') {
+      const place = areaLabel ?? (lang === 'pt-BR' ? 'em combate' : 'in combat');
+      this.faintOverlayMessage =
+        lang === 'pt-BR'
+          ? `Você desmaiou ${place}! A Enfermeira Josélia e a equipe do Hospital resgataram você com segurança...`
+          : `You collapsed ${place}! Nurse Josélia and the Hospital team safely rescued you...`;
+    } else if (reason === 'energy') {
+      this.faintOverlayMessage =
+        lang === 'pt-BR'
+          ? 'Sua energia zerou e você desmaiou de exaustão! Levando você para o Hospital de Cinzaverde...'
+          : 'Your energy hit zero and you collapsed from exhaustion! Bringing you to Cinzaverde Hospital...';
+    } else {
+      this.faintOverlayMessage =
+        lang === 'pt-BR'
+          ? 'Você ficou acordado até tarde demais e desmaiou de cansaço! A equipe do Hospital resgatou você...'
+          : 'You stayed up too late and collapsed from exhaustion! The Hospital team rescued you...';
+    }
+
+    this.sleepFadePhase = 'fading_out';
+    this.playTone(170, 0.25, 0.06);
+    this.emitSnapshot(true);
+  }
+
+  private checkEnergyCollapse(): boolean {
+    if (this.farming.energy <= 0 && this.sleepFadePhase === 'none') {
+      this.triggerClinicFaint('energy');
+      return true;
+    }
+    return false;
+  }
+
+  public confirmSleep(exhausted = false): void {
+    if (this.sleepFadePhase !== 'none') return;
+    // Any faint/exhaustion ALWAYS wakes the player in the Hospital (interior_clinic), never in the farmhouse bed!
+    if (exhausted) {
+      this.triggerClinicFaint('midnight');
+      return;
+    }
+    this.sleepPromptOpen = false;
+    this.ledgerOpen = false;
+    this.chestOpen = false;
+    this.cookingOpen = false;
+    this.shopOpen = false;
+    this.salonOpen = false;
+    this.activeMinigame = null;
+    this.worldMapOpen = false;
+    this.calendarOpen = false;
+    this.pauseOpen = false;
+    this.elevatorModalOpen = false;
+    this.fishing.cancel();
+    this.craftingOpenStation = null;
+    this.civicBoardOpen = false;
+    this.npcActionMenu = null;
+    this.radialOpen = false;
+    this.cardLoreModalId = null;
+    this.pendingExhausted = false;
     this.pendingClinicFaint = false;
     this.faintHoldTimer = 0;
     this.faintOverlayMessage = null;
@@ -5946,7 +6093,7 @@ export class GameEngine {
     this.sleepCutsceneTimer = 0;
     this.sleepDayAdvanced = false;
     this.sleepFadePhase = 'night_fade_in';
-    this.playTone(exhausted ? 220 : 330, exhausted ? 0.22 : 0.14, 0.045);
+    this.playTone(330, 0.14, 0.045);
     this.emitSnapshot(true);
   }
 
@@ -6182,21 +6329,35 @@ export class GameEngine {
 
     this.advanceWorldDaySystems();
 
-    // Wake up with 60% energy (or up to 85% with accumulated Goodness physical vigor!)
-    const goodnessWakePct = 0.6 + (this.getGoodnessPhysicalBonuses().sleepVigorBonus / 100);
-    this.farming.energy = Math.max(1, Math.round(this.farming.maxEnergy * Math.min(0.85, goodnessWakePct)));
-    const rawFee = Math.min(150, Math.max(15, Math.round(this.farming.gold * 0.1)));
-    const feePaid = Math.min(this.farming.gold, rawFee);
+    // Restore HP to 100% and Energy to ~60% (clamped to 55%–65%)
+    this.mines.restoreFullHp();
+    const energyPct = Math.min(
+      65,
+      Math.max(55, Math.round(60 + this.getGoodnessPhysicalBonuses().sleepVigorBonus * 0.25))
+    );
+    this.farming.energy = Math.max(1, Math.round(this.farming.maxEnergy * (energyPct / 100)));
+
+    // Fair medical fee: 10% of current gold capped at 250g; free if player has little gold (< 40g), never negative
+    const feePaid =
+      this.farming.gold < 40
+        ? 0
+        : Math.min(this.farming.gold, Math.min(250, Math.round(this.farming.gold * 0.1)));
     this.farming.gold = Math.max(0, this.farming.gold - feePaid);
 
-    // Transport protagonist next to the clinic bed inside Cinzaverde Medical Clinic
+    // Transport protagonist to the Hospital bed inside Cinzaverde Medical Clinic (interior_clinic)
     this.switchActiveMap('interior_clinic');
     this.player.x = 458;
     this.player.y = 224;
     this.player.facing = 'west';
 
-    const attendant: 'henrique' | 'joselia' = Math.random() < 0.5 ? 'henrique' : 'joselia';
-    this.pendingClinicWakeDialogue = { attendant, feePaid };
+    // Always attended by Nurse Josélia Fernandes on Hospital wake-up
+    const attendant: 'henrique' | 'joselia' = 'joselia';
+    this.pendingClinicWakeDialogue = {
+      attendant,
+      feePaid,
+      reason: this.pendingFaintReason,
+      energyPct,
+    };
     this.pendingClinicFaint = false;
     this.pendingExhausted = false;
     this.faintOverlayMessage = null;
@@ -6427,6 +6588,11 @@ export class GameEngine {
           professionId: s.professionId,
         })),
         workoutsToday: statsSnap.workoutsToday,
+        extraWorkoutsToday: this.characterStats.extraWorkoutsToday,
+        strengthXp: this.characterStats.strengthXp,
+        enduranceProgress: this.characterStats.enduranceProgress,
+        hasLiftingBelt: this.characterStats.hasLiftingBelt,
+        proteinShakeBuffActive: this.characterStats.proteinShakeBuffActive,
         churchCharityDoneToday: statsSnap.churchCharityDoneToday,
         churchStudyDoneToday: statsSnap.churchStudyDoneToday,
         mariaTaskDoneToday: statsSnap.mariaTaskDoneToday,
@@ -6487,7 +6653,6 @@ export class GameEngine {
         cultPactsSigned: Array.from(this.cultPactsSigned),
         lastGolemFlowerDropSeason: this.mines.getLastGolemFlowerDropSeason(),
         valdirFourHeartUnlocked: this.valdirFourHeartUnlocked,
-        samiraSecretRevealed: this.samiraSecretRevealed,
         valdirPamphletsAccepted: this.valdirPamphletsAccepted,
       },
       equipment: { ...this.equipment },
@@ -6818,10 +6983,6 @@ export class GameEngine {
     };
     this.cards.restoreUnlocked(data.progression.unlockedCardIds ?? []);
     this.achievements.restoreUnlocked(data.progression.unlockedAchievementIds ?? []);
-    // Backfill modular outfit & gear rewards for saves that already unlocked these achievements
-    for (const unlockedId of this.achievements.getUnlockedIds()) {
-      this.grantAchievementRewards(unlockedId, true);
-    }
     this.completedValleyProjects.clear();
     if (Array.isArray(data.progression.completedValleyProjects)) {
       for (const pid of data.progression.completedValleyProjects) {
@@ -6936,7 +7097,6 @@ export class GameEngine {
       this.audio.setSettings(data.settings.audio);
     }
     this.valdirFourHeartUnlocked = Boolean(data.progression.valdirFourHeartUnlocked);
-    this.samiraSecretRevealed = Boolean(data.progression.samiraSecretRevealed);
     this.valdirPamphletsAccepted = Math.max(0, data.progression.valdirPamphletsAccepted ?? 0);
     this.valdirTantrumRetreatToday = false;
     this.pendingValdirTantrum = false;
@@ -7318,7 +7478,7 @@ export class GameEngine {
     if (qty <= 0) return 0;
     const lang = this.i18n.getLanguage();
     const itemName = ITEM_CATALOG[itemId].names[lang];
-    const maxWeight = this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength);
+    const maxWeight = this.getEffectiveMaxCarryWeightKg();
     const weightFit = this.farming.computeMaxFittableQuantity(itemId, qty, maxWeight);
 
     let collected = 0;
@@ -7392,7 +7552,7 @@ export class GameEngine {
     if (this.worldGroundDrops.length === 0) return;
 
     const lang = this.i18n.getLanguage();
-    const maxWeight = this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength);
+    const maxWeight = this.getEffectiveMaxCarryWeightKg();
     let pickedAny = false;
 
     for (let i = this.worldGroundDrops.length - 1; i >= 0; i--) {
@@ -8467,11 +8627,7 @@ export class GameEngine {
       id === 'gear_mist_staff' ||
       id === 'gear_shadow_blade' ||
       id === 'gear_forest_bow' ||
-      id === 'gear_solar_sword' ||
-      id === 'weapon_oak_bow' ||
-      id === 'weapon_mystic_staff' ||
-      id === 'weapon_runic_sword' ||
-      id === 'weapon_obsidian_axe'
+      id === 'gear_solar_sword'
     );
   }
 
@@ -8479,8 +8635,8 @@ export class GameEngine {
     const equipped = this.farming.getEquippedSlot();
     const activeWeapon = this.isHeldWeaponItemId(equipped.id) ? equipped.id : null;
 
-    // Forest Bow / Oak Bow: fires arrows in facing direction ONLY when actually selected in hand!
-    if ((activeWeapon === 'gear_forest_bow' || activeWeapon === 'weapon_oak_bow') && !isInteriorMap(this.currentMap)) {
+    // Forest Bow (Arco do Bosque): fires emerald arrows in facing direction ONLY when actually selected in hand!
+    if (activeWeapon === 'gear_forest_bow' && !isInteriorMap(this.currentMap)) {
       if (this.attackCooldown > 0) return true;
       this.attackCooldownMax = 0.55;
       this.attackCooldown = 0.55;
@@ -8633,7 +8789,7 @@ export class GameEngine {
     if (this.attackCooldown > 0) return true;
 
     const isDagger = activeWeapon === 'gear_shadow_blade';
-    const isSolar = activeWeapon === 'gear_solar_sword' || activeWeapon === 'weapon_runic_sword';
+    const isSolar = activeWeapon === 'gear_solar_sword';
     const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
     this.attackCooldownMax = isHeavyTool
       ? 0.6
@@ -8641,8 +8797,6 @@ export class GameEngine {
       ? 0.32
       : isSolar
       ? 0.44
-      : activeWeapon === 'weapon_obsidian_axe'
-      ? 0.5
       : isStarterWoodSword
       ? 0.48
       : 0.45;
@@ -8652,19 +8806,16 @@ export class GameEngine {
     const combatLevel =
       this.characterStats.getSnapshot().skills.find((s) => s.id === 'combat')?.level ?? 1;
     const swordTierBonus = (this.toolLevels.rusty_sword - 1) * 5;
-    const baseDamage =
-      activeWeapon === 'weapon_obsidian_axe'
-        ? 50
-        : isSolar
-        ? 48
-        : isDagger
-        ? 34
-        : activeWeapon === 'gear_war_hammer'
-        ? 34
-        : activeWeapon === 'gear_mist_staff' || activeWeapon === 'weapon_mystic_staff'
-        ? 30
-        : equipped.id === 'rusty_sword'
-        ? 24 + swordTierBonus
+    const baseDamage = isSolar
+      ? 48
+      : isDagger
+      ? 34
+      : activeWeapon === 'gear_war_hammer'
+      ? 34
+      : activeWeapon === 'gear_mist_staff'
+      ? 30
+      : equipped.id === 'rusty_sword'
+      ? 24 + swordTierBonus
       : equipped.id === 'axe' || equipped.id === 'iron_pickaxe'
       ? 18 + ((equipped.id === 'axe' ? this.toolLevels.axe : this.toolLevels.iron_pickaxe) - 1) * 3
       : this.equipment.weapon
@@ -9108,8 +9259,8 @@ export class GameEngine {
     }
     const activeWeapon = equippedHotbarId!;
 
-    // 1. Forest Bow / Oak Bow: ranged arrow (+30% damage vs Bats)
-    if (activeWeapon === 'gear_forest_bow' || activeWeapon === 'weapon_oak_bow') {
+    // 1. Forest Bow (Arco do Bosque): ranged emerald arrow (+30% damage vs Bats)
+    if (activeWeapon === 'gear_forest_bow') {
       const fired = this.mines.fireForestBow(
         this.player.x,
         this.player.y,
@@ -9130,8 +9281,8 @@ export class GameEngine {
       return;
     }
 
-    // 2. Mist Staff / Mystic Staff: ranged emerald arcane bolt scaling with Wisdom
-    if (activeWeapon === 'gear_mist_staff' || activeWeapon === 'weapon_mystic_staff') {
+    // 2. Mist Staff (Cajado da Bruma): ranged emerald arcane bolt scaling with Wisdom
+    if (activeWeapon === 'gear_mist_staff') {
       const fired = this.mines.fireMistStaff(
         this.player.x,
         this.player.y,
@@ -9152,10 +9303,10 @@ export class GameEngine {
       return;
     }
 
-    // 3. Melee Weapons: War Hammer, Obsidian Battleaxe, Shadow Dagger, Mythic Solar / Runic Sword, Wooden/Iron Sword
-    const isHammer = activeWeapon === 'gear_war_hammer' || activeWeapon === 'weapon_obsidian_axe';
+    // 3. Melee Weapons: War Hammer, Shadow Dagger (0.32s +35% crit), Mythic Solar Sword (0.44s radiant), Wooden/Iron Sword (0.48s/0.45s)
+    const isHammer = activeWeapon === 'gear_war_hammer';
     const isDagger = activeWeapon === 'gear_shadow_blade';
-    const isSolar = activeWeapon === 'gear_solar_sword' || activeWeapon === 'weapon_runic_sword';
+    const isSolar = activeWeapon === 'gear_solar_sword';
     const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
     const swingCd = isDagger ? 0.32 : isSolar ? 0.44 : isStarterWoodSword ? 0.48 : 0.45;
     const bonusCrit = isDagger ? 0.35 : isSolar ? 0.2 : 0;
@@ -9193,6 +9344,7 @@ export class GameEngine {
     this.attackCooldown = swingCd;
     if (outcome.hitCount > 0) {
       this.consumeUniversalDurability(activeWeapon, 1);
+      this.grantStrengthXp(isHammer || outcome.defeated.length > 0 ? 2 : 1, 'task');
     }
     this.player.triggerAction('rusty_sword');
     if (isHammer) {
@@ -9255,6 +9407,7 @@ export class GameEngine {
     this.playTone(outcome.hitCount > 0 ? 155 : 195, 0.055, outcome.hitCount > 0 ? 0.048 : 0.025);
 
     if (outcome.hitCount > 0) {
+      this.grantStrengthXp(1, 'task');
       this.farming.spawnBurst(outcome.hitX, outcome.hitY - 10, '#EFE4CE', '#D6C7B2', 5);
       this.farming.spawnFloatingText(outcome.hitX, outcome.hitY - 26, `-${outcome.lastDamage}`, '#EFE4CE');
     }
@@ -9431,6 +9584,7 @@ export class GameEngine {
     this.farming.spawnBurst(res.x, res.y, '#7F8898', '#D9B45B', res.broken ? 12 : 6);
     this.audio.playPickaxe(res.broken);
     this.grantSkillXp('mining', res.miningXp);
+    this.grantStrengthXp(res.broken ? 2 : 1, 'task');
 
     if (!res.broken) {
       this.farming.spawnFloatingText(
@@ -9453,6 +9607,7 @@ export class GameEngine {
       this.collectCardPickup(11, res.x, res.y);
     }
 
+    if (this.checkEnergyCollapse()) return;
     this.emitSnapshot(true);
   }
 
@@ -9472,7 +9627,7 @@ export class GameEngine {
     this.playTone(466, 0.06, 0.04);
 
     if (hitExhaustion) {
-      this.confirmSleep(true);
+      this.triggerClinicFaint('midnight');
     } else {
       this.emitSnapshot(true);
     }
@@ -10291,6 +10446,8 @@ export class GameEngine {
           }
           this.grantSkillXp('botany', 6);
         }
+        this.grantStrengthXp(nextHp <= 0 ? 2 : 1, 'task');
+        if (this.checkEnergyCollapse()) return true;
         this.emitSnapshot(true);
         return true;
       }
@@ -10382,6 +10539,8 @@ export class GameEngine {
         this.grantSkillXp('botany', isObsidianAxe ? 22 : 15);
       }
 
+      this.grantStrengthXp(nextHp <= 0 ? 2 : 1, 'task');
+      if (this.checkEnergyCollapse()) return true;
       this.emitSnapshot(true);
       return true;
     }
@@ -10458,6 +10617,8 @@ export class GameEngine {
             this.grantSkillXp('botany', 12);
           }
         }
+        this.grantStrengthXp(targetPlanted.hp <= 0 ? 2 : 1, 'task');
+        if (this.checkEnergyCollapse()) return true;
         this.emitSnapshot(true);
         return true;
       }
@@ -10524,6 +10685,8 @@ export class GameEngine {
         this.tryCollectItem('wood', woodGain, tx, ty, isObsidianAxe ? '#C48BFF' : '#D9B45B');
         this.grantSkillXp('botany', 8);
       }
+      this.grantStrengthXp(1, 'task');
+      if (this.checkEnergyCollapse()) return true;
       this.emitSnapshot(true);
       return true;
     }
@@ -10737,6 +10900,8 @@ export class GameEngine {
         }
       }
 
+      this.grantStrengthXp(nextHp <= 0 ? 2 : 1, 'task');
+      if (this.checkEnergyCollapse()) return true;
       this.emitSnapshot(true);
       return true;
     }
@@ -10914,6 +11079,7 @@ export class GameEngine {
       this.consumeToolDurability('hoe', 1);
       this.player.triggerAction('hoe', tileCenterX, tileCenterY);
       this.grantSkillXp('farming', 5);
+      this.grantStrengthXp(1, 'task');
       this.audio.playHoe();
     } else if (res.kind === 'weed') {
       const eqId = this.farming.getEquippedSlot().id;
@@ -10979,6 +11145,12 @@ export class GameEngine {
       );
       this.playTone(587.33, 0.07, 0.05);
       setTimeout(() => this.playTone(739.99, 0.08, 0.045), 60);
+    }
+    if (
+      (res.kind === 'till' || res.kind === 'weed' || res.kind === 'water') &&
+      this.checkEnergyCollapse()
+    ) {
+      return;
     }
     this.emitSnapshot();
   }
@@ -11124,6 +11296,9 @@ export class GameEngine {
     if (res.performedCount > 0) {
       this.consumeToolDurability(equipped.id, Math.max(1, Math.ceil(res.performedCount / 2)));
       this.grantSkillXp('farming', res.performedCount * 4);
+      if (equipped.id === 'hoe') {
+        this.grantStrengthXp(Math.min(2, res.performedCount), 'task');
+      }
       this.renderer.triggerCameraShake(1.6, 0.11);
       const tierDef = getToolTierDef(level);
       this.farming.spawnFloatingText(
@@ -11132,6 +11307,7 @@ export class GameEngine {
         `${tierDef.names[this.i18n.getLanguage()]} ×${res.performedCount}`,
         tierDef.accentColor
       );
+      if (this.checkEnergyCollapse()) return;
       this.emitSnapshot(true);
     }
   }
@@ -13533,17 +13709,7 @@ export class GameEngine {
               : lang === 'pt-BR'
               ? 'no Pântano da Bruma'
               : 'in the Mist Swamp';
-          this.mines.hp = this.mines.maxHp;
-          this.pendingClinicFaint = true;
-          this.pendingExhausted = true;
-          this.faintHoldTimer = 0;
-          this.faintOverlayMessage =
-            lang === 'pt-BR'
-              ? `Você foi ferido ${areaLabel}! A equipe da Clínica Médica resgatou você em segurança...`
-              : `You were overwhelmed ${areaLabel}! The Medical Clinic team safely rescued you...`;
-          this.sleepFadePhase = 'fading_out';
-          this.playTone(170, 0.25, 0.06);
-          this.emitSnapshot(true);
+          this.triggerClinicFaint('hp', areaLabel);
         }
       }
     }
@@ -13831,6 +13997,10 @@ export class GameEngine {
           shopPrompt = `${isXbox ? '[A]' : '[E]'} ${
             lang === 'pt-BR' ? 'Loja de Pets' : 'Pet Shop'
           }`;
+        } else if (nearShop.shopId === 'gym') {
+          shopPrompt = isXbox
+            ? this.i18n.t('gymShopPromptXbox')
+            : this.i18n.t('gymShopPromptKeyboard');
         } else {
           shopPrompt = isXbox
             ? this.i18n.t('shopBeachPromptXbox')
@@ -13865,6 +14035,14 @@ export class GameEngine {
           gymPrompt = isXbox
             ? this.i18n.t('gymWeightsPromptXbox')
             : this.i18n.t('gymWeightsPromptKeyboard');
+        } else if (nearGym.activityId === 'bench_press') {
+          gymPrompt = isXbox
+            ? this.i18n.t('gymBenchPressPromptXbox')
+            : this.i18n.t('gymBenchPressPromptKeyboard');
+        } else if (nearGym.activityId === 'punching_bag') {
+          gymPrompt = isXbox
+            ? this.i18n.t('gymPunchingBagPromptXbox')
+            : this.i18n.t('gymPunchingBagPromptKeyboard');
         } else if (nearGym.activityId === 'mirror') {
           gymPrompt = isXbox
             ? this.i18n.t('gymMirrorPromptXbox')
@@ -15698,10 +15876,10 @@ export class GameEngine {
         this.fadeAlpha = 0;
         this.sleepFadePhase = 'none';
         if (this.pendingClinicWakeDialogue) {
-          const { attendant, feePaid } = this.pendingClinicWakeDialogue;
+          const { attendant, feePaid, reason, energyPct } = this.pendingClinicWakeDialogue;
           this.pendingClinicWakeDialogue = null;
           this.relationships.markMet(attendant);
-          const nodes = buildClinicFaintWakeDialogue(attendant, feePaid);
+          const nodes = buildClinicFaintWakeDialogue(attendant, feePaid, reason, energyPct);
           this.dialogue.start('clinic_faint_wake', nodes, 'wake_1', this.getDialogueCallbacks());
           this.emitSnapshot(true);
         } else if (this.pendingChildArrival && this.relationships.spouseId) {
@@ -15806,7 +15984,7 @@ export class GameEngine {
       this.advanceCraftingByClockDelta(beforeRadialMin, this.timeManager.getMinutes());
       if (hitExhaustion) {
         this.radialOpen = false;
-        this.confirmSleep(true);
+        this.triggerClinicFaint('midnight');
         return;
       }
 
@@ -15833,7 +16011,7 @@ export class GameEngine {
     const hitExhaustion = this.timeManager.update(dt, false);
     this.advanceCraftingByClockDelta(beforeMin, this.timeManager.getMinutes());
     if (hitExhaustion) {
-      this.confirmSleep(true);
+      this.triggerClinicFaint('midnight');
       return;
     }
 
@@ -15915,8 +16093,7 @@ export class GameEngine {
           ]
         : mapActiveColliders;
     const overloadMult =
-      this.farming.getInventoryWeightKg() >
-      this.farming.getMaxCarryWeightKg(this.characterStats.attributes.strength)
+      this.farming.getInventoryWeightKg() > this.getEffectiveMaxCarryWeightKg()
         ? 0.65
         : 1;
     // +10% brisk pace when walking on the built Farm Cobblestone Road
@@ -16233,17 +16410,10 @@ export class GameEngine {
       }
       if (mineTick.playerDefeated) {
         const lang = this.i18n.getLanguage();
-        this.mines.hp = this.mines.maxHp;
-        this.pendingClinicFaint = true;
-        this.pendingExhausted = true;
-        this.faintHoldTimer = 0;
-        this.faintOverlayMessage =
-          lang === 'pt-BR'
-            ? 'Você desmaiou nas Minas de Cinzaverde! A equipe da Clínica resgatou você com todas as suas ferramentas intactas...'
-            : 'You fainted in the Cinzaverde Mines! The Clinic team rescued you with all your tools intact...';
-        this.sleepFadePhase = 'fading_out';
-        this.playTone(170, 0.25, 0.06);
-        this.emitSnapshot(true);
+        this.triggerClinicFaint(
+          'hp',
+          lang === 'pt-BR' ? 'nas Minas de Cinzaverde' : 'in the Cinzaverde Mines'
+        );
         return;
       }
     }

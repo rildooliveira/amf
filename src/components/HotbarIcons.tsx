@@ -106,8 +106,8 @@ export function HotbarItemIcon({
 
   const primaryPngUrl = primaryKey ? getLoadedAssetUrl(primaryKey) : null;
   const fallbackPngUrl = fallbackKey ? getLoadedAssetUrl(fallbackKey) : null;
-  const customPixelSvgUrl = getItemPixelSvgDataUrl(itemId);
-  const pngUrl = primaryPngUrl ?? customPixelSvgUrl ?? fallbackPngUrl;
+  const customPixelSvgUrl = !primaryKey ? getItemPixelSvgDataUrl(itemId) : null;
+  const pngUrl = primaryPngUrl ?? fallbackPngUrl ?? customPixelSvgUrl;
   const tierFilter = getTierMaterialFilter(itemId, lv, hasDedicatedMasterPng);
 
   if (pngUrl && !imgFailed) {

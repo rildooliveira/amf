@@ -386,24 +386,7 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
-  playerBaseSheet: {
-    path: '/assets/sprites/player_base_sheet.png',
-    category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  playerBaseFemaleSheet: {
-    path: '/assets/sprites/player/player_base_female_sheet.png',
-    category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
-  playerBaseOtherSheet: {
-    path: '/assets/sprites/player/player_base_other_sheet.png',
-    category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
-  },
+
 
   // ===== Stage 3A: 30 Complete Protagonist 4x4 Spritesheets (512x512 HD, 128x128/frame) =====
   playerComplete_m_curto_preto: { path: '/assets/sprites/player/complete/player_m_curto_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
@@ -2529,59 +2512,6 @@ export const ASSET_MANIFEST = {
   interiorMuseuNv3: { path: '/assets/interiors/interior_museu_nv3.jpg', category: 'interiors' },
   interiorBoticaNv2: { path: '/assets/interiors/interior_botica_nv2.jpg', category: 'interiors' },
   interiorBoticaNv3: { path: '/assets/interiors/interior_botica_nv3.jpg', category: 'interiors' },
-
-  // ===== Modular Paper-Doll Protagonist Architecture (512x512 4x4 sheets & 128x128 icons) =====
-  // Base bodies (bald, tintable skin tone; distinct Male / Female / Neutral bases)
-  pdBodyMaleBase: { path: '/assets/sprites/paperdoll/bodies/body_male_base_walk_sheet.png', category: 'sprites' },
-  pdBodyFemaleBase: { path: '/assets/sprites/paperdoll/bodies/body_female_base_walk_sheet.png', category: 'sprites' },
-  pdBodySlim: { path: '/assets/sprites/paperdoll/bodies/body_slim_walk_sheet.png', category: 'sprites' },
-  pdBodyStandard: { path: '/assets/sprites/paperdoll/bodies/body_standard_walk_sheet.png', category: 'sprites' },
-  pdBodySturdy: { path: '/assets/sprites/paperdoll/bodies/body_sturdy_walk_sheet.png', category: 'sprites' },
-
-  // Modular hair layers (neutral silver/white, tintable to 5 hair colors)
-  pdHairShort: { path: '/assets/sprites/paperdoll/hair/hair_short_sheet.png', category: 'sprites' },
-  pdHairLong: { path: '/assets/sprites/paperdoll/hair/hair_long_sheet.png', category: 'sprites' },
-  pdHairPonytail: { path: '/assets/sprites/paperdoll/hair/hair_ponytail_sheet.png', category: 'sprites' },
-  pdHairBob: { path: '/assets/sprites/paperdoll/hair/hair_bob_sheet.png', category: 'sprites' },
-
-  // Modular outfits & armors (17 outfits total)
-  pdOutfitTunicBase: { path: '/assets/sprites/paperdoll/outfits/outfit_tunic_base_sheet.png', category: 'sprites' },
-  pdOutfitDressGothic: { path: '/assets/sprites/paperdoll/outfits/outfit_dress_gothic_sheet.png', category: 'sprites' },
-  pdOutfitArmorLeather: { path: '/assets/sprites/paperdoll/outfits/outfit_armor_leather_sheet.png', category: 'sprites' },
-  pdOutfitArmorPlate: { path: '/assets/sprites/paperdoll/outfits/outfit_armor_plate_sheet.png', category: 'sprites' },
-  pdOutfitCloakNoble: { path: '/assets/sprites/paperdoll/outfits/outfit_cloak_noble_sheet.png', category: 'sprites' },
-  pdOutfitBlacksmithApron: { path: '/assets/sprites/paperdoll/outfits/outfit_blacksmith_apron_sheet.png', category: 'sprites' },
-  pdOutfitMerchantVest: { path: '/assets/sprites/paperdoll/outfits/outfit_merchant_vest_sheet.png', category: 'sprites' },
-  pdOutfitAlchemistRobe: { path: '/assets/sprites/paperdoll/outfits/outfit_alchemist_robe_sheet.png', category: 'sprites' },
-  pdOutfitDruidTunic: { path: '/assets/sprites/paperdoll/outfits/outfit_druid_tunic_sheet.png', category: 'sprites' },
-  pdOutfitPirateCoat: { path: '/assets/sprites/paperdoll/outfits/outfit_pirate_coat_sheet.png', category: 'sprites' },
-  pdOutfitDressCottage: { path: '/assets/sprites/paperdoll/outfits/outfit_dress_cottage_sheet.png', category: 'sprites' },
-  pdOutfitNeutralTravelerCloak: { path: '/assets/sprites/paperdoll/outfits/outfit_neutral_traveler_cloak_sheet.png', category: 'sprites' },
-  pdOutfitNeutralTunicVest: { path: '/assets/sprites/paperdoll/outfits/outfit_neutral_tunic_vest_sheet.png', category: 'sprites' },
-  pdOutfitNeutralScholarCoat: { path: '/assets/sprites/paperdoll/outfits/outfit_neutral_scholar_coat_sheet.png', category: 'sprites' },
-  pdOutfitNeutralOveralls: { path: '/assets/sprites/paperdoll/outfits/outfit_neutral_overalls_sheet.png', category: 'sprites' },
-  pdOutfitNeutralShadowGarb: { path: '/assets/sprites/paperdoll/outfits/outfit_neutral_shadow_garb_sheet.png', category: 'sprites' },
-  pdOutfitNeutralFestivalTunic: { path: '/assets/sprites/paperdoll/outfits/outfit_neutral_festival_tunic_sheet.png', category: 'sprites' },
-
-  // Modular headgear (4x4 sheets)
-  pdHatStraw: { path: '/assets/sprites/paperdoll/headgear/hat_straw_sheet.png', category: 'sprites' },
-  pdHatIronHelm: { path: '/assets/sprites/paperdoll/headgear/hat_iron_helm_sheet.png', category: 'sprites' },
-  pdHatWitch: { path: '/assets/sprites/paperdoll/headgear/hat_witch_sheet.png', category: 'sprites' },
-  pdHatCrown: { path: '/assets/sprites/paperdoll/headgear/hat_crown_sheet.png', category: 'sprites' },
-
-  // Individual 128x128 equipment icons (boots, gloves, weapons)
-  pdIconBootsLeather: { path: '/assets/sprites/paperdoll/icons/boots_leather.png', category: 'ui' },
-  pdIconBootsRanger: { path: '/assets/sprites/paperdoll/icons/boots_ranger.png', category: 'ui' },
-  pdIconBootsSteel: { path: '/assets/sprites/paperdoll/icons/boots_steel.png', category: 'ui' },
-  pdIconBootsMystic: { path: '/assets/sprites/paperdoll/icons/boots_mystic.png', category: 'ui' },
-  pdIconGlovesLeather: { path: '/assets/sprites/paperdoll/icons/gloves_leather.png', category: 'ui' },
-  pdIconGlovesArcher: { path: '/assets/sprites/paperdoll/icons/gloves_archer.png', category: 'ui' },
-  pdIconGlovesIron: { path: '/assets/sprites/paperdoll/icons/gloves_iron.png', category: 'ui' },
-  pdIconGlovesNoble: { path: '/assets/sprites/paperdoll/icons/gloves_noble.png', category: 'ui' },
-  pdIconWeaponRunicSword: { path: '/assets/sprites/paperdoll/icons/weapon_runic_sword.png', category: 'ui' },
-  pdIconWeaponOakBow: { path: '/assets/sprites/paperdoll/icons/weapon_oak_bow.png', category: 'ui' },
-  pdIconWeaponMysticStaff: { path: '/assets/sprites/paperdoll/icons/weapon_mystic_staff.png', category: 'ui' },
-  pdIconWeaponObsidianAxe: { path: '/assets/sprites/paperdoll/icons/weapon_obsidian_axe.png', category: 'ui' },
 } as const satisfies Record<string, AssetManifestEntry>;
 
 export type AssetKey = keyof typeof ASSET_MANIFEST;
@@ -2672,14 +2602,9 @@ type AssetListener = (stats: AssetStats, loadedKey?: AssetKey) => void;
  * without prop-drilling every icon URL.
  */
 const loadedAssetUrls = new Map<AssetKey, string>();
-const loadedAssetImages = new Map<AssetKey, HTMLImageElement>();
 
 export function getLoadedAssetUrl(key: AssetKey): string | null {
   return loadedAssetUrls.get(key) ?? null;
-}
-
-export function getLoadedAssetImage(key: AssetKey): HTMLImageElement | null {
-  return loadedAssetImages.get(key) ?? null;
 }
 
 export type DrawableAsset = ImageBitmap | HTMLImageElement;
@@ -2753,7 +2678,6 @@ export class AssetManager {
         URL.revokeObjectURL(oldUrl);
         this.objectUrls.delete(evictedKey);
       }
-      loadedAssetImages.delete(evictedKey);
       this.images.set(evictedKey, null);
     }
   }
@@ -2884,7 +2808,6 @@ export class AssetManager {
 
       this.objectUrls.set(key, finalUrl);
       loadedAssetUrls.set(key, finalUrl);
-      loadedAssetImages.set(key, img);
       this.images.set(key, img);
 
       if (this.isLazyInteriorKey(key)) {
@@ -3146,9 +3069,6 @@ export class AssetManager {
     this.objectUrls.forEach((url, key) => {
       if (loadedAssetUrls.get(key) === url) {
         loadedAssetUrls.delete(key);
-      }
-      if (loadedAssetImages.get(key) === this.images.get(key)) {
-        loadedAssetImages.delete(key);
       }
       URL.revokeObjectURL(url);
     });

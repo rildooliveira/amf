@@ -450,8 +450,8 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     },
     bio: {
       'pt-BR':
-        'Cabeleireira encantadora, acolhedora e cheia de carisma que deixou a pressa da capital para recomeçar com a própria voz em Cinzaverde. Acredita que o espelho certo revela quem sempre fomos por dentro — adora flores aromáticas, mel silvestre e pelúcias fofas!',
-      en: 'Charming, warm-hearted hairstylist who left the rush of the capital behind to begin anew on her own terms in Cinzaverde. She believes the right mirror reflects who we truly are inside—and loves fragrant flowers, wild honey, and cute plushies!',
+        'Drag queen radiante, acolhedora e espirituosa que trocou a correria da capital pela paz de Cinzaverde para realizar o sonho de abrir seu próprio salão. Adora flores aromáticas, mel silvestre e pelúcias fofas!',
+      en: 'Joyful, graceful, warm-hearted drag queen who traded the rush of the capital for the calm of Cinzaverde to fulfill her dream of opening her own salon. Loves fragrant flowers, wild honey, and cute plushies!',
     },
   },
   henrique: {

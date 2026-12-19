@@ -147,7 +147,6 @@ export function ShopModal({
       snapshot.equipment.weapon,
       snapshot.equipment.helmet,
       snapshot.equipment.armor,
-      snapshot.equipment.gloves,
       snapshot.equipment.boots,
       snapshot.equipment.amulet,
     ];
@@ -304,8 +303,9 @@ export function ShopModal({
     }
     const itemDef = offer.itemId ? ITEM_CATALOG[offer.itemId] : null;
     const isOwnedTool =
-      itemDef?.kind === 'tool' &&
-      snapshot.inventorySlots.some((s) => s.id === itemDef.id);
+      (itemDef?.kind === 'tool' &&
+        snapshot.inventorySlots.some((s) => s.id === itemDef.id)) ||
+      (offer.itemId === 'gym_lifting_belt' && snapshot.characterStats.hasLiftingBelt);
     return {
       title: itemDef?.names[lang] ?? '',
       description: itemDef?.descriptions[lang] ?? '',

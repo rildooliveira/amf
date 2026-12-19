@@ -2,13 +2,12 @@ import type { OutfitId } from './data/shops';
 import type { Language, MapId } from './game/config';
 import type { ItemId } from './game/farming';
 
-export type EquipSlotId = 'helmet' | 'armor' | 'outfit' | 'gloves' | 'boots' | 'weapon' | 'amulet';
+export type EquipSlotId = 'helmet' | 'armor' | 'outfit' | 'boots' | 'weapon' | 'amulet';
 
 export const EQUIP_SLOT_ORDER: readonly EquipSlotId[] = [
   'helmet',
   'armor',
   'outfit',
-  'gloves',
   'boots',
   'weapon',
   'amulet',
@@ -17,7 +16,6 @@ export const EQUIP_SLOT_ORDER: readonly EquipSlotId[] = [
 export interface EquipmentLoadout {
   helmet: ItemId | null;
   armor: ItemId | null;
-  gloves: ItemId | null;
   boots: ItemId | null;
   weapon: ItemId | null;
   amulet: ItemId | null;
@@ -26,7 +24,6 @@ export interface EquipmentLoadout {
 export const DEFAULT_EQUIPMENT: EquipmentLoadout = {
   helmet: null,
   armor: null,
-  gloves: null,
   boots: null,
   weapon: null,
   amulet: null,
@@ -225,138 +222,6 @@ export const GEAR_STATS_CATALOG: Partial<Record<ItemId, GearStatsDef>> = {
     hpBonus: 25,
     speedBonusPct: 4,
     luckWisdomBonus: 7,
-  },
-  // Paper-Doll Modular Headgear
-  hat_straw: {
-    slot: 'helmet',
-    atkBonus: 0,
-    defBonus: 3,
-    hpBonus: 10,
-    speedBonusPct: 0,
-    luckWisdomBonus: 2,
-  },
-  hat_iron_helm: {
-    slot: 'helmet',
-    atkBonus: 0,
-    defBonus: 8,
-    hpBonus: 15,
-    speedBonusPct: 0,
-    luckWisdomBonus: 0,
-  },
-  hat_witch: {
-    slot: 'helmet',
-    atkBonus: 0,
-    defBonus: 7,
-    hpBonus: 15,
-    speedBonusPct: 0,
-    luckWisdomBonus: 5,
-  },
-  hat_crown: {
-    slot: 'helmet',
-    atkBonus: 0,
-    defBonus: 12,
-    hpBonus: 30,
-    speedBonusPct: 0,
-    luckWisdomBonus: 8,
-  },
-  // Paper-Doll Modular Boots
-  boots_leather: {
-    slot: 'boots',
-    atkBonus: 0,
-    defBonus: 4,
-    hpBonus: 0,
-    speedBonusPct: 6,
-    luckWisdomBonus: 0,
-  },
-  boots_ranger: {
-    slot: 'boots',
-    atkBonus: 0,
-    defBonus: 7,
-    hpBonus: 0,
-    speedBonusPct: 10,
-    luckWisdomBonus: 1,
-  },
-  boots_steel: {
-    slot: 'boots',
-    atkBonus: 0,
-    defBonus: 12,
-    hpBonus: 20,
-    speedBonusPct: 8,
-    luckWisdomBonus: 0,
-  },
-  boots_mystic: {
-    slot: 'boots',
-    atkBonus: 0,
-    defBonus: 6,
-    hpBonus: 0,
-    speedBonusPct: 14,
-    luckWisdomBonus: 4,
-  },
-  // Paper-Doll Modular Gloves
-  gloves_leather: {
-    slot: 'gloves',
-    atkBonus: 3,
-    defBonus: 3,
-    hpBonus: 0,
-    speedBonusPct: 0,
-    luckWisdomBonus: 0,
-  },
-  gloves_archer: {
-    slot: 'gloves',
-    atkBonus: 7,
-    defBonus: 4,
-    hpBonus: 0,
-    speedBonusPct: 4,
-    luckWisdomBonus: 0,
-  },
-  gloves_iron: {
-    slot: 'gloves',
-    atkBonus: 9,
-    defBonus: 8,
-    hpBonus: 15,
-    speedBonusPct: 0,
-    luckWisdomBonus: 0,
-  },
-  gloves_noble: {
-    slot: 'gloves',
-    atkBonus: 4,
-    defBonus: 5,
-    hpBonus: 0,
-    speedBonusPct: 0,
-    luckWisdomBonus: 5,
-  },
-  // Paper-Doll Modular Weapons
-  weapon_oak_bow: {
-    slot: 'weapon',
-    atkBonus: 20,
-    defBonus: 0,
-    hpBonus: 0,
-    speedBonusPct: 6,
-    luckWisdomBonus: 2,
-  },
-  weapon_mystic_staff: {
-    slot: 'weapon',
-    atkBonus: 24,
-    defBonus: 0,
-    hpBonus: 0,
-    speedBonusPct: 0,
-    luckWisdomBonus: 6,
-  },
-  weapon_runic_sword: {
-    slot: 'weapon',
-    atkBonus: 42,
-    defBonus: 4,
-    hpBonus: 20,
-    speedBonusPct: 0,
-    luckWisdomBonus: 5,
-  },
-  weapon_obsidian_axe: {
-    slot: 'weapon',
-    atkBonus: 48,
-    defBonus: 4,
-    hpBonus: 0,
-    speedBonusPct: 10,
-    luckWisdomBonus: 0,
   },
 };
 
@@ -678,24 +543,6 @@ export const OUTFIT_CHARISMA_BONUS: Record<OutfitId, number> = {
   navigator_cloak: 4,
   atelier_gala: 15,
   atelier_velvet: 6,
-  // Modular Paper-Doll Outfits
-  outfit_tunic_base: 0,
-  outfit_dress_gothic: 9,
-  outfit_armor_leather: 4,
-  outfit_armor_plate: 8,
-  outfit_cloak_noble: 14,
-  outfit_blacksmith_apron: 4,
-  outfit_merchant_vest: 4,
-  outfit_alchemist_robe: 7,
-  outfit_druid_tunic: 8,
-  outfit_pirate_coat: 7,
-  outfit_dress_cottage: 6,
-  outfit_neutral_traveler_cloak: 5,
-  outfit_neutral_tunic_vest: 3,
-  outfit_neutral_scholar_coat: 8,
-  outfit_neutral_overalls: 3,
-  outfit_neutral_shadow_garb: 8,
-  outfit_neutral_festival_tunic: 12,
 };
 
 export interface ComputedEquipmentBonuses {
@@ -779,29 +626,6 @@ export const UNIVERSAL_DURABILITY_CATALOG: Partial<Record<ItemId, UniversalDurab
     baseRepairGold: 130,
     isObsidianLabel: true,
   },
-  // Paper-Doll Modular Headgear, Boots, Gloves & Weapons
-  hat_straw: { maxDurability: 90, materialId: 'wood', materialQty: 2, baseRepairGold: 25 },
-  hat_iron_helm: { maxDurability: 145, materialId: 'bar_iron', materialQty: 1, baseRepairGold: 65 },
-  hat_witch: { maxDurability: 170, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 95 },
-  hat_crown: { maxDurability: 260, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 150 },
-  boots_leather: { maxDurability: 95, materialId: 'wood', materialQty: 2, baseRepairGold: 30 },
-  boots_ranger: { maxDurability: 145, materialId: 'bar_copper', materialQty: 1, baseRepairGold: 60 },
-  boots_steel: { maxDurability: 210, materialId: 'bar_iron', materialQty: 2, baseRepairGold: 110 },
-  boots_mystic: { maxDurability: 185, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 105 },
-  gloves_leather: { maxDurability: 95, materialId: 'wood', materialQty: 2, baseRepairGold: 28 },
-  gloves_archer: { maxDurability: 140, materialId: 'bar_copper', materialQty: 1, baseRepairGold: 58 },
-  gloves_iron: { maxDurability: 205, materialId: 'bar_iron', materialQty: 2, baseRepairGold: 105 },
-  gloves_noble: { maxDurability: 165, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 85 },
-  weapon_oak_bow: { maxDurability: 140, materialId: 'wood', materialQty: 4, baseRepairGold: 65 },
-  weapon_mystic_staff: { maxDurability: 195, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 120 },
-  weapon_runic_sword: { maxDurability: 260, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 165 },
-  weapon_obsidian_axe: {
-    maxDurability: 270,
-    materialId: 'emerald_crystal',
-    materialQty: 1,
-    baseRepairGold: 175,
-    isObsidianLabel: true,
-  },
 };
 
 export const UPGRADABLE_TOOL_SET = new Set<ItemId>([
@@ -877,7 +701,6 @@ export function computeEquipmentBonuses(
   const items: Array<ItemId | null> = [
     loadout.helmet,
     loadout.armor,
-    loadout.gloves ?? null,
     loadout.boots,
     loadout.weapon,
     loadout.amulet,

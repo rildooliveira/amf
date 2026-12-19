@@ -10,7 +10,7 @@ export type AttributeId =
 
 export type SkillId = 'farming' | 'mining' | 'fishing' | 'botany' | 'combat';
 
-export type GymActivityId = 'weights' | 'mirror' | 'ropes';
+export type GymActivityId = 'weights' | 'bench_press' | 'punching_bag' | 'mirror' | 'ropes';
 
 export type ProfessionId =
   | 'farming_tiller'
@@ -57,6 +57,13 @@ export interface CharacterStatsSnapshot {
   skills: SkillProgressSnapshot[];
   workoutsToday: number;
   maxWorkoutsPerDay: number;
+  extraWorkoutsToday: number;
+  strengthXp: number;
+  strengthXpToNext: number;
+  strengthCarryBonusKg: number;
+  hasLiftingBelt: boolean;
+  liftingBeltBonusKg: number;
+  proteinShakeBuffActive: boolean;
   churchCharityDoneToday: boolean;
   churchStudyDoneToday: boolean;
   mariaTaskDoneToday: boolean;
@@ -80,13 +87,109 @@ export const SKILL_ORDER: readonly SkillId[] = [
   'combat',
 ];
 
+export const STRENGTH_CARRY_BASE_KG = 40;
+export const STRENGTH_CARRY_PER_LEVEL_KG = 5;
+export const LIFTING_BELT_BONUS_KG = 8;
+
+export function getStrengthCarryBonusKg(strength: number): number {
+  return Math.max(0, Math.floor(strength) - 1) * STRENGTH_CARRY_PER_LEVEL_KG;
+}
+
+export function strengthXpRequiredForLevel(level: number): number {
+  return 40 + Math.max(0, Math.floor(level) - 1) * 15;
+}
+
+export interface GymActivityConfig {
+  id: GymActivityId;
+  energyCost: number;
+  minutesCost: number;
+  strengthXp: number;
+  enduranceProgress: number; // 2 points = +1 Endurance level
+  directCharisma: number;
+  directEndurance: number;
+  names: Record<Language, string>;
+  descriptions: Record<Language, string>;
+}
+
 export const GYM_CONFIG = {
-  MAX_WORKOUTS_PER_DAY: 2,
+  MAX_WORKOUTS_PER_DAY: 3,
   ENERGY_COST: 15,
-  MINUTES_COST: 60,
+  MINUTES_COST: 45,
   ENDURANCE_MAX_ENERGY_PER_LEVEL: 5,
   CHARISMA_DISCOUNT_PER_LEVEL: 0.02,
   CHARISMA_AFFINITY_BONUS_PER_LEVEL: 0.1,
+  ACTIVITIES: {
+    weights: {
+      id: 'weights',
+      energyCost: 15,
+      minutesCost: 45,
+      strengthXp: 25,
+      enduranceProgress: 0,
+      directCharisma: 0,
+      directEndurance: 0,
+      names: { 'pt-BR': 'Halteres', en: 'Dumbbells' },
+      descriptions: {
+        'pt-BR': '+25 XP de Força (-15 Energia)',
+        en: '+25 Strength XP (-15 Energy)',
+      },
+    },
+    bench_press: {
+      id: 'bench_press',
+      energyCost: 22,
+      minutesCost: 60,
+      strengthXp: 35,
+      enduranceProgress: 0,
+      directCharisma: 0,
+      directEndurance: 0,
+      names: { 'pt-BR': 'Supino', en: 'Bench Press' },
+      descriptions: {
+        'pt-BR': '+35 XP de Força · foco máximo (-22 Energia)',
+        en: '+35 Strength XP · max strength focus (-22 Energy)',
+      },
+    },
+    punching_bag: {
+      id: 'punching_bag',
+      energyCost: 18,
+      minutesCost: 45,
+      strengthXp: 22,
+      enduranceProgress: 1,
+      directCharisma: 0,
+      directEndurance: 0,
+      names: { 'pt-BR': 'Saco de Pancadas', en: 'Punching Bag' },
+      descriptions: {
+        'pt-BR': '+22 XP de Força + leve Resistência (-18 Energia)',
+        en: '+22 Strength XP + slight Endurance (-18 Energy)',
+      },
+    },
+    mirror: {
+      id: 'mirror',
+      energyCost: 12,
+      minutesCost: 45,
+      strengthXp: 0,
+      enduranceProgress: 0,
+      directCharisma: 1,
+      directEndurance: 0,
+      names: { 'pt-BR': 'Espelho de Postura', en: 'Posture Mirror' },
+      descriptions: {
+        'pt-BR': '+1 Carisma (-12 Energia)',
+        en: '+1 Charisma (-12 Energy)',
+      },
+    },
+    ropes: {
+      id: 'ropes',
+      energyCost: 16,
+      minutesCost: 45,
+      strengthXp: 0,
+      enduranceProgress: 0,
+      directCharisma: 0,
+      directEndurance: 1,
+      names: { 'pt-BR': 'Circuito de Cordas', en: 'Rope Circuit' },
+      descriptions: {
+        'pt-BR': '+1 Resistência / +5 Energia Máx. (-16 Energia)',
+        en: '+1 Endurance / +5 Max Energy (-16 Energy)',
+      },
+    },
+  } as Record<GymActivityId, GymActivityConfig>,
 } as const;
 
 export const ATTRIBUTE_CATALOG: Record<AttributeId, AttributeDef> = {
@@ -94,19 +197,22 @@ export const ATTRIBUTE_CATALOG: Record<AttributeId, AttributeDef> = {
     id: 'strength',
     names: { 'pt-BR': 'Força', en: 'Strength' },
     descriptions: {
-      'pt-BR': 'Treinada nos pesos da Academia. Reduz o gasto de energia das ferramentas e aumenta o dano nas Minas.',
-      en: 'Trained on Gym weights. Reduces tool energy drain and boosts Mine combat damage.',
+      'pt-BR': 'Treinada na Academia (e levemente no trabalho braçal). Aumenta +5 kg de carga por nível acima de 1, reduz gasto de energia e eleva o dano.',
+      en: 'Trained at the Gym (and slightly through manual labor). Adds +5 kg carry capacity per level above 1, lowers tool energy drain, and boosts damage.',
     },
-    effectSummary: (lvl, lang) =>
-      lang === 'pt-BR'
-        ? `-${Math.min(50, lvl * 8)}% energia em ferramentas · +${lvl * 2} dano`
-        : `-${Math.min(50, lvl * 8)}% tool energy · +${lvl * 2} mine dmg`,
+    effectSummary: (lvl, lang) => {
+      const carryBonus = getStrengthCarryBonusKg(lvl);
+      const energySave = Math.min(50, Math.max(0, lvl - 1) * 6);
+      return lang === 'pt-BR'
+        ? `+${carryBonus} kg pela Força · -${energySave}% energia · +${lvl * 2} dano`
+        : `+${carryBonus} kg from Strength · -${energySave}% tool energy · +${lvl * 2} mine dmg`;
+    },
   },
   charisma: {
     id: 'charisma',
     names: { 'pt-BR': 'Carisma', en: 'Charisma' },
     descriptions: {
-      'pt-BR': 'Treinado no espelho da Academia. Concede desconto nas 4 lojas e bônus de afinidade com moradores.',
+      'pt-BR': 'Treinado no espelho da Academia. Concede desconto nas lojas e bônus de afinidade com moradores.',
       en: 'Trained at the Gym mirror. Grants shop discounts and extra villager affinity.',
     },
     effectSummary: (lvl, lang) =>
@@ -307,7 +413,7 @@ interface InternalSkillState {
 
 export class CharacterStatsSystem {
   public attributes: Record<AttributeId, number> = {
-    strength: 0,
+    strength: 1,
     charisma: 0,
     endurance: 0,
     wisdom: 0,
@@ -324,6 +430,11 @@ export class CharacterStatsSystem {
   };
 
   public workoutsToday = 0;
+  public extraWorkoutsToday = 0;
+  public strengthXp = 0;
+  public enduranceProgress = 0;
+  public hasLiftingBelt = false;
+  public proteinShakeBuffActive = false;
   public churchCharityDoneToday = false;
   public churchStudyDoneToday = false;
   public mariaTaskDoneToday = false;
@@ -331,7 +442,7 @@ export class CharacterStatsSystem {
 
   public reset(): void {
     this.attributes = {
-      strength: 0,
+      strength: 1,
       charisma: 0,
       endurance: 0,
       wisdom: 0,
@@ -346,6 +457,11 @@ export class CharacterStatsSystem {
       combat: { level: 1, xp: 0, professionId: null },
     };
     this.workoutsToday = 0;
+    this.extraWorkoutsToday = 0;
+    this.strengthXp = 0;
+    this.enduranceProgress = 0;
+    this.hasLiftingBelt = false;
+    this.proteinShakeBuffActive = false;
     this.churchCharityDoneToday = false;
     this.churchStudyDoneToday = false;
     this.mariaTaskDoneToday = false;
@@ -354,14 +470,107 @@ export class CharacterStatsSystem {
 
   public resetDailyLimits(): void {
     this.workoutsToday = 0;
+    this.extraWorkoutsToday = 0;
+    this.proteinShakeBuffActive = false;
     this.churchCharityDoneToday = false;
     this.churchStudyDoneToday = false;
     this.mariaTaskDoneToday = false;
   }
 
+  public getMaxWorkoutsPerDay(): number {
+    return GYM_CONFIG.MAX_WORKOUTS_PER_DAY + this.extraWorkoutsToday;
+  }
+
+  public getStrengthCarryBonusKg(): number {
+    return getStrengthCarryBonusKg(this.attributes.strength);
+  }
+
+  public getLiftingBeltBonusKg(): number {
+    return this.hasLiftingBelt ? LIFTING_BELT_BONUS_KG : 0;
+  }
+
   public addAttribute(id: AttributeId, delta = 1): number {
-    this.attributes[id] = Math.min(20, Math.max(0, this.attributes[id] + delta));
+    const minVal = id === 'strength' ? 1 : 0;
+    this.attributes[id] = Math.min(20, Math.max(minVal, this.attributes[id] + delta));
     return this.attributes[id];
+  }
+
+  public addStrengthXp(
+    baseAmount: number,
+    options?: { fromGym?: boolean }
+  ): {
+    xpGained: number;
+    leveledUp: boolean;
+    levelsGained: number;
+    newLevel: number;
+    xp: number;
+    xpToNext: number;
+    carryBonusKg: number;
+    buffConsumed: boolean;
+  } {
+    const raw = Math.max(0, Math.round(baseAmount));
+    let buffConsumed = false;
+    let xpGained = raw;
+    if (options?.fromGym && this.proteinShakeBuffActive && raw > 0) {
+      xpGained = raw * 2;
+      this.proteinShakeBuffActive = false;
+      buffConsumed = true;
+    }
+
+    if (this.attributes.strength >= 20) {
+      this.strengthXp = 0;
+      return {
+        xpGained: 0,
+        leveledUp: false,
+        levelsGained: 0,
+        newLevel: 20,
+        xp: 0,
+        xpToNext: strengthXpRequiredForLevel(20),
+        carryBonusKg: this.getStrengthCarryBonusKg(),
+        buffConsumed,
+      };
+    }
+
+    this.strengthXp += xpGained;
+    let levelsGained = 0;
+
+    while (this.attributes.strength < 20) {
+      const needed = strengthXpRequiredForLevel(this.attributes.strength);
+      if (this.strengthXp < needed) break;
+      this.strengthXp -= needed;
+      this.attributes.strength += 1;
+      levelsGained += 1;
+    }
+
+    if (this.attributes.strength >= 20) {
+      this.strengthXp = 0;
+    }
+
+    return {
+      xpGained,
+      leveledUp: levelsGained > 0,
+      levelsGained,
+      newLevel: this.attributes.strength,
+      xp: this.strengthXp,
+      xpToNext: strengthXpRequiredForLevel(this.attributes.strength),
+      carryBonusKg: this.getStrengthCarryBonusKg(),
+      buffConsumed,
+    };
+  }
+
+  public addEnduranceProgress(points = 1): { leveledUp: boolean; newLevel: number } {
+    if (this.attributes.endurance >= 20) {
+      this.enduranceProgress = 0;
+      return { leveledUp: false, newLevel: 20 };
+    }
+    this.enduranceProgress += Math.max(0, Math.round(points));
+    let leveledUp = false;
+    while (this.enduranceProgress >= 2 && this.attributes.endurance < 20) {
+      this.enduranceProgress -= 2;
+      this.attributes.endurance += 1;
+      leveledUp = true;
+    }
+    return { leveledUp, newLevel: this.attributes.endurance };
   }
 
   public getCharismaShopDiscount(): number {
@@ -373,7 +582,7 @@ export class CharacterStatsSystem {
   }
 
   public getToolEnergyMultiplier(): number {
-    return Math.max(0.5, 1 - this.attributes.strength * 0.08);
+    return Math.max(0.5, 1 - Math.max(0, this.attributes.strength - 1) * 0.06);
   }
 
   public getMoveSpeedMultiplier(): number {
@@ -447,7 +656,14 @@ export class CharacterStatsSystem {
         professionId: this.skills[id].professionId,
       })),
       workoutsToday: this.workoutsToday,
-      maxWorkoutsPerDay: GYM_CONFIG.MAX_WORKOUTS_PER_DAY,
+      maxWorkoutsPerDay: this.getMaxWorkoutsPerDay(),
+      extraWorkoutsToday: this.extraWorkoutsToday,
+      strengthXp: this.strengthXp,
+      strengthXpToNext: strengthXpRequiredForLevel(this.attributes.strength),
+      strengthCarryBonusKg: this.getStrengthCarryBonusKg(),
+      hasLiftingBelt: this.hasLiftingBelt,
+      liftingBeltBonusKg: this.getLiftingBeltBonusKg(),
+      proteinShakeBuffActive: this.proteinShakeBuffActive,
       churchCharityDoneToday: this.churchCharityDoneToday,
       churchStudyDoneToday: this.churchStudyDoneToday,
       mariaTaskDoneToday: this.mariaTaskDoneToday,
@@ -459,13 +675,19 @@ export class CharacterStatsSystem {
     attributes: Record<AttributeId, number>;
     skills: Array<{ id: SkillId; level: number; xp: number; professionId: ProfessionId | null }>;
     workoutsToday: number;
+    extraWorkoutsToday?: number;
+    strengthXp?: number;
+    enduranceProgress?: number;
+    hasLiftingBelt?: boolean;
+    proteinShakeBuffActive?: boolean;
     churchCharityDoneToday: boolean;
     churchStudyDoneToday: boolean;
     mariaTaskDoneToday: boolean;
   }): void {
     this.reset();
     for (const id of ATTRIBUTE_ORDER) {
-      this.attributes[id] = Math.max(0, Math.min(20, Math.round(data.attributes[id] ?? 0)));
+      const minVal = id === 'strength' ? 1 : 0;
+      this.attributes[id] = Math.max(minVal, Math.min(20, Math.round(data.attributes[id] ?? minVal)));
     }
     for (const sk of data.skills) {
       if (!this.skills[sk.id]) continue;
@@ -476,6 +698,11 @@ export class CharacterStatsSystem {
       };
     }
     this.workoutsToday = Math.max(0, Math.round(data.workoutsToday ?? 0));
+    this.extraWorkoutsToday = Math.max(0, Math.round(data.extraWorkoutsToday ?? 0));
+    this.strengthXp = Math.max(0, Math.round(data.strengthXp ?? 0));
+    this.enduranceProgress = Math.max(0, Math.round(data.enduranceProgress ?? 0));
+    this.hasLiftingBelt = Boolean(data.hasLiftingBelt);
+    this.proteinShakeBuffActive = Boolean(data.proteinShakeBuffActive);
     this.churchCharityDoneToday = Boolean(data.churchCharityDoneToday);
     this.churchStudyDoneToday = Boolean(data.churchStudyDoneToday);
     this.mariaTaskDoneToday = Boolean(data.mariaTaskDoneToday);

@@ -3,7 +3,7 @@ import type { Direction, Language } from './game/config';
 export type GenderId = 'male' | 'female' | 'other';
 export type BodyTypeId = 'slim' | 'standard' | 'sturdy';
 export type SkinToneId = 'fair' | 'warm' | 'olive' | 'deep';
-export type HairStyleId = 'short' | 'long' | 'ponytail' | 'bob';
+export type HairStyleId = 'short' | 'long';
 export type HairColorId = 'ebony' | 'chestnut' | 'auburn' | 'golden' | 'silver';
 export type StartingOutfitColorId = 'classic' | 'forest' | 'plum' | 'slate' | 'terracotta';
 
@@ -117,44 +117,17 @@ export const STARTING_OUTFIT_COLOR_OPTIONS: readonly StartingOutfitColorId[] =
 export const HAIR_STYLE_OPTIONS: readonly HairStyleId[] = [
   'short',
   'long',
-  'ponytail',
-  'bob',
 ];
 
 export const HAIR_STYLE_LABELS: Record<HairStyleId, Record<Language, string>> = {
   short: { 'pt-BR': 'Curto', en: 'Short' },
   long: { 'pt-BR': 'Longo', en: 'Long' },
-  ponytail: { 'pt-BR': 'Rabo de Cavalo', en: 'Ponytail' },
-  bob: { 'pt-BR': 'Chanel / Bob', en: 'Bob' },
 };
 
 export function normalizeHairStyle(style: unknown): HairStyleId {
-  if (style === 'long') return 'long';
-  if (style === 'ponytail' || style === 'bun') return 'ponytail';
-  if (style === 'bob') return 'bob';
+  if (style === 'long' || style === 'bun') return 'long';
   return 'short';
 }
-
-/** Six gender-neutral/unisex modular Paper-Doll outfits (featured for 'other' and wearable by all genders). */
-export const UNISEX_OUTFIT_IDS = [
-  'outfit_neutral_traveler_cloak',
-  'outfit_neutral_tunic_vest',
-  'outfit_neutral_scholar_coat',
-  'outfit_neutral_overalls',
-  'outfit_neutral_shadow_garb',
-  'outfit_neutral_festival_tunic',
-] as const;
-
-export const CREATOR_STARTER_OUTFIT_OPTIONS: readonly {
-  id: string;
-  labels: Record<Language, string>;
-  unisex?: boolean;
-}[] = [
-  { id: 'farm_default', labels: { 'pt-BR': 'Túnica do Vale', en: 'Valley Tunic' } },
-  { id: 'outfit_neutral_tunic_vest', labels: { 'pt-BR': 'Colete Unissex', en: 'Unisex Tunic Vest' }, unisex: true },
-  { id: 'outfit_neutral_overalls', labels: { 'pt-BR': 'Macacão de Oficina', en: 'Workshop Overalls' }, unisex: true },
-  { id: 'outfit_neutral_traveler_cloak', labels: { 'pt-BR': 'Capa do Viajante', en: 'Traveler Cloak' }, unisex: true },
-];
 
 export const SKIN_TONE_PALETTES: readonly SkinPalette[] = [
   {
@@ -532,49 +505,6 @@ function drawHairLayer(
         r(1, headY + 1, 7, 15, hair.dark);
         r(2, headY + 2, 5, 13, hair.base);
         r(-6, headY + 1, 6, 3, hair.base);
-      }
-      break;
-    }
-
-    case 'ponytail': {
-      if (facing === 'north') {
-        r(-4, headY + 4, 8, 12, hair.dark);
-        r(-3, headY + 5, 6, 10, hair.base);
-      } else if (facing === 'south') {
-        r(-7, headY + 1, 2, 6, hair.dark);
-        r(5, headY + 1, 2, 6, hair.dark);
-        r(-5, headY + 1, 10, 3, hair.base);
-        r(6, headY + 4, 3, 8, hair.base);
-      } else if (facing === 'east') {
-        r(-10, headY + 2, 5, 11, hair.dark);
-        r(-9, headY + 3, 4, 9, hair.base);
-        r(-6, headY + 1, 6, 6, hair.base);
-      } else {
-        r(5, headY + 2, 5, 11, hair.dark);
-        r(5, headY + 3, 4, 9, hair.base);
-        r(0, headY + 1, 6, 6, hair.base);
-      }
-      break;
-    }
-
-    case 'bob': {
-      if (facing === 'north') {
-        r(-7, headY + 3, 14, 9, hair.dark);
-        r(-6, headY + 4, 12, 7, hair.base);
-      } else if (facing === 'south') {
-        r(-8, headY + 1, 3, 10, hair.dark);
-        r(5, headY + 1, 3, 10, hair.dark);
-        r(-7, headY + 2, 2, 8, hair.base);
-        r(5, headY + 2, 2, 8, hair.base);
-        r(-5, headY + 1, 10, 3, hair.base);
-      } else if (facing === 'east') {
-        r(-7, headY + 1, 6, 10, hair.dark);
-        r(-6, headY + 2, 5, 8, hair.base);
-        r(0, headY + 1, 5, 3, hair.base);
-      } else {
-        r(1, headY + 1, 6, 10, hair.dark);
-        r(1, headY + 2, 5, 8, hair.base);
-        r(-5, headY + 1, 5, 3, hair.base);
       }
       break;
     }

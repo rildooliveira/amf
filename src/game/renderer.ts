@@ -27,9 +27,7 @@ import {
   getCompletePlayerSheetKey,
   getCustomizedActionSheet,
   getCustomizedPlayerSheet,
-  getPaperDollSheetFromAssets,
   getTintedCitizenSheet,
-  resolvePaperDollHeadgearSpec,
 } from '../playerCustomizer';
 import { CharacterAgeGroup, NPC_CATALOG } from '../relationships';
 import { TimeSnapshot } from '../time';
@@ -10162,22 +10160,11 @@ export class Renderer {
     const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
     const isSeated = player.isSeatedOnBench && !isMounted;
 
-    // ALWAYS resolve unified modular Paper-Doll compositor first (body -> outfit -> hair -> headgear)
-    // so the protagonist NEVER swaps back to legacy action spritesheets when using tools or weapons!
-    const paperDollSheet = getPaperDollSheetFromAssets(player.appearance, {
-      assets: this.assets,
-      equippedArmorId: this.currentEquippedArmorId,
-      equippedHelmetId: this.currentEquipment?.helmet ?? null,
-      cosmeticOutfitId: this.currentCosmetics?.equipped.traje ?? null,
-      cosmeticAccessoryId: this.currentCosmetics?.equipped.acessorio ?? null,
-    });
-    const usingPaperDollSheet = Boolean(paperDollSheet && paperDollSheet.width > 0);
-
-    // Only fall back to legacy 4x4 tool-action sheets if modular Paper-Doll assets are unavailable
-    const actionSheetKey =
-      !usingPaperDollSheet && !isMounted && !isSeated ? this.resolvePlayerActionSheetKey(player) : null;
+    // Resolve dedicated 4x4 tool/weapon action spritesheet matching active action & selected gender
+    const actionSheetKey = !isMounted && !isSeated ? this.resolvePlayerActionSheetKey(player) : null;
     let resolvedActionSheetKey: AssetKey | null = actionSheetKey;
     let actionSheetCandidate = actionSheetKey ? this.assets.getImage(actionSheetKey) : null;
+    // Graceful fallback to generic strike sheet for hoe/axe if individual PNG hasn't been extracted yet
     if (
       actionSheetKey &&
       (!actionSheetCandidate || actionSheetCandidate.naturalWidth <= 0) &&
@@ -10191,14 +10178,13 @@ export class Renderer {
       actionSheetCandidate = this.assets.getImage(resolvedActionSheetKey);
     }
     const usingToolActionSheet = Boolean(
-      !usingPaperDollSheet &&
-        resolvedActionSheetKey &&
+      resolvedActionSheetKey &&
         actionSheetCandidate &&
         actionSheetCandidate.naturalWidth > 0 &&
         actionSheetCandidate.naturalHeight > 0
     );
 
-    // Subtle directional forward lunge on tool/weapon swings when rendering the Paper-Doll protagonist
+    // Keep feet and elliptical shadow locked to the exact walking anchor (no visual jump) when using the 4x4 action sheet
     const lunge = usingToolActionSheet ? { x: 0, y: 0 } : player.getActionLunge();
     const bridgeArcY = player.isSeatedOnBench ? 0 : player.bridgeArcOffsetY ?? 0;
     const footX = Math.round(player.x + lunge.x);
@@ -10206,14 +10192,7 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    const paperDollHeadgearActive = Boolean(
-      usingPaperDollSheet &&
-        resolvePaperDollHeadgearSpec(
-          this.currentEquipment?.helmet ?? null,
-          this.currentCosmetics?.equipped.acessorio ?? null
-        )
-    );
-
+    // Prefer unified 1024x1024 protagonist sheets for default male/female look while keeping full 30-variant hair customization
     const completeKey = getCompletePlayerSheetKey(player.appearance);
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
@@ -10221,7 +10200,13 @@ export class Renderer {
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
-    const walkSheetImg = this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
+    const useUnifiedDefault =
+      player.appearance.hairColor === 'chestnut' &&
+      ((player.appearance.gender === 'male' && player.appearance.hairStyle === 'short') ||
+        (player.appearance.gender === 'female' && player.appearance.hairStyle === 'long'));
+    const walkSheetImg = useUnifiedDefault
+      ? this.assets.getImage(fallbackGenderKey) ?? this.assets.getImage(completeKey)
+      : this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
     const sheetImg = usingToolActionSheet ? actionSheetCandidate : walkSheetImg;
 
     const facingNorthAction =
@@ -10287,9 +10272,9 @@ export class Renderer {
       }
     }
 
-    if (usingPaperDollSheet || (sheetImg && sheetImg.naturalWidth > 0)) {
-      const customSheet: HTMLImageElement | HTMLCanvasElement =
-        usingToolActionSheet && resolvedActionSheetKey && sheetImg
+    if (sheetImg && sheetImg.naturalWidth > 0) {
+      const customSheet =
+        usingToolActionSheet && resolvedActionSheetKey
           ? getCustomizedActionSheet(
               resolvedActionSheetKey,
               sheetImg,
@@ -10297,10 +10282,8 @@ export class Renderer {
               this.currentEquippedArmorId ?? undefined,
               this.currentCosmetics?.equipped.traje ?? null
             )
-          : usingPaperDollSheet && paperDollSheet
-          ? paperDollSheet
           : getCustomizedPlayerSheet(
-              sheetImg!,
+              sheetImg,
               player.appearance,
               this.currentEquippedArmorId,
               this.currentCosmetics?.equipped.traje ?? null
@@ -10326,8 +10309,7 @@ export class Renderer {
       }
 
       // Map cardinal facing direction to exact 4x4 spritesheet row (0=south, 1=west, 2=east, 3=north)
-      const isSwingingAction = player.actionTool !== null && player.actionTimer > 0;
-      const activeFacing = isSwingingAction ? player.actionFacing : player.facing;
+      const activeFacing = usingToolActionSheet ? player.actionFacing : player.facing;
       const row = isSeated
         ? 0
         : activeFacing === 'west'
@@ -10337,15 +10319,11 @@ export class Renderer {
         : activeFacing === 'north'
         ? 3
         : 0; // 'south'
-      // Keep the exact Paper-Doll character frame steady (or gentle step during strike), never swapping sheets
+      // During tool action, map strike progress (0 -> 1) across the 4 frames: 0=preparo, 1=erguer, 2=impacto, 3=retorno
       const col = usingToolActionSheet
         ? Math.min(3, Math.floor(player.getActionProgress() * 4))
         : isMounted || isSeated
         ? 0
-        : isSwingingAction
-        ? player.getActionProgress() > 0.2 && player.getActionProgress() < 0.65
-          ? 1
-          : 0
         : player.isMoving
         ? player.animFrame % 4
         : 0;
@@ -10443,26 +10421,10 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing, smooth stand-up settle, plus subtle squash-and-stretch impulse on Paper-Doll tool swings
-        const idleBreath = !isSwingingAction && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
-        let actionSquashX = 1;
-        let actionSquashY = 1;
-        if (isSwingingAction && !usingToolActionSheet) {
-          const ap = player.getActionProgress();
-          if (ap < 0.24) {
-            // Subtle windup stretch upward
-            const wt = Math.sin((ap / 0.24) * Math.PI * 0.5);
-            actionSquashX = 1 - wt * 0.03;
-            actionSquashY = 1 + wt * 0.035;
-          } else if (ap < 0.62) {
-            // Snappy impact squash forward
-            const it = Math.sin(((ap - 0.24) / 0.38) * Math.PI);
-            actionSquashX = 1 + it * 0.045;
-            actionSquashY = 1 - it * 0.04;
-          }
-        }
-        const stretchScaleX = (1 - idleBreath * 0.008) * actionSquashX;
-        const stretchScaleY = (1 + idleBreath * 0.015) * actionSquashY;
+        // Fluid idle breathing & smooth stand-up settle from bench (locked to exact walk height during 4x4 action frames)
+        const idleBreath = !usingToolActionSheet && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
+        const stretchScaleX = 1 - idleBreath * 0.008;
+        const stretchScaleY = 1 + idleBreath * 0.015;
         const stretchLiftY = !usingToolActionSheet && player.sitBlend > 0.02 ? Math.round(player.sitBlend * 2.5) : 0;
         const finalW = Math.round(drawW * stretchScaleX);
         const finalH = Math.round(drawH * stretchScaleY);
@@ -10581,7 +10543,7 @@ export class Renderer {
         const orbitY = Math.round(footY - 24 + Math.sin(time * 2.8) * 6);
         ctx.fillRect(orbitX, orbitY, 3, 3);
         ctx.restore();
-      } else if (accDef.accessoryKind === 'straw_hat' && !paperDollHeadgearActive) {
+      } else if (accDef.accessoryKind === 'straw_hat') {
         if (!drawHatPng('accChapeuPalha', this.currentRenderIsIndoor ? 34 : 26, this.currentRenderIsIndoor ? -10 : -8)) {
           ctx.save();
           ctx.fillStyle = '#D9B15E';
@@ -10594,7 +10556,7 @@ export class Renderer {
           ctx.fillRect(footX - 7, headOffsetY + 3, 14, 2);
           ctx.restore();
         }
-      } else if (accDef.accessoryKind === 'witch_hat' && !paperDollHeadgearActive) {
+      } else if (accDef.accessoryKind === 'witch_hat') {
         if (!drawHatPng('accChapeuBruxo', this.currentRenderIsIndoor ? 36 : 28, this.currentRenderIsIndoor ? -16 : -13)) {
           ctx.save();
           ctx.fillStyle = '#2A2344';
@@ -10621,7 +10583,7 @@ export class Renderer {
         ctx.fillRect(footX - 10, Math.round(footY - 7 + flap), 4, 3);
         ctx.fillRect(footX + 6, Math.round(footY - 7 - flap), 4, 3);
         ctx.restore();
-      } else if (accDef.accessoryKind === 'solar_crown' && !paperDollHeadgearActive) {
+      } else if (accDef.accessoryKind === 'solar_crown') {
         ctx.save();
         ctx.fillStyle = '#F2C94C';
         ctx.fillRect(footX - 7, headOffsetY + 2, 14, 3);
@@ -10733,7 +10695,6 @@ export class Renderer {
       }
       if (
         eq.helmet &&
-        !paperDollHeadgearActive &&
         accDef?.accessoryKind !== 'straw_hat' &&
         accDef?.accessoryKind !== 'witch_hat'
       ) {
@@ -10894,15 +10855,11 @@ export class Renderer {
     return (
       item === 'rusty_sword' ||
       item === 'gear_forest_bow' ||
-      item === 'weapon_oak_bow' ||
       item === 'gear_shadow_blade' ||
       item === 'gear_solar_sword' ||
-      item === 'weapon_runic_sword' ||
       item === 'gear_sword_mist' ||
       item === 'gear_mist_staff' ||
-      item === 'weapon_mystic_staff' ||
       item === 'gear_war_hammer' ||
-      item === 'weapon_obsidian_axe' ||
       item === 'gear_sword_iron' ||
       item === 'hoe' ||
       item === 'axe' ||
@@ -11013,20 +10970,18 @@ export class Renderer {
     let filter = 'none';
     if (item === 'rusty_sword') {
       key = (lvMap?.rusty_sword ?? 1) <= 1 ? 'weaponEspadaMadeira' : 'uiSword';
-    } else if (item === 'gear_forest_bow' || item === 'weapon_oak_bow') {
+    } else if (item === 'gear_forest_bow') {
       key = 'weaponArcoBosque';
     } else if (item === 'gear_shadow_blade') {
       key = 'weaponAdagaSombras';
     } else if (item === 'gear_solar_sword') {
       key = 'weaponEspadaSolarMitica';
-    } else if (item === 'gear_sword_mist' || item === 'weapon_runic_sword') {
+    } else if (item === 'gear_sword_mist') {
       key = 'gearSwordMist';
-    } else if (item === 'gear_mist_staff' || item === 'weapon_mystic_staff') {
+    } else if (item === 'gear_mist_staff') {
       key = 'gearCajadoBruma';
     } else if (item === 'gear_war_hammer') {
       key = 'gearMarteloGuerra';
-    } else if (item === 'weapon_obsidian_axe') {
-      key = 'toolMachadoObsidiana';
     } else if (item === 'gear_sword_iron') {
       key = 'uiSword';
     } else if (item === 'hoe') {
@@ -11195,35 +11150,29 @@ export class Renderer {
       if (
         eqItem !== 'rusty_sword' &&
         eqItem !== 'gear_forest_bow' &&
-        eqItem !== 'weapon_oak_bow' &&
         eqItem !== 'gear_shadow_blade' &&
         eqItem !== 'gear_solar_sword' &&
-        eqItem !== 'weapon_runic_sword' &&
         eqItem !== 'gear_sword_mist' &&
         eqItem !== 'gear_mist_staff' &&
-        eqItem !== 'weapon_mystic_staff' &&
         eqItem !== 'gear_war_hammer' &&
-        eqItem !== 'weapon_obsidian_axe' &&
         eqItem !== 'gear_sword_iron'
       ) {
         return;
       }
       activeWeaponId = eqItem;
-      isBowAction = activeWeaponId === 'gear_forest_bow' || activeWeaponId === 'weapon_oak_bow';
-      if (activeWeaponId === 'gear_forest_bow' || activeWeaponId === 'weapon_oak_bow') {
+      isBowAction = activeWeaponId === 'gear_forest_bow';
+      if (activeWeaponId === 'gear_forest_bow') {
         resolvedKey = 'weaponArcoBosque';
       } else if (activeWeaponId === 'gear_shadow_blade') {
         resolvedKey = 'weaponAdagaSombras';
       } else if (activeWeaponId === 'gear_solar_sword') {
         resolvedKey = 'weaponEspadaSolarMitica';
-      } else if (activeWeaponId === 'gear_sword_mist' || activeWeaponId === 'weapon_runic_sword') {
+      } else if (activeWeaponId === 'gear_sword_mist') {
         resolvedKey = 'gearSwordMist';
-      } else if (activeWeaponId === 'gear_mist_staff' || activeWeaponId === 'weapon_mystic_staff') {
+      } else if (activeWeaponId === 'gear_mist_staff') {
         resolvedKey = 'gearCajadoBruma';
       } else if (activeWeaponId === 'gear_war_hammer') {
         resolvedKey = 'gearMarteloGuerra';
-      } else if (activeWeaponId === 'weapon_obsidian_axe') {
-        resolvedKey = 'toolMachadoObsidiana';
       } else if (activeWeaponId === 'gear_sword_iron') {
         resolvedKey = 'uiSword';
       } else {
@@ -11272,36 +11221,36 @@ export class Renderer {
     } else if (tool === 'rusty_sword') {
       if (p < 0.2) {
         const t = p / 0.2;
-        angleDeg = 6 - 61 * Math.sin(t * Math.PI * 0.5); // windup to -55°
+        angleDeg = 10 - 78 * Math.sin(t * Math.PI * 0.5);
       } else if (p < 0.56) {
         const t = (p - 0.2) / 0.36;
         const eased = 1 - Math.pow(1 - t, 2.8);
-        angleDeg = -55 + 130 * eased; // smooth strike arc -55° -> +75°
-        handReach = Math.sin(t * Math.PI) * 2.8;
+        angleDeg = -68 + 148 * eased;
+        handReach = Math.sin(t * Math.PI) * 2.6;
       } else {
         const t = (p - 0.56) / 0.44;
         const eased = t * t * (3 - 2 * t);
-        angleDeg = 75 + (6 - 75) * eased;
+        angleDeg = 80 + (10 - 80) * eased;
       }
     } else if (tool === 'hoe' || tool === 'axe' || tool === 'iron_pickaxe') {
       if (p < 0.24) {
-        // Phase 1: crisp overhead windup anticipation to -55°
+        // Phase 1: crisp overhead windup anticipation
         const t = p / 0.24;
         const eased = Math.sin(t * Math.PI * 0.5);
-        angleDeg = 6 - 61 * eased;
+        angleDeg = 6 - 68 * eased;
         handLiftY = -2.6 * eased;
       } else if (p < 0.56) {
-        // Phase 2: smooth progressive strike arc -55° -> +75° anchored at the character's hand
+        // Phase 2: snappy downward strike aligning tool head onto target tile
         const t = (p - 0.24) / 0.32;
         const eased = 1 - Math.pow(1 - t, 3);
-        angleDeg = -55 + 130 * eased;
+        angleDeg = -62 + 132 * eased;
         handLiftY = -2.6 * (1 - eased) + 1.8 * eased;
         handReach = 2.8 * eased;
       } else {
         // Phase 3: smooth ease-in-out return to idle grip angle (+6°)
         const t = (p - 0.56) / 0.44;
         const eased = t * t * (3 - 2 * t);
-        angleDeg = 75 + (6 - 75) * eased;
+        angleDeg = 70 + (6 - 70) * eased;
         handLiftY = 1.8 * (1 - eased);
         handReach = 2.8 * (1 - eased);
       }

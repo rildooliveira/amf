@@ -3854,12 +3854,19 @@ export class GameMap {
       { x: 522, y: 112, w: 28, h: 40 }
     );
 
-    // Invisible training zones directly over the painted gym equipment
+    // Training zones aligned with the gym equipment:
+    // Dumbbells (north-west rack), Bench Press (mid-west bench), Mirror (north center),
+    // Ropes (east tatami), Punching Bag (north-east hanging bag)
     this.gymZones.push(
-      { activityId: 'weights', x: 166, y: 166, radius: 64 },
-      { activityId: 'mirror', x: 320, y: 142, radius: 58 },
-      { activityId: 'ropes', x: 468, y: 158, radius: 70 }
+      { activityId: 'weights', x: 206, y: 152, radius: 52 },
+      { activityId: 'bench_press', x: 118, y: 204, radius: 52 },
+      { activityId: 'mirror', x: 320, y: 144, radius: 50 },
+      { activityId: 'ropes', x: 446, y: 164, radius: 52 },
+      { activityId: 'punching_bag', x: 534, y: 168, radius: 52 }
     );
+
+    // Functional Gym Counter / Reception Shop (south-center-left, clear of south exit door)
+    this.shopZones.push({ shopId: 'gym', x: 320, y: 242, radius: 54 });
 
     this.lights.push(
       { x: 250, y: 78, radius: 96, color: 'lamp', intensity: 0.28, flickerSpeed: 1.8, phase: 0.2 },
