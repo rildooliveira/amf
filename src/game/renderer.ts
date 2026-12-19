@@ -25,6 +25,7 @@ import {
   getBodyScaleX,
   getBodyScaleY,
   getCompletePlayerSheetKey,
+  getCustomizedActionSheet,
   getCustomizedPlayerSheet,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
@@ -10161,6 +10162,7 @@ export class Renderer {
 
     // Resolve dedicated 4x4 tool/weapon action spritesheet matching active action & selected gender
     const actionSheetKey = !isMounted && !isSeated ? this.resolvePlayerActionSheetKey(player) : null;
+    let resolvedActionSheetKey: AssetKey | null = actionSheetKey;
     let actionSheetCandidate = actionSheetKey ? this.assets.getImage(actionSheetKey) : null;
     // Graceful fallback to generic strike sheet for hoe/axe if individual PNG hasn't been extracted yet
     if (
@@ -10171,12 +10173,15 @@ export class Renderer {
         actionSheetKey === 'playerMaleAxeSheet' ||
         actionSheetKey === 'playerFemaleAxeSheet')
     ) {
-      actionSheetCandidate = this.assets.getImage(
-        player.appearance.gender === 'female' ? 'playerFemaleActionSheet' : 'playerMaleActionSheet'
-      );
+      resolvedActionSheetKey =
+        player.appearance.gender === 'female' ? 'playerFemaleActionSheet' : 'playerMaleActionSheet';
+      actionSheetCandidate = this.assets.getImage(resolvedActionSheetKey);
     }
     const usingToolActionSheet = Boolean(
-      actionSheetCandidate && actionSheetCandidate.naturalWidth > 0 && actionSheetCandidate.naturalHeight > 0
+      resolvedActionSheetKey &&
+        actionSheetCandidate &&
+        actionSheetCandidate.naturalWidth > 0 &&
+        actionSheetCandidate.naturalHeight > 0
     );
 
     // Keep feet and elliptical shadow locked to the exact walking anchor (no visual jump) when using the 4x4 action sheet
@@ -10268,17 +10273,30 @@ export class Renderer {
     }
 
     if (sheetImg && sheetImg.naturalWidth > 0) {
-      const customSheet = getCustomizedPlayerSheet(
-        sheetImg,
-        player.appearance,
-        this.currentEquippedArmorId,
-        this.currentCosmetics?.equipped.traje ?? null
-      );
+      const customSheet =
+        usingToolActionSheet && resolvedActionSheetKey
+          ? getCustomizedActionSheet(
+              resolvedActionSheetKey,
+              sheetImg,
+              player.appearance,
+              this.currentEquippedArmorId ?? undefined,
+              this.currentCosmetics?.equipped.traje ?? null
+            )
+          : getCustomizedPlayerSheet(
+              sheetImg,
+              player.appearance,
+              this.currentEquippedArmorId,
+              this.currentCosmetics?.equipped.traje ?? null
+            );
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
       const bodyScaleY = getBodyScaleY(player.appearance.bodyType);
       const baseSize = this.currentRenderIsIndoor ? 74 : 58;
-      const frameW = Math.floor(customSheet.width / 4);
-      const frameH = Math.floor(customSheet.height / 4);
+      const sheetW =
+        'naturalWidth' in customSheet ? customSheet.naturalWidth || customSheet.width : customSheet.width;
+      const sheetH =
+        'naturalHeight' in customSheet ? customSheet.naturalHeight || customSheet.height : customSheet.height;
+      const frameW = Math.floor(sheetW / 4);
+      const frameH = Math.floor(sheetH / 4);
 
       if (!isMounted && !isSeated) {
         // Clean fixed elliptical ground shadow flush under protagonist's feet (identical alignment for walk & tool action)
