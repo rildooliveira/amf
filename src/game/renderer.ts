@@ -10162,11 +10162,22 @@ export class Renderer {
     const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
     const isSeated = player.isSeatedOnBench && !isMounted;
 
-    // Resolve dedicated 4x4 tool/weapon action spritesheet matching active action & selected gender
-    const actionSheetKey = !isMounted && !isSeated ? this.resolvePlayerActionSheetKey(player) : null;
+    // ALWAYS resolve unified modular Paper-Doll compositor first (body -> outfit -> hair -> headgear)
+    // so the protagonist NEVER swaps back to legacy action spritesheets when using tools or weapons!
+    const paperDollSheet = getPaperDollSheetFromAssets(player.appearance, {
+      assets: this.assets,
+      equippedArmorId: this.currentEquippedArmorId,
+      equippedHelmetId: this.currentEquipment?.helmet ?? null,
+      cosmeticOutfitId: this.currentCosmetics?.equipped.traje ?? null,
+      cosmeticAccessoryId: this.currentCosmetics?.equipped.acessorio ?? null,
+    });
+    const usingPaperDollSheet = Boolean(paperDollSheet && paperDollSheet.width > 0);
+
+    // Only fall back to legacy 4x4 tool-action sheets if modular Paper-Doll assets are unavailable
+    const actionSheetKey =
+      !usingPaperDollSheet && !isMounted && !isSeated ? this.resolvePlayerActionSheetKey(player) : null;
     let resolvedActionSheetKey: AssetKey | null = actionSheetKey;
     let actionSheetCandidate = actionSheetKey ? this.assets.getImage(actionSheetKey) : null;
-    // Graceful fallback to generic strike sheet for hoe/axe if individual PNG hasn't been extracted yet
     if (
       actionSheetKey &&
       (!actionSheetCandidate || actionSheetCandidate.naturalWidth <= 0) &&
@@ -10180,13 +10191,14 @@ export class Renderer {
       actionSheetCandidate = this.assets.getImage(resolvedActionSheetKey);
     }
     const usingToolActionSheet = Boolean(
-      resolvedActionSheetKey &&
+      !usingPaperDollSheet &&
+        resolvedActionSheetKey &&
         actionSheetCandidate &&
         actionSheetCandidate.naturalWidth > 0 &&
         actionSheetCandidate.naturalHeight > 0
     );
 
-    // Keep feet and elliptical shadow locked to the exact walking anchor (no visual jump) when using the 4x4 action sheet
+    // Subtle directional forward lunge on tool/weapon swings when rendering the Paper-Doll protagonist
     const lunge = usingToolActionSheet ? { x: 0, y: 0 } : player.getActionLunge();
     const bridgeArcY = player.isSeatedOnBench ? 0 : player.bridgeArcOffsetY ?? 0;
     const footX = Math.round(player.x + lunge.x);
@@ -10194,18 +10206,6 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Prefer unified modular Paper-Doll compositor (body -> outfit -> hair -> headgear) for walk/idle/mounted/seated;
-    // preserve dedicated 4x4 tool-action sheets with Palette Swap during tool swings!
-    const paperDollSheet = !usingToolActionSheet
-      ? getPaperDollSheetFromAssets(player.appearance, {
-          assets: this.assets,
-          equippedArmorId: this.currentEquippedArmorId,
-          equippedHelmetId: this.currentEquipment?.helmet ?? null,
-          cosmeticOutfitId: this.currentCosmetics?.equipped.traje ?? null,
-          cosmeticAccessoryId: this.currentCosmetics?.equipped.acessorio ?? null,
-        })
-      : null;
-    const usingPaperDollSheet = Boolean(paperDollSheet && paperDollSheet.width > 0);
     const paperDollHeadgearActive = Boolean(
       usingPaperDollSheet &&
         resolvePaperDollHeadgearSpec(
@@ -10326,7 +10326,8 @@ export class Renderer {
       }
 
       // Map cardinal facing direction to exact 4x4 spritesheet row (0=south, 1=west, 2=east, 3=north)
-      const activeFacing = usingToolActionSheet ? player.actionFacing : player.facing;
+      const isSwingingAction = player.actionTool !== null && player.actionTimer > 0;
+      const activeFacing = isSwingingAction ? player.actionFacing : player.facing;
       const row = isSeated
         ? 0
         : activeFacing === 'west'
@@ -10336,11 +10337,15 @@ export class Renderer {
         : activeFacing === 'north'
         ? 3
         : 0; // 'south'
-      // During tool action, map strike progress (0 -> 1) across the 4 frames: 0=preparo, 1=erguer, 2=impacto, 3=retorno
+      // Keep the exact Paper-Doll character frame steady (or gentle step during strike), never swapping sheets
       const col = usingToolActionSheet
         ? Math.min(3, Math.floor(player.getActionProgress() * 4))
         : isMounted || isSeated
         ? 0
+        : isSwingingAction
+        ? player.getActionProgress() > 0.2 && player.getActionProgress() < 0.65
+          ? 1
+          : 0
         : player.isMoving
         ? player.animFrame % 4
         : 0;
@@ -10438,10 +10443,26 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing & smooth stand-up settle from bench (locked to exact walk height during 4x4 action frames)
-        const idleBreath = !usingToolActionSheet && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
-        const stretchScaleX = 1 - idleBreath * 0.008;
-        const stretchScaleY = 1 + idleBreath * 0.015;
+        // Fluid idle breathing, smooth stand-up settle, plus subtle squash-and-stretch impulse on Paper-Doll tool swings
+        const idleBreath = !isSwingingAction && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
+        let actionSquashX = 1;
+        let actionSquashY = 1;
+        if (isSwingingAction && !usingToolActionSheet) {
+          const ap = player.getActionProgress();
+          if (ap < 0.24) {
+            // Subtle windup stretch upward
+            const wt = Math.sin((ap / 0.24) * Math.PI * 0.5);
+            actionSquashX = 1 - wt * 0.03;
+            actionSquashY = 1 + wt * 0.035;
+          } else if (ap < 0.62) {
+            // Snappy impact squash forward
+            const it = Math.sin(((ap - 0.24) / 0.38) * Math.PI);
+            actionSquashX = 1 + it * 0.045;
+            actionSquashY = 1 - it * 0.04;
+          }
+        }
+        const stretchScaleX = (1 - idleBreath * 0.008) * actionSquashX;
+        const stretchScaleY = (1 + idleBreath * 0.015) * actionSquashY;
         const stretchLiftY = !usingToolActionSheet && player.sitBlend > 0.02 ? Math.round(player.sitBlend * 2.5) : 0;
         const finalW = Math.round(drawW * stretchScaleX);
         const finalH = Math.round(drawH * stretchScaleY);
@@ -11251,36 +11272,36 @@ export class Renderer {
     } else if (tool === 'rusty_sword') {
       if (p < 0.2) {
         const t = p / 0.2;
-        angleDeg = 10 - 78 * Math.sin(t * Math.PI * 0.5);
+        angleDeg = 6 - 61 * Math.sin(t * Math.PI * 0.5); // windup to -55°
       } else if (p < 0.56) {
         const t = (p - 0.2) / 0.36;
         const eased = 1 - Math.pow(1 - t, 2.8);
-        angleDeg = -68 + 148 * eased;
-        handReach = Math.sin(t * Math.PI) * 2.6;
+        angleDeg = -55 + 130 * eased; // smooth strike arc -55° -> +75°
+        handReach = Math.sin(t * Math.PI) * 2.8;
       } else {
         const t = (p - 0.56) / 0.44;
         const eased = t * t * (3 - 2 * t);
-        angleDeg = 80 + (10 - 80) * eased;
+        angleDeg = 75 + (6 - 75) * eased;
       }
     } else if (tool === 'hoe' || tool === 'axe' || tool === 'iron_pickaxe') {
       if (p < 0.24) {
-        // Phase 1: crisp overhead windup anticipation
+        // Phase 1: crisp overhead windup anticipation to -55°
         const t = p / 0.24;
         const eased = Math.sin(t * Math.PI * 0.5);
-        angleDeg = 6 - 68 * eased;
+        angleDeg = 6 - 61 * eased;
         handLiftY = -2.6 * eased;
       } else if (p < 0.56) {
-        // Phase 2: snappy downward strike aligning tool head onto target tile
+        // Phase 2: smooth progressive strike arc -55° -> +75° anchored at the character's hand
         const t = (p - 0.24) / 0.32;
         const eased = 1 - Math.pow(1 - t, 3);
-        angleDeg = -62 + 132 * eased;
+        angleDeg = -55 + 130 * eased;
         handLiftY = -2.6 * (1 - eased) + 1.8 * eased;
         handReach = 2.8 * eased;
       } else {
         // Phase 3: smooth ease-in-out return to idle grip angle (+6°)
         const t = (p - 0.56) / 0.44;
         const eased = t * t * (3 - 2 * t);
-        angleDeg = 70 + (6 - 70) * eased;
+        angleDeg = 75 + (6 - 75) * eased;
         handLiftY = 1.8 * (1 - eased);
         handReach = 2.8 * (1 - eased);
       }
