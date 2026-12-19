@@ -42,6 +42,8 @@ import {
   getBodyScaleY,
   getCompletePlayerSheetKey,
   getCustomizedPlayerSheet,
+  getPaperDollSheetFromAssets,
+  resolvePaperDollHeadgearSpec,
 } from '../playerCustomizer';
 import {
   EQUIP_SLOT_ORDER,
@@ -137,21 +139,24 @@ function WardrobePreviewCanvas({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !sheetUrl) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     let cancelled = false;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
+    const paperDoll = getPaperDollSheetFromAssets(snapshot.playerAppearance, {
+      equippedArmorId: snapshot.equipment.armor ?? null,
+      equippedHelmetId: snapshot.equipment.helmet ?? null,
+      cosmeticOutfitId: previewOutfitId,
+      cosmeticAccessoryId: previewAccessoryId,
+    });
+    const paperDollHasHeadgear = Boolean(
+      paperDoll &&
+        resolvePaperDollHeadgearSpec(snapshot.equipment.helmet ?? null, previewAccessoryId)
+    );
+
+    const drawSheetAndOverlays = (custom: HTMLCanvasElement) => {
       if (cancelled) return;
-      const custom = getCustomizedPlayerSheet(
-        img,
-        snapshot.playerAppearance,
-        snapshot.equipment.armor ?? null,
-        previewOutfitId
-      );
       const fw = Math.floor(custom.width / 4);
       const fh = Math.floor(custom.height / 4);
       const scaleX = getBodyScaleX(snapshot.playerAppearance.bodyType);
@@ -166,8 +171,8 @@ function WardrobePreviewCanvas({
       ctx.ellipse(64, 110, 26 * scaleX, 8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const drawW = Math.round(92 * scaleX);
-      const drawH = Math.round(92 * scaleY);
+      const drawW = Math.round(96 * scaleX);
+      const drawH = Math.round(96 * scaleY);
       const drawX = Math.round(64 - drawW * 0.5);
       const drawY = Math.round(112 - drawH);
 
@@ -266,21 +271,30 @@ function WardrobePreviewCanvas({
       if (eq.weapon) {
         const weaponAssetMap: Partial<Record<string, Parameters<typeof getLoadedAssetUrl>[0]>> = {
           gear_forest_bow: 'weaponArcoBosque',
+          weapon_oak_bow: 'weaponArcoBosque',
           gear_shadow_blade: 'weaponAdagaSombras',
           gear_solar_sword: 'weaponEspadaSolarMitica',
+          weapon_runic_sword: 'gearSwordMist',
           gear_sword_mist: 'gearSwordMist',
           gear_mist_staff: 'gearCajadoBruma',
+          weapon_mystic_staff: 'gearCajadoBruma',
           gear_war_hammer: 'gearMarteloGuerra',
+          weapon_obsidian_axe: 'toolMachadoObsidiana',
           gear_sword_iron: 'uiSword',
         };
         const wKey = weaponAssetMap[eq.weapon];
         if (!wKey || !drawOverlayPng(wKey, 76, drawY + 34, 34, 34)) {
           const bladeColor =
-            eq.weapon === 'gear_shadow_blade'
+            eq.weapon === 'gear_shadow_blade' || eq.weapon === 'weapon_obsidian_axe'
               ? '#9B5DE5'
               : eq.weapon === 'gear_solar_sword'
               ? '#FFE27A'
-              : eq.weapon === 'gear_sword_mist' || eq.weapon === 'gear_mist_staff' || eq.weapon === 'gear_forest_bow'
+              : eq.weapon === 'gear_sword_mist' ||
+                eq.weapon === 'weapon_runic_sword' ||
+                eq.weapon === 'gear_mist_staff' ||
+                eq.weapon === 'weapon_mystic_staff' ||
+                eq.weapon === 'gear_forest_bow' ||
+                eq.weapon === 'weapon_oak_bow'
               ? '#3FE0A0'
               : eq.weapon === 'gear_sword_iron'
               ? '#CBD8E6'
@@ -297,7 +311,12 @@ function WardrobePreviewCanvas({
           ctx.restore();
         }
       }
-      if (eq.helmet && acc?.accessoryKind !== 'straw_hat' && acc?.accessoryKind !== 'witch_hat') {
+      if (
+        eq.helmet &&
+        !paperDollHasHeadgear &&
+        acc?.accessoryKind !== 'straw_hat' &&
+        acc?.accessoryKind !== 'witch_hat'
+      ) {
         const drewHat =
           eq.helmet === 'gear_straw_hat'
             ? drawOverlayPng('accChapeuPalha', 37, drawY - 10, 54, 42)
@@ -327,7 +346,7 @@ function WardrobePreviewCanvas({
         ctx.beginPath();
         ctx.arc(64, 68, 46, 0, Math.PI * 2);
         ctx.fill();
-      } else if (acc?.accessoryKind === 'straw_hat') {
+      } else if (acc?.accessoryKind === 'straw_hat' && !paperDollHasHeadgear) {
         if (!drawOverlayPng('accChapeuPalha', 37, drawY - 10, 54, 42)) {
           ctx.fillStyle = '#D9B15E';
           ctx.beginPath();
@@ -338,7 +357,7 @@ function WardrobePreviewCanvas({
           ctx.fillStyle = '#A63A32';
           ctx.fillRect(52, drawY + 13, 24, 4);
         }
-      } else if (acc?.accessoryKind === 'witch_hat') {
+      } else if (acc?.accessoryKind === 'witch_hat' && !paperDollHasHeadgear) {
         if (!drawOverlayPng('accChapeuBruxo', 36, drawY - 18, 56, 48)) {
           ctx.fillStyle = '#2A2344';
           ctx.beginPath();
@@ -353,7 +372,7 @@ function WardrobePreviewCanvas({
           ctx.fillStyle = '#3FE0A0';
           ctx.fillRect(53, drawY + 13, 22, 3);
         }
-      } else if (acc?.accessoryKind === 'solar_crown') {
+      } else if (acc?.accessoryKind === 'solar_crown' && !paperDollHasHeadgear) {
         ctx.fillStyle = '#F2C94C';
         ctx.fillRect(52, drawY + 11, 24, 5);
         ctx.fillRect(52, drawY + 4, 4, 7);
@@ -374,7 +393,24 @@ function WardrobePreviewCanvas({
         ctx.fillRect(59, drawY + 36, 10, 4);
       }
     };
-    img.src = sheetUrl;
+
+    if (paperDoll) {
+      drawSheetAndOverlays(paperDoll);
+    } else if (sheetUrl) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (cancelled) return;
+        const custom = getCustomizedPlayerSheet(
+          img,
+          snapshot.playerAppearance,
+          snapshot.equipment.armor ?? null,
+          previewOutfitId
+        );
+        drawSheetAndOverlays(custom);
+      };
+      img.src = sheetUrl;
+    }
     return () => {
       cancelled = true;
     };
@@ -1016,7 +1052,7 @@ export function LedgerBookModal({
                       {snapshot.equipmentBonuses.defense} DEF
                     </span>
                   </div>
-                  <div className="grid grid-cols-6 gap-1.5">
+                  <div className="grid grid-cols-7 gap-1">
                     {EQUIP_SLOT_ORDER.map((slotId, eqIdx) => {
                       const isOutfit = slotId === 'outfit';
                       const eqItemId = isOutfit ? null : snapshot.equipment[slotId];
@@ -1028,6 +1064,7 @@ export function LedgerBookModal({
                         helmet: lang === 'pt-BR' ? 'Cap.' : 'Helm',
                         armor: lang === 'pt-BR' ? 'Arm.' : 'Arm.',
                         outfit: lang === 'pt-BR' ? 'Traje' : 'Outfit',
+                        gloves: lang === 'pt-BR' ? 'Luvas' : 'Gloves',
                         boots: lang === 'pt-BR' ? 'Botas' : 'Boots',
                         weapon: lang === 'pt-BR' ? 'Arma' : 'Wpn',
                         amulet: lang === 'pt-BR' ? 'Amul.' : 'Amul.',
@@ -1595,6 +1632,7 @@ export function LedgerBookModal({
                   helmet: t.equipSlotHelmet,
                   armor: t.equipSlotArmor,
                   outfit: t.equipSlotOutfit,
+                  gloves: lang === 'pt-BR' ? 'Luvas' : 'Gloves',
                   boots: t.equipSlotBoots,
                   weapon: t.equipSlotWeapon,
                   amulet: t.equipSlotAmulet,
@@ -1645,7 +1683,7 @@ export function LedgerBookModal({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      <div className="grid grid-cols-3 sm:grid-cols-7 gap-1.5">
                         {EQUIP_SLOT_ORDER.map((slotId, idx) => {
                           const isFocused = snapshot.characterEquipSelectedIndex === idx;
                           const itemId =
@@ -2837,6 +2875,20 @@ export function LedgerBookModal({
                       <p className="font-ui text-xs text-[#EFE4CE]/80 leading-relaxed">
                         {ach.descriptions[lang]}
                       </p>
+                      {ach.rewards && (
+                        <div
+                          className={`mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 border font-pixel text-[9px] w-fit ${
+                            unlocked
+                              ? 'bg-[#1D2D24] border-[#3FE0A0]/75 text-[#3FE0A0]'
+                              : 'bg-[#161210] border-[#D9B45B]/45 text-[#D9B45B]/85'
+                          }`}
+                        >
+                          <span>
+                            {lang === 'pt-BR' ? 'Recompensa:' : 'Reward:'}{' '}
+                            {ach.rewards.summary[lang]}
+                          </span>
+                        </div>
+                      )}
 
                       <div className="pt-0.5">
                         <span

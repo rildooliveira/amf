@@ -1,4 +1,6 @@
+import type { OutfitId } from '../data/shops';
 import type { Language } from './config';
+import type { ItemId } from './farming';
 
 export type AchievementId =
   | 'cinzaverde_restart'
@@ -12,11 +14,18 @@ export type AchievementId =
   | 'heart_of_cinzaverde'
   | 'true_home';
 
+export interface AchievementRewardSpec {
+  outfitIds?: OutfitId[];
+  itemIds?: ItemId[];
+  summary: Record<Language, string>;
+}
+
 export interface AchievementDef {
   id: AchievementId;
   gamerscore: number;
   titles: Record<Language, string>;
   descriptions: Record<Language, string>;
+  rewards?: AchievementRewardSpec;
 }
 
 export interface AchievementBannerState {
@@ -77,6 +86,13 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
       'pt-BR': 'Complete todas as 9/9 doações nas vitrines do Museu de Cinzaverde.',
       en: 'Complete all 9/9 display donations at the Cinzaverde Museum.',
     },
+    rewards: {
+      itemIds: ['weapon_runic_sword', 'weapon_obsidian_axe'],
+      summary: {
+        'pt-BR': 'Espada Rúnica + Machado de Guerra de Obsidiana',
+        en: 'Runic Sword + Obsidian Battleaxe',
+      },
+    },
   },
   {
     id: 'mine_depth_five',
@@ -89,6 +105,14 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
       'pt-BR': 'Chegue ao 5º andar das Minas e descubra o antigo Elevador Quebrado.',
       en: 'Reach Floor 5 of the Mines and uncover the Broken Elevator.',
     },
+    rewards: {
+      outfitIds: ['outfit_armor_plate'],
+      itemIds: ['boots_steel', 'gloves_iron'],
+      summary: {
+        'pt-BR': 'Armadura de Placas + Grevas de Aço + Manoplas de Ferro',
+        en: 'Abyssal Plate Armor + Steel Greaves + Iron Gauntlets',
+      },
+    },
   },
   {
     id: 'farm_architect',
@@ -100,6 +124,13 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
     descriptions: {
       'pt-BR': 'Construa Galinheiro, Celeiro, Poço/Silo e reforme a Casa com o Engenheiro Marcos.',
       en: 'Build the Coop, Barn, Well/Silo, and renovate the Farmhouse with Engineer Marcos.',
+    },
+    rewards: {
+      outfitIds: ['outfit_druid_tunic'],
+      summary: {
+        'pt-BR': 'Traje: Túnica do Druida',
+        en: 'Outfit: Druid Tunic',
+      },
     },
   },
   {
@@ -125,6 +156,13 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
       'pt-BR': 'Navegue de barco pelo curso do rio desde a Cachoeira do Norte até o Mar.',
       en: 'Sail by boat along the river course from the Northern Waterfall to the Sea.',
     },
+    rewards: {
+      outfitIds: ['outfit_neutral_shadow_garb'],
+      summary: {
+        'pt-BR': 'Traje Unissex: Traje das Sombras',
+        en: 'Unisex Outfit: Shadow Garb',
+      },
+    },
   },
   {
     id: 'heart_of_cinzaverde',
@@ -137,6 +175,14 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
       'pt-BR': 'Conclua todos os 4 Projetos de Restauração do Vale na Prefeitura.',
       en: 'Complete all 4 Valley Restoration Projects at Town Hall.',
     },
+    rewards: {
+      outfitIds: ['outfit_cloak_noble'],
+      itemIds: ['hat_crown'],
+      summary: {
+        'pt-BR': 'Manto Nobre + Coroa de Cinzaverde',
+        en: 'Noble Cloak + Crown of Cinzaverde',
+      },
+    },
   },
   {
     id: 'true_home',
@@ -148,6 +194,13 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
     descriptions: {
       'pt-BR': 'Atinja o Ato 3 do vínculo com o sítio e forme família ou laço máximo com um morador.',
       en: 'Reach Act 3 of your bond with the farm and start a family or max bond with a villager.',
+    },
+    rewards: {
+      outfitIds: ['outfit_neutral_festival_tunic'],
+      summary: {
+        'pt-BR': 'Traje Unissex: Túnica de Festival',
+        en: 'Unisex Outfit: Festival Tunic',
+      },
     },
   },
 ];

@@ -27,7 +27,9 @@ import {
   getCompletePlayerSheetKey,
   getCustomizedActionSheet,
   getCustomizedPlayerSheet,
+  getPaperDollSheetFromAssets,
   getTintedCitizenSheet,
+  resolvePaperDollHeadgearSpec,
 } from '../playerCustomizer';
 import { CharacterAgeGroup, NPC_CATALOG } from '../relationships';
 import { TimeSnapshot } from '../time';
@@ -10192,7 +10194,26 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Prefer unified 1024x1024 protagonist sheets for default male/female look while keeping full 30-variant hair customization
+    // Prefer unified modular Paper-Doll compositor (body -> outfit -> hair -> headgear) for walk/idle/mounted/seated;
+    // preserve dedicated 4x4 tool-action sheets with Palette Swap during tool swings!
+    const paperDollSheet = !usingToolActionSheet
+      ? getPaperDollSheetFromAssets(player.appearance, {
+          assets: this.assets,
+          equippedArmorId: this.currentEquippedArmorId,
+          equippedHelmetId: this.currentEquipment?.helmet ?? null,
+          cosmeticOutfitId: this.currentCosmetics?.equipped.traje ?? null,
+          cosmeticAccessoryId: this.currentCosmetics?.equipped.acessorio ?? null,
+        })
+      : null;
+    const usingPaperDollSheet = Boolean(paperDollSheet && paperDollSheet.width > 0);
+    const paperDollHeadgearActive = Boolean(
+      usingPaperDollSheet &&
+        resolvePaperDollHeadgearSpec(
+          this.currentEquipment?.helmet ?? null,
+          this.currentCosmetics?.equipped.acessorio ?? null
+        )
+    );
+
     const completeKey = getCompletePlayerSheetKey(player.appearance);
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
@@ -10200,13 +10221,7 @@ export class Renderer {
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
-    const useUnifiedDefault =
-      player.appearance.hairColor === 'chestnut' &&
-      ((player.appearance.gender === 'male' && player.appearance.hairStyle === 'short') ||
-        (player.appearance.gender === 'female' && player.appearance.hairStyle === 'long'));
-    const walkSheetImg = useUnifiedDefault
-      ? this.assets.getImage(fallbackGenderKey) ?? this.assets.getImage(completeKey)
-      : this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
+    const walkSheetImg = this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
     const sheetImg = usingToolActionSheet ? actionSheetCandidate : walkSheetImg;
 
     const facingNorthAction =
@@ -10272,9 +10287,9 @@ export class Renderer {
       }
     }
 
-    if (sheetImg && sheetImg.naturalWidth > 0) {
-      const customSheet =
-        usingToolActionSheet && resolvedActionSheetKey
+    if (usingPaperDollSheet || (sheetImg && sheetImg.naturalWidth > 0)) {
+      const customSheet: HTMLImageElement | HTMLCanvasElement =
+        usingToolActionSheet && resolvedActionSheetKey && sheetImg
           ? getCustomizedActionSheet(
               resolvedActionSheetKey,
               sheetImg,
@@ -10282,8 +10297,10 @@ export class Renderer {
               this.currentEquippedArmorId ?? undefined,
               this.currentCosmetics?.equipped.traje ?? null
             )
+          : usingPaperDollSheet && paperDollSheet
+          ? paperDollSheet
           : getCustomizedPlayerSheet(
-              sheetImg,
+              sheetImg!,
               player.appearance,
               this.currentEquippedArmorId,
               this.currentCosmetics?.equipped.traje ?? null
@@ -10543,7 +10560,7 @@ export class Renderer {
         const orbitY = Math.round(footY - 24 + Math.sin(time * 2.8) * 6);
         ctx.fillRect(orbitX, orbitY, 3, 3);
         ctx.restore();
-      } else if (accDef.accessoryKind === 'straw_hat') {
+      } else if (accDef.accessoryKind === 'straw_hat' && !paperDollHeadgearActive) {
         if (!drawHatPng('accChapeuPalha', this.currentRenderIsIndoor ? 34 : 26, this.currentRenderIsIndoor ? -10 : -8)) {
           ctx.save();
           ctx.fillStyle = '#D9B15E';
@@ -10556,7 +10573,7 @@ export class Renderer {
           ctx.fillRect(footX - 7, headOffsetY + 3, 14, 2);
           ctx.restore();
         }
-      } else if (accDef.accessoryKind === 'witch_hat') {
+      } else if (accDef.accessoryKind === 'witch_hat' && !paperDollHeadgearActive) {
         if (!drawHatPng('accChapeuBruxo', this.currentRenderIsIndoor ? 36 : 28, this.currentRenderIsIndoor ? -16 : -13)) {
           ctx.save();
           ctx.fillStyle = '#2A2344';
@@ -10583,7 +10600,7 @@ export class Renderer {
         ctx.fillRect(footX - 10, Math.round(footY - 7 + flap), 4, 3);
         ctx.fillRect(footX + 6, Math.round(footY - 7 - flap), 4, 3);
         ctx.restore();
-      } else if (accDef.accessoryKind === 'solar_crown') {
+      } else if (accDef.accessoryKind === 'solar_crown' && !paperDollHeadgearActive) {
         ctx.save();
         ctx.fillStyle = '#F2C94C';
         ctx.fillRect(footX - 7, headOffsetY + 2, 14, 3);
@@ -10695,6 +10712,7 @@ export class Renderer {
       }
       if (
         eq.helmet &&
+        !paperDollHeadgearActive &&
         accDef?.accessoryKind !== 'straw_hat' &&
         accDef?.accessoryKind !== 'witch_hat'
       ) {
@@ -10855,11 +10873,15 @@ export class Renderer {
     return (
       item === 'rusty_sword' ||
       item === 'gear_forest_bow' ||
+      item === 'weapon_oak_bow' ||
       item === 'gear_shadow_blade' ||
       item === 'gear_solar_sword' ||
+      item === 'weapon_runic_sword' ||
       item === 'gear_sword_mist' ||
       item === 'gear_mist_staff' ||
+      item === 'weapon_mystic_staff' ||
       item === 'gear_war_hammer' ||
+      item === 'weapon_obsidian_axe' ||
       item === 'gear_sword_iron' ||
       item === 'hoe' ||
       item === 'axe' ||
@@ -10970,18 +10992,20 @@ export class Renderer {
     let filter = 'none';
     if (item === 'rusty_sword') {
       key = (lvMap?.rusty_sword ?? 1) <= 1 ? 'weaponEspadaMadeira' : 'uiSword';
-    } else if (item === 'gear_forest_bow') {
+    } else if (item === 'gear_forest_bow' || item === 'weapon_oak_bow') {
       key = 'weaponArcoBosque';
     } else if (item === 'gear_shadow_blade') {
       key = 'weaponAdagaSombras';
     } else if (item === 'gear_solar_sword') {
       key = 'weaponEspadaSolarMitica';
-    } else if (item === 'gear_sword_mist') {
+    } else if (item === 'gear_sword_mist' || item === 'weapon_runic_sword') {
       key = 'gearSwordMist';
-    } else if (item === 'gear_mist_staff') {
+    } else if (item === 'gear_mist_staff' || item === 'weapon_mystic_staff') {
       key = 'gearCajadoBruma';
     } else if (item === 'gear_war_hammer') {
       key = 'gearMarteloGuerra';
+    } else if (item === 'weapon_obsidian_axe') {
+      key = 'toolMachadoObsidiana';
     } else if (item === 'gear_sword_iron') {
       key = 'uiSword';
     } else if (item === 'hoe') {
@@ -11150,29 +11174,35 @@ export class Renderer {
       if (
         eqItem !== 'rusty_sword' &&
         eqItem !== 'gear_forest_bow' &&
+        eqItem !== 'weapon_oak_bow' &&
         eqItem !== 'gear_shadow_blade' &&
         eqItem !== 'gear_solar_sword' &&
+        eqItem !== 'weapon_runic_sword' &&
         eqItem !== 'gear_sword_mist' &&
         eqItem !== 'gear_mist_staff' &&
+        eqItem !== 'weapon_mystic_staff' &&
         eqItem !== 'gear_war_hammer' &&
+        eqItem !== 'weapon_obsidian_axe' &&
         eqItem !== 'gear_sword_iron'
       ) {
         return;
       }
       activeWeaponId = eqItem;
-      isBowAction = activeWeaponId === 'gear_forest_bow';
-      if (activeWeaponId === 'gear_forest_bow') {
+      isBowAction = activeWeaponId === 'gear_forest_bow' || activeWeaponId === 'weapon_oak_bow';
+      if (activeWeaponId === 'gear_forest_bow' || activeWeaponId === 'weapon_oak_bow') {
         resolvedKey = 'weaponArcoBosque';
       } else if (activeWeaponId === 'gear_shadow_blade') {
         resolvedKey = 'weaponAdagaSombras';
       } else if (activeWeaponId === 'gear_solar_sword') {
         resolvedKey = 'weaponEspadaSolarMitica';
-      } else if (activeWeaponId === 'gear_sword_mist') {
+      } else if (activeWeaponId === 'gear_sword_mist' || activeWeaponId === 'weapon_runic_sword') {
         resolvedKey = 'gearSwordMist';
-      } else if (activeWeaponId === 'gear_mist_staff') {
+      } else if (activeWeaponId === 'gear_mist_staff' || activeWeaponId === 'weapon_mystic_staff') {
         resolvedKey = 'gearCajadoBruma';
       } else if (activeWeaponId === 'gear_war_hammer') {
         resolvedKey = 'gearMarteloGuerra';
+      } else if (activeWeaponId === 'weapon_obsidian_axe') {
+        resolvedKey = 'toolMachadoObsidiana';
       } else if (activeWeaponId === 'gear_sword_iron') {
         resolvedKey = 'uiSword';
       } else {

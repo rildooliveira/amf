@@ -1,4 +1,4 @@
-import type { AssetKey } from './assetManager';
+import { getLoadedAssetImage, type AssetKey, type AssetManager } from './assetManager';
 import {
   normalizeBodyType,
   normalizeHairStyle,
@@ -26,6 +26,8 @@ const GENDER_CODE: Record<GenderId, 'm' | 'f' | 'o'> = {
 const HAIR_LENGTH_CODE: Record<HairStyleId, 'curto' | 'longo'> = {
   short: 'curto',
   long: 'longo',
+  ponytail: 'longo',
+  bob: 'curto',
 };
 
 const HAIR_COLOR_CODE: Record<HairColorId, 'preto' | 'castanho' | 'ruivo' | 'loiro' | 'prata'> = {
@@ -218,16 +220,10 @@ export function getCompletePlayerSheetUrl(
 }
 
 /**
- * Subtle horizontal proportion scale for the 3 body types, preserving 100% of
- * the native alignment and proportions of the complete 512x512 4x4 spritesheets:
- * - Esguio (`slim`): 0.95x
- * - Padrão (`standard`): 1.00x
- * - Robusto (`sturdy`): 1.12x
+ * Real modular body sheets (`body_slim`, `body_standard`, `body_sturdy`) carry native
+ * proportions without any artificial horizontal stretching!
  */
-export function getBodyScaleX(bodyType: BodyTypeId): number {
-  const norm = normalizeBodyType(bodyType);
-  if (norm === 'slim') return 0.95;
-  if (norm === 'sturdy') return 1.12;
+export function getBodyScaleX(_bodyType: BodyTypeId): number {
   return 1.0;
 }
 
@@ -1013,4 +1009,1388 @@ export function getCustomizedActionSheet(
   ACTION_SHEET_CACHE.set(cacheKey, canvas);
   return canvas;
 }
+
+// ============================================================================
+// UNIFIED MODULAR PAPER-DOLL COMPOSITOR (512x512, 4x4 grid, 128x128/cell)
+// Layer order per frame: body -> outfit -> hair -> headgear (+ tool in renderer)
+// Rows: 0 = south, 1 = west, 2 = east, 3 = north
+// ============================================================================
+
+export type PaperDollHeadgearKind = 'straw' | 'helm' | 'witch' | 'crown';
+
+export interface PaperDollOutfitSpec {
+  id: string;
+  primaryKey: AssetKey;
+  fallbackKey: AssetKey;
+  /** Tint applied to neutral base tunic (`pdOutfitTunicBase`) or fallback outfit if primary PNG is not yet present */
+  tintRgb: Rgb | null;
+  fallbackTintRgb: Rgb | null;
+  metallic?: boolean;
+  isBaseTunic?: boolean;
+}
+
+export interface PaperDollHeadgearSpec {
+  id: string;
+  key: AssetKey;
+  kind: PaperDollHeadgearKind;
+}
+
+export function getPaperDollBodyKey(bodyType: BodyTypeId): AssetKey {
+  const norm = normalizeBodyType(bodyType);
+  if (norm === 'slim') return 'pdBodySlim';
+  if (norm === 'sturdy') return 'pdBodySturdy';
+  return 'pdBodyStandard';
+}
+
+export function getPaperDollHairKey(hairStyle: HairStyleId): AssetKey {
+  const norm = normalizeHairStyle(hairStyle);
+  if (norm === 'long') return 'pdHairLong';
+  if (norm === 'ponytail') return 'pdHairPonytail';
+  if (norm === 'bob') return 'pdHairBob';
+  return 'pdHairShort';
+}
+
+const STARTER_TUNIC_TINTS: Record<StartingOutfitColorId, Rgb> = {
+  classic: { r: 122, g: 132, b: 102 },
+  forest: { r: 58, g: 126, b: 84 },
+  plum: { r: 134, g: 68, b: 122 },
+  slate: { r: 74, g: 112, b: 152 },
+  terracotta: { r: 186, g: 92, b: 64 },
+};
+
+const MODULAR_OUTFIT_SPECS: Record<string, Omit<PaperDollOutfitSpec, 'id'>> = {
+  outfit_tunic_base: {
+    primaryKey: 'pdOutfitTunicBase',
+    fallbackKey: 'pdOutfitTunicBase',
+    tintRgb: null,
+    fallbackTintRgb: null,
+    isBaseTunic: true,
+  },
+  outfit_dress_gothic: {
+    primaryKey: 'pdOutfitDressGothic',
+    fallbackKey: 'pdOutfitDressCottage',
+    tintRgb: null,
+    fallbackTintRgb: { r: 62, g: 44, b: 74 },
+  },
+  outfit_armor_leather: {
+    primaryKey: 'pdOutfitArmorLeather',
+    fallbackKey: 'pdOutfitBlacksmithApron',
+    tintRgb: null,
+    fallbackTintRgb: { r: 154, g: 102, b: 64 },
+  },
+  outfit_armor_plate: {
+    primaryKey: 'pdOutfitArmorPlate',
+    fallbackKey: 'pdOutfitNeutralShadowGarb',
+    tintRgb: null,
+    fallbackTintRgb: { r: 168, g: 186, b: 206 },
+    metallic: true,
+  },
+  outfit_cloak_noble: {
+    primaryKey: 'pdOutfitCloakNoble',
+    fallbackKey: 'pdOutfitNeutralScholarCoat',
+    tintRgb: null,
+    fallbackTintRgb: { r: 146, g: 44, b: 72 },
+  },
+  outfit_blacksmith_apron: {
+    primaryKey: 'pdOutfitBlacksmithApron',
+    fallbackKey: 'pdOutfitBlacksmithApron',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_merchant_vest: {
+    primaryKey: 'pdOutfitMerchantVest',
+    fallbackKey: 'pdOutfitMerchantVest',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_alchemist_robe: {
+    primaryKey: 'pdOutfitAlchemistRobe',
+    fallbackKey: 'pdOutfitAlchemistRobe',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_druid_tunic: {
+    primaryKey: 'pdOutfitDruidTunic',
+    fallbackKey: 'pdOutfitDruidTunic',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_pirate_coat: {
+    primaryKey: 'pdOutfitPirateCoat',
+    fallbackKey: 'pdOutfitPirateCoat',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_dress_cottage: {
+    primaryKey: 'pdOutfitDressCottage',
+    fallbackKey: 'pdOutfitDressCottage',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_neutral_traveler_cloak: {
+    primaryKey: 'pdOutfitNeutralTravelerCloak',
+    fallbackKey: 'pdOutfitNeutralTravelerCloak',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_neutral_tunic_vest: {
+    primaryKey: 'pdOutfitNeutralTunicVest',
+    fallbackKey: 'pdOutfitNeutralTunicVest',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_neutral_scholar_coat: {
+    primaryKey: 'pdOutfitNeutralScholarCoat',
+    fallbackKey: 'pdOutfitNeutralScholarCoat',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_neutral_overalls: {
+    primaryKey: 'pdOutfitNeutralOveralls',
+    fallbackKey: 'pdOutfitNeutralOveralls',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_neutral_shadow_garb: {
+    primaryKey: 'pdOutfitNeutralShadowGarb',
+    fallbackKey: 'pdOutfitNeutralShadowGarb',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  outfit_neutral_festival_tunic: {
+    primaryKey: 'pdOutfitNeutralFestivalTunic',
+    fallbackKey: 'pdOutfitNeutralFestivalTunic',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  // Legacy outfit & armor IDs mapped cleanly to modular Paper-Doll equivalents
+  gothic_overcoat: {
+    primaryKey: 'pdOutfitNeutralScholarCoat',
+    fallbackKey: 'pdOutfitNeutralScholarCoat',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  market_vest: {
+    primaryKey: 'pdOutfitMerchantVest',
+    fallbackKey: 'pdOutfitMerchantVest',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  navigator_cloak: {
+    primaryKey: 'pdOutfitPirateCoat',
+    fallbackKey: 'pdOutfitPirateCoat',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  atelier_gala: {
+    primaryKey: 'pdOutfitCloakNoble',
+    fallbackKey: 'pdOutfitNeutralFestivalTunic',
+    tintRgb: null,
+    fallbackTintRgb: { r: 214, g: 196, b: 162 },
+  },
+  atelier_velvet: {
+    primaryKey: 'pdOutfitNeutralFestivalTunic',
+    fallbackKey: 'pdOutfitNeutralFestivalTunic',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  traje_ameixa_noturna: {
+    primaryKey: 'pdOutfitTunicBase',
+    fallbackKey: 'pdOutfitTunicBase',
+    tintRgb: { r: 134, g: 68, b: 122 },
+    fallbackTintRgb: { r: 134, g: 68, b: 122 },
+    isBaseTunic: true,
+  },
+  traje_ardosia_nevoa: {
+    primaryKey: 'pdOutfitTunicBase',
+    fallbackKey: 'pdOutfitTunicBase',
+    tintRgb: { r: 74, g: 112, b: 152 },
+    fallbackTintRgb: { r: 74, g: 112, b: 152 },
+    isBaseTunic: true,
+  },
+  traje_terracota_colheita: {
+    primaryKey: 'pdOutfitTunicBase',
+    fallbackKey: 'pdOutfitTunicBase',
+    tintRgb: { r: 186, g: 92, b: 64 },
+    fallbackTintRgb: { r: 186, g: 92, b: 64 },
+    isBaseTunic: true,
+  },
+  traje_guardiao_bruma: {
+    primaryKey: 'pdOutfitDruidTunic',
+    fallbackKey: 'pdOutfitDruidTunic',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  traje_alquimista_real: {
+    primaryKey: 'pdOutfitAlchemistRobe',
+    fallbackKey: 'pdOutfitAlchemistRobe',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  traje_couro_explorador: {
+    primaryKey: 'pdOutfitArmorLeather',
+    fallbackKey: 'pdOutfitBlacksmithApron',
+    tintRgb: null,
+    fallbackTintRgb: { r: 154, g: 102, b: 64 },
+  },
+  traje_casaco_nobre_gotico: {
+    primaryKey: 'pdOutfitNeutralScholarCoat',
+    fallbackKey: 'pdOutfitNeutralScholarCoat',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  traje_armadura_cristal_bruma: {
+    primaryKey: 'pdOutfitArmorPlate',
+    fallbackKey: 'pdOutfitNeutralTravelerCloak',
+    tintRgb: null,
+    fallbackTintRgb: { r: 72, g: 196, b: 176 },
+    metallic: true,
+  },
+  traje_real_gala: {
+    primaryKey: 'pdOutfitCloakNoble',
+    fallbackKey: 'pdOutfitNeutralFestivalTunic',
+    tintRgb: null,
+    fallbackTintRgb: { r: 164, g: 48, b: 74 },
+  },
+  gear_leather_tunic: {
+    primaryKey: 'pdOutfitArmorLeather',
+    fallbackKey: 'pdOutfitBlacksmithApron',
+    tintRgb: null,
+    fallbackTintRgb: { r: 154, g: 102, b: 64 },
+  },
+  gear_armor_plate: {
+    primaryKey: 'pdOutfitArmorPlate',
+    fallbackKey: 'pdOutfitNeutralShadowGarb',
+    tintRgb: null,
+    fallbackTintRgb: { r: 168, g: 186, b: 206 },
+    metallic: true,
+  },
+  gear_gothic_coat: {
+    primaryKey: 'pdOutfitNeutralScholarCoat',
+    fallbackKey: 'pdOutfitNeutralScholarCoat',
+    tintRgb: null,
+    fallbackTintRgb: null,
+  },
+  gear_crystal_armor: {
+    primaryKey: 'pdOutfitArmorPlate',
+    fallbackKey: 'pdOutfitNeutralTravelerCloak',
+    tintRgb: null,
+    fallbackTintRgb: { r: 72, g: 196, b: 176 },
+    metallic: true,
+  },
+  gear_royal_gala: {
+    primaryKey: 'pdOutfitCloakNoble',
+    fallbackKey: 'pdOutfitNeutralFestivalTunic',
+    tintRgb: null,
+    fallbackTintRgb: { r: 164, g: 48, b: 74 },
+  },
+};
+
+export function resolvePaperDollOutfitSpec(
+  appearance: PlayerAppearance,
+  equippedArmorId?: string | null,
+  cosmeticOutfitId?: string | null
+): PaperDollOutfitSpec {
+  const isDefaultId = (id?: string | null) =>
+    !id || id === 'farm_default' || id === 'outfit_tunic_base' || id === 'traje_classico_vale';
+
+  const chosenId = !isDefaultId(cosmeticOutfitId)
+    ? cosmeticOutfitId!
+    : !isDefaultId(appearance.outfitId)
+    ? appearance.outfitId
+    : equippedArmorId && MODULAR_OUTFIT_SPECS[equippedArmorId]
+    ? equippedArmorId
+    : 'outfit_tunic_base';
+
+  const spec = MODULAR_OUTFIT_SPECS[chosenId] ?? MODULAR_OUTFIT_SPECS.outfit_tunic_base;
+  if (spec.isBaseTunic && !spec.tintRgb) {
+    const starterColor = appearance.starterOutfitColor ?? 'classic';
+    const starterTint = STARTER_TUNIC_TINTS[starterColor] ?? STARTER_TUNIC_TINTS.classic;
+    return {
+      id: `${chosenId}_${starterColor}`,
+      ...spec,
+      tintRgb: starterTint,
+      fallbackTintRgb: starterTint,
+    };
+  }
+  return { id: chosenId, ...spec };
+}
+
+export function resolvePaperDollHeadgearSpec(
+  equippedHelmetId?: string | null,
+  cosmeticAccessoryId?: string | null
+): PaperDollHeadgearSpec | null {
+  const check = (id?: string | null): PaperDollHeadgearSpec | null => {
+    if (!id || id === 'acessorio_nenhum') return null;
+    if (id === 'hat_straw' || id === 'gear_straw_hat' || id === 'acessorio_chapeu_palha') {
+      return { id: 'hat_straw', key: 'pdHatStraw', kind: 'straw' };
+    }
+    if (
+      id === 'hat_iron_helm' ||
+      id === 'gear_helm_iron' ||
+      id === 'gear_helmet_iron' ||
+      id === 'gear_helm_mist' ||
+      id === 'gear_helmet_mist'
+    ) {
+      return { id: 'hat_iron_helm', key: 'pdHatIronHelm', kind: 'helm' };
+    }
+    if (id === 'hat_witch' || id === 'gear_witch_hat' || id === 'acessorio_chapeu_bruxo') {
+      return { id: 'hat_witch', key: 'pdHatWitch', kind: 'witch' };
+    }
+    if (id === 'hat_crown' || id === 'gear_solar_crown' || id === 'acessorio_coroa_real') {
+      return { id: 'hat_crown', key: 'pdHatCrown', kind: 'crown' };
+    }
+    return null;
+  };
+  return check(cosmeticAccessoryId) ?? check(equippedHelmetId);
+}
+
+/** 3-stop ramps for tinting the neutral silver/white modular Paper-Doll hair sheets (`hair_*_sheet.png`). */
+const PAPERDOLL_HAIR_RAMPS: Record<HairColorId, HairRamp> = {
+  ebony: {
+    dark: { r: 22, g: 25, b: 34 },
+    base: { r: 44, g: 50, b: 64 },
+    highlight: { r: 86, g: 96, b: 118 },
+  },
+  chestnut: {
+    dark: { r: 58, g: 34, b: 22 },
+    base: { r: 118, g: 72, b: 44 },
+    highlight: { r: 174, g: 118, b: 80 },
+  },
+  auburn: {
+    dark: { r: 96, g: 32, b: 16 },
+    base: { r: 180, g: 70, b: 34 },
+    highlight: { r: 234, g: 126, b: 70 },
+  },
+  golden: {
+    dark: { r: 142, g: 98, b: 38 },
+    base: { r: 222, g: 176, b: 84 },
+    highlight: { r: 252, g: 226, b: 142 },
+  },
+  silver: {
+    dark: { r: 108, g: 116, b: 132 },
+    base: { r: 188, g: 198, b: 214 },
+    highlight: { r: 242, g: 246, b: 254 },
+  },
+};
+
+function remapGrayscaleHair(lum255: number, ramp: HairRamp): [number, number, number] {
+  // Modular silver/white hair sprites span ~lum 52..244
+  const t = Math.max(0, Math.min(1, (lum255 - 52) / 184));
+  if (t <= 0.5) {
+    const k = t * 2;
+    return [
+      lerpByte(ramp.dark.r, ramp.base.r, k),
+      lerpByte(ramp.dark.g, ramp.base.g, k),
+      lerpByte(ramp.dark.b, ramp.base.b, k),
+    ];
+  }
+  const k = (t - 0.5) * 2;
+  return [
+    lerpByte(ramp.base.r, ramp.highlight.r, k),
+    lerpByte(ramp.base.g, ramp.highlight.g, k),
+    lerpByte(ramp.base.b, ramp.highlight.b, k),
+  ];
+}
+
+interface BodyRowAnchor {
+  headCx: number;
+  headTopY: number;
+  headW: number;
+  neckY: number;
+  torsoCx: number;
+  torsoW: number;
+  botY: number;
+}
+
+/**
+ * Calibrated per-body, per-direction anchors measured directly from the 512x512 (128x128/cell)
+ * base body spritesheets (`body_slim`, `body_standard`, `body_sturdy`), guaranteeing uniform
+ * alignment of outfits, hair, and headgear across all directions, animations, and UI previews.
+ */
+const PAPERDOLL_BODY_ANCHORS: Record<BodyTypeId, readonly BodyRowAnchor[]> = {
+  slim: [
+    { headCx: 63.5, headTopY: 12, headW: 38, neckY: 50, torsoCx: 63.5, torsoW: 54, botY: 122 }, // south
+    { headCx: 63.5, headTopY: 12, headW: 36, neckY: 50, torsoCx: 64.0, torsoW: 44, botY: 123 }, // west
+    { headCx: 63.5, headTopY: 12, headW: 36, neckY: 50, torsoCx: 63.0, torsoW: 44, botY: 123 }, // east
+    { headCx: 63.5, headTopY: 12, headW: 38, neckY: 49, torsoCx: 63.5, torsoW: 54, botY: 122 }, // north
+  ],
+  standard: [
+    { headCx: 63.5, headTopY: 19, headW: 32, neckY: 50, torsoCx: 64.0, torsoW: 53, botY: 122 }, // south
+    { headCx: 63.5, headTopY: 19, headW: 30, neckY: 51, torsoCx: 62.5, torsoW: 50, botY: 120 }, // west
+    { headCx: 63.5, headTopY: 19, headW: 30, neckY: 51, torsoCx: 65.0, torsoW: 50, botY: 120 }, // east
+    { headCx: 63.5, headTopY: 19, headW: 32, neckY: 50, torsoCx: 63.5, torsoW: 52, botY: 121 }, // north
+  ],
+  sturdy: [
+    { headCx: 63.5, headTopY: 15, headW: 36, neckY: 50, torsoCx: 63.0, torsoW: 59, botY: 125 }, // south
+    { headCx: 63.5, headTopY: 15, headW: 34, neckY: 51, torsoCx: 64.0, torsoW: 47, botY: 125 }, // west
+    { headCx: 63.5, headTopY: 15, headW: 34, neckY: 51, torsoCx: 63.5, torsoW: 47, botY: 125 }, // east
+    { headCx: 63.5, headTopY: 15, headW: 36, neckY: 50, torsoCx: 63.5, torsoW: 58, botY: 125 }, // north
+  ],
+};
+
+/**
+ * Canonical 128x128 Paper-Doll geometry shared by ALL 3 body types (Slim, Standard, Sturdy).
+ * Guarantees identical head scale, vertical crown/eye/chin alignment, and foot baseline across
+ * every body build so only torso/shoulder/outfit breadth differentiates Slim vs Standard vs Sturdy.
+ */
+const UNIFIED_PD_CX = 64;
+const UNIFIED_PD_HEAD_TOP_Y = 17;
+const UNIFIED_PD_NECK_Y = 51;
+const UNIFIED_PD_HEAD_H = UNIFIED_PD_NECK_Y - UNIFIED_PD_HEAD_TOP_Y; // 34px identical for all 3 bodies
+const UNIFIED_PD_BOT_Y = 123;
+
+interface CellBox {
+  minX: number;
+  minY: number;
+  w: number;
+  h: number;
+}
+
+const SHEET_BBOX_CACHE = new WeakMap<HTMLImageElement | HTMLCanvasElement, CellBox[]>();
+
+function measureSheetCellBoxes(src: HTMLImageElement | HTMLCanvasElement): CellBox[] {
+  const existing = SHEET_BBOX_CACHE.get(src);
+  if (existing) return existing;
+
+  const w = src instanceof HTMLImageElement ? src.naturalWidth || 512 : src.width || 512;
+  const h = src instanceof HTMLImageElement ? src.naturalHeight || 512 : src.height || 512;
+  const cellW = Math.max(1, Math.floor(w / 4));
+  const cellH = Math.max(1, Math.floor(h / 4));
+
+  const boxes: CellBox[] = [];
+  const tmp = document.createElement('canvas');
+  tmp.width = w;
+  tmp.height = h;
+  const ctx = tmp.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    for (let i = 0; i < 16; i++) boxes.push({ minX: 0, minY: 0, w: cellW, h: cellH });
+    return boxes;
+  }
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, w, h);
+
+  let data: Uint8ClampedArray | null = null;
+  try {
+    data = ctx.getImageData(0, 0, w, h).data;
+  } catch {
+    data = null;
+  }
+
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      if (!data) {
+        boxes.push({ minX: 0, minY: 0, w: cellW, h: cellH });
+        continue;
+      }
+      const x0 = col * cellW;
+      const y0 = row * cellH;
+      let minX = cellW;
+      let maxX = -1;
+      let minY = cellH;
+      let maxY = -1;
+      for (let ly = 0; ly < cellH; ly++) {
+        const rowOff = (y0 + ly) * w + x0;
+        for (let lx = 0; lx < cellW; lx++) {
+          if (data[(rowOff + lx) * 4 + 3] > 24) {
+            if (lx < minX) minX = lx;
+            if (lx > maxX) maxX = lx;
+            if (ly < minY) minY = ly;
+            if (ly > maxY) maxY = ly;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) {
+        boxes.push({ minX: 0, minY: 0, w: cellW, h: cellH });
+      } else {
+        boxes.push({
+          minX,
+          minY,
+          w: maxX - minX + 1,
+          h: maxY - minY + 1,
+        });
+      }
+    }
+  }
+
+  SHEET_BBOX_CACHE.set(src, boxes);
+  return boxes;
+}
+
+const PD_LAYER_CACHE = new Map<string, HTMLCanvasElement>();
+
+function getTintedPaperDollBody(
+  bodyImg: HTMLImageElement,
+  bodyType: BodyTypeId,
+  skinTone: SkinToneId
+): HTMLImageElement | HTMLCanvasElement {
+  const skinTarget = SKIN_TARGETS[skinTone] ?? null;
+  if (!skinTarget) return bodyImg;
+
+  const key = `body|${bodyType}|${skinTone}|${bodyImg.currentSrc || bodyImg.src}`;
+  const cached = PD_LAYER_CACHE.get(key);
+  if (cached) return cached;
+
+  const w = bodyImg.naturalWidth || 512;
+  const h = bodyImg.naturalHeight || 512;
+  const cellH = Math.max(1, Math.floor(h / 4));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return bodyImg;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bodyImg, 0, 0, w, h);
+
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let py = 0; py < h; py++) {
+      const frameRow = Math.min(3, Math.floor(py / cellH));
+      const normY = (py % cellH) / cellH;
+      for (let px = 0; px < w; px++) {
+        const idx = (py * w + px) * 4;
+        if (data[idx + 3] < 24) continue;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum255 < 44) continue;
+        // Protect pure sclera whites & grey underwear (rb < 10)
+        if (r > 230 && g > 230 && b > 230 && Math.abs(r - b) < 14) continue;
+        if (r - b < 10 || g > r + 2 || b > g + 4) continue;
+
+        const isSkin =
+          isWarmSkinPixel(r, g, b, 'chestnut', normY, frameRow) ||
+          (r >= 130 && g >= 78 && b >= 50 && r - b >= 14 && r - b <= 145 && lum255 >= 84);
+        if (!isSkin) continue;
+
+        const lum = lum255 / 255;
+        const normalized = Math.max(0.28, Math.min(1.24, lum / 0.78));
+        const relLum = skinTone === 'deep' ? Math.pow(normalized, 0.84) : Math.pow(normalized, 0.92);
+        data[idx] = clampByte(skinTarget.r * relLum);
+        data[idx + 1] = clampByte(skinTarget.g * relLum);
+        data[idx + 2] = clampByte(skinTarget.b * relLum);
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    return bodyImg;
+  }
+
+  if (PD_LAYER_CACHE.size > 96) {
+    const oldest = PD_LAYER_CACHE.keys().next().value;
+    if (oldest) PD_LAYER_CACHE.delete(oldest);
+  }
+  PD_LAYER_CACHE.set(key, canvas);
+  return canvas;
+}
+
+/**
+ * Produces a shoulder-stripped & undershirt-stripped skin-only lower underlay (wrists/hands & optional shins)
+ * so bare grey shoulders/upper arms from base bodies NEVER poke out past cloaks, coats, or vests.
+ */
+function getOutfitSafeSkinUnderlay(
+  tintedBody: HTMLImageElement | HTMLCanvasElement,
+  bodyType: BodyTypeId,
+  skinTone: SkinToneId,
+  includeShins: boolean
+): HTMLCanvasElement {
+  const key = `underlay|${bodyType}|${skinTone}|${includeShins ? 'shins' : 'hands'}`;
+  const cached = PD_LAYER_CACHE.get(key);
+  if (cached) return cached;
+
+  const w = tintedBody instanceof HTMLImageElement ? tintedBody.naturalWidth || 512 : tintedBody.width || 512;
+  const h = tintedBody instanceof HTMLImageElement ? tintedBody.naturalHeight || 512 : tintedBody.height || 512;
+  const cellW = Math.max(1, Math.floor(w / 4));
+  const cellH = Math.max(1, Math.floor(h / 4));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tintedBody, 0, 0, w, h);
+
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let py = 0; py < h; py++) {
+      const ly = py % cellH;
+      const row = Math.min(3, Math.floor(py / cellH));
+      const isSide = row === 1 || row === 2;
+      for (let px = 0; px < w; px++) {
+        const idx = (py * w + px) * 4;
+        if (data[idx + 3] < 24) continue;
+        const lx = px % cellW;
+        const dxCenter = Math.abs(lx - 63.5);
+
+        // Keep ONLY lower forearms/hands (front/back) and optional shins below skirt; strip 100% of shoulders/torso/feet
+        const inHandZone = !isSide && ly >= 74 && ly <= 94 && dxCenter >= 12 && dxCenter <= 28;
+        const inShinZone = includeShins && ly >= 92 && ly <= 109 && dxCenter <= (isSide ? 18 : 14);
+        if (!inHandZone && !inShinZone) {
+          data[idx + 3] = 0;
+          continue;
+        }
+        // Strip any stray grey undershirt/shorts pixels (low chroma) inside the allowed zones
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (chroma < 12 && lum > 72) {
+          data[idx + 3] = 0;
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    // Keep drawn buffer if tainted
+  }
+
+  if (PD_LAYER_CACHE.size > 96) {
+    const oldest = PD_LAYER_CACHE.keys().next().value;
+    if (oldest) PD_LAYER_CACHE.delete(oldest);
+  }
+  PD_LAYER_CACHE.set(key, canvas);
+  return canvas;
+}
+
+function getTintedPaperDollHair(
+  hairImg: HTMLImageElement,
+  hairStyle: HairStyleId,
+  hairColor: HairColorId
+): HTMLImageElement | HTMLCanvasElement {
+  const key = `hair|${hairStyle}|${hairColor}|${hairImg.currentSrc || hairImg.src}`;
+  const cached = PD_LAYER_CACHE.get(key);
+  if (cached) return cached;
+
+  const ramp = PAPERDOLL_HAIR_RAMPS[hairColor] ?? PAPERDOLL_HAIR_RAMPS.chestnut;
+  const w = hairImg.naturalWidth || 512;
+  const h = hairImg.naturalHeight || 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return hairImg;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(hairImg, 0, 0, w, h);
+
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 24) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+      // Protect crisp dark outlines
+      if (lum255 < 38) continue;
+      // Keep ponytail ribbon/tie accent (saturated warm/red/gold pixels) untouched
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 42) continue;
+
+      const [nr, ng, nb] = remapGrayscaleHair(lum255, ramp);
+      data[i] = nr;
+      data[i + 1] = ng;
+      data[i + 2] = nb;
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    return hairImg;
+  }
+
+  if (PD_LAYER_CACHE.size > 96) {
+    const oldest = PD_LAYER_CACHE.keys().next().value;
+    if (oldest) PD_LAYER_CACHE.delete(oldest);
+  }
+  PD_LAYER_CACHE.set(key, canvas);
+  return canvas;
+}
+
+function getTintedPaperDollOutfit(
+  outfitImg: HTMLImageElement,
+  tintRgb: Rgb | null,
+  isBaseTunic: boolean,
+  metallic = false
+): HTMLImageElement | HTMLCanvasElement {
+  if (!tintRgb) return outfitImg;
+
+  const key = `outfit|${outfitImg.currentSrc || outfitImg.src}|${tintRgb.r},${tintRgb.g},${tintRgb.b}|${isBaseTunic ? 1 : 0}|${metallic ? 1 : 0}`;
+  const cached = PD_LAYER_CACHE.get(key);
+  if (cached) return cached;
+
+  const w = outfitImg.naturalWidth || 512;
+  const h = outfitImg.naturalHeight || 512;
+  const cellH = Math.max(1, Math.floor(h / 4));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return outfitImg;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(outfitImg, 0, 0, w, h);
+
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let py = 0; py < h; py++) {
+      const normY = (py % cellH) / cellH;
+      for (let px = 0; px < w; px++) {
+        const idx = (py * w + px) * 4;
+        if (data[idx + 3] < 24) continue;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum255 < 36) continue;
+
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const chroma = maxC - minC;
+        const lum = lum255 / 255;
+
+        if (isBaseTunic) {
+          // Recolor light/medium neutral grey tunic cloth while preserving leather belts, buckles & dark boots
+          if (normY > 0.78 && lum255 < 110) continue;
+          if (chroma > 28 && r > b + 16) continue; // warm brown belt / leather
+          const rel = Math.max(0.32, Math.min(1.42, Math.pow(lum / 0.62, 0.92)));
+          data[idx] = clampByte(tintRgb.r * rel);
+          data[idx + 1] = clampByte(tintRgb.g * rel);
+          data[idx + 2] = clampByte(tintRgb.b * rel);
+        } else {
+          // Fallback recoloring for optional outfit sheets not yet extracted on disk
+          if (normY > 0.84 && lum255 < 92) continue;
+          const rel = Math.max(0.34, Math.min(1.46, Math.pow(lum / 0.52, 0.92)));
+          const shine = metallic && lum > 0.58 ? 26 : 0;
+          data[idx] = clampByte(tintRgb.r * rel + shine);
+          data[idx + 1] = clampByte(tintRgb.g * rel + shine);
+          data[idx + 2] = clampByte(tintRgb.b * rel + shine);
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    return outfitImg;
+  }
+
+  if (PD_LAYER_CACHE.size > 96) {
+    const oldest = PD_LAYER_CACHE.keys().next().value;
+    if (oldest) PD_LAYER_CACHE.delete(oldest);
+  }
+  PD_LAYER_CACHE.set(key, canvas);
+  return canvas;
+}
+
+/**
+ * Subtle, crisp pixel-art facial differentiation between Male, Female, and Other
+ * applied directly on the canonical normalized 34x34 head (rows 0=south, 1=west, 2=east; never row 3=north).
+ */
+function drawGenderFacialAccents(
+  ctx: CanvasRenderingContext2D,
+  cellX: number,
+  cellY: number,
+  headTopY: number,
+  gender: GenderId,
+  row: number,
+  skinTone: SkinToneId,
+  hairColor: HairColorId
+): void {
+  if (row === 3 || gender === 'other') return;
+
+  const ramp = PAPERDOLL_HAIR_RAMPS[hairColor] ?? PAPERDOLL_HAIR_RAMPS.chestnut;
+  const browR = Math.round(ramp.dark.r * 0.44);
+  const browG = Math.round(ramp.dark.g * 0.42);
+  const browB = Math.round(ramp.dark.b * 0.42);
+
+  ctx.save();
+  if (gender === 'male') {
+    // Defined, straighter eyebrows + subtle jawline structure
+    ctx.fillStyle = `rgba(${browR}, ${browG}, ${browB}, 0.78)`;
+    const browY = Math.round(cellY + headTopY + 16);
+    if (row === 0) {
+      // Crisp straight brows above both eyes
+      ctx.fillRect(cellX + 55, browY, 6, 1);
+      ctx.fillRect(cellX + 67, browY, 6, 1);
+      // Subtle lower-jaw angular shadow
+      ctx.fillStyle = skinTone === 'deep' ? 'rgba(34, 18, 12, 0.26)' : 'rgba(84, 48, 34, 0.20)';
+      ctx.fillRect(cellX + 53, Math.round(cellY + headTopY + 27), 1, 2);
+      ctx.fillRect(cellX + 74, Math.round(cellY + headTopY + 27), 1, 2);
+    } else if (row === 1) {
+      // Facing west
+      ctx.fillRect(cellX + 52, browY, 6, 1);
+    } else if (row === 2) {
+      // Facing east
+      ctx.fillRect(cellX + 70, browY, 6, 1);
+    }
+  } else if (gender === 'female') {
+    // Delicate outer-corner eyelashes + soft natural cheek warmth
+    const lashY = Math.round(cellY + headTopY + 20);
+    const cheekY = Math.round(cellY + headTopY + 25);
+    const lashColor = 'rgba(36, 22, 20, 0.76)';
+    const blushColor =
+      skinTone === 'deep'
+        ? 'rgba(182, 82, 92, 0.24)'
+        : skinTone === 'olive'
+        ? 'rgba(216, 108, 112, 0.24)'
+        : 'rgba(228, 122, 128, 0.26)';
+
+    if (row === 0) {
+      // Delicate outer-corner lash wing on each eye
+      ctx.fillStyle = lashColor;
+      ctx.fillRect(cellX + 54, lashY, 2, 1);
+      ctx.fillRect(cellX + 53, lashY - 1, 1, 1);
+      ctx.fillRect(cellX + 72, lashY, 2, 1);
+      ctx.fillRect(cellX + 74, lashY - 1, 1, 1);
+      // Soft cheek warmth
+      ctx.fillStyle = blushColor;
+      ctx.fillRect(cellX + 53, cheekY, 3, 2);
+      ctx.fillRect(cellX + 72, cheekY, 3, 2);
+    } else if (row === 1) {
+      // Facing west: delicate outer lash at eye edge + soft cheek blush
+      ctx.fillStyle = lashColor;
+      ctx.fillRect(cellX + 57, lashY, 2, 1);
+      ctx.fillRect(cellX + 58, lashY - 1, 1, 1);
+      ctx.fillStyle = blushColor;
+      ctx.fillRect(cellX + 56, cheekY, 3, 2);
+    } else if (row === 2) {
+      // Facing east: mirrored outer lash + soft cheek blush
+      ctx.fillStyle = lashColor;
+      ctx.fillRect(cellX + 69, lashY, 2, 1);
+      ctx.fillRect(cellX + 69, lashY - 1, 1, 1);
+      ctx.fillStyle = blushColor;
+      ctx.fillRect(cellX + 69, cheekY, 3, 2);
+    }
+  }
+  ctx.restore();
+}
+
+function isHighCollarOrCloakKey(key: AssetKey): boolean {
+  return (
+    key === 'pdOutfitNeutralTravelerCloak' ||
+    key === 'pdOutfitPirateCoat' ||
+    key === 'pdOutfitAlchemistRobe' ||
+    key === 'pdOutfitNeutralScholarCoat' ||
+    key === 'pdOutfitNeutralShadowGarb' ||
+    key === 'pdOutfitCloakNoble' ||
+    key === 'pdOutfitArmorPlate'
+  );
+}
+
+function needsOpenCuffSkinUnderlay(key: AssetKey): boolean {
+  return (
+    key === 'pdOutfitTunicBase' ||
+    key === 'pdOutfitNeutralOveralls' ||
+    key === 'pdOutfitNeutralTunicVest' ||
+    key === 'pdOutfitDressCottage' ||
+    key === 'pdOutfitBlacksmithApron'
+  );
+}
+
+/** Crisp pixel-art fallback for optional witch hat / royal crown when their 4x4 PNGs aren't extracted yet. */
+function drawFallbackHeadgearCell(
+  ctx: CanvasRenderingContext2D,
+  cellX: number,
+  cellY: number,
+  anchor: BodyRowAnchor,
+  kind: 'witch' | 'crown',
+  row: number
+): void {
+  const cx = Math.round(cellX + anchor.headCx);
+  const topY = Math.round(cellY + anchor.headTopY);
+  const hw = Math.round(anchor.headW);
+
+  ctx.save();
+  if (kind === 'crown') {
+    const cw = Math.round(hw * 0.72);
+    const ch = 12;
+    const x0 = cx - Math.floor(cw / 2);
+    const y0 = topY - 7;
+    // Outline
+    ctx.fillStyle = '#2B1B12';
+    ctx.fillRect(x0 - 1, y0 + 4, cw + 2, ch - 3);
+    // Gold band & 3 peaks
+    ctx.fillStyle = '#D49A2A';
+    ctx.fillRect(x0, y0 + 5, cw, ch - 5);
+    ctx.fillStyle = '#F7D46A';
+    ctx.fillRect(x0 + 1, y0 + 2, 4, 6);
+    ctx.fillRect(cx - 2, y0, 5, 8);
+    ctx.fillRect(x0 + cw - 5, y0 + 2, 4, 6);
+    ctx.fillRect(x0 + 1, y0 + 6, cw - 2, 3);
+    // Center ruby jewel (front & side)
+    if (row !== 3) {
+      ctx.fillStyle = '#C92A3E';
+      ctx.fillRect(cx - 1, y0 + 6, 3, 3);
+      ctx.fillStyle = '#FF9AA8';
+      ctx.fillRect(cx - 1, y0 + 6, 1, 1);
+    }
+  } else {
+    // Pointed cozy-gothic witch hat
+    const brimW = Math.round(hw * 1.56);
+    const bx0 = cx - Math.floor(brimW / 2);
+    const brimY = topY - 2;
+    ctx.fillStyle = '#181426';
+    ctx.fillRect(bx0 - 1, brimY, brimW + 2, 7);
+    ctx.fillStyle = '#2B2244';
+    ctx.fillRect(bx0, brimY + 1, brimW, 5);
+    ctx.fillStyle = '#3F3263';
+    ctx.fillRect(bx0 + 4, brimY + 2, brimW - 8, 2);
+    // Tapered cone
+    const coneW = Math.round(hw * 0.86);
+    ctx.fillStyle = '#181426';
+    ctx.fillRect(cx - Math.floor(coneW / 2) - 1, brimY - 12, coneW + 2, 13);
+    ctx.fillStyle = '#2E2449';
+    ctx.fillRect(cx - Math.floor(coneW / 2), brimY - 11, coneW, 12);
+    ctx.fillStyle = '#3F3263';
+    ctx.fillRect(cx - Math.floor(coneW * 0.34), brimY - 16, Math.round(coneW * 0.68), 8);
+    const tipShift = row === 1 ? 4 : row === 2 ? -4 : 2;
+    ctx.fillStyle = '#241B3B';
+    ctx.fillRect(cx - 3 + tipShift, brimY - 21, 7, 6);
+    // Purple ribbon & golden buckle
+    ctx.fillStyle = '#6D358A';
+    ctx.fillRect(cx - Math.floor(coneW / 2), brimY - 3, coneW, 3);
+    if (row !== 3) {
+      ctx.fillStyle = '#E8BE54';
+      ctx.fillRect(cx - 3, brimY - 4, 6, 4);
+      ctx.fillStyle = '#2B2244';
+      ctx.fillRect(cx - 1, brimY - 3, 2, 2);
+    }
+  }
+  ctx.restore();
+}
+
+const PAPERDOLL_COMPOSITE_CACHE = new Map<string, HTMLCanvasElement>();
+
+export interface PaperDollComposeInput {
+  appearance: PlayerAppearance;
+  bodyImg: HTMLImageElement;
+  outfitImg: HTMLImageElement | null;
+  outfitSpec: PaperDollOutfitSpec;
+  usedFallbackOutfit: boolean;
+  hairImg: HTMLImageElement | null;
+  headgearImg: HTMLImageElement | null;
+  headgearSpec: PaperDollHeadgearSpec | null;
+}
+
+/**
+ * Composites a unified 512x512 (4x4, 128x128/cell) Paper-Doll protagonist spritesheet:
+ *   1. Shoulder-masked lower body / neck bridge (zero grey shoulder bleed past cloaks/sleeves)
+ *   2. Outfit layer (offset downward +5..+7px so collars/scarves sit cleanly below chin)
+ *   3. Normalized Head/Face re-draw ON TOP of outfit (identical head scale across Slim/Standard/Sturdy;
+ *      chin & mouth 100% unobstructed)
+ *   4. Subtle Gender facial cues (Male / Female / Other)
+ *   5. Hair (5-color tinted, anchored to unified crown)
+ *   6. Headgear
+ * Cached by exact appearance (including gender) + active outfit + active headgear so Gameplay,
+ * Character Creator, Salon, and Ledger previews match 1:1 at 0ms/frame.
+ */
+export function composePaperDollSheet(input: PaperDollComposeInput): HTMLCanvasElement {
+  const {
+    appearance,
+    bodyImg,
+    outfitImg,
+    outfitSpec,
+    usedFallbackOutfit,
+    hairImg,
+    headgearImg,
+    headgearSpec,
+  } = input;
+
+  const gender: GenderId = appearance.gender ?? 'male';
+  const bodyType = normalizeBodyType(appearance.bodyType);
+  const hairStyle = normalizeHairStyle(appearance.hairStyle);
+  const hairColor = appearance.hairColor ?? 'chestnut';
+  const skinTone = appearance.skinTone ?? 'warm';
+  const activeOutfitKey: AssetKey = usedFallbackOutfit ? outfitSpec.fallbackKey : outfitSpec.primaryKey;
+
+  const cacheKey = [
+    gender,
+    bodyType,
+    skinTone,
+    hairStyle,
+    hairColor,
+    outfitSpec.id,
+    usedFallbackOutfit ? 'fb' : 'pri',
+    outfitImg ? outfitImg.currentSrc || outfitImg.src : 'no_outfit',
+    hairImg ? hairImg.currentSrc || hairImg.src : 'no_hair',
+    headgearSpec ? headgearSpec.id : 'no_hat',
+    headgearImg ? headgearImg.currentSrc || headgearImg.src : 'no_hat_img',
+  ].join('|');
+
+  const cached = PAPERDOLL_COMPOSITE_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const outW = 512;
+  const outH = 512;
+  const cellW = 128;
+  const cellH = 128;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.imageSmoothingEnabled = false;
+
+  const tintedBody = getTintedPaperDollBody(bodyImg, bodyType, skinTone);
+  const bodyBoxes = measureSheetCellBoxes(bodyImg);
+
+  const activeTint = usedFallbackOutfit ? outfitSpec.fallbackTintRgb : outfitSpec.tintRgb;
+  const tintedOutfit = outfitImg
+    ? getTintedPaperDollOutfit(
+        outfitImg,
+        activeTint,
+        Boolean(outfitSpec.isBaseTunic && !usedFallbackOutfit),
+        Boolean(outfitSpec.metallic)
+      )
+    : null;
+  const outfitBoxes = outfitImg ? measureSheetCellBoxes(outfitImg) : null;
+
+  const needsUnderlay = Boolean(tintedOutfit && needsOpenCuffSkinUnderlay(activeOutfitKey));
+  const includeShins = activeOutfitKey === 'pdOutfitDressCottage';
+  const skinUnderlay = needsUnderlay
+    ? getOutfitSafeSkinUnderlay(tintedBody, bodyType, skinTone, includeShins)
+    : null;
+
+  const tintedHair = hairImg ? getTintedPaperDollHair(hairImg, hairStyle, hairColor) : null;
+  const hairBoxes = hairImg ? measureSheetCellBoxes(hairImg) : null;
+
+  const hatBoxes = headgearImg ? measureSheetCellBoxes(headgearImg) : null;
+
+  const rawBodyAnchors = PAPERDOLL_BODY_ANCHORS[bodyType];
+  const highCollar = isHighCollarOrCloakKey(activeOutfitKey);
+
+  // Subtle gender silhouette factor (never duplicates silhouettes; gently tapers Female vs straight Male)
+  const genderWidthFactor =
+    gender === 'male' ? 1.03 : gender === 'female' ? 0.94 : 1.0;
+
+  for (let row = 0; row < 4; row++) {
+    const rawAnchor = rawBodyAnchors[row];
+    const refBodyBox = bodyBoxes[row * 4];
+    const refOutfitBox = outfitBoxes ? outfitBoxes[row * 4] : null;
+    const refHairBox = hairBoxes ? hairBoxes[row * 4] : null;
+    const refHatBox = hatBoxes ? hatBoxes[row * 4] : null;
+    const isSide = row === 1 || row === 2;
+
+    const unifiedHeadW = isSide ? 32 : 34;
+
+    for (let col = 0; col < 4; col++) {
+      const idx = row * 4 + col;
+      const dxCell = col * cellW;
+      const dyCell = row * cellH;
+
+      // Subtle, normalized walk bob shared cleanly across layers
+      const bBox = bodyBoxes[idx];
+      const rawBobDelta = bBox.minY - refBodyBox.minY;
+      const bobY = Math.max(-1, Math.min(1, Math.round(rawBobDelta * 0.65)));
+
+      const unifiedAnchor: BodyRowAnchor = {
+        headCx: UNIFIED_PD_CX,
+        headTopY: UNIFIED_PD_HEAD_TOP_Y + bobY,
+        headW: unifiedHeadW,
+        neckY: UNIFIED_PD_NECK_Y + bobY,
+        torsoCx: UNIFIED_PD_CX,
+        torsoW:
+          bodyType === 'sturdy'
+            ? isSide
+              ? 48
+              : 58
+            : bodyType === 'slim'
+            ? isSide
+              ? 38
+              : 44
+            : isSide
+            ? 43
+            : 51,
+        botY: UNIFIED_PD_BOT_Y,
+      };
+
+      // 1. LOWER BODY / UNDERLAY PASS (normalized to unified neck -> feet baseline)
+      const srcTorsoY = Math.max(0, Math.round(rawAnchor.neckY + rawBobDelta));
+      const srcTorsoH = Math.max(16, rawAnchor.botY - srcTorsoY + 1);
+      const dstTorsoY = dyCell + unifiedAnchor.neckY;
+      const dstTorsoH = Math.max(16, unifiedAnchor.botY - unifiedAnchor.neckY + 1);
+
+      if (!tintedOutfit) {
+        // Bare body fallback (no outfit): draw full lower body normalized to UNIFIED_PD_BOT_Y
+        const bodyTorsoScaleX =
+          (bodyType === 'slim' ? 0.9 : bodyType === 'sturdy' ? 1.05 : 1.0) * genderWidthFactor;
+        const dstTorsoW = Math.round(cellW * bodyTorsoScaleX);
+        ctx.drawImage(
+          tintedBody,
+          col * cellW,
+          row * cellH + srcTorsoY,
+          cellW,
+          srcTorsoH,
+          Math.round(dxCell + UNIFIED_PD_CX - dstTorsoW / 2),
+          dstTorsoY,
+          dstTorsoW,
+          dstTorsoH
+        );
+      } else {
+        // Wearing an outfit:
+        // (a) Draw ONLY a narrow skin neck bridge centered inside the collar opening (zero shoulder leak!)
+        const neckSrcW = 12;
+        const neckSrcX = Math.round(rawAnchor.headCx - neckSrcW / 2);
+        const neckSrcY = Math.max(0, Math.round(rawAnchor.neckY + rawBobDelta) - 1);
+        const neckSrcH = 6;
+        ctx.drawImage(
+          tintedBody,
+          col * cellW + neckSrcX,
+          row * cellH + neckSrcY,
+          neckSrcW,
+          neckSrcH,
+          dxCell + UNIFIED_PD_CX - 6,
+          dyCell + unifiedAnchor.neckY - 1,
+          12,
+          8
+        );
+
+        // (b) For open-cuff / short-sleeve / skirt outfits ONLY, draw stripped skin wrists/hands (zero grey shoulders!)
+        if (skinUnderlay) {
+          const underlayScaleX =
+            (bodyType === 'slim' ? 0.88 : bodyType === 'sturdy' ? 1.04 : 0.97) * genderWidthFactor;
+          const dstUnderW = Math.round(cellW * underlayScaleX);
+          ctx.drawImage(
+            skinUnderlay,
+            col * cellW,
+            row * cellH + srcTorsoY,
+            cellW,
+            srcTorsoH,
+            Math.round(dxCell + UNIFIED_PD_CX - dstUnderW / 2),
+            dstTorsoY,
+            dstUnderW,
+            dstTorsoH
+          );
+        }
+      }
+
+      // 2. OUTFIT LAYER (offset downward +5..+6px vs legacy neckY-2 so collars/scarves sit snugly below chin, boots flush at UNIFIED_PD_BOT_Y)
+      if (tintedOutfit && outfitBoxes && refOutfitBox && refOutfitBox.h > 0) {
+        const oBox = outfitBoxes[idx];
+        // Calibrated downward collar offset in 128x128 space:
+        // Snug under chin/neck with head/chin re-drawn cleanly on top in Layer 3
+        const collarOffsetFromNeck = highCollar ? (row === 3 ? 1 : 2) : 1;
+        const outfitTopY = unifiedAnchor.neckY + collarOffsetFromNeck;
+        const outfitBotY = unifiedAnchor.botY;
+        const targetH = Math.max(48, outfitBotY - outfitTopY + 1);
+        const scaleY = targetH / refOutfitBox.h;
+
+        // Express Slim / Standard / Sturdy purely through torso/outfit width (never head size!)
+        const bodyWidthBias =
+          bodyType === 'sturdy'
+            ? isSide
+              ? 1.09
+              : 1.13
+            : bodyType === 'slim'
+            ? isSide
+              ? 0.88
+              : 0.85
+            : isSide
+            ? 0.97
+            : 0.98;
+
+        const drawW = Math.max(24, oBox.w * scaleY * bodyWidthBias * genderWidthFactor);
+        const drawH = oBox.h * scaleY;
+        const drawX = dxCell + UNIFIED_PD_CX - drawW / 2;
+        const drawY = dyCell + outfitBotY - drawH + 1;
+
+        ctx.drawImage(
+          tintedOutfit,
+          col * cellW + oBox.minX,
+          row * cellH + oBox.minY,
+          oBox.w,
+          oBox.h,
+          Math.round(drawX),
+          Math.round(drawY),
+          Math.round(drawW),
+          Math.round(drawH)
+        );
+      }
+
+      // 3. NORMALIZED HEAD / FACE RE-DRAW ON TOP OF OUTFIT
+      // Guarantees identical head size/height across Slim, Standard, and Sturdy AND keeps chin/mouth 100% above collars!
+      const headPad = 2;
+      const srcHeadX = Math.max(0, Math.round(rawAnchor.headCx - rawAnchor.headW / 2) - headPad);
+      const srcHeadW = Math.min(cellW - srcHeadX, rawAnchor.headW + headPad * 2);
+      const srcHeadY = Math.max(0, Math.round(rawAnchor.headTopY + rawBobDelta));
+      // Stop strictly at the narrow neck line (never grabbing grey shirt/shoulder rows below neckY!)
+      const srcHeadEndY = Math.min(cellH, Math.round(rawAnchor.neckY + rawBobDelta) + (isSide ? 1 : 0));
+      const srcHeadH = Math.max(20, srcHeadEndY - srcHeadY);
+
+      const dstHeadW = unifiedHeadW + headPad * 2;
+      const dstHeadH = UNIFIED_PD_HEAD_H;
+      const dstHeadX = Math.round(dxCell + UNIFIED_PD_CX - dstHeadW / 2);
+      const dstHeadY = Math.round(dyCell + unifiedAnchor.headTopY);
+
+      ctx.drawImage(
+        tintedBody,
+        col * cellW + srcHeadX,
+        row * cellH + srcHeadY,
+        srcHeadW,
+        srcHeadH,
+        dstHeadX,
+        dstHeadY,
+        dstHeadW,
+        dstHeadH
+      );
+
+      // 4. SUBTLE GENDER FACIAL DIFFERENTIATION (Male / Female / Other; crisp pixel-art on normalized head)
+      drawGenderFacialAccents(
+        ctx,
+        dxCell,
+        dyCell,
+        unifiedAnchor.headTopY,
+        gender,
+        row,
+        skinTone,
+        hairColor
+      );
+
+      // 5. HAIR LAYER (anchored to unified head crown & center, identical across all 3 body builds)
+      if (tintedHair && hairBoxes && refHairBox && refHairBox.w > 0) {
+        const hBox = hairBoxes[idx];
+        let widthMult = 1.22;
+        let topOverhang = 5;
+        let sideShiftX = 0;
+
+        if (hairStyle === 'short') {
+          widthMult = isSide ? 1.18 : 1.22;
+          topOverhang = 5;
+        } else if (hairStyle === 'long') {
+          widthMult = isSide ? 1.24 : 1.28;
+          topOverhang = 6;
+        } else if (hairStyle === 'bob') {
+          widthMult = isSide ? 1.3 : 1.34;
+          topOverhang = 8;
+        } else if (hairStyle === 'ponytail') {
+          widthMult = isSide ? 1.52 : 1.28;
+          topOverhang = 5;
+          // Shift side ponytail slightly backward so bangs stay centered on brow & tail trails behind
+          if (row === 1) sideShiftX = 5; // facing west -> ponytail trails east (+)
+          else if (row === 2) sideShiftX = -5; // facing east -> ponytail trails west (-)
+        }
+
+        const scale = (unifiedAnchor.headW * widthMult) / refHairBox.w;
+        const drawW = hBox.w * scale;
+        const drawH = hBox.h * scale;
+        const drawX = dxCell + unifiedAnchor.headCx + sideShiftX - drawW / 2;
+        const drawY = dyCell + unifiedAnchor.headTopY - topOverhang;
+
+        ctx.drawImage(
+          tintedHair,
+          col * cellW + hBox.minX,
+          row * cellH + hBox.minY,
+          hBox.w,
+          hBox.h,
+          Math.round(drawX),
+          Math.round(drawY),
+          Math.round(drawW),
+          Math.round(drawH)
+        );
+      }
+
+      // 6. HEADGEAR LAYER (anchored naturally over unified hair crown)
+      if (headgearSpec) {
+        if (headgearImg && hatBoxes && refHatBox && refHatBox.w > 0) {
+          const gBox = hatBoxes[idx];
+          let widthMult = 1.66;
+          let topOverhang = 12;
+          if (headgearSpec.kind === 'helm') {
+            widthMult = 1.24;
+            topOverhang = 12;
+          } else if (headgearSpec.kind === 'witch') {
+            widthMult = 1.64;
+            topOverhang = 18;
+          } else if (headgearSpec.kind === 'crown') {
+            widthMult = 1.12;
+            topOverhang = 10;
+          }
+          const scale = (unifiedAnchor.headW * widthMult) / refHatBox.w;
+          const drawW = gBox.w * scale;
+          const drawH = gBox.h * scale;
+          const drawX = dxCell + unifiedAnchor.headCx - drawW / 2;
+          const drawY = dyCell + unifiedAnchor.headTopY - topOverhang;
+
+          ctx.drawImage(
+            headgearImg,
+            col * cellW + gBox.minX,
+            row * cellH + gBox.minY,
+            gBox.w,
+            gBox.h,
+            Math.round(drawX),
+            Math.round(drawY),
+            Math.round(drawW),
+            Math.round(drawH)
+          );
+        } else if (headgearSpec.kind === 'witch' || headgearSpec.kind === 'crown') {
+          drawFallbackHeadgearCell(ctx, dxCell, dyCell, unifiedAnchor, headgearSpec.kind, row);
+        }
+      }
+    }
+  }
+
+  if (PAPERDOLL_COMPOSITE_CACHE.size > 96) {
+    const oldest = PAPERDOLL_COMPOSITE_CACHE.keys().next().value;
+    if (oldest) PAPERDOLL_COMPOSITE_CACHE.delete(oldest);
+  }
+  PAPERDOLL_COMPOSITE_CACHE.set(cacheKey, canvas);
+  return canvas;
+}
+
+/**
+ * Convenience helper used identically by Gameplay (`renderer.ts`) and React Modals
+ * (`CharacterCreatorModal`, `SalonModal`, `LedgerBookModal`, `HouseWardrobeModal`).
+ * Accepts either an `AssetManager` instance or falls back to the shared `getLoadedAssetImage` map.
+ */
+export function getPaperDollSheetFromAssets(
+  appearance: PlayerAppearance,
+  options?: {
+    assets?: AssetManager;
+    equippedArmorId?: string | null;
+    equippedHelmetId?: string | null;
+    cosmeticOutfitId?: string | null;
+    cosmeticAccessoryId?: string | null;
+  }
+): HTMLCanvasElement | null {
+  const resolveImg = (key: AssetKey): HTMLImageElement | null =>
+    options?.assets ? options.assets.getImage(key) : getLoadedAssetImage(key);
+
+  const bodyImg = resolveImg(getPaperDollBodyKey(appearance.bodyType));
+  if (!bodyImg) return null;
+
+  const outfitSpec = resolvePaperDollOutfitSpec(
+    appearance,
+    options?.equippedArmorId,
+    options?.cosmeticOutfitId
+  );
+  const primaryOutfitImg = resolveImg(outfitSpec.primaryKey);
+  const usedFallbackOutfit = !primaryOutfitImg;
+  const outfitImg = primaryOutfitImg ?? resolveImg(outfitSpec.fallbackKey);
+
+  const hairImg = resolveImg(getPaperDollHairKey(appearance.hairStyle));
+  const headgearSpec = resolvePaperDollHeadgearSpec(
+    options?.equippedHelmetId,
+    options?.cosmeticAccessoryId
+  );
+  const headgearImg = headgearSpec ? resolveImg(headgearSpec.key) : null;
+
+  return composePaperDollSheet({
+    appearance,
+    bodyImg,
+    outfitImg,
+    outfitSpec,
+    usedFallbackOutfit,
+    hairImg,
+    headgearImg,
+    headgearSpec,
+  });
+}
+
 

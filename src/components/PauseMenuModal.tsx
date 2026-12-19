@@ -245,6 +245,12 @@ export function Achievements1000GPanel({
                   <p className="font-ui text-[10px] text-[#EFE4CE]/72 leading-snug mt-0.5">
                     {ach.descriptions[language]}
                   </p>
+                  {ach.rewards && (
+                    <p className="font-pixel text-[9px] text-[#3FE0A0] mt-1">
+                      {language === 'pt-BR' ? 'Recompensa:' : 'Reward:'}{' '}
+                      {ach.rewards.summary[language]}
+                    </p>
+                  )}
                   {progress && (
                     <div className="mt-1 flex items-center gap-2">
                       <div className="flex-1 h-1.5 bg-[#120F0D] border border-[#4A3528]/70 overflow-hidden">

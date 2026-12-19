@@ -189,6 +189,23 @@ export type ItemId =
   | 'gear_witch_hat'
   | 'gear_winged_boots'
   | 'gear_shadow_emerald_amulet'
+  // Paper-Doll Modular Gear (Headgear, Boots, Gloves & Weapons)
+  | 'hat_straw'
+  | 'hat_iron_helm'
+  | 'hat_witch'
+  | 'hat_crown'
+  | 'boots_leather'
+  | 'boots_ranger'
+  | 'boots_steel'
+  | 'boots_mystic'
+  | 'gloves_leather'
+  | 'gloves_archer'
+  | 'gloves_iron'
+  | 'gloves_noble'
+  | 'weapon_oak_bow'
+  | 'weapon_mystic_staff'
+  | 'weapon_runic_sword'
+  | 'weapon_obsidian_axe'
   | 'engagement_amulet'
   // Hunting Meats & Hunter's Roast
   | 'meat_poultry'
@@ -1939,6 +1956,183 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
       en: 'Rare dark-emerald pendant (+5 DEF, +25 HP, +7 Luck/Wis) radiating an emerald aura on your character!',
     },
     sellPrice: 480,
+    energyRestore: null,
+  },
+  // Paper-Doll Modular Gear (Headgear, Boots, Gloves & Weapons)
+  hat_straw: {
+    id: 'hat_straw',
+    kind: 'gear',
+    names: { 'pt-BR': 'Chapéu de Palha', en: 'Straw Hat' },
+    descriptions: {
+      'pt-BR': 'Chapéu leve de palha trançada com fita campestre (+3 DEF, +10 HP, +2 Sorte/Sab.). Aparece no seu personagem!',
+      en: 'Light handwoven straw hat with a rustic ribbon (+3 DEF, +10 HP, +2 Luck/Wis). Appears on your character!',
+    },
+    sellPrice: 75,
+    energyRestore: null,
+  },
+  hat_iron_helm: {
+    id: 'hat_iron_helm',
+    kind: 'gear',
+    names: { 'pt-BR': 'Elmo de Ferro', en: 'Iron Helm' },
+    descriptions: {
+      'pt-BR': 'Elmo forjado em aço temperado com viseira protetora (+8 DEF, +15 HP). Visível no seu personagem!',
+      en: 'Tempered iron helm with protective visor forged by Helena (+8 DEF, +15 HP). Visible on your character!',
+    },
+    sellPrice: 135,
+    energyRestore: null,
+  },
+  hat_witch: {
+    id: 'hat_witch',
+    kind: 'gear',
+    names: { 'pt-BR': 'Chapéu de Bruxa', en: 'Witch Hat' },
+    descriptions: {
+      'pt-BR': 'Chapéu pontudo de veludo sombrio abençoado por Vespera (+7 DEF, +15 HP, +5 Sorte/Sab.). Visível no seu personagem!',
+      en: 'Pointed midnight-velvet hat enchanted by Vespera (+7 DEF, +15 HP, +5 Luck/Wis). Visible on your character!',
+    },
+    sellPrice: 195,
+    energyRestore: null,
+  },
+  hat_crown: {
+    id: 'hat_crown',
+    kind: 'gear',
+    names: { 'pt-BR': 'Coroa de Cinzaverde', en: 'Crown of Cinzaverde' },
+    descriptions: {
+      'pt-BR': 'Coroa dourada cravejada de esmeraldas concedida aos guardiões do vale (+12 DEF, +30 HP, +8 Sorte/Sab.).',
+      en: 'Emerald-set golden crown awarded to champions of the valley (+12 DEF, +30 HP, +8 Luck/Wis).',
+    },
+    sellPrice: 450,
+    energyRestore: null,
+  },
+  boots_leather: {
+    id: 'boots_leather',
+    kind: 'gear',
+    names: { 'pt-BR': 'Botas de Couro', en: 'Leather Boots' },
+    descriptions: {
+      'pt-BR': 'Botas macias de couro curtido para longas caminhadas na fazenda (+4 DEF, +6% Vel.).',
+      en: 'Supple tanned leather boots for long walks across the farm (+4 DEF, +6% Speed).',
+    },
+    sellPrice: 65,
+    energyRestore: null,
+  },
+  boots_ranger: {
+    id: 'boots_ranger',
+    kind: 'gear',
+    names: { 'pt-BR': 'Botas do Patrulheiro', en: 'Ranger Boots' },
+    descriptions: {
+      'pt-BR': 'Botas reforçadas de trilha com fivelas de bronze (+7 DEF, +10% Vel., +1 Sorte/Sab.).',
+      en: 'Reinforced trail boots with bronze buckles (+7 DEF, +10% Speed, +1 Luck/Wis).',
+    },
+    sellPrice: 145,
+    energyRestore: null,
+  },
+  boots_steel: {
+    id: 'boots_steel',
+    kind: 'gear',
+    names: { 'pt-BR': 'Grevas de Aço', en: 'Steel Greaves' },
+    descriptions: {
+      'pt-BR': 'Botas blindadas forjadas para as profundezas das minas (+12 DEF, +20 HP, +8% Vel.).',
+      en: 'Armored steel greaves built for the deepest mine floors (+12 DEF, +20 HP, +8% Speed).',
+    },
+    sellPrice: 240,
+    energyRestore: null,
+  },
+  boots_mystic: {
+    id: 'boots_mystic',
+    kind: 'gear',
+    names: { 'pt-BR': 'Botas Místicas da Bruma', en: 'Mystic Mist Boots' },
+    descriptions: {
+      'pt-BR': 'Botas leves bordadas com runas de bruma que aceleram seus passos (+6 DEF, +14% Vel., +4 Sorte/Sab.).',
+      en: 'Light boots stitched with mist runes that hasten every step (+6 DEF, +14% Speed, +4 Luck/Wis).',
+    },
+    sellPrice: 185,
+    energyRestore: null,
+  },
+  gloves_leather: {
+    id: 'gloves_leather',
+    kind: 'gear',
+    names: { 'pt-BR': 'Luvas de Couro', en: 'Leather Gloves' },
+    descriptions: {
+      'pt-BR': 'Luvas firmes de trabalho rural que melhoram a pegada em ferramentas e armas (+3 ATQ, +3 DEF).',
+      en: 'Sturdy leather work gloves that steady your grip on tools and weapons (+3 ATK, +3 DEF).',
+    },
+    sellPrice: 60,
+    energyRestore: null,
+  },
+  gloves_archer: {
+    id: 'gloves_archer',
+    kind: 'gear',
+    names: { 'pt-BR': 'Luvas do Arqueiro', en: 'Archer Gloves' },
+    descriptions: {
+      'pt-BR': 'Luvas de couro flexível com protetor de pulso (+7 ATQ, +4 DEF, +4% Vel.).',
+      en: 'Supple leather shooting gloves with reinforced bracers (+7 ATK, +4 DEF, +4% Speed).',
+    },
+    sellPrice: 135,
+    energyRestore: null,
+  },
+  gloves_iron: {
+    id: 'gloves_iron',
+    kind: 'gear',
+    names: { 'pt-BR': 'Manoplas de Ferro', en: 'Iron Gauntlets' },
+    descriptions: {
+      'pt-BR': 'Manoplas articuladas de aço forjado para combate pesado (+9 ATQ, +8 DEF, +15 HP).',
+      en: 'Articulated forged-iron gauntlets built for heavy dungeon combat (+9 ATK, +8 DEF, +15 HP).',
+    },
+    sellPrice: 220,
+    energyRestore: null,
+  },
+  gloves_noble: {
+    id: 'gloves_noble',
+    kind: 'gear',
+    names: { 'pt-BR': 'Luvas Nobres de Seda', en: 'Noble Silk Gloves' },
+    descriptions: {
+      'pt-BR': 'Luvas refinadas com fios dourados do Ateliê do Valentin (+4 ATQ, +5 DEF, +5 Sorte/Sab.).',
+      en: 'Refined gold-threaded gloves tailored at Valentin’s Atelier (+4 ATK, +5 DEF, +5 Luck/Wis).',
+    },
+    sellPrice: 160,
+    energyRestore: null,
+  },
+  weapon_oak_bow: {
+    id: 'weapon_oak_bow',
+    kind: 'gear',
+    names: { 'pt-BR': 'Arco de Carvalho', en: 'Oak Bow' },
+    descriptions: {
+      'pt-BR': 'Arco recurvo entalhado em carvalho maduro com corda tensa (+20 ATQ, +6% Vel., +2 Sorte/Sab.).',
+      en: 'Recurve bow carved from seasoned valley oak (+20 ATK, +6% Speed, +2 Luck/Wis).',
+    },
+    sellPrice: 175,
+    energyRestore: null,
+  },
+  weapon_mystic_staff: {
+    id: 'weapon_mystic_staff',
+    kind: 'gear',
+    names: { 'pt-BR': 'Cajado Místico', en: 'Mystic Staff' },
+    descriptions: {
+      'pt-BR': 'Cajado arcano coroado por uma gema esmeralda encantada por Vespera (+24 ATQ, +6 Sorte/Sab.).',
+      en: 'Arcane staff crowned with an emerald crystal enchanted by Vespera (+24 ATK, +6 Luck/Wis).',
+    },
+    sellPrice: 270,
+    energyRestore: null,
+  },
+  weapon_runic_sword: {
+    id: 'weapon_runic_sword',
+    kind: 'gear',
+    names: { 'pt-BR': 'Espada Rúnica', en: 'Runic Sword' },
+    descriptions: {
+      'pt-BR': 'Relíquia lendária gravada com runas antigas do Vale (+42 ATQ, +4 DEF, +20 HP, +5 Sorte/Sab.).',
+      en: 'Legendary blade etched with ancient valley runes (+42 ATK, +4 DEF, +20 HP, +5 Luck/Wis).',
+    },
+    sellPrice: 520,
+    energyRestore: null,
+  },
+  weapon_obsidian_axe: {
+    id: 'weapon_obsidian_axe',
+    kind: 'gear',
+    names: { 'pt-BR': 'Machado de Guerra de Obsidiana', en: 'Obsidian Battleaxe' },
+    descriptions: {
+      'pt-BR': 'Machado de batalha de lâmina vulcânica capaz de partir qualquer defesa (+48 ATQ, +4 DEF, +10% Vel.).',
+      en: 'Volcanic-edged battleaxe forged to cleave through any foe (+48 ATK, +4 DEF, +10% Speed).',
+    },
+    sellPrice: 540,
     energyRestore: null,
   },
   engagement_amulet: {

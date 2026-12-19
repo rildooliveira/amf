@@ -85,6 +85,7 @@ import {
   buildPrologueScene01,
   buildRomanceNpcBark,
   buildSamiraBark,
+  buildSamiraConfessionDialogue,
   buildShadowMerchantBark,
   buildSquareScene02,
   buildStoryActNpcDialogue,
@@ -206,7 +207,7 @@ import {
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
 import { DAYS_PER_SEASON, SEASONS_ORDER, TimeManager } from '../time';
-import { AchievementId, AchievementsSystem } from './achievements';
+import { AchievementId, AchievementsSystem, getAchievementDef } from './achievements';
 import {
   FarmAutomationSystem,
   getCraftingStationIdForMachineKind,
@@ -639,6 +640,7 @@ export class GameEngine {
   // Irmão Valdir: daily routine (Evangelical Church <-> Central Square), 3x phone-slam tantrum & comical speech bubbles
   private valdirTantrumRetreatToday = false;
   private valdirFourHeartUnlocked = false;
+  private samiraSecretRevealed = false;
   private valdirPamphletsAccepted = 0;
   private valdirPamphletReadCounter = 0;
   private pendingValdirTantrum = false;
@@ -1440,7 +1442,7 @@ export class GameEngine {
       snap.elevatorModalOpen ? '1' : '0',
       snap.elevatorSelectedIndex,
       snap.eternalPactUnlocked ? '1' : '0',
-      `${snap.equipment.helmet ?? '-'}:${snap.equipment.armor ?? '-'}:${snap.equipment.boots ?? '-'}:${snap.equipment.weapon ?? '-'}:${snap.equipment.amulet ?? '-'}`,
+      `${snap.equipment.helmet ?? '-'}:${snap.equipment.armor ?? '-'}:${snap.equipment.gloves ?? '-'}:${snap.equipment.boots ?? '-'}:${snap.equipment.weapon ?? '-'}:${snap.equipment.amulet ?? '-'}`,
       snap.characterEquipSelectedIndex,
       snap.worldMapOpen ? '1' : '0',
       snap.worldMapUrl ? '1' : '0',
@@ -2012,9 +2014,56 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
+  private grantAchievementRewards(id: AchievementId, silent = false): void {
+    const def = getAchievementDef(id);
+    if (!def.rewards) return;
+    let grantedAny = false;
+
+    if (def.rewards.outfitIds) {
+      for (const outfitId of def.rewards.outfitIds) {
+        if (!this.ownedOutfitIds.includes(outfitId)) {
+          this.ownedOutfitIds.push(outfitId);
+          grantedAny = true;
+        }
+      }
+    }
+
+    if (def.rewards.itemIds) {
+      for (const itemId of def.rewards.itemIds) {
+        const alreadyHas =
+          this.farming.hasItem(itemId) ||
+          this.farming.chest.some((s) => s.id === itemId && (s.quantity ?? 0) > 0) ||
+          Object.values(this.equipment).includes(itemId);
+        if (!alreadyHas) {
+          const addedToBag = this.farming.addItemToInventory(itemId, 1);
+          if (!addedToBag) {
+            // Deposit directly into farmhouse chest if inventory is full
+            const emptyChest = this.farming.chest.find((s) => s.id === null);
+            if (emptyChest) {
+              emptyChest.id = itemId;
+              emptyChest.quantity = 1;
+            }
+          }
+          grantedAny = true;
+        }
+      }
+    }
+
+    if (grantedAny && !silent) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `Recompensa desbloqueada: ${def.rewards.summary['pt-BR']}`
+          : `Reward unlocked: ${def.rewards.summary.en}`,
+        'reward'
+      );
+    }
+  }
+
   private unlockAchievement(id: AchievementId): void {
     const newlyUnlocked = this.achievements.unlock(id);
     if (newlyUnlocked) {
+      this.grantAchievementRewards(id, false);
       this.audio.playAchievement();
       this.emitSnapshot(true);
     }
@@ -2189,7 +2238,11 @@ export class GameEngine {
     if (row === 'gender') {
       const idx = GENDER_OPTIONS.indexOf(current.gender);
       const next = GENDER_OPTIONS[(idx + step + GENDER_OPTIONS.length) % GENDER_OPTIONS.length];
-      this.setPlayerAppearanceField({ gender: next });
+      if (next === 'other' && (!current.outfitId || current.outfitId === 'farm_default' || current.outfitId === 'outfit_tunic_base')) {
+        this.setPlayerAppearanceField({ gender: next, outfitId: 'outfit_neutral_tunic_vest' });
+      } else {
+        this.setPlayerAppearanceField({ gender: next });
+      }
     } else if (row === 'bodyType') {
       const idx = BODY_TYPE_OPTIONS.indexOf(current.bodyType);
       const next =
@@ -2227,6 +2280,13 @@ export class GameEngine {
   public confirmCharacterCreation(): void {
     if (this.gameState === 'PLAYING' || this.gameState === 'INTRO_CUTSCENE') return;
     this.playerName = resolveDisplayName(this.playerName, this.i18n.getLanguage());
+    const chosenStarterOutfit = this.player.appearance.outfitId as OutfitId;
+    if (chosenStarterOutfit && OUTFIT_CATALOG[chosenStarterOutfit] && !this.ownedOutfitIds.includes(chosenStarterOutfit)) {
+      this.ownedOutfitIds.push(chosenStarterOutfit);
+    }
+    if (!this.ownedOutfitIds.includes('farm_default')) {
+      this.ownedOutfitIds.unshift('farm_default');
+    }
     this.virtualKeyboardOpen = false;
     this.ledgerOpen = false;
     this.worldMapOpen = false;
@@ -2285,6 +2345,7 @@ export class GameEngine {
       this.ambientApparitions = [];
       this.valdirTantrumRetreatToday = false;
       this.valdirFourHeartUnlocked = false;
+      this.samiraSecretRevealed = false;
       this.valdirPamphletsAccepted = 0;
       this.pendingValdirTantrum = false;
       this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
@@ -2609,6 +2670,10 @@ export class GameEngine {
         (this.valdirTantrum.active ||
           (this.relationships.getHearts('valdir') >= 4 && !this.valdirFourHeartUnlocked) ||
           (this.currentMap === 'square' && !this.valdirTantrumRetreatToday))) ||
+      (npcId === 'samira' &&
+        !this.samiraSecretRevealed &&
+        this.relationships.isLoveUnlocked('samira') &&
+        this.relationships.getLovePoints('samira') >= RELATIONSHIP_CONFIG.MAX_POINTS * 0.3) ||
       (npcId === 'shadow_merchant' && !this.pentagramKeyUnlocked && this.morality > 80);
 
     const isRainingNow = timeSnap.weather === 'rain' || timeSnap.weather === 'storm';
@@ -2692,7 +2757,20 @@ export class GameEngine {
       const nodes = buildChurchOrGymNpcBark(npcId, this.barkCounters[npcId]++);
       this.dialogue.start(`${npcId}_bark`, nodes, 'bark', this.getDialogueCallbacks());
     } else if (npcId === 'samira') {
-      const nodes = buildSamiraBark(this.barkCounters.samira++);
+      if (
+        !this.samiraSecretRevealed &&
+        this.relationships.isLoveUnlocked('samira') &&
+        this.relationships.getLovePoints('samira') >= RELATIONSHIP_CONFIG.MAX_POINTS * 0.3
+      ) {
+        this.samiraSecretRevealed = true;
+        const nodes = buildSamiraConfessionDialogue();
+        this.dialogue.start('samira_confession', nodes, 'confess_1', this.getDialogueCallbacks());
+        this.playTone(523.25, 0.08, 0.045);
+        setTimeout(() => this.playTone(659.25, 0.09, 0.04), 70);
+        this.emitSnapshot(true);
+        return;
+      }
+      const nodes = buildSamiraBark(this.barkCounters.samira++, this.samiraSecretRevealed);
       this.dialogue.start('samira_bark', nodes, 'bark', this.getDialogueCallbacks());
     } else if (npcId === 'henrique') {
       const nodes = buildHenriqueBark(this.barkCounters.henrique++);
@@ -3690,6 +3768,7 @@ export class GameEngine {
     const pieces: Array<ItemId | null> = [
       this.equipment.helmet,
       this.equipment.armor,
+      this.equipment.gloves,
       this.equipment.boots,
       this.equipment.amulet,
     ];
@@ -3711,6 +3790,7 @@ export class GameEngine {
       this.equipment.weapon,
       this.equipment.helmet,
       this.equipment.armor,
+      this.equipment.gloves,
       this.equipment.boots,
       this.equipment.amulet,
     ];
@@ -6407,6 +6487,7 @@ export class GameEngine {
         cultPactsSigned: Array.from(this.cultPactsSigned),
         lastGolemFlowerDropSeason: this.mines.getLastGolemFlowerDropSeason(),
         valdirFourHeartUnlocked: this.valdirFourHeartUnlocked,
+        samiraSecretRevealed: this.samiraSecretRevealed,
         valdirPamphletsAccepted: this.valdirPamphletsAccepted,
       },
       equipment: { ...this.equipment },
@@ -6737,6 +6818,10 @@ export class GameEngine {
     };
     this.cards.restoreUnlocked(data.progression.unlockedCardIds ?? []);
     this.achievements.restoreUnlocked(data.progression.unlockedAchievementIds ?? []);
+    // Backfill modular outfit & gear rewards for saves that already unlocked these achievements
+    for (const unlockedId of this.achievements.getUnlockedIds()) {
+      this.grantAchievementRewards(unlockedId, true);
+    }
     this.completedValleyProjects.clear();
     if (Array.isArray(data.progression.completedValleyProjects)) {
       for (const pid of data.progression.completedValleyProjects) {
@@ -6851,6 +6936,7 @@ export class GameEngine {
       this.audio.setSettings(data.settings.audio);
     }
     this.valdirFourHeartUnlocked = Boolean(data.progression.valdirFourHeartUnlocked);
+    this.samiraSecretRevealed = Boolean(data.progression.samiraSecretRevealed);
     this.valdirPamphletsAccepted = Math.max(0, data.progression.valdirPamphletsAccepted ?? 0);
     this.valdirTantrumRetreatToday = false;
     this.pendingValdirTantrum = false;
@@ -8381,7 +8467,11 @@ export class GameEngine {
       id === 'gear_mist_staff' ||
       id === 'gear_shadow_blade' ||
       id === 'gear_forest_bow' ||
-      id === 'gear_solar_sword'
+      id === 'gear_solar_sword' ||
+      id === 'weapon_oak_bow' ||
+      id === 'weapon_mystic_staff' ||
+      id === 'weapon_runic_sword' ||
+      id === 'weapon_obsidian_axe'
     );
   }
 
@@ -8389,8 +8479,8 @@ export class GameEngine {
     const equipped = this.farming.getEquippedSlot();
     const activeWeapon = this.isHeldWeaponItemId(equipped.id) ? equipped.id : null;
 
-    // Forest Bow (Arco do Bosque): fires emerald arrows in facing direction ONLY when actually selected in hand!
-    if (activeWeapon === 'gear_forest_bow' && !isInteriorMap(this.currentMap)) {
+    // Forest Bow / Oak Bow: fires arrows in facing direction ONLY when actually selected in hand!
+    if ((activeWeapon === 'gear_forest_bow' || activeWeapon === 'weapon_oak_bow') && !isInteriorMap(this.currentMap)) {
       if (this.attackCooldown > 0) return true;
       this.attackCooldownMax = 0.55;
       this.attackCooldown = 0.55;
@@ -8543,7 +8633,7 @@ export class GameEngine {
     if (this.attackCooldown > 0) return true;
 
     const isDagger = activeWeapon === 'gear_shadow_blade';
-    const isSolar = activeWeapon === 'gear_solar_sword';
+    const isSolar = activeWeapon === 'gear_solar_sword' || activeWeapon === 'weapon_runic_sword';
     const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
     this.attackCooldownMax = isHeavyTool
       ? 0.6
@@ -8551,6 +8641,8 @@ export class GameEngine {
       ? 0.32
       : isSolar
       ? 0.44
+      : activeWeapon === 'weapon_obsidian_axe'
+      ? 0.5
       : isStarterWoodSword
       ? 0.48
       : 0.45;
@@ -8560,16 +8652,19 @@ export class GameEngine {
     const combatLevel =
       this.characterStats.getSnapshot().skills.find((s) => s.id === 'combat')?.level ?? 1;
     const swordTierBonus = (this.toolLevels.rusty_sword - 1) * 5;
-    const baseDamage = isSolar
-      ? 48
-      : isDagger
-      ? 34
-      : activeWeapon === 'gear_war_hammer'
-      ? 34
-      : activeWeapon === 'gear_mist_staff'
-      ? 30
-      : equipped.id === 'rusty_sword'
-      ? 24 + swordTierBonus
+    const baseDamage =
+      activeWeapon === 'weapon_obsidian_axe'
+        ? 50
+        : isSolar
+        ? 48
+        : isDagger
+        ? 34
+        : activeWeapon === 'gear_war_hammer'
+        ? 34
+        : activeWeapon === 'gear_mist_staff' || activeWeapon === 'weapon_mystic_staff'
+        ? 30
+        : equipped.id === 'rusty_sword'
+        ? 24 + swordTierBonus
       : equipped.id === 'axe' || equipped.id === 'iron_pickaxe'
       ? 18 + ((equipped.id === 'axe' ? this.toolLevels.axe : this.toolLevels.iron_pickaxe) - 1) * 3
       : this.equipment.weapon
@@ -9013,8 +9108,8 @@ export class GameEngine {
     }
     const activeWeapon = equippedHotbarId!;
 
-    // 1. Forest Bow (Arco do Bosque): ranged emerald arrow (+30% damage vs Bats)
-    if (activeWeapon === 'gear_forest_bow') {
+    // 1. Forest Bow / Oak Bow: ranged arrow (+30% damage vs Bats)
+    if (activeWeapon === 'gear_forest_bow' || activeWeapon === 'weapon_oak_bow') {
       const fired = this.mines.fireForestBow(
         this.player.x,
         this.player.y,
@@ -9035,8 +9130,8 @@ export class GameEngine {
       return;
     }
 
-    // 2. Mist Staff (Cajado da Bruma): ranged emerald arcane bolt scaling with Wisdom
-    if (activeWeapon === 'gear_mist_staff') {
+    // 2. Mist Staff / Mystic Staff: ranged emerald arcane bolt scaling with Wisdom
+    if (activeWeapon === 'gear_mist_staff' || activeWeapon === 'weapon_mystic_staff') {
       const fired = this.mines.fireMistStaff(
         this.player.x,
         this.player.y,
@@ -9057,10 +9152,10 @@ export class GameEngine {
       return;
     }
 
-    // 3. Melee Weapons: War Hammer, Shadow Dagger (0.32s +35% crit), Mythic Solar Sword (0.44s radiant), Wooden/Iron Sword (0.48s/0.45s)
-    const isHammer = activeWeapon === 'gear_war_hammer';
+    // 3. Melee Weapons: War Hammer, Obsidian Battleaxe, Shadow Dagger, Mythic Solar / Runic Sword, Wooden/Iron Sword
+    const isHammer = activeWeapon === 'gear_war_hammer' || activeWeapon === 'weapon_obsidian_axe';
     const isDagger = activeWeapon === 'gear_shadow_blade';
-    const isSolar = activeWeapon === 'gear_solar_sword';
+    const isSolar = activeWeapon === 'gear_solar_sword' || activeWeapon === 'weapon_runic_sword';
     const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
     const swingCd = isDagger ? 0.32 : isSolar ? 0.44 : isStarterWoodSword ? 0.48 : 0.45;
     const bonusCrit = isDagger ? 0.35 : isSolar ? 0.2 : 0;

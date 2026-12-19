@@ -601,46 +601,46 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
         stage: 1,
         minHearts: 0,
         minDay: 1,
-        title: { 'pt-BR': 'Cap. I — O Sonho do Salão Brilho da Bruma', en: 'Ch. I — Dream of Mist Glow Salon' },
+        title: { 'pt-BR': 'Cap. I — O Espelho do Recomeço', en: 'Ch. I — The Mirror of New Beginnings' },
         body: {
           'pt-BR':
-            'Samira trocou os palcos da capital pelo aconchego de Cinzaverde para realizar seu maior sonho: abrir um salão onde todos se sintam radiantes.',
-          en: 'Samira traded capital stages for Cinzaverde’s warmth to fulfill her dream: opening a salon where everyone feels radiant.',
+            'Samira chegou a Cinzaverde com uma mala leve e a certeza de que ninguém precisa carregar um passado que já não lhe cabe. Abriu o Salão Brilho da Bruma para que cada pessoa se olhe no espelho e finalmente se reconheça.',
+          en: 'Samira arrived in Cinzaverde with a light suitcase and the quiet certainty that no one has to keep carrying a past that no longer fits. She opened Mist Glow Salon so everyone can look in the mirror and finally recognize themselves.',
         },
-        connectionTag: { 'pt-BR': 'Salão · Estrela da Praça', en: 'Salon · Star of the Square' },
+        connectionTag: { 'pt-BR': 'Salão · Luz da Praça', en: 'Salon · Light of the Square' },
       },
       {
         stage: 2,
         minHearts: 2,
         minDay: 4,
-        title: { 'pt-BR': 'Cap. II — Segredos de Cadeira de Salão', en: 'Ch. II — Salon Chair Secrets' },
+        title: { 'pt-BR': 'Cap. II — Entre Tesouras e Confidências', en: 'Ch. II — Scissors & Quiet Confidences' },
         body: {
           'pt-BR':
-            'Enquanto apara cabelos, Samira ouve tudo: ela notou o Prefeito escondendo recibos da Pedreira e Valentin pintando retratos misteriosos à meia-noite.',
-          en: 'While styling hair, Samira hears everything: she spotted the Mayor hiding Quarry receipts and Valentin painting mysterious midnight portraits.',
+            'Enquanto cuida dos cabelos da vila, Samira escuta cada segredo com doçura — e às vezes sorri ao dizer que escolher o próprio nome e o próprio caminho é a arte mais corajosa que existe.',
+          en: 'While styling the village’s hair, Samira listens to every quiet secret—and sometimes smiles, saying that choosing your own path and your own voice is the bravest craft there is.',
         },
-        connectionTag: { 'pt-BR': 'Ligação: Valentin & Prefeito', en: 'Link: Valentin & Mayor' },
+        connectionTag: { 'pt-BR': 'Ligação: Valentin & Josélia', en: 'Link: Valentin & Josélia' },
       },
       {
         stage: 3,
         minHearts: 4,
         minDay: 7,
-        title: { 'pt-BR': 'Cap. III — Amizade com Josélia e Beatriz', en: 'Ch. III — Bond with Josélia & Beatriz' },
+        title: { 'pt-BR': 'Cap. III — Flores, Seda e Liberdade', en: 'Ch. III — Blossoms, Silk & Freedom' },
         body: {
           'pt-BR':
-            'Samira, Beatriz e Josélia planejam o grande baile anual de Cinzaverde — usando tecidos tingidos com pólen de flores silvestres da sua Fazenda.',
-          en: 'Samira, Beatriz, and Josélia plan Cinzaverde’s grand annual gala using fabrics dyed with wildflowers from your Farm.',
+            'Ao lado de Beatriz e Josélia, Samira prepara os detalhes do baile anual de Cinzaverde. Confessa que, na capital, sentia-se olhando para um espelho embaçado — mas aqui o ar da bruma devolveu sua leveza.',
+          en: 'Alongside Beatriz and Josélia, Samira prepares Cinzaverde’s annual gala. She remarks that back in the capital she felt like she was staring into a fogged-up glass—yet here, the valley air restored her grace.',
         },
       },
       {
         stage: 4,
         minHearts: 6,
         minDay: 11,
-        title: { 'pt-BR': 'Cap. IV — A Luz da Praça Central', en: 'Ch. IV — Light of Central Square' },
+        title: { 'pt-BR': 'Cap. IV — Em Casa na Própria Pele', en: 'Ch. IV — At Home in Her Own Skin' },
         body: {
           'pt-BR':
-            'Com o salão sempre cheio, Samira celebra ter encontrado em você e em Cinzaverde uma verdadeira família escolhida.',
-          en: 'With her salon thriving, Samira celebrates finding a true chosen family in you and Cinzaverde.',
+            'Com o salão sempre perfumado e cheio de risadas, Samira guarda um brilho sereno no olhar: encontrou em Cinzaverde — e em você — um lugar onde não precisa explicar nada para ser amada por inteiro.',
+          en: 'With her salon fragrant and full of laughter, Samira carries a serene glow: she found in Cinzaverde—and in you—a haven where she can simply be herself and be cherished completely.',
         },
       },
     ],

@@ -36,7 +36,25 @@ export type OutfitId =
   | 'market_vest'
   | 'navigator_cloak'
   | 'atelier_gala'
-  | 'atelier_velvet';
+  | 'atelier_velvet'
+  // 17 Modular Paper-Doll Outfits
+  | 'outfit_tunic_base'
+  | 'outfit_dress_gothic'
+  | 'outfit_armor_leather'
+  | 'outfit_armor_plate'
+  | 'outfit_cloak_noble'
+  | 'outfit_blacksmith_apron'
+  | 'outfit_merchant_vest'
+  | 'outfit_alchemist_robe'
+  | 'outfit_druid_tunic'
+  | 'outfit_pirate_coat'
+  | 'outfit_dress_cottage'
+  | 'outfit_neutral_traveler_cloak'
+  | 'outfit_neutral_tunic_vest'
+  | 'outfit_neutral_scholar_coat'
+  | 'outfit_neutral_overalls'
+  | 'outfit_neutral_shadow_garb'
+  | 'outfit_neutral_festival_tunic';
 
 export interface FurnitureDef {
   id: FurnitureId;
@@ -270,6 +288,211 @@ export const OUTFIT_CATALOG: Record<OutfitId, OutfitShopDef> = {
     swatchScarf: '#D9B45B',
     swatchTrim: '#EFE4CE',
   },
+  // ===== 17 Modular Paper-Doll Outfits =====
+  outfit_tunic_base: {
+    id: 'outfit_tunic_base',
+    price: 0,
+    names: { 'pt-BR': 'Túnica Rural Clássica', en: 'Classic Farm Tunic' },
+    descriptions: {
+      'pt-BR': 'Túnica confortável do dia a dia da Fazenda Raiz-Funda, adaptada na cor escolhida.',
+      en: 'Everyday comfortable tunic from Deep-Root Farm, tinted to your chosen starter palette.',
+    },
+    swatchCoat: '#3A536B',
+    swatchScarf: '#A65238',
+    swatchTrim: '#D9B45B',
+  },
+  outfit_dress_gothic: {
+    id: 'outfit_dress_gothic',
+    price: 520,
+    names: { 'pt-BR': 'Vestido Gótico Carmesim', en: 'Crimson Gothic Dress' },
+    descriptions: {
+      'pt-BR': 'Alta costura sombria em renda preta e veludo carmesim do Ateliê do Valentin (+9 Carisma).',
+      en: 'Dark haute couture in black lace and crimson velvet from Valentin’s Atelier (+9 Charisma).',
+    },
+    swatchCoat: '#251822',
+    swatchScarf: '#9E2A3B',
+    swatchTrim: '#D9B45B',
+  },
+  outfit_armor_leather: {
+    id: 'outfit_armor_leather',
+    price: 420,
+    names: { 'pt-BR': 'Armadura de Couro Forjada', en: 'Forged Leather Armor' },
+    descriptions: {
+      'pt-BR': 'Peitoral de couro reforçado com ombreiras e fivelas de bronze da Forja de Helena (+4 Carisma).',
+      en: 'Reinforced leather cuirass with bronze buckles from Helena’s Forge (+4 Charisma).',
+    },
+    swatchCoat: '#6E452B',
+    swatchScarf: '#3B2518',
+    swatchTrim: '#D9A84E',
+  },
+  outfit_armor_plate: {
+    id: 'outfit_armor_plate',
+    price: 0,
+    names: { 'pt-BR': 'Armadura de Placas do Abismo', en: 'Abyssal Plate Armor' },
+    descriptions: {
+      'pt-BR': 'Recompensa da conquista "Fundo do Poço" (5º andar das Minas). Aço polido com brilho rúnico (+8 Carisma).',
+      en: 'Reward for the "Bottom of the Shaft" achievement (Mines Floor 5). Polished steel with runic trim (+8 Charisma).',
+    },
+    swatchCoat: '#7B8899',
+    swatchScarf: '#3FE0A0',
+    swatchTrim: '#D9E4F0',
+  },
+  outfit_cloak_noble: {
+    id: 'outfit_cloak_noble',
+    price: 0,
+    names: { 'pt-BR': 'Manto Nobre de Cinzaverde', en: 'Noble Cloak of Cinzaverde' },
+    descriptions: {
+      'pt-BR': 'Recompensa da conquista "Coração de Cinzaverde". Manto cerimonial azul-real e ouro (+14 Carisma).',
+      en: 'Reward for the "Heart of Cinzaverde" achievement. Ceremonial royal-blue and gold cloak (+14 Charisma).',
+    },
+    swatchCoat: '#243B6B',
+    swatchScarf: '#F2C94C',
+    swatchTrim: '#EFE4CE',
+  },
+  outfit_blacksmith_apron: {
+    id: 'outfit_blacksmith_apron',
+    price: 300,
+    names: { 'pt-BR': 'Avental de Ferreiro', en: 'Blacksmith Apron' },
+    descriptions: {
+      'pt-BR': 'Avental grosso de couro resistente a faíscas confeccionado na Forja Ferro-Frio (+4 Carisma).',
+      en: 'Heavy spark-proof leather apron crafted at Cold-Iron Forge (+4 Charisma).',
+    },
+    swatchCoat: '#4A3123',
+    swatchScarf: '#8C4E2B',
+    swatchTrim: '#B8C2CC',
+  },
+  outfit_merchant_vest: {
+    id: 'outfit_merchant_vest',
+    price: 260,
+    names: { 'pt-BR': 'Colete do Mercador', en: 'Merchant Vest' },
+    descriptions: {
+      'pt-BR': 'Colete prático com bolsos e camisa creme vendido na Loja Geral Vento-Sul (+4 Carisma).',
+      en: 'Practical multi-pocket vest with cream shirt sold at South-Wind General Store (+4 Charisma).',
+    },
+    swatchCoat: '#6E4C32',
+    swatchScarf: '#EFE4CE',
+    swatchTrim: '#D9B45B',
+  },
+  outfit_alchemist_robe: {
+    id: 'outfit_alchemist_robe',
+    price: 480,
+    names: { 'pt-BR': 'Manto do Alquimista', en: 'Alchemist Robe' },
+    descriptions: {
+      'pt-BR': 'Túnica longa púrpura com frascos no cinto encantada por Vespera (+7 Carisma).',
+      en: 'Long amethyst robe with potion vials at the belt enchanted by Vespera (+7 Charisma).',
+    },
+    swatchCoat: '#452A63',
+    swatchScarf: '#3FE0A0',
+    swatchTrim: '#D9B45B',
+  },
+  outfit_druid_tunic: {
+    id: 'outfit_druid_tunic',
+    price: 0,
+    names: { 'pt-BR': 'Túnica do Druida', en: 'Druid Tunic' },
+    descriptions: {
+      'pt-BR': 'Recompensa da conquista "Arquiteto do Sítio". Traje botânico verde-floresta com folhas bordadas (+8 Carisma).',
+      en: 'Reward for the "Farm Architect" achievement. Forest-green botanical tunic with leaf embroidery (+8 Charisma).',
+    },
+    swatchCoat: '#2E5C3E',
+    swatchScarf: '#7BC47F',
+    swatchTrim: '#D9B45B',
+  },
+  outfit_pirate_coat: {
+    id: 'outfit_pirate_coat',
+    price: 460,
+    names: { 'pt-BR': 'Casaco do Corsário', en: 'Corsair Coat' },
+    descriptions: {
+      'pt-BR': 'Sobretudo náutico carmesim e marinho com punhos dourados do Empório da Praia (+7 Carisma).',
+      en: 'Crimson-and-navy nautical greatcoat with gold cuffs from Sofia’s Pier Shop (+7 Charisma).',
+    },
+    swatchCoat: '#7D222B',
+    swatchScarf: '#1E344A',
+    swatchTrim: '#F2C94C',
+  },
+  outfit_dress_cottage: {
+    id: 'outfit_dress_cottage',
+    price: 360,
+    names: { 'pt-BR': 'Vestido Campestre', en: 'Cottage Dress' },
+    descriptions: {
+      'pt-BR': 'Vestido artesanal de linho florido e avental claro do Ateliê do Valentin (+6 Carisma).',
+      en: 'Hand-sewn linen countryside dress with crisp apron from Valentin’s Atelier (+6 Charisma).',
+    },
+    swatchCoat: '#5E8058',
+    swatchScarf: '#EFE4CE',
+    swatchTrim: '#E8A849',
+  },
+  outfit_neutral_traveler_cloak: {
+    id: 'outfit_neutral_traveler_cloak',
+    price: 320,
+    names: { 'pt-BR': 'Capa do Viajante (Unissex)', en: "Traveler's Cloak (Unisex)" },
+    descriptions: {
+      'pt-BR': 'Capa unissex impermeável com capuz e cinto utilitário para todas as estradas do vale (+5 Carisma).',
+      en: 'Unisex weatherproof hooded cloak with utility belt built for every valley road (+5 Charisma).',
+    },
+    swatchCoat: '#3A4F5C',
+    swatchScarf: '#7A563B',
+    swatchTrim: '#D9B45B',
+  },
+  outfit_neutral_tunic_vest: {
+    id: 'outfit_neutral_tunic_vest',
+    price: 220,
+    names: { 'pt-BR': 'Túnica & Colete Neutro (Unissex)', en: 'Neutral Tunic & Vest (Unisex)' },
+    descriptions: {
+      'pt-BR': 'Conjunto unissex equilibrado de túnica clara e colete estruturado (+3 Carisma).',
+      en: 'Balanced unisex pairing of light tunic and tailored vest (+3 Charisma).',
+    },
+    swatchCoat: '#4B5E54',
+    swatchScarf: '#EFE4CE',
+    swatchTrim: '#C99642',
+  },
+  outfit_neutral_scholar_coat: {
+    id: 'outfit_neutral_scholar_coat',
+    price: 440,
+    names: { 'pt-BR': 'Sobretudo do Erudito (Unissex)', en: "Scholar's Coat (Unisex)" },
+    descriptions: {
+      'pt-BR': 'Casaco unissex elegante de corte reto em lã escura e lapela dourada do Ateliê (+8 Carisma).',
+      en: 'Tailored straight-cut unisex wool coat with gilded lapel from Valentin’s Atelier (+8 Charisma).',
+    },
+    swatchCoat: '#2A3347',
+    swatchScarf: '#8C3344',
+    swatchTrim: '#D9B45B',
+  },
+  outfit_neutral_overalls: {
+    id: 'outfit_neutral_overalls',
+    price: 240,
+    names: { 'pt-BR': 'Jardineira Rural (Unissex)', en: 'Farm Overalls (Unisex)' },
+    descriptions: {
+      'pt-BR': 'Jardineira unissex resistente com camisa confortável para semear e explorar (+3 Carisma).',
+      en: 'Durable unisex overalls layered over a soft shirt for farming and exploring (+3 Charisma).',
+    },
+    swatchCoat: '#3C587A',
+    swatchScarf: '#EFE4CE',
+    swatchTrim: '#D9A84E',
+  },
+  outfit_neutral_shadow_garb: {
+    id: 'outfit_neutral_shadow_garb',
+    price: 0,
+    names: { 'pt-BR': 'Traje das Sombras (Unissex)', en: 'Shadow Garb (Unisex)' },
+    descriptions: {
+      'pt-BR': 'Recompensa da conquista "Capitão do Rio". Vestimenta unissex ágil em tecido noturno (+8 Carisma).',
+      en: 'Reward for the "River Captain" achievement. Agile unisex night-woven explorer garb (+8 Charisma).',
+    },
+    swatchCoat: '#22202E',
+    swatchScarf: '#3FE0A0',
+    swatchTrim: '#8A78B8',
+  },
+  outfit_neutral_festival_tunic: {
+    id: 'outfit_neutral_festival_tunic',
+    price: 0,
+    names: { 'pt-BR': 'Túnica de Festival (Unissex)', en: 'Festival Tunic (Unisex)' },
+    descriptions: {
+      'pt-BR': 'Recompensa da conquista "Lar Verdadeiro". Túnica unissex festiva bordada em esmeralda e ouro (+12 Carisma).',
+      en: 'Reward for the "A True Home" achievement. Festive unisex tunic embroidered in emerald and gold (+12 Charisma).',
+    },
+    swatchCoat: '#23594A',
+    swatchScarf: '#F2C94C',
+    swatchTrim: '#EFE4CE',
+  },
 };
 
 export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
@@ -355,6 +578,14 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'gen_golden_wheat', kind: 'item', itemId: 'seed_golden_wheat', price: 30 },
       { offerId: 'gen_ash_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
       { offerId: 'gen_wall_strawberry', kind: 'item', itemId: 'seed_wall_strawberry', price: 60 },
+      // Paper-Doll Everyday Outfits & Starter Gear
+      { offerId: 'gen_outfit_merchant_vest', kind: 'outfit', outfitId: 'outfit_merchant_vest', price: 260 },
+      { offerId: 'gen_outfit_neutral_traveler', kind: 'outfit', outfitId: 'outfit_neutral_traveler_cloak', price: 320 },
+      { offerId: 'gen_outfit_neutral_tunic', kind: 'outfit', outfitId: 'outfit_neutral_tunic_vest', price: 220 },
+      { offerId: 'gen_outfit_neutral_overalls', kind: 'outfit', outfitId: 'outfit_neutral_overalls', price: 240 },
+      { offerId: 'gen_hat_straw', kind: 'item', itemId: 'hat_straw', price: 180 },
+      { offerId: 'gen_boots_leather', kind: 'item', itemId: 'boots_leather', price: 160 },
+      { offerId: 'gen_gloves_leather', kind: 'item', itemId: 'gloves_leather', price: 150 },
     ],
   },
   furniture: {
@@ -422,6 +653,7 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'beach_rod_basic', kind: 'item', itemId: 'fishing_rod_basic', price: 150 },
       { offerId: 'beach_rod_fiber', kind: 'item', itemId: 'fishing_rod_fiber', price: 450 },
       { offerId: 'beach_mist_bait', kind: 'item', itemId: 'bait_mist', price: 20 },
+      { offerId: 'beach_outfit_pirate', kind: 'outfit', outfitId: 'outfit_pirate_coat', price: 460 },
     ],
   },
   forge: {
@@ -451,6 +683,13 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'forge_armor_plate', kind: 'item', itemId: 'gear_armor_plate', price: 550 },
       { offerId: 'forge_boots_iron', kind: 'item', itemId: 'gear_boots_iron', price: 300 },
       { offerId: 'forge_amulet_mist', kind: 'item', itemId: 'gear_amulet_mist', price: 420 },
+      // Paper-Doll Forge Outfits & Combat Gear
+      { offerId: 'forge_outfit_leather', kind: 'outfit', outfitId: 'outfit_armor_leather', price: 420 },
+      { offerId: 'forge_outfit_blacksmith', kind: 'outfit', outfitId: 'outfit_blacksmith_apron', price: 300 },
+      { offerId: 'forge_hat_iron_helm', kind: 'item', itemId: 'hat_iron_helm', price: 320 },
+      { offerId: 'forge_boots_ranger', kind: 'item', itemId: 'boots_ranger', price: 340 },
+      { offerId: 'forge_gloves_archer', kind: 'item', itemId: 'gloves_archer', price: 320 },
+      { offerId: 'forge_weapon_oak_bow', kind: 'item', itemId: 'weapon_oak_bow', price: 420 },
     ],
   },
   atelier: {
@@ -468,6 +707,11 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
     offers: [
       { offerId: 'atelier_gala_offer', kind: 'outfit', outfitId: 'atelier_gala', price: 600 },
       { offerId: 'atelier_velvet_offer', kind: 'outfit', outfitId: 'atelier_velvet', price: 400 },
+      // Paper-Doll Couture Outfits & Silk Gloves
+      { offerId: 'atelier_outfit_gothic', kind: 'outfit', outfitId: 'outfit_dress_gothic', price: 520 },
+      { offerId: 'atelier_outfit_cottage', kind: 'outfit', outfitId: 'outfit_dress_cottage', price: 360 },
+      { offerId: 'atelier_outfit_scholar', kind: 'outfit', outfitId: 'outfit_neutral_scholar_coat', price: 440 },
+      { offerId: 'atelier_gloves_noble', kind: 'item', itemId: 'gloves_noble', price: 380 },
       { offerId: 'atelier_royal_gala_gear', kind: 'item', itemId: 'gear_royal_gala', price: 880 },
       { offerId: 'atelier_engagement_amulet', kind: 'item', itemId: 'engagement_amulet', price: 450 },
       {
@@ -665,6 +909,11 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       { offerId: 'witch_seed_fennel', kind: 'item', itemId: 'seed_ash_fennel', price: 40 },
       { offerId: 'witch_fert_organic', kind: 'item', itemId: 'fert_organic_bio', price: 65 },
       { offerId: 'witch_warp_totem', kind: 'item', itemId: 'farm_warp_totem', price: 140 },
+      // Paper-Doll Arcane Outfits & Gear
+      { offerId: 'witch_outfit_alchemist', kind: 'outfit', outfitId: 'outfit_alchemist_robe', price: 480 },
+      { offerId: 'witch_hat_paperdoll', kind: 'item', itemId: 'hat_witch', price: 460 },
+      { offerId: 'witch_boots_mystic', kind: 'item', itemId: 'boots_mystic', price: 440 },
+      { offerId: 'witch_weapon_mystic_staff', kind: 'item', itemId: 'weapon_mystic_staff', price: 640 },
     ],
   },
   pets: {

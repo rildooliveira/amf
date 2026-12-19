@@ -147,6 +147,7 @@ export function ShopModal({
       snapshot.equipment.weapon,
       snapshot.equipment.helmet,
       snapshot.equipment.armor,
+      snapshot.equipment.gloves,
       snapshot.equipment.boots,
       snapshot.equipment.amulet,
     ];

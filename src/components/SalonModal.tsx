@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Coins, Scissors, Sparkles, Star, X } from 'lucide-react';
+import { ASSET_MANIFEST, getLoadedAssetImage, type AssetKey } from '../assetManager';
 import {
   BODY_TYPE_LABELS,
   BODY_TYPE_OPTIONS,
@@ -15,10 +16,10 @@ import {
 } from '../characterCreator';
 import { Direction, Language } from '../game/config';
 import {
-  getBodyScaleX,
-  getBodyScaleY,
-  getCompletePlayerSheetUrl,
-  getCustomizedPlayerSheet,
+  composePaperDollSheet,
+  getPaperDollBodyKey,
+  getPaperDollHairKey,
+  resolvePaperDollOutfitSpec,
 } from '../playerCustomizer';
 
 export const SALON_HAIRCUT_COST = 50;
@@ -70,7 +71,7 @@ export function SalonModal({
   // Focus row for Gamepad / Keyboard navigation: 0 = Style, 1 = Color, 2 = Body Type
   const [focusRow, setFocusRow] = useState<0 | 1 | 2>(0);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
-  const completeCacheRef = useRef<Record<string, HTMLImageElement>>({});
+  const layerCacheRef = useRef<Partial<Record<AssetKey, HTMLImageElement>>>({});
   const [readyTick, setReadyTick] = useState(0);
 
   const canAffordHair = gold >= SALON_HAIRCUT_COST;
@@ -80,38 +81,52 @@ export function SalonModal({
     selectedBody !== normalizeBodyType(appearance.bodyType);
   const canAffordRefresh = gold >= SALON_REFRESH_BUFF_COST && !salonCharismaBuffActive;
 
-  const activeSheetUrl = getCompletePlayerSheetUrl({
-    gender: appearance.gender,
-    hairStyle: selectedStyle,
-    hairColor: selectedColor,
-  });
+  const activeBodyKey = getPaperDollBodyKey(selectedBody);
+  const activeHairKey = getPaperDollHairKey(selectedStyle);
+  const activeOutfitSpec = resolvePaperDollOutfitSpec(appearance, equippedArmorId, null);
 
   useEffect(() => {
     let mounted = true;
-    // Preload all 10 hair length x color complete sheets for the player's current gender
-    for (const style of HAIR_STYLE_OPTIONS) {
-      for (const pal of HAIR_COLOR_PALETTES) {
-        const url = getCompletePlayerSheetUrl({
-          gender: appearance.gender,
-          hairStyle: style,
-          hairColor: pal.id,
-        });
-        if (completeCacheRef.current[url]) continue;
-        const img = new Image();
-        img.onload = () => {
-          if (!mounted) return;
-          completeCacheRef.current[url] = img;
-          setReadyTick((n) => n + 1);
-        };
-        img.src = url;
+    const ensureKey = (key: AssetKey) => {
+      if (layerCacheRef.current[key]) return;
+      const loaded = getLoadedAssetImage(key);
+      if (loaded && loaded.naturalWidth > 0) {
+        layerCacheRef.current[key] = loaded;
+        setReadyTick((n) => n + 1);
+        return;
       }
-    }
+      const entry = ASSET_MANIFEST[key];
+      if (!entry) return;
+      const img = new Image();
+      img.onload = () => {
+        if (!mounted || img.naturalWidth <= 0) return;
+        layerCacheRef.current[key] = img;
+        setReadyTick((n) => n + 1);
+      };
+      img.src = entry.path;
+    };
+
+    const keys: AssetKey[] = [
+      'pdBodySlim',
+      'pdBodyStandard',
+      'pdBodySturdy',
+      'pdHairShort',
+      'pdHairLong',
+      'pdHairPonytail',
+      'pdHairBob',
+      activeBodyKey,
+      activeHairKey,
+      activeOutfitSpec.primaryKey,
+      activeOutfitSpec.fallbackKey,
+    ];
+    for (const k of keys) ensureKey(k);
+
     return () => {
       mounted = false;
     };
-  }, [appearance.gender]);
+  }, [activeBodyKey, activeHairKey, activeOutfitSpec.primaryKey, activeOutfitSpec.fallbackKey]);
 
-  // Live animated mirror preview using ONE complete 512x512 4x4 spritesheet
+  // Live animated mirror preview using the unified modular Paper-Doll compositor
   useEffect(() => {
     const canvas = previewRef.current;
     if (!canvas) return;
@@ -124,13 +139,28 @@ export function SalonModal({
       hairStyle: selectedStyle,
       hairColor: selectedColor,
     };
-    const completeSheet = completeCacheRef.current[activeSheetUrl] ?? null;
+    const getLayer = (key: AssetKey): HTMLImageElement | null =>
+      layerCacheRef.current[key] ?? getLoadedAssetImage(key) ?? null;
+
+    const bodyImg = getLayer(activeBodyKey);
+    const primaryOutfitImg = getLayer(activeOutfitSpec.primaryKey);
+    const usedFallbackOutfit = !primaryOutfitImg;
+    const outfitImg = primaryOutfitImg ?? getLayer(activeOutfitSpec.fallbackKey);
+    const hairImg = getLayer(activeHairKey);
+
     const customSheet =
-      completeSheet && completeSheet.complete && completeSheet.naturalWidth >= 256
-        ? getCustomizedPlayerSheet(completeSheet, previewAppearance, equippedArmorId)
+      bodyImg && bodyImg.complete && bodyImg.naturalWidth >= 256
+        ? composePaperDollSheet({
+            appearance: previewAppearance,
+            bodyImg,
+            outfitImg,
+            outfitSpec: activeOutfitSpec,
+            usedFallbackOutfit,
+            hairImg,
+            headgearImg: null,
+            headgearSpec: null,
+          })
         : null;
-    const scaleX = getBodyScaleX(selectedBody);
-    const scaleY = getBodyScaleY(selectedBody);
 
     let rafId = 0;
     const startTs = performance.now();
@@ -149,10 +179,10 @@ export function SalonModal({
       if (customSheet) {
         const fw = Math.floor(customSheet.width / 4);
         const fh = Math.floor(customSheet.height / 4);
-        const drawW = Math.round(136 * scaleX);
-        const drawH = Math.round(136 * scaleY);
+        const drawW = 128;
+        const drawH = 128;
         const dx = Math.round(canvas.width / 2 - drawW / 2);
-        const dy = Math.round(canvas.height - 14 - drawH);
+        const dy = Math.round(canvas.height - 12 - drawH);
         ctx.drawImage(
           customSheet,
           frame * fw,
@@ -162,7 +192,7 @@ export function SalonModal({
           dx,
           dy,
           drawW,
-          drawH,
+          drawH
         );
       }
       rafId = requestAnimationFrame(render);
@@ -170,7 +200,18 @@ export function SalonModal({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [appearance, activeSheetUrl, selectedBody, selectedStyle, selectedColor, facing, equippedArmorId, readyTick, isSamira]);
+  }, [
+    appearance,
+    activeBodyKey,
+    activeHairKey,
+    activeOutfitSpec,
+    selectedBody,
+    selectedStyle,
+    selectedColor,
+    facing,
+    readyTick,
+    isSamira,
+  ]);
 
   // Keyboard & Gamepad navigation
   const stateRef = useRef({
@@ -426,9 +467,9 @@ export function SalonModal({
               }`}
             >
               <span className="font-pixel text-[11px] text-[#D9B45B]">
-                {language === 'pt-BR' ? 'Tamanho do Cabelo' : 'Hair Length'}
+                {language === 'pt-BR' ? 'Estilo de Cabelo' : 'Hair Style'}
               </span>
-              <div className="grid grid-cols-2 gap-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
                 {HAIR_STYLE_OPTIONS.map((style) => (
                   <button
                     key={style}

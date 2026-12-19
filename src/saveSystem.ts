@@ -212,6 +212,8 @@ export interface SaveGameData {
     /** Irmão Valdir progression (4-heart Mystic Card secret + pamphlets accepted) */
     valdirFourHeartUnlocked?: boolean;
     valdirPamphletsAccepted?: number;
+    /** Samira one-time romance confession revealed state */
+    samiraSecretRevealed?: boolean;
   };
   equipment?: EquipmentLoadout;
   settings?: {
