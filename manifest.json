@@ -1,0 +1,38 @@
+{
+  "pack": "pacote_danca_braco_espirito_hd",
+  "version": "1.0.0",
+  "assets": [
+    {
+      "path": "public/assets/sprites/enemies/espirito_cemiterio_sheet.png",
+      "size": [
+        1024,
+        256
+      ],
+      "grid": {
+        "cols": 4,
+        "rows": 1,
+        "cell": [
+          256,
+          256
+        ]
+      },
+      "usage": "Espírito/espectro que surge e ataca o jogador no cemitério à noite (>= 19:00 / 20:00)"
+    },
+    {
+      "path": "public/assets/sprites/props/mesa_queda_braco_hd.png",
+      "size": [
+        256,
+        256
+      ],
+      "usage": "Mesa de queda de braço do desafio do Mestre Bruto Valente"
+    },
+    {
+      "path": "public/assets/sprites/props/tapete_danca_ritmo_hd.png",
+      "size": [
+        256,
+        256
+      ],
+      "usage": "Tapete/palco rítmico da aula de dança de Camila Ritmo (setas ↑ ↓ ← →)"
+    }
+  ]
+}
