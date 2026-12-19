@@ -2316,6 +2316,7 @@ export class DialogueManager {
       }
       if (choice.customActionId) {
         callbacks.onCustomAction?.(choice.customActionId);
+        if (!this.active) return 'closed';
       }
       this.transitionTo(choice.nextNodeId, callbacks);
       return this.active ? 'advanced' : 'closed';
@@ -2341,6 +2342,15 @@ export class DialogueManager {
     this.selectedChoiceIndex = 0;
     this.blipCooldown = 0;
     this.triggerNodeRewardIfNeeded(nextNode, callbacks);
+  }
+
+  public cancel(): void {
+    this.active = false;
+    this.scriptId = null;
+    this.currentNodeId = null;
+    this.nodes = {};
+    this.revealedFloat = 0;
+    this.selectedChoiceIndex = 0;
   }
 
   private close(callbacks: DialogueCallbacks): void {
@@ -7505,8 +7515,120 @@ export function buildReactiveContextDialogue(
   };
 }
 
+/**
+ * Bilingual post-match dialogue from Mestre Bruto Valente after the Arm-Wrestling Challenge.
+ */
+export function buildBrutoArmWrestleDialogue(
+  won: boolean,
+  playerStrength: number
+): Record<string, DialogueNode> {
+  if (won) {
+    return {
+      start: {
+        id: 'start',
+        speakerId: 'bruto',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'HAHAHA! Pelos ferros de Cinzaverde, {name}! Você realmente derrubou o meu braço! Pouquíssimos neste vale chegaram à Força máxima — a partir de hoje, você carrega o título de Braço de Ferro de Cinzaverde!',
+          en:
+            'HAHAHA! By the iron of Cinzaverde, {name}! You truly pinned my arm! Very few in this valley ever reach maximum Strength—from today on, you hold the title of Iron Arm of Cinzaverde!',
+        },
+        nextNodeId: 'respect',
+      },
+      respect: {
+        id: 'respect',
+        speakerId: 'bruto',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Pegue seu prêmio com orgulho. Sempre que quiser uma revanche de campeões, esta mesa estará pronta para você!',
+          en:
+            'Take your prize with pride. Whenever you want a champions’ rematch, this table will be waiting for you!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
 
+  return {
+    start: {
+      id: 'start',
+      speakerId: 'bruto',
+      expression: 'happy',
+      text: {
+        'pt-BR': `Boa pegada, {name}! Sua Força atual (Nv. ${playerStrength}) já mostra garra, mas para derrubar o Mestre Bruto você precisa alcançar a Força máxima (Nv. 20) treinando firme nos aparelhos da Academia!`,
+        en: `Good grip, {name}! Your current Strength (Lv. ${playerStrength}) shows real grit, but to pin Master Bruto you’ll need to reach maximum Strength (Lv. 20) by training hard on the Gym equipment!`,
+      },
+      nextNodeId: 'encourage',
+    },
+    encourage: {
+      id: 'encourage',
+      speakerId: 'bruto',
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Não desanime — cada série nos halteres, no supino e no saco de pancadas te deixa mais perto da vitória. Volte sempre para testar seus músculos!',
+        en:
+          'Don’t lose heart—every set on the dumbbells, bench press, and punching bag brings you closer to victory. Come back anytime to test your might!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
 
-
-
-
+/**
+ * Bilingual invitation dialogue for Matheus Henrique Fernandes' 30-Country Flag Colors Quiz.
+ */
+export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNode> {
+  return {
+    start: {
+      id: 'start',
+      speakerId: 'matheus_henrique',
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Oi! Quer brincar de um quiz sobre as cores das bandeiras dos países?',
+        en: 'Hi! Want to play a quiz about the colors of country flags?',
+      },
+      choices: [
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Sim, vamos jogar!',
+            en: "Yes, let's play!",
+          },
+          customActionId: 'open_flag_quiz',
+          nextNodeId: 'accept',
+        },
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR': 'Agora não',
+            en: 'Not now',
+          },
+          nextNodeId: 'decline',
+        },
+      ],
+    },
+    accept: {
+      id: 'accept',
+      speakerId: 'matheus_henrique',
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Ebaaa! Vou pegar meu caderno de bandeiras agora mesmo!',
+        en: 'Yayyy! I’ll grab my flag notebook right away!',
+      },
+      nextNodeId: null,
+    },
+    decline: {
+      id: 'decline',
+      speakerId: 'matheus_henrique',
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Tudo bem! Quando quiser brincar com as bandeiras, é só falar comigo!',
+        en: 'Okay! Whenever you want to play the flag game, just talk to me!',
+      },
+      nextNodeId: null,
+    },
+  };
+}

@@ -1,11 +1,14 @@
 import {
   Baby,
   BookOpen,
+  Dumbbell,
+  Flag,
   Flower2,
   Gift,
   Heart,
   HelpCircle,
   MessageSquare,
+  Music,
   ShoppingBag,
   Sparkles,
   Wrench,
@@ -237,6 +240,74 @@ export function NpcActionMenu({
               <span className="inline-flex items-center gap-2">
                 <HelpCircle className="w-3.5 h-3.5 text-[#D9B45B]" aria-hidden="true" />
                 <span>{t.mariaHintAction}</span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('dance_class') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'dance_class'}
+              onMouseEnter={() => onSelectOption('dance_class')}
+              onClick={() => onConfirm('dance_class')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'dance_class'
+                  ? 'bg-[#362038] border-2 border-[#F472B6] text-[#FCE7F3]'
+                  : 'bg-[#211524] border border-[#F472B6]/55 text-[#F9A8D4] hover:border-[#F472B6]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Music className="w-3.5 h-3.5 text-[#F472B6]" aria-hidden="true" />
+                <span>
+                  {language === 'pt-BR' ? 'Fazer aula de dança' : 'Take dance class'}
+                </span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('arm_wrestle') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'arm_wrestle'}
+              onMouseEnter={() => onSelectOption('arm_wrestle')}
+              onClick={() => onConfirm('arm_wrestle')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'arm_wrestle'
+                  ? 'bg-[#3D2518] border-2 border-[#F59E0B] text-[#FEF3C7]'
+                  : 'bg-[#261912] border border-[#F59E0B]/55 text-[#FCD34D] hover:border-[#F59E0B]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Dumbbell className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
+                <span>
+                  {language === 'pt-BR'
+                    ? 'Desafiar para queda de braço'
+                    : 'Arm-wrestling challenge'}
+                </span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('flag_quiz') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'flag_quiz'}
+              onMouseEnter={() => onSelectOption('flag_quiz')}
+              onClick={() => onConfirm('flag_quiz')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'flag_quiz'
+                  ? 'bg-[#1D352B] border-2 border-[#3FE0A0] text-[#E6FFF5]'
+                  : 'bg-[#14241E] border border-[#3FE0A0]/55 text-[#7CF0C2] hover:border-[#3FE0A0]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Flag className="w-3.5 h-3.5 text-[#3FE0A0]" aria-hidden="true" />
+                <span>
+                  {language === 'pt-BR' ? 'Quiz das Bandeiras' : 'Flag Colors Quiz'}
+                </span>
               </span>
               <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
             </button>

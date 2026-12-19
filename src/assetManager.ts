@@ -2424,9 +2424,19 @@ export const ASSET_MANIFEST = {
     path: '/assets/props/barris_caixotes_comercio.png',
     category: 'props',
   },
-  propFonteCanteiroCentral: {
-    path: '/assets/props/fonte_canteiro_central.png',
+  propTapeteDancaRitmo: {
+    path: '/assets/sprites/props/tapete_danca_ritmo_hd.png',
     category: 'props',
+  },
+  propMesaQuedaBraco: {
+    path: '/assets/sprites/props/mesa_queda_braco_hd.png',
+    category: 'props',
+  },
+  enemyEspiritoCemiterioSheet: {
+    path: '/assets/sprites/enemies/espirito_cemiterio_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
   },
 
   // ===== Prompt E: Complete Lv.2 & Lv.3 Visual Evolution (Exteriors) =====

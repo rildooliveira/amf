@@ -1874,16 +1874,22 @@ export class Renderer {
       if (prop.id.startsWith('npc-') && (!npcEntity || npcEntity.mapId !== map.id)) {
         continue;
       }
-      // Smart Outdoor Routine: shelter in rain/storm/night + shopkeepers work inside during open hours
+      // Smart Outdoor Routine: keep NPCs visible while actively walking home or to a door,
+      // and hide them only once they have retired inside or when already sheltered.
+      const isActivelyWalkingToShelter =
+        npcEntity?.routineState === 'walkingToDoor' ||
+        npcEntity?.routineState === 'walking_home';
       if (
         !isIndoor &&
         npcEntity &&
-        !GameMap.isNpcVisibleOutdoors(
-          npcEntity.npcId,
-          timeSnap.minutes,
-          timeSnap.weekdayIndex,
-          timeSnap.weather
-        )
+        !isActivelyWalkingToShelter &&
+        (npcEntity.routineState === 'inside' ||
+          !GameMap.isNpcVisibleOutdoors(
+            npcEntity.npcId,
+            timeSnap.minutes,
+            timeSnap.weekdayIndex,
+            timeSnap.weather
+          ))
       ) {
         continue;
       }
@@ -2139,22 +2145,22 @@ export class Renderer {
       });
     }
 
-    // Ambient Town Citizens strolling Square, Church & Beach (retire indoors at night 20:00+ or rain/storm)
-    if (!outdoorNightCurfew && !outdoorWeatherShelter) {
-      for (const citizen of map.citizens) {
-        if (
-          citizen.x < this.camX - 64 ||
-          citizen.x > this.camX + this.viewW + 64 ||
-          citizen.y < this.camY - 64 ||
-          citizen.y > this.camY + this.viewH + 64
-        ) {
-          continue;
-        }
-        renderItems.push({
-          sortY: citizen.y,
-          draw: () => this.drawTownCitizen(ctx, citizen),
-        });
+    // Ambient Town Citizens strolling Square, Church & Beach (walk visibly home at night/rain until sheltered)
+    for (const citizen of map.citizens) {
+      if (citizen.sheltered) continue;
+      if ((outdoorNightCurfew || outdoorWeatherShelter) && !citizen.walkingHome) continue;
+      if (
+        citizen.x < this.camX - 64 ||
+        citizen.x > this.camX + this.viewW + 64 ||
+        citizen.y < this.camY - 64 ||
+        citizen.y > this.camY + this.viewH + 64
+      ) {
+        continue;
       }
+      renderItems.push({
+        sortY: citizen.y,
+        draw: () => this.drawTownCitizen(ctx, citizen),
+      });
     }
 
     // Municipal Catacombs live rocks, vault chest, and enemies
@@ -5284,16 +5290,50 @@ export class Renderer {
       case 'urban-crates':
         this.drawLivingCityProp(ctx, 'propBarrisCaixotesComercio', prop.x, prop.y, prop.w, prop.h, '#875B36');
         break;
-      case 'urban-fountain': {
-        this.drawLivingCityProp(ctx, 'propFonteCanteiroCentral', prop.x, prop.y, prop.w, prop.h, '#788492');
-        const shimmer = 0.28 + 0.2 * Math.sin(time * 4.2);
-        const rippleR = 9 + Math.sin(time * 3.1) * 2.5;
+      case 'dance-mat': {
+        const matImg = this.assets.getImage('propTapeteDancaRitmo');
+        const pulse = 0.25 + 0.2 * Math.sin(time * 4.5);
         ctx.save();
-        ctx.strokeStyle = `rgba(182, 238, 252, ${shimmer.toFixed(2)})`;
-        ctx.lineWidth = 1.2;
+        ctx.fillStyle = `rgba(244, 114, 182, ${(pulse * 0.35).toFixed(2)})`;
+        ctx.fillRect(prop.x - 2, prop.y - 2, prop.w + 4, prop.h + 4);
+        if (matImg && matImg.naturalWidth > 0) {
+          this.configureSpriteSmoothing(ctx, matImg.naturalWidth, prop.w);
+          ctx.drawImage(matImg, prop.x, prop.y, prop.w, prop.h);
+        } else {
+          ctx.fillStyle = '#2B223A';
+          ctx.fillRect(prop.x, prop.y, prop.w, prop.h);
+          ctx.strokeStyle = '#F472B6';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(prop.x + 2, prop.y + 2, prop.w - 4, prop.h - 4);
+        }
+        ctx.restore();
+        break;
+      }
+      case 'arm-wrestle-table': {
+        const tblImg = this.assets.getImage('propMesaQuedaBraco');
+        ctx.save();
+        ctx.fillStyle = 'rgba(18, 12, 10, 0.38)';
         ctx.beginPath();
-        ctx.ellipse(prop.x + prop.w * 0.5, prop.y + prop.h * 0.48, rippleR, rippleR * 0.85, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.ellipse(
+          prop.x + prop.w * 0.5,
+          prop.y + prop.h - 4,
+          prop.w * 0.44,
+          Math.max(6, prop.h * 0.16),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        if (tblImg && tblImg.naturalWidth > 0) {
+          this.configureSpriteSmoothing(ctx, tblImg.naturalWidth, prop.w);
+          ctx.drawImage(tblImg, prop.x, prop.y, prop.w, prop.h);
+        } else {
+          ctx.fillStyle = '#5B3A26';
+          ctx.fillRect(prop.x + 4, prop.y + 8, prop.w - 8, prop.h - 14);
+          ctx.strokeStyle = '#D9B45B';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(prop.x + 6, prop.y + 10, prop.w - 12, prop.h - 18);
+        }
         ctx.restore();
         break;
       }
@@ -5415,10 +5455,9 @@ export class Renderer {
     fallbackColor: string
   ): void {
     const img = this.assets.getImage(assetKey);
-    const isFountain = assetKey === 'propFonteCanteiroCentral';
     const isHedgeOrFence = assetKey === 'propCercaVivaSebe' || assetKey === 'propCercaMadeira';
     const isRetainingWall = assetKey === 'propMuroArrimoEscada';
-    const isSeatedGroundBasin = isFountain || assetKey === 'propCanteiroJardim';
+    const isSeatedGroundBasin = assetKey === 'propCanteiroJardim';
     const baseY = Math.round(y + h - (isRetainingWall ? 2 : isSeatedGroundBasin ? 4 : 3));
 
     if (img && img.naturalWidth > 0) {
@@ -5427,7 +5466,7 @@ export class Renderer {
       const aspect = crop.sw / Math.max(1, crop.sh);
       let drawW = w;
       let drawH = drawW / aspect;
-      const maxH = isFountain ? h * 1.04 : isHedgeOrFence ? h * 0.86 : isRetainingWall ? h * 1.02 : h * 1.12;
+      const maxH = isHedgeOrFence ? h * 0.86 : isRetainingWall ? h * 1.02 : h * 1.12;
       if (drawH > maxH) {
         drawH = maxH;
         drawW = drawH * aspect;
@@ -5438,12 +5477,12 @@ export class Renderer {
       }
       const dx = Math.round(x + (w - drawW) * 0.5);
       // Anchor exact opaque bottom edge directly onto baseY (+contact overlap)
-      const contactOverlap = isRetainingWall ? 4 : isFountain ? 3 : 2;
+      const contactOverlap = isRetainingWall ? 4 : 2;
       const dy = Math.round(baseY - drawH + contactOverlap);
       // Retaining walls/stairs have their own grounded stonework; other HD props keep only a tight <=2px contact shadow
       if (!isRetainingWall) {
-        const shadowRx = Math.round(drawW * (isFountain ? 0.42 : isHedgeOrFence ? 0.44 : 0.4));
-        const shadowRy = isFountain ? 3.2 : 2.4;
+        const shadowRx = Math.round(drawW * (isHedgeOrFence ? 0.44 : 0.4));
+        const shadowRy = 2.4;
         const shadowCenterY = baseY - 1;
         ctx.fillStyle = 'rgba(20, 28, 38, 0.22)';
         ctx.beginPath();
@@ -15903,16 +15942,26 @@ export class Renderer {
     const footX = Math.round(hostile.x);
     const footY = Math.round(hostile.y);
     const sheetImg = this.assets.getImage(hostile.sheetAssetKey);
-    const isSpecter = hostile.kind === 'espectro';
-    const floatBob = isSpecter ? Math.sin(time * 3.8 + hostile.homeX) * 3.2 : 0;
+    const isGraveyardSpirit = hostile.kind === 'graveyard_spirit';
+    const isSpecter = hostile.kind === 'espectro' || isGraveyardSpirit;
+    const fadeAlpha = hostile.fadeAlpha ?? 1;
+    if (fadeAlpha <= 0.01) return;
+    const floatBob = isSpecter ? Math.sin(time * 3.8 + hostile.homeX) * (isGraveyardSpirit ? 4.4 : 3.2) : 0;
+
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha;
 
     // Grounded elliptical shadow + crimson telegraph windup ring before enemy strike
-    ctx.fillStyle = isSpecter ? 'rgba(20, 48, 46, 0.48)' : 'rgba(16, 28, 36, 0.48)';
+    ctx.fillStyle = isGraveyardSpirit
+      ? 'rgba(30, 82, 92, 0.36)'
+      : isSpecter
+        ? 'rgba(20, 48, 46, 0.48)'
+        : 'rgba(16, 28, 36, 0.48)';
     ctx.beginPath();
     ctx.ellipse(footX, footY, Math.round(hostile.size * 0.34), Math.round(hostile.size * 0.11), 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (hostile.telegraphTimer > 0) {
+    if (hostile.telegraphTimer > 0 && !hostile.fadingOut) {
       const tPulse = 0.55 + 0.45 * Math.sin(time * 28);
       ctx.save();
       ctx.strokeStyle = `rgba(255, 86, 86, ${tPulse.toFixed(2)})`;
@@ -15931,13 +15980,45 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Subtle spectral emerald aura for Catacomb Specters (cached glow sprite)
-    if (isSpecter) {
+    // Subtle spectral aura for Catacomb Specters & Nighttime Graveyard Spirits
+    if (isGraveyardSpirit) {
+      this.drawCachedGlow(ctx, footX, footY - 26 + floatBob, 38, '120,238,230', 0.42 * fadeAlpha, 0.45);
+    } else if (isSpecter) {
       this.drawCachedGlow(ctx, footX, footY - 24 + floatBob, 32, '63,224,160', 0.34, 0.42);
     }
 
-    const drawSize = Math.round(hostile.size * 1.12);
-    if (!isSpecter && hostile.sheetAssetKey === 'animalJacareSheet') {
+    const drawSize = Math.round(hostile.size * (isGraveyardSpirit ? 1.24 : 1.12));
+    if (isGraveyardSpirit && sheetImg && sheetImg.naturalWidth > 0) {
+      // 4x1 horizontal strip (1024x256 -> 4 frames of 256x256)
+      const fw = Math.floor(sheetImg.naturalWidth / 4);
+      const fh = sheetImg.naturalHeight;
+      const frameSpeed = hostile.isMoving ? 6.5 : 4.2;
+      const col = Math.floor(time * frameSpeed + hostile.homeX * 0.05) % 4;
+      const dx = Math.round(footX - drawSize * 0.5);
+      const dy = Math.round(footY - drawSize + Math.round(drawSize * 0.12) + floatBob);
+      const ectoAlpha = (0.76 + 0.14 * Math.sin(time * 4.4 + hostile.homeY)) * fadeAlpha;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, ectoAlpha));
+      this.configureSpriteSmoothing(ctx, fw, drawSize);
+      if (hostile.dir === 'left') {
+        ctx.translate(footX, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(sheetImg, col * fw, 0, fw, fh, Math.round(-drawSize * 0.5), dy, drawSize, drawSize);
+        if (hostile.hitFlashTimer > 0) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.85 * fadeAlpha;
+          ctx.drawImage(sheetImg, col * fw, 0, fw, fh, Math.round(-drawSize * 0.5), dy, drawSize, drawSize);
+        }
+      } else {
+        ctx.drawImage(sheetImg, col * fw, 0, fw, fh, dx, dy, drawSize, drawSize);
+        if (hostile.hitFlashTimer > 0) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.85 * fadeAlpha;
+          ctx.drawImage(sheetImg, col * fw, 0, fw, fh, dx, dy, drawSize, drawSize);
+        }
+      }
+      ctx.restore();
+    } else if (!isSpecter && hostile.sheetAssetKey === 'animalJacareSheet') {
       const drewAlligator = this.drawAnimatedAnimalSheet(
         ctx,
         'animalJacareSheet',
@@ -15980,7 +16061,7 @@ export class Renderer {
     }
 
     // Crimson "!" aggro warning telegraph when pursuing player
-    if (hostile.alertTimer > 0.12) {
+    if (hostile.alertTimer > 0.12 && !hostile.fadingOut) {
       const ay = Math.round(footY - drawSize - 4 + floatBob);
       ctx.save();
       ctx.fillStyle = 'rgba(29, 24, 22, 0.88)';
@@ -15999,7 +16080,7 @@ export class Renderer {
     }
 
     // Crisp HP bar whenever creature has taken damage
-    if (hostile.hp < hostile.maxHp) {
+    if (hostile.hp < hostile.maxHp && !hostile.fadingOut) {
       const bw = 34;
       const bx = Math.round(footX - bw * 0.5);
       const by = Math.round(footY - drawSize + 4 + floatBob);
@@ -16011,6 +16092,7 @@ export class Renderer {
       ctx.fillStyle = '#F28B82';
       ctx.fillRect(bx, by, Math.round(bw * ratio), 1);
     }
+    ctx.restore();
   }
 
   /**

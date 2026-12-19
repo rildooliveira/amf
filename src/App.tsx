@@ -48,11 +48,14 @@ import { CharacterCreatorModal } from './components/CharacterCreatorModal';
 import { CivicBoardModal } from './components/CivicBoardModal';
 import { getFestivalForSeason, getWeatherLabel } from './data/calendar';
 import { DynamicControlLegend } from './components/ControlPrompts';
+import { ArmWrestlingModal } from './components/ArmWrestlingModal';
 import { CraftingModal } from './components/CraftingModal';
+import { DanceClassModal } from './components/DanceClassModal';
 import { DialogueBox } from './components/DialogueBox';
 import { ElevatorModal } from './components/ElevatorModal';
 import { FireplaceCookingModal } from './components/FireplaceCookingModal';
 import { FishingModal } from './components/FishingModal';
+import { FlagQuizModal } from './components/FlagQuizModal';
 import { GolemModal, PlacedMachineModal } from './components/GolemAndMachineModal';
 import { HotbarItemIcon } from './components/HotbarIcons';
 import { HouseChestModal } from './components/HouseChestModal';
@@ -2522,6 +2525,37 @@ export default function App() {
                   onGrantReward={(reward) =>
                     engineRef.current?.grantTavernMinigameReward(reward)
                   }
+                />
+              )}
+
+              {/* ================= CAMILA RITMO DANCE CLASS MINIGAME ================= */}
+              {snapshot.activeMinigame === 'gym_dance' && (
+                <DanceClassModal
+                  language={snapshot.language}
+                  camilaPortraitUrl={snapshot.npcPortraitUrls.camila ?? null}
+                  onComplete={(result) => engineRef.current?.completeDanceClass(result)}
+                  onClose={() => engineRef.current?.closeMinigame()}
+                />
+              )}
+
+              {/* ================= MESTRE BRUTO ARM-WRESTLING CHALLENGE ================= */}
+              {snapshot.activeMinigame === 'gym_arm_wrestle' && (
+                <ArmWrestlingModal
+                  language={snapshot.language}
+                  playerStrength={snapshot.characterStats.attributes.strength}
+                  brutoPortraitUrl={snapshot.npcPortraitUrls.bruto ?? null}
+                  onComplete={(result) => engineRef.current?.completeArmWrestling(result)}
+                  onClose={() => engineRef.current?.closeMinigame()}
+                />
+              )}
+
+              {/* ================= MATHEUS HENRIQUE 30-COUNTRY FLAG COLORS QUIZ ================= */}
+              {snapshot.activeMinigame === 'flag_quiz' && (
+                <FlagQuizModal
+                  language={snapshot.language}
+                  matheusPortraitUrl={snapshot.npcPortraitUrls.matheus_henrique ?? null}
+                  onCorrectAnswer={() => engineRef.current?.recordFlagQuizCorrectAnswer()}
+                  onClose={() => engineRef.current?.closeMinigame()}
                 />
               )}
 

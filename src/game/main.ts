@@ -16,6 +16,8 @@ import {
   STARTING_OUTFIT_COLOR_OPTIONS,
 } from '../characterCreator';
 import { ArcadeRewardEvent } from '../components/ArcadeMinigamesModal';
+import type { ArmWrestlingResult } from '../components/ArmWrestlingModal';
+import type { DanceClassResult } from '../components/DanceClassModal';
 import { SALON_HAIRCUT_COST, SALON_REFRESH_BUFF_COST } from '../components/SalonModal';
 import { TavernMinigameReward } from '../components/TavernMinigamesModal';
 import {
@@ -108,6 +110,8 @@ import {
   buildFamilyResidentDialogue,
   buildFamilyBedroomDiaryDialogue,
   buildReactiveContextDialogue,
+  buildBrutoArmWrestleDialogue,
+  buildMatheusFlagQuizInviteDialogue,
   MARIA_HELENA_PROXIMITY_COMMENTS,
   VALDIR_SQUARE_BARK_LINES,
   VALDIR_PAMPHLET_TEXTS,
@@ -582,6 +586,10 @@ export class GameEngine {
   private professionChoiceIndex = 0;
   private pendingChildArrival = false;
   private craftCountForDex = 0;
+  private danceClassRewardsToday = 0;
+  private flagQuizAffinityEarnedToday = 0;
+  private armWrestleChampionRewarded = false;
+  private lastArmWrestleWon: boolean | null = null;
 
   // Stage 08C: 3-Slot Save/Load (auto-save on sleep), Pause Menu, Fishing, Scene 03, Catacombs/Elevator & 12/12 Flower
   private activeSaveSlot: SaveSlotId = getMostRecentOccupiedSlot('pt-BR') ?? 1;
@@ -1924,6 +1932,16 @@ export class GameEngine {
     } else if (isFamilyInterior(mapId)) {
       this.map.syncFamilyBedroomLocks((id) => this.relationships.getHearts(id));
     }
+    if (!isInteriorMap(mapId)) {
+      const curMin = this.timeManager.getMinutes();
+      const curDay = this.timeManager.getWeekdayIndex();
+      const curW = this.timeManager.getWeather();
+      this.map.syncOutdoorNpcsWalkHome(curMin, curDay, curW, true);
+      this.map.syncCitizensNightWalkHome(curMin, curW, true);
+      if (mapId === 'graveyard') {
+        this.graveyardMap.syncGraveyardSpirits(curMin, 0.016);
+      }
+    }
     this.renderer.rebakeGround(this.map);
     this.nearNpcId = null;
   }
@@ -2835,6 +2853,15 @@ export class GameEngine {
     if (npc.npcId === 'maria_helena') {
       availableOptions.push('maria_task', 'maria_hint');
     }
+    if (npc.npcId === 'camila') {
+      availableOptions.push('dance_class');
+    }
+    if (npc.npcId === 'bruto') {
+      availableOptions.push('arm_wrestle');
+    }
+    if (npc.npcId === 'matheus_henrique') {
+      availableOptions.push('flag_quiz');
+    }
     if (giftItemId && introDone) availableOptions.push('gift');
     if (canDate) availableOptions.push('date');
     if (canPropose) availableOptions.push('propose');
@@ -2904,6 +2931,21 @@ export class GameEngine {
       this.doMariaTask();
     } else if (option === 'maria_hint') {
       this.doMariaCardHint();
+    } else if (option === 'dance_class') {
+      this.openMinigame('gym_dance');
+    } else if (option === 'arm_wrestle') {
+      this.lastArmWrestleWon = null;
+      this.openMinigame('gym_arm_wrestle');
+    } else if (option === 'flag_quiz') {
+      this.relationships.markMet('matheus_henrique');
+      this.dialogue.start(
+        'matheus_flag_quiz_invite',
+        buildMatheusFlagQuizInviteDialogue(),
+        'start',
+        this.getDialogueCallbacks()
+      );
+      this.playTone(587.33, 0.06, 0.045);
+      this.emitSnapshot(true);
     } else if (option === 'gift') {
       this.giveEquippedGiftToNpc(npcId);
     } else if (option === 'date') {
@@ -6126,8 +6168,11 @@ export class GameEngine {
       this.morningRainWateredCount = this.farming.waterAllFarmPlots();
     }
     this.beehiveDaysElapsed += 1;
+    this.danceClassRewardsToday = 0;
+    this.flagQuizAffinityEarnedToday = 0;
     this.relationships.resetDailyGifts();
     this.characterStats.resetDailyLimits();
+    this.graveyardMap.resetGraveyardNightSpawns();
     this.woodsMap.respawnWoodsForage();
     this.graveyardMap.respawnGraveyardForage();
     this.farmMap.respawnDailyFlowers();
@@ -8659,8 +8704,10 @@ export class GameEngine {
     }
 
     const hasHostilesHere =
-      this.map.hostiles.length > 0 &&
-      (this.currentMap === 'catacombs' || this.currentMap === 'swamp');
+      this.map.hostiles.some((h) => !h.defeated && !h.fadingOut) &&
+      (this.currentMap === 'catacombs' ||
+        this.currentMap === 'swamp' ||
+        this.currentMap === 'graveyard');
     const hasHuntableAnimalsHere = this.map.animals.some(
       (a) => !a.hunted && !a.mountedHidden && a.role !== 'pet'
     );
@@ -8731,15 +8778,22 @@ export class GameEngine {
         this.farming.spawnBurst(h.x, h.y - 12, '#EFE4CE', '#D6C7B2', 5);
         this.farming.spawnFloatingText(h.x, h.y - 32, `-${hit.damage}`, '#EFE4CE');
         if (hit.defeated) {
-          const goldGain = h.kind === 'espectro' ? 40 : 32;
+          const goldGain =
+            h.kind === 'espectro' ? 40 : h.kind === 'graveyard_spirit' ? 35 : 32;
           this.farming.gold += goldGain;
           this.farming.dailyGoldEarned += goldGain;
-          this.grantSkillXp('combat', 28);
+          this.grantSkillXp('combat', h.kind === 'graveyard_spirit' ? 30 : 28);
           this.farming.spawnFloatingText(h.x, h.y - 48, `+${goldGain}g`, '#D9B45B');
+          let dropText = '';
+          if (h.kind === 'graveyard_spirit' && Math.random() < 0.75) {
+            if (this.farming.addItemToInventory('mist_essence', 1)) {
+              dropText = ` · +1 ${ITEM_CATALOG.mist_essence.names[lang]}`;
+            }
+          }
           this.pushToast(
             lang === 'pt-BR'
-              ? `👊 ${h.names['pt-BR']} derrotado! +${goldGain} Ouro`
-              : `👊 ${h.names.en} defeated! +${goldGain} Gold`,
+              ? `👊 ${h.names['pt-BR']} derrotado! +${goldGain} Ouro${dropText}`
+              : `👊 ${h.names.en} defeated! +${goldGain} Gold${dropText}`,
             'reward'
           );
           this.audio.playCoins();
@@ -8882,15 +8936,19 @@ export class GameEngine {
         isCrit ? (isDagger ? '#C084FC' : '#FFE27A') : '#EFE4CE'
       );
       if (hit.defeated) {
-        const goldGain = h.kind === 'espectro' ? 40 : 32;
+        const goldGain =
+          h.kind === 'espectro' ? 40 : h.kind === 'graveyard_spirit' ? 35 : 32;
         this.farming.gold += goldGain;
         this.farming.dailyGoldEarned += goldGain;
-        this.grantSkillXp('combat', 28);
+        this.grantSkillXp('combat', h.kind === 'graveyard_spirit' ? 30 : 28);
         this.farming.spawnFloatingText(h.x, h.y - 48, `+${goldGain}g`, '#D9B45B');
         let dropText = '';
-        if (Math.random() < 0.45) {
+        const dropChance = h.kind === 'graveyard_spirit' ? 0.78 : 0.45;
+        if (Math.random() < dropChance) {
           const dropId: ItemId =
-            h.kind === 'espectro'
+            h.kind === 'graveyard_spirit'
+              ? 'mist_essence'
+              : h.kind === 'espectro'
               ? Math.random() < 0.55
                 ? 'ancient_relic'
                 : 'emerald_crystal'
@@ -9027,6 +9085,11 @@ export class GameEngine {
 
   private handleDialogueCustomAction(actionId: string): void {
     const lang = this.i18n.getLanguage();
+    if (actionId === 'open_flag_quiz') {
+      this.dialogue.cancel();
+      this.openMinigame('flag_quiz');
+      return;
+    }
     if (actionId.startsWith('restore_tomb:')) {
       const tombId = actionId.slice('restore_tomb:'.length);
       this.tryRestoreTombstoneById(tombId);
@@ -9760,7 +9823,28 @@ export class GameEngine {
       return;
     }
 
-    // 3c. Clicking Gym Training Equipment (inside Academia Ferro & Vigor)
+    // 3c. Clicking Gym Training Equipment, Dance Mat, or Arm-Wrestling Table (inside Academia Ferro & Vigor)
+    const danceMat = this.map.danceMatZone;
+    if (
+      this.currentMap === 'interior_gym' &&
+      danceMat &&
+      Math.hypot(this.player.x - danceMat.x, this.player.y - danceMat.y) <= danceMat.radius + 16 &&
+      Math.hypot(worldX - danceMat.x, worldY - danceMat.y) <= 52
+    ) {
+      this.openMinigame('gym_dance');
+      return;
+    }
+    const armTable = this.map.armWrestleZone;
+    if (
+      this.currentMap === 'interior_gym' &&
+      armTable &&
+      Math.hypot(this.player.x - armTable.x, this.player.y - armTable.y) <= armTable.radius + 16 &&
+      Math.hypot(worldX - armTable.x, worldY - armTable.y) <= 52
+    ) {
+      this.lastArmWrestleWon = null;
+      this.openMinigame('gym_arm_wrestle');
+      return;
+    }
     const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
     if (nearGym && Math.hypot(worldX - nearGym.x, worldY - (nearGym.y - 18)) <= 56) {
       this.trainAtGym(nearGym.activityId);
@@ -11849,7 +11933,30 @@ export class GameEngine {
       return;
     }
 
-    // 3c. Gym Training Equipment (inside Academia Ferro & Vigor)
+    // 3c. Gym Dance Mat, Arm-Wrestling Table & Training Equipment (inside Academia Ferro & Vigor)
+    if (
+      this.currentMap === 'interior_gym' &&
+      this.map.danceMatZone &&
+      Math.hypot(
+        this.player.x - this.map.danceMatZone.x,
+        this.player.y - this.map.danceMatZone.y
+      ) <= this.map.danceMatZone.radius
+    ) {
+      this.openMinigame('gym_dance');
+      return;
+    }
+    if (
+      this.currentMap === 'interior_gym' &&
+      this.map.armWrestleZone &&
+      Math.hypot(
+        this.player.x - this.map.armWrestleZone.x,
+        this.player.y - this.map.armWrestleZone.y
+      ) <= this.map.armWrestleZone.radius
+    ) {
+      this.lastArmWrestleWon = null;
+      this.openMinigame('gym_arm_wrestle');
+      return;
+    }
     const nearGym = this.map.getNearestGymZone(this.player.x, this.player.y);
     if (nearGym) {
       this.trainAtGym(nearGym.activityId);
@@ -12366,9 +12473,120 @@ export class GameEngine {
 
   public closeMinigame(): void {
     if (this.activeMinigame === null) return;
+    const closingId = this.activeMinigame;
     this.activeMinigame = null;
     this.playTone(392, 0.05, 0.04);
+    if (closingId === 'gym_arm_wrestle' && this.lastArmWrestleWon !== null) {
+      const won = this.lastArmWrestleWon;
+      this.lastArmWrestleWon = null;
+      const strength = this.characterStats.attributes.strength;
+      this.relationships.markMet('bruto');
+      this.dialogue.start(
+        won ? 'bruto_arm_wrestle_win' : 'bruto_arm_wrestle_lose',
+        buildBrutoArmWrestleDialogue(won, strength),
+        'start',
+        this.getDialogueCallbacks()
+      );
+    }
     this.emitSnapshot(true);
+  }
+
+  public completeDanceClass(result: DanceClassResult): void {
+    const lang = this.i18n.getLanguage();
+    this.relationships.markMet('camila');
+
+    // Proportional rewards based on rhythm accuracy & grade
+    const affinityGain =
+      result.grade === 'S' ? 40 : result.grade === 'A' ? 30 : result.grade === 'B' ? 22 : 14;
+    const goldGain =
+      result.grade === 'S' ? 100 : result.grade === 'A' ? 75 : result.grade === 'B' ? 45 : 25;
+
+    const scaledAff = Math.round(affinityGain * this.characterStats.getCharismaAffinityMultiplier());
+    this.relationships.addAffinity('camila', scaledAff);
+    this.farming.gold += goldGain;
+    this.farming.dailyGoldEarned += goldGain;
+
+    let statSummary = '';
+    if (this.danceClassRewardsToday < 2) {
+      this.danceClassRewardsToday += 1;
+      const charismaGain = result.grade === 'S' || result.grade === 'A' ? 1 : 0;
+      if (charismaGain > 0) {
+        this.characterStats.addAttribute('charisma', 1);
+        statSummary += lang === 'pt-BR' ? ' · +1 Carisma' : ' · +1 Charisma';
+      }
+      const endRes = this.characterStats.addEnduranceProgress(result.accuracy >= 60 ? 2 : 1);
+      if (endRes.leveledUp) {
+        this.farming.addMaxEnergy(5);
+        statSummary += lang === 'pt-BR' ? ' · +1 Resistência' : ' · +1 Endurance';
+      }
+    }
+
+    this.unlockAchievement('rhythm_star');
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#F472B6', '#FBBF24', 18);
+    this.audio.playCoins();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `💃 Aula Nota ${result.grade}! +${goldGain}g · +${scaledAff} Afinidade com Camila${statSummary}`
+        : `💃 Grade ${result.grade} Class! +${goldGain}g · +${scaledAff} Affinity with Camila${statSummary}`,
+      'reward'
+    );
+    this.emitSnapshot(true);
+  }
+
+  public completeArmWrestling(result: ArmWrestlingResult): void {
+    const lang = this.i18n.getLanguage();
+    this.relationships.markMet('bruto');
+    const strength = this.characterStats.attributes.strength;
+    const verifiedWin = result.won && strength >= 20;
+    this.lastArmWrestleWon = verifiedWin;
+
+    if (verifiedWin) {
+      const goldReward = this.armWrestleChampionRewarded ? 150 : 500;
+      this.armWrestleChampionRewarded = true;
+      this.farming.gold += goldReward;
+      this.farming.dailyGoldEarned += goldReward;
+      const affGain = Math.round(60 * this.characterStats.getCharismaAffinityMultiplier());
+      this.relationships.addAffinity('bruto', affGain);
+      this.unlockAchievement('iron_arm_champion');
+      this.farming.spawnBurst(this.player.x, this.player.y - 24, '#F59E0B', '#3FE0A0', 24);
+      this.audio.playCoins();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🏆 Braço de Ferro de Cinzaverde! +${goldReward} Ouro · +${affGain} Afinidade com Mestre Bruto!`
+          : `🏆 Iron Arm of Cinzaverde! +${goldReward} Gold · +${affGain} Affinity with Master Bruto!`,
+        'reward'
+      );
+    } else {
+      const affGain = Math.round(5 * this.characterStats.getCharismaAffinityMultiplier());
+      this.relationships.addAffinity('bruto', affGain);
+      this.grantStrengthXp(6, 'gym');
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `💪 Bom desafio! +6 XP de Força · +${affGain} Afinidade com Mestre Bruto.`
+          : `💪 Good challenge! +6 Strength XP · +${affGain} Affinity with Master Bruto.`,
+        'affinity'
+      );
+    }
+    this.emitSnapshot(true);
+  }
+
+  public recordFlagQuizCorrectAnswer(): void {
+    const lang = this.i18n.getLanguage();
+    this.relationships.markMet('matheus_henrique');
+    this.playTone(659.25, 0.06, 0.045);
+    setTimeout(() => this.playTone(880, 0.08, 0.04), 60);
+    if (this.flagQuizAffinityEarnedToday < 30) {
+      const bonus = Math.min(5, 30 - this.flagQuizAffinityEarnedToday);
+      this.flagQuizAffinityEarnedToday += bonus;
+      this.relationships.addAffinity('matheus_henrique', bonus);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🇧🇷 +${bonus} Afinidade com Matheus Henrique!`
+          : `🌍 +${bonus} Affinity with Matheus Henrique!`,
+        'affinity'
+      );
+      this.emitSnapshot(true);
+    }
   }
 
   public spendGoldForMinigame(amount: number): boolean {
@@ -13665,6 +13883,16 @@ export class GameEngine {
     }
     this.farming.updateEffects(dt);
     this.map.updatePropShakes(dt);
+    const curMinutes = this.timeManager.getMinutes();
+    const curWeekday = this.timeManager.getWeekdayIndex();
+    const curWeather = this.timeManager.getWeather();
+    if (!isInteriorMap(this.currentMap)) {
+      this.map.syncOutdoorNpcsWalkHome(curMinutes, curWeekday, curWeather, false);
+      this.map.syncCitizensNightWalkHome(curMinutes, curWeather, false);
+    }
+    if (this.currentMap === 'graveyard') {
+      this.graveyardMap.syncGraveyardSpirits(curMinutes, dt);
+    }
     this.map.updateNpcs(
       dt,
       this.player.x,
@@ -13673,9 +13901,8 @@ export class GameEngine {
       worldFrozen,
       (npcId, targetInterior) => this.handleNpcEnteredDoor(npcId, targetInterior)
     );
-    const curWeather = this.timeManager.getWeather();
     const shelterWildlife =
-      curWeather === 'rain' || curWeather === 'storm' || this.timeManager.getMinutes() >= 20 * 60;
+      curWeather === 'rain' || curWeather === 'storm' || curMinutes >= 20 * 60;
     this.map.updateAnimals(dt, worldFrozen, shelterWildlife);
     if (this.hostilePlayerInvulnTimer > 0) {
       this.hostilePlayerInvulnTimer = Math.max(0, this.hostilePlayerInvulnTimer - dt);
@@ -13706,6 +13933,10 @@ export class GameEngine {
               ? lang === 'pt-BR'
                 ? 'nas Catacumbas Antigas'
                 : 'in the Ancient Catacombs'
+              : this.currentMap === 'graveyard'
+              ? lang === 'pt-BR'
+                ? 'no Cemitério de Cinzaverde'
+                : 'in the Cinzaverde Graveyard'
               : lang === 'pt-BR'
               ? 'no Pântano da Bruma'
               : 'in the Mist Swamp';
@@ -13734,15 +13965,19 @@ export class GameEngine {
           this.farming.spawnFloatingText(h.x, h.y - 34, `-${hit.damage}`, '#3FE0A0');
           this.audio.playSword(true, hit.defeated);
           if (hit.defeated) {
-            const goldGain = h.kind === 'espectro' ? 40 : 32;
+            const goldGain =
+              h.kind === 'espectro' ? 40 : h.kind === 'graveyard_spirit' ? 35 : 32;
             this.farming.gold += goldGain;
             this.farming.dailyGoldEarned += goldGain;
-            this.grantSkillXp('combat', 28);
+            this.grantSkillXp('combat', h.kind === 'graveyard_spirit' ? 30 : 28);
             this.farming.spawnFloatingText(h.x, h.y - 48, `+${goldGain}g`, '#D9B45B');
             let dropText = '';
-            if (Math.random() < 0.45) {
+            const dropChance = h.kind === 'graveyard_spirit' ? 0.78 : 0.45;
+            if (Math.random() < dropChance) {
               const dropId: ItemId =
-                h.kind === 'espectro'
+                h.kind === 'graveyard_spirit'
+                  ? 'mist_essence'
+                  : h.kind === 'espectro'
                   ? Math.random() < 0.55
                     ? 'ancient_relic'
                     : 'emerald_crystal'
@@ -13763,7 +13998,7 @@ export class GameEngine {
         this.emitSnapshot(true);
       }
     }
-    this.map.updateCitizens(dt, this.player.x, this.player.y, worldFrozen);
+    this.map.updateCitizens(dt, this.player.x, this.player.y, worldFrozen, curWeather, curMinutes);
     if (this.currentMap === 'farm' && !worldFrozen && this.automation.golems.length > 0) {
       const gTick = this.automation.updateGolems(dt, this.farmMap, this.farming, (itemId, qty) =>
         this.farming.addItemToChestOrInventory(itemId, qty)
@@ -13965,6 +14200,42 @@ export class GameEngine {
             : lang === 'pt-BR'
             ? 'Cais (Restaure o Estaleiro do Rio)'
             : 'Pier (Restore River Shipyard)',
+        };
+      } else if (
+        this.currentMap === 'interior_gym' &&
+        this.map.danceMatZone &&
+        Math.hypot(
+          this.player.x - this.map.danceMatZone.x,
+          this.player.y - this.map.danceMatZone.y
+        ) <= this.map.danceMatZone.radius
+      ) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.danceMatZone.x,
+          y: this.map.danceMatZone.y - 26,
+          text: `${isXbox ? '[A]' : '[E]'} ${
+            lang === 'pt-BR'
+              ? 'Tapete de Dança — Aula com Camila'
+              : 'Dance Mat — Class with Camila'
+          }`,
+        };
+      } else if (
+        this.currentMap === 'interior_gym' &&
+        this.map.armWrestleZone &&
+        Math.hypot(
+          this.player.x - this.map.armWrestleZone.x,
+          this.player.y - this.map.armWrestleZone.y
+        ) <= this.map.armWrestleZone.radius
+      ) {
+        const lang = this.i18n.getLanguage();
+        worldPrompt = {
+          x: this.map.armWrestleZone.x,
+          y: this.map.armWrestleZone.y - 30,
+          text: `${isXbox ? '[A]' : '[E]'} ${
+            lang === 'pt-BR'
+              ? 'Mesa de Queda de Braço — Mestre Bruto'
+              : 'Arm-Wrestling Table — Master Bruto'
+          }`,
         };
       } else if (this.map.bakeryCounterZone && this.isNearBakeryCounter()) {
         worldPrompt = {

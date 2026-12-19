@@ -10,7 +10,9 @@ export type AchievementId =
   | 'kitchen_master'
   | 'river_captain'
   | 'heart_of_cinzaverde'
-  | 'true_home';
+  | 'true_home'
+  | 'rhythm_star'
+  | 'iron_arm_champion';
 
 export interface AchievementDef {
   id: AchievementId;
@@ -148,6 +150,30 @@ export const ACHIEVEMENTS_CATALOG: readonly AchievementDef[] = [
     descriptions: {
       'pt-BR': 'Atinja o Ato 3 do vínculo com o sítio e forme família ou laço máximo com um morador.',
       en: 'Reach Act 3 of your bond with the farm and start a family or max bond with a villager.',
+    },
+  },
+  {
+    id: 'rhythm_star',
+    gamerscore: 50,
+    titles: {
+      'pt-BR': 'Estrela do Ritmo',
+      en: 'Rhythm Star',
+    },
+    descriptions: {
+      'pt-BR': 'Conclua sua primeira aula de dança rítmica com Camila Ritmo na Academia.',
+      en: 'Complete your first rhythmic dance class with Camila Ritmo at the Gym.',
+    },
+  },
+  {
+    id: 'iron_arm_champion',
+    gamerscore: 100,
+    titles: {
+      'pt-BR': 'Braço de Ferro de Cinzaverde',
+      en: 'Iron Arm of Cinzaverde',
+    },
+    descriptions: {
+      'pt-BR': 'Atinja o nível máximo de Força e vença Mestre Bruto Valente na Queda de Braço.',
+      en: 'Reach maximum Strength and defeat Master Bruto Valente in Arm-Wrestling.',
     },
   },
 ];

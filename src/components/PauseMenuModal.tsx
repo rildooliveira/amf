@@ -151,6 +151,22 @@ function getAchievementProgressInfo(
         label: language === 'pt-BR' ? `Ato ${snapshot.storyAct}/3` : `Act ${snapshot.storyAct}/3`,
       };
     }
+    case 'rhythm_star': {
+      const done = snapshot.unlockedAchievementIds.includes('rhythm_star') ? 1 : 0;
+      return {
+        current: done,
+        target: 1,
+        label: `${done}/1`,
+      };
+    }
+    case 'iron_arm_champion': {
+      const str = Math.min(20, snapshot.characterStats.attributes.strength);
+      return {
+        current: str,
+        target: 20,
+        label: language === 'pt-BR' ? `Força ${str}/20` : `Strength ${str}/20`,
+      };
+    }
   }
 }
 

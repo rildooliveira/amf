@@ -81,6 +81,9 @@ export type ActiveMinigameId =
   | 'arcade_memory'
   | 'arcade_claw'
   | 'arcade_prizes'
+  | 'gym_dance'
+  | 'gym_arm_wrestle'
+  | 'flag_quiz'
   | null;
 export type OutdoorMapId =
   | 'farm'
@@ -286,7 +289,10 @@ export type NpcMenuOptionId =
   | 'church_charity'
   | 'church_study'
   | 'maria_task'
-  | 'maria_hint';
+  | 'maria_hint'
+  | 'dance_class'
+  | 'arm_wrestle'
+  | 'flag_quiz';
 
 export interface NotificationToast {
   id: number;

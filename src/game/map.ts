@@ -247,7 +247,8 @@ export type PropKind =
   | 'urban-mailbox'
   | 'urban-pergola'
   | 'urban-crates'
-  | 'urban-fountain'
+  | 'dance-mat'
+  | 'arm-wrestle-table'
   | 'heitor'
   | 'construction-site'
   | 'workshop-away-sign';
@@ -475,10 +476,11 @@ export interface NpcEntity {
   lastCheckX?: number;
   lastCheckY?: number;
   bypassTarget?: { x: number; y: number } | null;
-  routineState?: 'idle' | 'walkingToDoor' | 'inside';
+  routineState?: 'idle' | 'walkingToDoor' | 'walking_home' | 'inside';
   doorPath?: Array<{ x: number; y: number }>;
   doorPathIndex?: number;
   targetInteriorMapId?: InteriorMapId;
+  walkHomeSpeedScale?: number;
   propRef?: WorldProp;
   colliderRef?: Rect;
   /** True when Engineer Marcos is actively hammering/working next to an active construction site */
@@ -676,7 +678,7 @@ export interface WorldAnimalEntity {
 
 export interface HostileCreatureEntity {
   id: string;
-  kind: 'espectro' | 'jacare';
+  kind: 'espectro' | 'jacare' | 'graveyard_spirit';
   sheetAssetKey: AssetKey;
   names: Record<Language, string>;
   x: number;
@@ -708,6 +710,8 @@ export interface HostileCreatureEntity {
   attackCooldown: number;
   size: number;
   defeated: boolean;
+  fadeAlpha?: number;
+  fadingOut?: boolean;
 }
 
 const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
@@ -760,6 +764,9 @@ export interface TownCitizenEntity {
   lastCheckX?: number;
   lastCheckY?: number;
   bypassTarget?: { x: number; y: number } | null;
+  walkingHome?: boolean;
+  sheltered?: boolean;
+  homeDoorTarget?: { x: number; y: number } | null;
 }
 
 const EXPANDED_OUTDOOR_MAPS = new Set<MapId>(['farm', 'square', 'church', 'woods', 'beach', 'swamp']);
@@ -822,8 +829,11 @@ export class GameMap {
   public noticeBoardZone: ZonePoint | null = null;
   public chapelLecternZone: ZonePoint | null = null;
   public gymDoorZone: ZonePoint | null = null;
+  public danceMatZone: ZonePoint | null = null;
+  public armWrestleZone: ZonePoint | null = null;
   public exitMatZone: Rect | null = null;
   public ghostShipWaterSpot: { x: number; y: number } | null = null;
+  private graveyardSpiritsSpawnedTonight = false;
 
   // Stage 11B-3 & HD Expansion interactive zones
   public salonMirrorZone: ZonePoint | null = null;
@@ -2388,20 +2398,7 @@ export class GameMap {
     this.fillRectTiles(7, 29, 6, 1, TileType.Sidewalk); // Casa Fernandes sidewalk
     this.fillRectTiles(20, 29, 6, 1, TileType.Sidewalk); // Casa Vasconcelos sidewalk
 
-    // 1) Central Plaza Fountain & Garden Bed (fonte_canteiro_central.png) cleanly south of main East Avenue (rows 10..11)
-    const fntX = 26 * T + 8;
-    const fntY = 12 * T + 4;
-    this.props.push({
-      id: 'sq-urban-fountain',
-      kind: 'urban-fountain',
-      x: fntX,
-      y: fntY,
-      w: 84,
-      h: 78,
-      sortY: fntY + 68,
-    });
-    // Exact stone-basin base collider strictly matching visible rim
-    this.colliders.push({ x: fntX + 18, y: fntY + 42, w: 48, h: 22 });
+    // Central plaza open cobblestone corridor (fountain completely removed for free walking)
 
     // 2) Retaining Wall with Stone Stairs (muro_arrimo_escada.png) on northeast terrace (clear of Town Hall rear alley & Clock Tower)
     for (const [idx, rw] of [
@@ -3867,6 +3864,33 @@ export class GameMap {
 
     // Functional Gym Counter / Reception Shop (south-center-left, clear of south exit door)
     this.shopZones.push({ shopId: 'gym', x: 320, y: 242, radius: 54 });
+
+    // Camila Ritmo's Rhythm Dance Mat (east floor — flat, fully walkable interactive mat)
+    this.props.push({
+      id: 'prop-gym-dance-mat',
+      kind: 'dance-mat',
+      x: 458,
+      y: 232,
+      w: 72,
+      h: 48,
+      sortY: 120, // flat floor mat drawn beneath characters
+    });
+    this.danceMatZone = { x: 494, y: 256, radius: 54 };
+
+    // Mestre Bruto's Arm-Wrestling Table (south-west floor near Bruto)
+    const armTableCol: Rect = { x: 112, y: 244, w: 46, h: 24 };
+    this.colliders.push(armTableCol);
+    this.props.push({
+      id: 'prop-gym-arm-wrestle-table',
+      kind: 'arm-wrestle-table',
+      x: 106,
+      y: 226,
+      w: 58,
+      h: 44,
+      sortY: 266,
+      colliderRef: armTableCol,
+    });
+    this.armWrestleZone = { x: 135, y: 256, radius: 56 };
 
     this.lights.push(
       { x: 250, y: 78, radius: 96, color: 'lamp', intensity: 0.28, flickerSpeed: 1.8, phase: 0.2 },
@@ -9115,6 +9139,115 @@ export class GameMap {
     };
   }
 
+  public resetGraveyardNightSpawns(): void {
+    this.graveyardSpiritsSpawnedTonight = false;
+  }
+
+  /**
+   * Spawns nighttime Graveyard Spirits (19:00 until dawn 06:00) using the 4x1
+   * `enemyEspiritoCemiterioSheet` spritesheet, and smoothly fades them out at dawn.
+   */
+  public syncGraveyardSpirits(minutes: number, dt: number): void {
+    if (this.id !== 'graveyard') return;
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
+    const isNight = minutes >= 19 * 60 || minutes < 6 * 60;
+    const T = this.tileSize;
+
+    if (isNight) {
+      // Cancel fade-out if night returned
+      for (const h of this.hostiles) {
+        if (h.kind === 'graveyard_spirit' && !h.defeated) {
+          h.fadingOut = false;
+          h.fadeAlpha = Math.min(1, (h.fadeAlpha ?? 0.2) + safeDt * 1.1);
+        }
+      }
+
+      if (!this.graveyardSpiritsSpawnedTonight) {
+        this.graveyardSpiritsSpawnedTonight = true;
+        // Clear any old defeated spirits before spawning tonight's restless wave
+        this.hostiles = this.hostiles.filter((h) => h.kind !== 'graveyard_spirit');
+        const spawnSpots: Array<{
+          id: string;
+          col: number;
+          row: number;
+          minCol: number;
+          maxCol: number;
+          minRow: number;
+          maxRow: number;
+        }> = [
+          { id: 'graveyard-spirit-nw', col: 7.5, row: 9.0, minCol: 4.5, maxCol: 12, minRow: 6, maxRow: 12.5 },
+          { id: 'graveyard-spirit-ne', col: 21.5, row: 8.5, minCol: 17, maxCol: 25.5, minRow: 6, maxRow: 12.5 },
+          { id: 'graveyard-spirit-sw', col: 8.5, row: 15.0, minCol: 4.5, maxCol: 13.5, minRow: 12, maxRow: 16.2 },
+          { id: 'graveyard-spirit-se', col: 21.0, row: 15.0, minCol: 16.5, maxCol: 25.5, minRow: 12, maxRow: 16.2 },
+        ];
+        for (const s of spawnSpots) {
+          const sx = s.col * T;
+          const sy = s.row * T;
+          this.hostiles.push({
+            id: s.id,
+            kind: 'graveyard_spirit',
+            sheetAssetKey: 'enemyEspiritoCemiterioSheet',
+            names: {
+              'pt-BR': 'Espírito do Cemitério',
+              en: 'Graveyard Spirit',
+            },
+            x: sx,
+            y: sy,
+            homeX: sx,
+            homeY: sy,
+            vx: 0,
+            vy: 0,
+            bounds: {
+              minX: s.minCol * T,
+              maxX: s.maxCol * T,
+              minY: s.minRow * T,
+              maxY: s.maxRow * T,
+            },
+            targetX: sx + 28,
+            targetY: sy - 16,
+            waitTimer: 0.4 + Math.random() * 0.9,
+            hp: 48,
+            maxHp: 48,
+            damage: 14,
+            speed: 38,
+            chaseSpeed: 64,
+            aggroRadius: 175,
+            attackRadius: 28,
+            dir: Math.random() < 0.5 ? 'left' : 'right',
+            isMoving: true,
+            animFrame: 0,
+            animTimer: 0,
+            animTime: Math.random() * 5,
+            alertTimer: 0,
+            hitFlashTimer: 0,
+            invulnTimer: 0,
+            telegraphTimer: 0,
+            attackCooldown: 0.4,
+            size: 42,
+            defeated: false,
+            fadeAlpha: 0.05,
+            fadingOut: false,
+          });
+        }
+      }
+    } else {
+      // Dawn / Daytime: smoothly fade out all lingering spirits and reset flag for next night
+      this.graveyardSpiritsSpawnedTonight = false;
+      for (const h of this.hostiles) {
+        if (h.kind === 'graveyard_spirit' && !h.defeated) {
+          h.fadingOut = true;
+          h.telegraphTimer = 0;
+          h.alertTimer = 0;
+          h.fadeAlpha = Math.max(0, (h.fadeAlpha ?? 1) - safeDt * 0.75);
+          if (h.fadeAlpha <= 0.01) {
+            h.defeated = true;
+          }
+        }
+      }
+      this.hostiles = this.hostiles.filter((h) => !(h.kind === 'graveyard_spirit' && h.defeated));
+    }
+  }
+
   public updateHostiles(
     dt: number,
     playerX: number,
@@ -9142,18 +9275,24 @@ export class GameMap {
       if (h.hitFlashTimer > 0) h.hitFlashTimer = Math.max(0, h.hitFlashTimer - safeDt);
       if (h.invulnTimer > 0) h.invulnTimer = Math.max(0, h.invulnTimer - safeDt);
       if (h.attackCooldown > 0) h.attackCooldown = Math.max(0, h.attackCooldown - safeDt);
-      if (frozen) {
+      if (frozen || h.fadingOut) {
         h.isMoving = false;
         h.telegraphTimer = 0;
         continue;
       }
 
+      const isFloating = h.kind === 'espectro' || h.kind === 'graveyard_spirit';
+
       // Apply knockback velocity decay
       if (Math.hypot(h.vx, h.vy) > 4) {
         const kx = h.x + h.vx * safeDt;
         const ky = h.y + h.vy * safeDt;
-        if (!this.collidesWithWorld(kx, h.y, 10, 12)) h.x = kx;
-        if (!this.collidesWithWorld(h.x, ky, 10, 12)) h.y = ky;
+        if (isFloating || !this.collidesWithWorld(kx, h.y, 10, 12)) {
+          h.x = Math.max(3.5 * this.tileSize, Math.min(this.width - 3.5 * this.tileSize, kx));
+        }
+        if (isFloating || !this.collidesWithWorld(h.x, ky, 10, 12)) {
+          h.y = Math.max(3.5 * this.tileSize, Math.min(this.height - 3.0 * this.tileSize, ky));
+        }
         h.vx *= Math.pow(0.06, safeDt);
         h.vy *= Math.pow(0.06, safeDt);
       }
@@ -9193,12 +9332,12 @@ export class GameMap {
           const step = h.chaseSpeed * safeDt;
           const nx = h.x + (toPlayerX / distPlayer) * step;
           const ny = h.y + (toPlayerY / distPlayer) * step;
-          // Specters float cleanly; alligators respect world colliders
-          if (h.kind === 'espectro' || !this.collidesWithWorld(nx, h.y, 10, 12)) {
-            h.x = Math.max(4.5 * this.tileSize, Math.min(this.width - 4.5 * this.tileSize, nx));
+          // Specters & Graveyard Spirits float cleanly over obstacles; alligators respect world colliders
+          if (isFloating || !this.collidesWithWorld(nx, h.y, 10, 12)) {
+            h.x = Math.max(3.5 * this.tileSize, Math.min(this.width - 3.5 * this.tileSize, nx));
           }
-          if (h.kind === 'espectro' || !this.collidesWithWorld(h.x, ny, 10, 12)) {
-            h.y = Math.max(4.5 * this.tileSize, Math.min(this.height - 3.5 * this.tileSize, ny));
+          if (isFloating || !this.collidesWithWorld(h.x, ny, 10, 12)) {
+            h.y = Math.max(3.5 * this.tileSize, Math.min(this.height - 3.0 * this.tileSize, ny));
           }
           h.isMoving = true;
           if (Math.abs(toPlayerX) >= Math.abs(toPlayerY)) {
@@ -9228,11 +9367,11 @@ export class GameMap {
             const nx = h.x + (dx / dist) * step;
             const ny = h.y + (dy / dist) * step;
             let moved = false;
-            if (h.kind === 'espectro' || !this.collidesWithWorld(nx, h.y, 10, 12)) {
+            if (isFloating || !this.collidesWithWorld(nx, h.y, 10, 12)) {
               h.x = nx;
               moved = true;
             }
-            if (h.kind === 'espectro' || !this.collidesWithWorld(h.x, ny, 10, 12)) {
+            if (isFloating || !this.collidesWithWorld(h.x, ny, 10, 12)) {
               h.y = ny;
               moved = true;
             }
@@ -9248,7 +9387,7 @@ export class GameMap {
         }
       }
 
-      if (h.isMoving || h.kind === 'espectro') {
+      if (h.isMoving || isFloating) {
         h.animTimer += safeDt;
         const fps = h.alertTimer > 0.2 ? 8.5 : 6.0;
         if (h.animTimer >= 1 / fps) {
@@ -9275,7 +9414,7 @@ export class GameMap {
     const hits: Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number }> = [];
 
     for (const h of this.hostiles) {
-      if (h.defeated || h.invulnTimer > 0) continue;
+      if (h.defeated || h.fadingOut || h.invulnTimer > 0) continue;
       const dx = h.x - px;
       const dy = h.y - py;
       const dist = Math.hypot(dx, dy);
@@ -10053,9 +10192,154 @@ export class GameMap {
     }
   }
 
-  public updateCitizens(dt: number, playerX: number, playerY: number, frozen = false): void {
-    const safeDt = Math.min(Math.max(dt, 0), 0.05);
+  private findNearestShelterPoint(x: number, y: number): { x: number; y: number } {
+    let best: { x: number; y: number } | null = null;
+    let bestDist = Infinity;
+    for (const door of this.doors) {
+      const d = Math.hypot(door.x - x, door.y - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { x: door.x, y: door.y };
+      }
+    }
+    if (best) return best;
+    const exits = [this.westExitZone, this.eastExitZone, this.northExitZone, this.southExitZone].filter(
+      Boolean
+    ) as Rect[];
+    for (const ex of exits) {
+      const cx = ex.x + ex.w * 0.5;
+      const cy = ex.y + ex.h * 0.5;
+      const d = Math.hypot(cx - x, cy - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { x: cx, y: cy };
+      }
+    }
+    return best ?? { x: this.width * 0.5, y: this.height * 0.5 };
+  }
+
+  public syncCitizensNightWalkHome(
+    minutes: number,
+    weather: WeatherId,
+    instantSnap = false
+  ): void {
+    if (isInteriorMap(this.id) || this.citizens.length === 0) return;
+    const shouldShelter = minutes >= 20 * 60 || weather === 'rain' || weather === 'storm';
+
     for (const c of this.citizens) {
+      if (shouldShelter) {
+        if (instantSnap) {
+          c.sheltered = true;
+          c.walkingHome = false;
+          c.isMoving = false;
+        } else if (!c.sheltered && !c.walkingHome) {
+          c.walkingHome = true;
+          c.patrolWaitTimer = 0;
+          c.bypassTarget = null;
+          c.homeDoorTarget = this.findNearestShelterPoint(c.x, c.y);
+        }
+      } else {
+        if (c.sheltered || c.walkingHome) {
+          c.sheltered = false;
+          c.walkingHome = false;
+          c.homeDoorTarget = null;
+          if (c.patrolWaypoints.length > 0) {
+            c.x = c.patrolWaypoints[0].x;
+            c.y = c.patrolWaypoints[0].y;
+            c.patrolIndex = 0;
+          }
+        }
+      }
+    }
+  }
+
+  public updateCitizens(
+    dt: number,
+    playerX: number,
+    playerY: number,
+    frozen = false,
+    weather: WeatherId = 'sunny',
+    minutes = 600
+  ): void {
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
+    const briskMultiplier =
+      weather === 'rain' || weather === 'storm' || minutes >= 20 * 60 + 30 ? 1.28 : 1.1;
+
+    for (const c of this.citizens) {
+      if (c.sheltered) continue;
+
+      // Visible walk-home routine when curfew/rain hits
+      if (c.walkingHome && c.homeDoorTarget) {
+        if (frozen) {
+          c.isMoving = false;
+          c.animFrame = 0;
+          continue;
+        }
+        const target = c.bypassTarget ?? c.homeDoorTarget;
+        const dx = target.x - c.x;
+        const dy = target.y - c.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 12) {
+          if (c.bypassTarget) {
+            c.bypassTarget = null;
+          } else {
+            c.sheltered = true;
+            c.walkingHome = false;
+            c.isMoving = false;
+            c.animFrame = 0;
+          }
+          continue;
+        }
+        const prevX = c.x;
+        const prevY = c.y;
+        const step = Math.min(dist, Math.max(46, c.patrolSpeed * briskMultiplier) * safeDt);
+        const nextX = c.x + (dx / dist) * step;
+        const nextY = c.y + (dy / dist) * step;
+        let moved = false;
+        if (!this.collidesWithWorld(nextX, c.y, 8, 10)) {
+          c.x = nextX;
+          moved = true;
+        }
+        if (!this.collidesWithWorld(c.x, nextY, 8, 10)) {
+          c.y = nextY;
+          moved = true;
+        }
+        const movedDist = Math.hypot(c.x - (c.lastCheckX ?? prevX), c.y - (c.lastCheckY ?? prevY));
+        if (!moved || movedDist < 2) {
+          c.stuckTimer = (c.stuckTimer ?? 0) + safeDt;
+        } else {
+          c.stuckTimer = 0;
+          c.lastCheckX = c.x;
+          c.lastCheckY = c.y;
+        }
+        if (!moved || (c.stuckTimer ?? 0) > 0.55) {
+          c.stuckTimer = 0;
+          const perpX = -(dy / (dist || 1)) * 42;
+          const perpY = (dx / (dist || 1)) * 42;
+          const candA = { x: c.x + perpX, y: c.y + perpY };
+          const candB = { x: c.x - perpX, y: c.y - perpY };
+          if (!c.bypassTarget && !this.collidesWithWorld(candA.x, candA.y, 8, 10)) {
+            c.bypassTarget = candA;
+          } else if (!c.bypassTarget && !this.collidesWithWorld(candB.x, candB.y, 8, 10)) {
+            c.bypassTarget = candB;
+          } else {
+            // Gently slide toward shelter door without getting trapped forever
+            c.bypassTarget = null;
+            c.x = nextX;
+            c.y = nextY;
+          }
+        }
+        c.isMoving = true;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          c.dir = dx < 0 ? 'left' : 'right';
+        } else {
+          c.dir = dy < 0 ? 'up' : 'down';
+        }
+        c.animTimer += safeDt * 7.2;
+        c.animFrame = Math.floor(c.animTimer) % 4;
+        continue;
+      }
+
       const distPlayer = Math.hypot(playerX - c.x, playerY - c.y);
       if (distPlayer <= 66) {
         this.faceCitizenToward(c, playerX, playerY);
@@ -10154,13 +10438,13 @@ export class GameMap {
     minutes = 600,
     weather: WeatherId = 'sunny'
   ): TownCitizenEntity | null {
-    // Smart Routine: regular strolling villagers shelter indoors at night (20:00+) or during rain/storm
-    if (!isInteriorMap(this.id) && (minutes >= 20 * 60 || weather === 'rain' || weather === 'storm')) {
-      return null;
-    }
+    const curfewOrRain =
+      !isInteriorMap(this.id) && (minutes >= 20 * 60 || weather === 'rain' || weather === 'storm');
     let best: TownCitizenEntity | null = null;
     let bestDist = Infinity;
     for (const c of this.citizens) {
+      if (c.sheltered) continue;
+      if (curfewOrRain && !c.walkingHome) continue;
       const dist = Math.hypot(px - c.x, py - c.y);
       if (dist <= c.interactRadius && dist < bestDist) {
         best = c;
@@ -10725,6 +11009,131 @@ export class GameMap {
    * and attentive look-at-player behavior. Gideon stays at his farm post and turns toward
    * the protagonist when approached.
    */
+  private static readonly NPC_HOME_INTERIOR: Partial<Record<NpcId, InteriorMapId>> = {
+    matheus_henrique: 'interior_casa_fernandes',
+    rildo_fernandes: 'interior_casa_fernandes',
+    samuel_fernandes: 'interior_casa_fernandes',
+    heitor: 'interior_casa_fernandes',
+    joselia: 'interior_casa_fernandes',
+    vitor_vasconcelos: 'interior_casa_vasconcelos',
+    monica_vasconcelos: 'interior_casa_vasconcelos',
+    isabela_vasconcelos: 'interior_casa_vasconcelos',
+    pedrinho_vasconcelos: 'interior_casa_vasconcelos',
+    otavio_alencar: 'interior_casa_alencar',
+    cecilia_alencar: 'interior_casa_alencar',
+    marina_alencar: 'interior_casa_alencar',
+    pastor_jonas: 'interior_casa_nogueira',
+    ester_nogueira: 'interior_casa_nogueira',
+    gabriel_nogueira: 'interior_casa_nogueira',
+    tereza_ferraz: 'interior_casa_ferraz',
+    caua_ferraz: 'interior_casa_ferraz',
+    bia_ferraz: 'interior_casa_ferraz',
+    raimundo_moreira: 'interior_casa_moreira',
+    lucia_moreira: 'interior_casa_moreira',
+    taina_moreira: 'interior_casa_moreira',
+    clara: 'interior_bakery',
+    helena: 'interior_helena',
+    bartolomeu: 'interior_general',
+    silas: 'interior_tailor',
+    rafael: 'interior_furniture',
+    beatriz: 'interior_tavern',
+    sofia: 'interior_salon',
+    arthur: 'interior_museum',
+    samira: 'interior_arcade',
+    henrique: 'interior_clinic',
+    bento: 'interior_townhall',
+    marcos: 'interior_engineer',
+    bruto: 'interior_gym',
+    camila: 'interior_gym',
+    tenorio: 'interior_church',
+    maria_helena: 'interior_church',
+    livia: 'interior_church',
+  };
+
+  private buildSafeWalkHomePath(npc: NpcEntity, doorX: number, doorY: number): Array<{ x: number; y: number }> {
+    const T = this.tileSize;
+    if (this.id === 'square') {
+      // Route via safe Town Square main avenues (row 10.5 East-West, col 18.5 North-South, row 23.5 South)
+      const mainRoadY = Math.abs(doorY - 23.5 * T) < Math.abs(doorY - 10.5 * T) ? 23.5 * T : 10.5 * T;
+      const pts: Array<{ x: number; y: number }> = [];
+      if (Math.hypot(npc.x - doorX, npc.y - doorY) > 140) {
+        pts.push({ x: npc.x, y: mainRoadY });
+        pts.push({ x: doorX, y: mainRoadY });
+      }
+      pts.push({ x: doorX, y: doorY });
+      return pts;
+    }
+    return [{ x: doorX, y: doorY }];
+  }
+
+  /**
+   * Transitions outdoor NPCs smoothly into a visible walk-home state when night curfew or rain hits,
+   * rather than vanishing instantly. If `instantSnap` is true (e.g. entering map already late at night),
+   * marks them directly as `'inside'`.
+   */
+  public syncOutdoorNpcsWalkHome(
+    minutes: number,
+    weekdayIndex: number,
+    weather: WeatherId,
+    instantSnap = false
+  ): void {
+    if (isInteriorMap(this.id) || this.npcs.length === 0) return;
+    const isBrisk = weather === 'rain' || weather === 'storm' || minutes >= 20 * 60 + 30;
+
+    for (const npc of this.npcs) {
+      if (npc.mapId !== this.id) continue;
+      if (npc.routineState === 'walkingToDoor') continue; // Existing special cutscene/routine
+
+      const shouldBeOutdoors = GameMap.isNpcVisibleOutdoors(
+        npc.npcId,
+        minutes,
+        weekdayIndex,
+        weather
+      );
+
+      if (!shouldBeOutdoors) {
+        if (instantSnap) {
+          npc.routineState = 'inside';
+          npc.isMoving = false;
+          npc.animFrame = 0;
+        } else if (npc.routineState !== 'inside' && npc.routineState !== 'walking_home') {
+          const homeInterior = GameMap.NPC_HOME_INTERIOR[npc.npcId];
+          const matchedDoor = homeInterior
+            ? this.doors.find((d) => d.targetMap === homeInterior)
+            : undefined;
+          const dest = matchedDoor
+            ? { x: matchedDoor.x, y: matchedDoor.y }
+            : this.findNearestShelterPoint(npc.x, npc.y);
+
+          npc.routineState = 'walking_home';
+          npc.doorPath = this.buildSafeWalkHomePath(npc, dest.x, dest.y);
+          npc.doorPathIndex = 0;
+          npc.targetInteriorMapId = matchedDoor?.targetMap ?? homeInterior;
+          npc.patrolWaitTimer = 0;
+          npc.bypassTarget = null;
+          npc.walkHomeSpeedScale = isBrisk ? 1.25 : 1.08;
+        } else if (npc.routineState === 'walking_home') {
+          npc.walkHomeSpeedScale = isBrisk ? 1.25 : 1.08;
+        }
+      } else if (npc.routineState === 'inside' || npc.routineState === 'walking_home') {
+        // Morning / clear weather restored: bring villager back outdoors at home patrol point
+        npc.routineState = 'idle';
+        npc.doorPath = undefined;
+        npc.doorPathIndex = 0;
+        npc.bypassTarget = null;
+        npc.x = npc.homeX;
+        npc.y = npc.homeY;
+        npc.isMoving = false;
+        npc.animFrame = 0;
+        if (npc.propRef) {
+          npc.propRef.x = npc.x - 18;
+          npc.propRef.y = npc.y - 46;
+          npc.propRef.sortY = npc.y;
+        }
+      }
+    }
+  }
+
   public updateNpcs(
     dt: number,
     playerX: number,
@@ -10739,51 +11148,114 @@ export class GameMap {
     for (const npc of this.npcs) {
       // Strict same-environment rule: never update or orient an NPC belonging to another map
       if (npc.mapId !== currentMap) continue;
+      if (npc.routineState === 'inside') continue;
 
-      // Real walking-to-door routine: NPC visibly walks with 4x4 spritesheet straight to their door and enters!
-      if (npc.routineState === 'walkingToDoor' && npc.doorPath && npc.doorPath.length > 0) {
+      // Real walking-to-door / walking_home routine: NPC visibly walks with 4x4 spritesheet straight to their door and enters!
+      if (
+        (npc.routineState === 'walkingToDoor' || npc.routineState === 'walking_home') &&
+        npc.doorPath &&
+        npc.doorPath.length > 0
+      ) {
         if (frozen) {
           npc.isMoving = false;
           npc.animFrame = 0;
           npc.animTimer = 0;
           continue;
         }
+        const isNightHomeWalk = npc.routineState === 'walking_home';
         const wpIdx = npc.doorPathIndex ?? 0;
-        const target = npc.doorPath[Math.min(wpIdx, npc.doorPath.length - 1)];
+        const rawTarget = npc.doorPath[Math.min(wpIdx, npc.doorPath.length - 1)];
+        const target = npc.bypassTarget ?? rawTarget;
         const dx = target.x - npc.x;
         const dy = target.y - npc.y;
         const dist = Math.hypot(dx, dy);
 
-        if (dist <= 5) {
+        if (dist <= (isNightHomeWalk ? 10 : 5)) {
+          if (npc.bypassTarget) {
+            npc.bypassTarget = null;
+            continue;
+          }
           if (wpIdx + 1 < npc.doorPath.length) {
             npc.doorPathIndex = wpIdx + 1;
-          } else if (npc.targetInteriorMapId) {
+          } else {
             npc.routineState = 'inside';
-            npc.mapId = npc.targetInteriorMapId;
             npc.isMoving = false;
             npc.animFrame = 0;
-            enteredNow.push({
-              entityId: npc.id,
-              npcId: npc.npcId,
-              targetInterior: npc.targetInteriorMapId,
-            });
+            npc.doorPath = undefined;
+            if (!isNightHomeWalk && npc.targetInteriorMapId) {
+              npc.mapId = npc.targetInteriorMapId;
+              enteredNow.push({
+                entityId: npc.id,
+                npcId: npc.npcId,
+                targetInterior: npc.targetInteriorMapId,
+              });
+            }
           }
           continue;
         }
 
-        const speed = npc.patrolSpeed || 58;
-        const step = Math.min(dist, speed * dt);
-        npc.x += (dx / dist) * step;
-        npc.y += (dy / dist) * step;
-        npc.isMoving = true;
+        const baseSpeed = isNightHomeWalk
+          ? Math.max(52, npc.patrolSpeed || 48) * (npc.walkHomeSpeedScale ?? 1.15)
+          : npc.patrolSpeed || 58;
+        const step = Math.min(dist, baseSpeed * dt);
+        const nextX = npc.x + (dx / dist) * step;
+        const nextY = npc.y + (dy / dist) * step;
 
+        if (isNightHomeWalk) {
+          const prevX = npc.x;
+          const prevY = npc.y;
+          let moved = false;
+          if (!this.collidesWithWorld(nextX, npc.y, 8, 10, npc.colliderRef)) {
+            npc.x = nextX;
+            moved = true;
+          }
+          if (!this.collidesWithWorld(npc.x, nextY, 8, 10, npc.colliderRef)) {
+            npc.y = nextY;
+            moved = true;
+          }
+          const movedDist = Math.hypot(
+            npc.x - (npc.lastCheckX ?? prevX),
+            npc.y - (npc.lastCheckY ?? prevY)
+          );
+          if (!moved || movedDist < 1.8) {
+            npc.stuckTimer = (npc.stuckTimer ?? 0) + dt;
+          } else {
+            npc.stuckTimer = 0;
+            npc.lastCheckX = npc.x;
+            npc.lastCheckY = npc.y;
+          }
+          if (!moved || (npc.stuckTimer ?? 0) > 0.55) {
+            npc.stuckTimer = 0;
+            const perpX = -(dy / (dist || 1)) * 40;
+            const perpY = (dx / (dist || 1)) * 40;
+            const candA = { x: npc.x + perpX, y: npc.y + perpY };
+            const candB = { x: npc.x - perpX, y: npc.y - perpY };
+            if (!npc.bypassTarget && !this.collidesWithWorld(candA.x, candA.y, 8, 10, npc.colliderRef)) {
+              npc.bypassTarget = candA;
+            } else if (
+              !npc.bypassTarget &&
+              !this.collidesWithWorld(candB.x, candB.y, 8, 10, npc.colliderRef)
+            ) {
+              npc.bypassTarget = candB;
+            } else {
+              npc.bypassTarget = null;
+              npc.x = nextX;
+              npc.y = nextY;
+            }
+          }
+        } else {
+          npc.x = nextX;
+          npc.y = nextY;
+        }
+
+        npc.isMoving = true;
         if (Math.abs(dx) >= Math.abs(dy)) {
           npc.dir = dx < 0 ? 'left' : 'right';
         } else {
           npc.dir = dy < 0 ? 'up' : 'down';
         }
         npc.facingLeft = npc.dir === 'left';
-        npc.animTimer += dt * 7.0;
+        npc.animTimer += dt * (isNightHomeWalk ? 7.6 : 7.0);
         npc.animFrame = Math.floor(npc.animTimer) % 4;
         npc.walkTimer = npc.animTimer;
 
@@ -11258,9 +11730,13 @@ export class GameMap {
     for (const npc of this.npcs) {
       // Strict same-environment rule: an indoor NPC can NEVER interact with an outdoor player (and vice versa)
       if (npc.mapId !== currentMap) continue;
-      if (npc.routineState === 'walkingToDoor') continue;
-      // Smart Outdoor Routine: shelter in rain/storm/night + shopkeepers work inside during open hours
-      if (!isIndoor && !GameMap.isNpcVisibleOutdoors(npc.npcId, minutes, weekdayIndex, weather)) {
+      if (npc.routineState === 'walkingToDoor' || npc.routineState === 'inside') continue;
+      // Keep walking_home NPCs visible & non-blocking, allow daytime interaction
+      if (
+        !isIndoor &&
+        npc.routineState !== 'walking_home' &&
+        !GameMap.isNpcVisibleOutdoors(npc.npcId, minutes, weekdayIndex, weather)
+      ) {
         continue;
       }
       const dist = Math.hypot(px - npc.x, py - npc.y);
@@ -11291,6 +11767,8 @@ export class GameMap {
       if (
         npc.mapId !== this.id ||
         npc.routineState === 'walkingToDoor' ||
+        npc.routineState === 'walking_home' ||
+        npc.routineState === 'inside' ||
         !GameMap.isNpcVisibleOutdoors(npc.npcId, minutes, weekdayIndex, weather)
       ) {
         if (!hiddenRefs) hiddenRefs = new Set<Rect>();

@@ -87,6 +87,7 @@ export const SKILL_ORDER: readonly SkillId[] = [
   'combat',
 ];
 
+export const MAX_STRENGTH = 20;
 export const STRENGTH_CARRY_BASE_KG = 40;
 export const STRENGTH_CARRY_PER_LEVEL_KG = 5;
 export const LIFTING_BELT_BONUS_KG = 8;
