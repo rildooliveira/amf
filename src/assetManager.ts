@@ -189,8 +189,139 @@ export const ASSET_MANIFEST = {
   marcosNeutral: {
     path: '/assets/portraits/marcos_neutral.png',
     category: 'portraits',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // Lote 4 (256x256 RGBA pixel-art)
+  arthurNeutral: {
+    path: '/assets/portraits/arthur_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  shadowMerchantNeutral: {
+    path: '/assets/portraits/shadow_merchant_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  valdirNeutral: {
+    path: '/assets/portraits/valdir_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  heitorNeutral: {
+    path: '/assets/portraits/heitor_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // Lote 5 (256x256 RGBA pixel-art)
+  otavioAlencarNeutral: {
+    path: '/assets/portraits/otavio_alencar_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ceciliaAlencarNeutral: {
+    path: '/assets/portraits/cecilia_alencar_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  marinaAlencarNeutral: {
+    path: '/assets/portraits/marina_alencar_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  pastorJonasNeutral: {
+    path: '/assets/portraits/pastor_jonas_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // Lote 6 (256x256 RGBA pixel-art)
+  esterNogueiraNeutral: {
+    path: '/assets/portraits/ester_nogueira_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  gabrielNogueiraNeutral: {
+    path: '/assets/portraits/gabriel_nogueira_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  vitorVasconcelosNeutral: {
+    path: '/assets/portraits/vitor_vasconcelos_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  monicaVasconcelosNeutral: {
+    path: '/assets/portraits/monica_vasconcelos_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // Lote 7 (256x256 RGBA pixel-art)
+  isabelaVasconcelosNeutral: {
+    path: '/assets/portraits/isabela_vasconcelos_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  pedrinhoVasconcelosNeutral: {
+    path: '/assets/portraits/pedrinho_vasconcelos_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  terezaFerrazNeutral: {
+    path: '/assets/portraits/tereza_ferraz_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  cauaFerrazNeutral: {
+    path: '/assets/portraits/caua_ferraz_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // Lote 8 (256x256 RGBA pixel-art)
+  biaFerrazNeutral: {
+    path: '/assets/portraits/bia_ferraz_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  raimundoMoreiraNeutral: {
+    path: '/assets/portraits/raimundo_moreira_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  luciaMoreiraNeutral: {
+    path: '/assets/portraits/lucia_moreira_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  tainaMoreiraNeutral: {
+    path: '/assets/portraits/taina_moreira_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  rildoFernandesNeutral: {
+    path: '/assets/portraits/rildo_fernandes_neutral.png',
+    category: 'portraits',
+    frameWidth: 256,
+    frameHeight: 256,
   },
 
   // ===== 16 NPC Sprites + 3 Protagonist Sprites (64x64) =====

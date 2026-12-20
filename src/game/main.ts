@@ -120,6 +120,7 @@ import {
   DialogueCallbacks,
   DialogueManager,
   getPortraitAssetKey,
+  NPC_PORTRAIT_ASSET_KEYS,
   HeartEventTier,
   RomanceNpcId,
   STORY_ACT_META,
@@ -184,7 +185,6 @@ import {
   UnlockedExpansions,
   UPGRADABLE_TOOL_SET,
 } from '../equipment';
-import { getTintedCitizenSheet } from '../playerCustomizer';
 import {
   evaluateGiftPreference,
   FAMILY_HOUSES_METADATA,
@@ -550,29 +550,27 @@ export class GameEngine {
     matheus_henrique: 0,
     heitor: 0,
   };
-  private static readonly FAMILY_RESIDENT_PORTRAIT_SPECS: Partial<
-    Record<NpcId, { sheet: AssetKey; tintHex?: string }>
-  > = {
-    otavio_alencar: { sheet: 'bentoSheet', tintHex: '#6E543E' },
-    cecilia_alencar: { sheet: 'mariaHelenaSheet', tintHex: '#A65E72' },
-    marina_alencar: { sheet: 'citizenMarinaSheet' },
-    pastor_jonas: { sheet: 'tenorioSheet', tintHex: '#3D5A73' },
-    ester_nogueira: { sheet: 'liviaSheet', tintHex: '#4E7A5E' },
-    gabriel_nogueira: { sheet: 'citizenGabrielSheet' },
-    vitor_vasconcelos: { sheet: 'bartolomeuSheet', tintHex: '#3B3A4D' },
-    monica_vasconcelos: { sheet: 'beatrizSheet', tintHex: '#7D5482' },
-    isabela_vasconcelos: { sheet: 'citizenIsabelaSheet' },
-    pedrinho_vasconcelos: { sheet: 'joaoPedroSheet' },
-    tereza_ferraz: { sheet: 'helenaSheet', tintHex: '#8C6747' },
-    caua_ferraz: { sheet: 'citizenCauaSheet' },
-    bia_ferraz: { sheet: 'citizenMarinaSheet', tintHex: '#D9829C' },
-    raimundo_moreira: { sheet: 'mateusSheet', tintHex: '#3A667A' },
-    lucia_moreira: { sheet: 'claraSheet', tintHex: '#3E8078' },
-    taina_moreira: { sheet: 'citizenTainaSheet' },
-    rildo_fernandes: { sheet: 'citizenRildoSheet' },
-    samuel_fernandes: { sheet: 'citizenSamuelSheet' },
-    matheus_henrique: { sheet: 'citizenMatheusHenriqueSheet' },
-  };
+  private static readonly FAMILY_RESIDENT_NPC_IDS: ReadonlySet<NpcId> = new Set<NpcId>([
+    'otavio_alencar',
+    'cecilia_alencar',
+    'marina_alencar',
+    'pastor_jonas',
+    'ester_nogueira',
+    'gabriel_nogueira',
+    'vitor_vasconcelos',
+    'monica_vasconcelos',
+    'isabela_vasconcelos',
+    'pedrinho_vasconcelos',
+    'tereza_ferraz',
+    'caua_ferraz',
+    'bia_ferraz',
+    'raimundo_moreira',
+    'lucia_moreira',
+    'taina_moreira',
+    'rildo_fernandes',
+    'samuel_fernandes',
+    'matheus_henrique',
+  ]);
   private lastSamuelArcadeState: boolean | null = null;
   private animalFriendship: Record<string, number> = {};
   private claimedNpcStoryMilestones = new Set<string>();
@@ -739,7 +737,6 @@ export class GameEngine {
   private museumClaimedMilestones = new Set<number>();
   private secretCookingRecipeUnlocked = false;
   private nurseryCuddledToday = false;
-  private sheetPortraitCache = new Map<string, string>();
   private toolDurability: ToolDurabilityMap = { ...DEFAULT_TOOL_DURABILITY };
   private gearDurability: Record<string, number> = {};
   private buildingLevels: BuildingLevels = { ...DEFAULT_BUILDING_LEVELS };
@@ -864,7 +861,6 @@ export class GameEngine {
     });
 
     this.assets.subscribe((stats, loadedKey) => {
-      this.sheetPortraitCache.clear();
       if (
         stats.ready ||
         (loadedKey &&
@@ -1058,36 +1054,13 @@ export class GameEngine {
         dialogueSnap.scriptId === 'citizen_chat' && this.activeCitizenPortraitOverride
           ? this.activeCitizenPortraitOverride
           : getPortraitAssetKey(dialogueSnap.speakerId, dialogueSnap.expression);
-      const dedicatedUrl = dedicatedKey ? this.assets.getImageUrl(dedicatedKey) : null;
-
-      if (dedicatedUrl) {
-        dialoguePortraitUrl = dedicatedUrl;
-      } else if (dialogueSnap.scriptId !== 'citizen_chat' && dialogueSnap.speakerId === 'marcos') {
-        dialoguePortraitUrl = this.extractSheetFacePortrait('npcMarcosSheet', 'marcos');
-      } else if (dialogueSnap.scriptId !== 'citizen_chat' && dialogueSnap.speakerId === 'henrique') {
-        dialoguePortraitUrl = this.extractSheetFacePortrait('drMatheusSheet', 'henrique');
-      } else if (
-        dialogueSnap.scriptId !== 'citizen_chat' &&
-        dialogueSnap.speakerId === 'shadow_merchant'
-      ) {
-        dialoguePortraitUrl = this.extractSheetFacePortrait(
-          'mercadorSombrasSheet',
-          'shadow_merchant'
-        );
-      } else if (dialogueSnap.scriptId !== 'citizen_chat' && dialogueSnap.speakerId === 'valdir') {
-        dialoguePortraitUrl = this.extractSheetFacePortrait('npcValdirSheet', 'valdir');
-      } else if (
-        dialogueSnap.scriptId !== 'citizen_chat' &&
-        GameEngine.FAMILY_RESIDENT_PORTRAIT_SPECS[dialogueSnap.speakerId]
-      ) {
-        const spec = GameEngine.FAMILY_RESIDENT_PORTRAIT_SPECS[dialogueSnap.speakerId]!;
-        dialoguePortraitUrl = this.extractSheetFacePortrait(
-          spec.sheet,
-          dialogueSnap.speakerId,
-          spec.tintHex
-        );
-      }
+      dialoguePortraitUrl = this.assets.getImageUrl(dedicatedKey);
     }
+
+    const npcPortraitUrls = {} as Record<NpcId, string | null>;
+    (Object.keys(NPC_PORTRAIT_ASSET_KEYS) as NpcId[]).forEach((npcId) => {
+      npcPortraitUrls[npcId] = this.assets.getImageUrl(NPC_PORTRAIT_ASSET_KEYS[npcId]);
+    });
 
     return {
       gameState: this.gameState,
@@ -1101,68 +1074,7 @@ export class GameEngine {
       assetsLoaded: assetStats.loaded,
       assetsTotal: assetStats.total,
       cardSealedUrl: this.assets.getImageUrl('uiCardSealed'),
-      npcPortraitUrls: {
-        gideon: this.assets.getImageUrl('gideonNeutral'),
-        bartolomeu: this.assets.getImageUrl('bartolomeuNeutral'),
-        clara: this.assets.getImageUrl('claraNeutral'),
-        helena: this.assets.getImageUrl('helenaNeutral'),
-        silas: this.assets.getImageUrl('silasNeutral'),
-        livia: this.assets.getImageUrl('liviaNeutral'),
-        camila: this.assets.getImageUrl('camilaNeutral'),
-        mateus: this.assets.getImageUrl('mateusNeutral'),
-        tenorio: this.assets.getImageUrl('tenorioNeutral'),
-        maria_helena: this.assets.getImageUrl('mariaHelenaNeutral'),
-        bruto: this.assets.getImageUrl('brutoNeutral'),
-        lucas: this.assets.getImageUrl('lucasNeutral'),
-        rafael: this.assets.getImageUrl('rafaelNeutral'),
-        beatriz: this.assets.getImageUrl('beatrizNeutral'),
-        sofia: this.assets.getImageUrl('sofiaNeutral'),
-        arthur: this.assets.getImageUrl('brunoNeutral'),
-        valentin: this.assets.getImageUrl('valentinNeutral'),
-        samira:
-          this.assets.getImageUrl('samiraNeutral') ??
-          this.assets.getImageUrl('beatrizNeutral'),
-        henrique:
-          this.assets.getImageUrl('henriqueNeutral') ??
-          this.extractSheetFacePortrait('drMatheusSheet', 'henrique') ??
-          this.assets.getImageUrl('silasNeutral'),
-        joselia:
-          this.assets.getImageUrl('joseliaNeutral') ??
-          this.assets.getImageUrl('claraNeutral'),
-        bento: this.assets.getImageUrl('bentoNeutral'),
-        vespera: this.assets.getImageUrl('vesperaNeutral'),
-        marcos:
-          this.assets.getImageUrl('marcosNeutral') ??
-          this.extractSheetFacePortrait('npcMarcosSheet', 'marcos'),
-        shadow_merchant: this.extractSheetFacePortrait('mercadorSombrasSheet', 'shadow_merchant'),
-        valdir: this.extractSheetFacePortrait('npcValdirSheet', 'valdir'),
-        otavio_alencar: this.extractSheetFacePortrait('bentoSheet', 'otavio_alencar', '#6E543E'),
-        cecilia_alencar: this.extractSheetFacePortrait('mariaHelenaSheet', 'cecilia_alencar', '#A65E72'),
-        marina_alencar: this.extractSheetFacePortrait('citizenMarinaSheet', 'marina_alencar'),
-        pastor_jonas: this.extractSheetFacePortrait('tenorioSheet', 'pastor_jonas', '#3D5A73'),
-        ester_nogueira: this.extractSheetFacePortrait('liviaSheet', 'ester_nogueira', '#4E7A5E'),
-        gabriel_nogueira: this.extractSheetFacePortrait('citizenGabrielSheet', 'gabriel_nogueira'),
-        vitor_vasconcelos: this.extractSheetFacePortrait('bartolomeuSheet', 'vitor_vasconcelos', '#3B3A4D'),
-        monica_vasconcelos: this.extractSheetFacePortrait('beatrizSheet', 'monica_vasconcelos', '#7D5482'),
-        isabela_vasconcelos: this.extractSheetFacePortrait('citizenIsabelaSheet', 'isabela_vasconcelos'),
-        pedrinho_vasconcelos:
-          this.assets.getImageUrl('joaoPedroNeutral') ??
-          this.extractSheetFacePortrait('joaoPedroSheet', 'pedrinho_vasconcelos'),
-        tereza_ferraz: this.extractSheetFacePortrait('helenaSheet', 'tereza_ferraz', '#8C6747'),
-        caua_ferraz: this.extractSheetFacePortrait('citizenCauaSheet', 'caua_ferraz'),
-        bia_ferraz: this.extractSheetFacePortrait('citizenMarinaSheet', 'bia_ferraz', '#D9829C'),
-        raimundo_moreira: this.extractSheetFacePortrait('mateusSheet', 'raimundo_moreira', '#3A667A'),
-        lucia_moreira: this.extractSheetFacePortrait('claraSheet', 'lucia_moreira', '#3E8078'),
-        taina_moreira: this.extractSheetFacePortrait('citizenTainaSheet', 'taina_moreira'),
-        rildo_fernandes: this.extractSheetFacePortrait('citizenRildoSheet', 'rildo_fernandes'),
-        samuel_fernandes:
-          this.assets.getImageUrl('samuelFernandesNeutral') ??
-          this.extractSheetFacePortrait('citizenSamuelSheet', 'samuel_fernandes'),
-        matheus_henrique:
-          this.assets.getImageUrl('matheusHenriqueNeutral') ??
-          this.extractSheetFacePortrait('citizenMatheusHenriqueSheet', 'matheus_henrique'),
-        heitor: null,
-      },
+      npcPortraitUrls,
       audioSettings: this.audio.getSettings(),
       gold: this.farming.gold,
       civicSeals: this.civic.civicSeals,
@@ -1393,38 +1305,6 @@ export class GameEngine {
         ? Math.max(0, Math.min(1, this.attackCooldown / this.attackCooldownMax))
         : 0;
     return Math.max(mineCd, worldCd);
-  }
-
-  private extractSheetFacePortrait(
-    assetKey: AssetKey,
-    cacheKey: string,
-    tintHex?: string
-  ): string | null {
-    const cached = this.sheetPortraitCache.get(cacheKey);
-    if (cached) return cached;
-    const sheet = this.assets.getImage(assetKey);
-    if (!sheet || sheet.naturalWidth <= 0 || typeof document === 'undefined') {
-      return null;
-    }
-    try {
-      const source: HTMLImageElement | HTMLCanvasElement = tintHex
-        ? getTintedCitizenSheet(sheet, tintHex)
-        : sheet;
-      const fw = Math.floor(sheet.naturalWidth / 4) || 128;
-      const fh = Math.floor(sheet.naturalHeight / 4) || 128;
-      const canvas = document.createElement('canvas');
-      canvas.width = 96;
-      canvas.height = 96;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
-      ctx.imageSmoothingEnabled = fw >= 200;
-      ctx.drawImage(source, fw * 0.14, fh * 0.02, fw * 0.72, fh * 0.68, 0, 0, 96, 96);
-      const url = canvas.toDataURL('image/png');
-      this.sheetPortraitCache.set(cacheKey, url);
-      return url;
-    } catch {
-      return null;
-    }
   }
 
   private emitSnapshot(force = false): void {
@@ -2894,7 +2774,7 @@ export class GameEngine {
         const nodes = buildShadowMerchantBark(this.barkCounters.shadow_merchant++);
         this.dialogue.start('shadow_merchant_bark', nodes, 'bark', this.getDialogueCallbacks());
       }
-    } else if (GameEngine.FAMILY_RESIDENT_PORTRAIT_SPECS[npcId]) {
+    } else if (GameEngine.FAMILY_RESIDENT_NPC_IDS.has(npcId)) {
       const nodes = buildFamilyResidentDialogue(
         npcId,
         this.barkCounters[npcId]++,

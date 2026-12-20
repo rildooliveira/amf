@@ -72,66 +72,59 @@ export interface DialogueCallbacks {
   onTypeBlip?: () => void;
 }
 
+export const NPC_PORTRAIT_ASSET_KEYS: Readonly<Record<NpcId, AssetKey>> = {
+  gideon: 'gideonNeutral',
+  bartolomeu: 'bartolomeuNeutral',
+  clara: 'claraNeutral',
+  helena: 'helenaNeutral',
+  silas: 'silasNeutral',
+  livia: 'liviaNeutral',
+  camila: 'camilaNeutral',
+  mateus: 'mateusNeutral',
+  tenorio: 'tenorioNeutral',
+  maria_helena: 'mariaHelenaNeutral',
+  bruto: 'brutoNeutral',
+  lucas: 'lucasNeutral',
+  rafael: 'rafaelNeutral',
+  beatriz: 'beatrizNeutral',
+  sofia: 'sofiaNeutral',
+  arthur: 'arthurNeutral',
+  valentin: 'valentinNeutral',
+  samira: 'samiraNeutral',
+  henrique: 'henriqueNeutral',
+  joselia: 'joseliaNeutral',
+  bento: 'bentoNeutral',
+  vespera: 'vesperaNeutral',
+  marcos: 'marcosNeutral',
+  shadow_merchant: 'shadowMerchantNeutral',
+  valdir: 'valdirNeutral',
+  otavio_alencar: 'otavioAlencarNeutral',
+  cecilia_alencar: 'ceciliaAlencarNeutral',
+  marina_alencar: 'marinaAlencarNeutral',
+  pastor_jonas: 'pastorJonasNeutral',
+  ester_nogueira: 'esterNogueiraNeutral',
+  gabriel_nogueira: 'gabrielNogueiraNeutral',
+  vitor_vasconcelos: 'vitorVasconcelosNeutral',
+  monica_vasconcelos: 'monicaVasconcelosNeutral',
+  isabela_vasconcelos: 'isabelaVasconcelosNeutral',
+  pedrinho_vasconcelos: 'pedrinhoVasconcelosNeutral',
+  tereza_ferraz: 'terezaFerrazNeutral',
+  caua_ferraz: 'cauaFerrazNeutral',
+  bia_ferraz: 'biaFerrazNeutral',
+  raimundo_moreira: 'raimundoMoreiraNeutral',
+  lucia_moreira: 'luciaMoreiraNeutral',
+  taina_moreira: 'tainaMoreiraNeutral',
+  rildo_fernandes: 'rildoFernandesNeutral',
+  samuel_fernandes: 'samuelFernandesNeutral',
+  matheus_henrique: 'matheusHenriqueNeutral',
+  heitor: 'heitorNeutral',
+};
+
 export function getPortraitAssetKey(
   speakerId: NpcId,
   _expression: PortraitExpression
-): AssetKey | null {
-  switch (speakerId) {
-    case 'gideon':
-      return 'gideonNeutral';
-    case 'bartolomeu':
-      return 'bartolomeuNeutral';
-    case 'clara':
-      return 'claraNeutral';
-    case 'helena':
-      return 'helenaNeutral';
-    case 'silas':
-      return 'silasNeutral';
-    case 'livia':
-      return 'liviaNeutral';
-    case 'camila':
-      return 'camilaNeutral';
-    case 'mateus':
-      return 'mateusNeutral';
-    case 'tenorio':
-      return 'tenorioNeutral';
-    case 'maria_helena':
-      return 'mariaHelenaNeutral';
-    case 'bruto':
-      return 'brutoNeutral';
-    case 'lucas':
-      return 'lucasNeutral';
-    case 'rafael':
-      return 'rafaelNeutral';
-    case 'beatriz':
-      return 'beatrizNeutral';
-    case 'sofia':
-      return 'sofiaNeutral';
-    case 'arthur':
-      return 'brunoNeutral';
-    case 'valentin':
-      return 'valentinNeutral';
-    case 'samira':
-      return 'samiraNeutral';
-    case 'henrique':
-      return 'henriqueNeutral';
-    case 'joselia':
-      return 'joseliaNeutral';
-    case 'bento':
-      return 'bentoNeutral';
-    case 'vespera':
-      return 'vesperaNeutral';
-    case 'marcos':
-      return 'marcosNeutral';
-    case 'matheus_henrique':
-      return 'matheusHenriqueNeutral';
-    case 'samuel_fernandes':
-      return 'samuelFernandesNeutral';
-    case 'pedrinho_vasconcelos':
-      return 'joaoPedroNeutral';
-    default:
-      return null;
-  }
+): AssetKey {
+  return NPC_PORTRAIT_ASSET_KEYS[speakerId];
 }
 
 /**

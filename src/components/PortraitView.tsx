@@ -1,4 +1,6 @@
-import { PortraitExpression } from '../dialogue';
+import { useEffect, useState } from 'react';
+import { ASSET_MANIFEST, getLoadedAssetUrl } from '../assetManager';
+import { NPC_PORTRAIT_ASSET_KEYS, PortraitExpression } from '../dialogue';
 import { NpcId } from '../relationships';
 
 interface PortraitViewProps {
@@ -10,10 +12,10 @@ interface PortraitViewProps {
 }
 
 /**
- * Dialogue Portrait Slot (128x128 proportional pixel-art presentation).
- * Automatically renders external PNGs from public/assets/portraits/ when present,
- * falling back to an expressive procedural pixel-art portrait of Gideon with
- * visibly distinct eyebrows, eyelids, shadows, and stitched mouth across all 6 expressions.
+ * Dialogue & UI Portrait Slot (pixel-art presentation for all 45 NPCs).
+ * Renders each NPC's dedicated PNG portrait from public/assets/portraits/ directly
+ * with crisp pixelated scaling (image-rendering: pixelated), keeping procedural
+ * SVG art only as an emergency load-error safety net.
  */
 export function PortraitView({
   speakerId,
@@ -22,16 +24,26 @@ export function PortraitView({
   alt,
   sizeClass = 'w-20 h-20 sm:w-28 sm:h-28',
 }: PortraitViewProps) {
-  if (imageUrl) {
+  const dedicatedKey = NPC_PORTRAIT_ASSET_KEYS[speakerId];
+  const resolvedUrl =
+    imageUrl ?? getLoadedAssetUrl(dedicatedKey) ?? ASSET_MANIFEST[dedicatedKey].path;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedUrl]);
+
+  if (resolvedUrl && !imgFailed) {
     return (
       <div
         className={`${sizeClass} shrink-0 bg-[#1B2A38] border-2 border-[#D9B45B] overflow-hidden flex items-center justify-center`}
       >
         <img
-          src={imageUrl}
+          src={resolvedUrl}
           alt={alt}
           referrerPolicy="no-referrer"
-          className="pixel-canvas w-full h-full object-cover"
+          onError={() => setImgFailed(true)}
+          className="pixel-canvas [image-rendering:pixelated] w-full h-full object-cover"
         />
       </div>
     );
