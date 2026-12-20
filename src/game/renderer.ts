@@ -74,6 +74,9 @@ import {
 } from './map';
 import {
   ActiveMineBomb,
+  getMineBiomeForFloor,
+  MINE_CONFIG,
+  MINE_ENEMY_CATALOG,
   MineDropEntity,
   MineEnemyEntity,
   MineFloorState,
@@ -1451,6 +1454,23 @@ export class Renderer {
         toDay: number;
         exhausted?: boolean;
       } | null;
+      // Builder Mode brick roads, planted grass, safe crop uproot highlight, & Time-Warp Potion overhead clock
+      farmBrickTiles?: Array<{ col: number; row: number }>;
+      farmGrassTiles?: Array<{ col: number; row: number }>;
+      builderPreview?: {
+        col: number;
+        row: number;
+        tool: 'brick' | 'grass';
+        exists: boolean;
+        valid: boolean;
+        hasBricks: boolean;
+      } | null;
+      pendingUprootTile?: { col: number; row: number } | null;
+      timeWarp?: {
+        remainingSec: number;
+        scale: number;
+        stacks: number;
+      } | null;
     }
   ): void {
     const ctx = this.ctx;
@@ -1669,32 +1689,66 @@ export class Renderer {
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(mineBg, -this.camX, -this.camY, map.width, map.height);
         ctx.imageSmoothingEnabled = false;
-        // Distinct per-floor atmospheric tint for Floors 1..5
+        // Distinct 3-biome atmospheric tint & ambient motes across Floors 1..30
         const floorNum = mineFloorState?.floor ?? 1;
-        const floorTints: Record<number, string> = {
-          1: 'rgba(42, 26, 16, 0.28)',
-          2: 'rgba(20, 34, 46, 0.34)',
-          3: 'rgba(22, 24, 48, 0.36)',
-          4: 'rgba(46, 34, 14, 0.32)',
-          5: 'rgba(12, 42, 34, 0.38)',
-        };
-        ctx.fillStyle = floorTints[floorNum] ?? 'rgba(14, 18, 28, 0.36)';
-        ctx.fillRect(0, 0, this.viewW, this.viewH);
-        // Drifting crystal dust motes
-        ctx.save();
-        for (let i = 0; i < 20; i++) {
-          const mx = ((i * 89 + time * (8 + (i % 4) * 3)) % (this.viewW + 40)) - 20;
-          const my =
-            ((i * 53 + Math.sin(time * 1.1 + i) * 18) % (this.viewH + 20) + this.viewH) %
-            this.viewH;
-          const alpha = 0.22 + 0.24 * Math.sin(time * 2.5 + i * 1.7);
+        const biome = getMineBiomeForFloor(floorNum);
+        const depthRatio = ((floorNum - 1) % 10) / 9;
+        if (biome.id === 'stone_iron') {
+          const stoneTints: Record<number, string> = {
+            1: 'rgba(42, 26, 16, 0.28)',
+            2: 'rgba(20, 34, 46, 0.34)',
+            3: 'rgba(22, 24, 48, 0.36)',
+            4: 'rgba(46, 34, 14, 0.32)',
+            5: 'rgba(12, 42, 34, 0.38)',
+          };
           ctx.fillStyle =
-            floorNum >= 5
-              ? `rgba(63, 224, 160, ${alpha.toFixed(2)})`
-              : floorNum >= 4
-              ? `rgba(242, 201, 76, ${alpha.toFixed(2)})`
-              : `rgba(210, 228, 245, ${alpha.toFixed(2)})`;
-          ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+            stoneTints[floorNum] ??
+            `rgba(${Math.round(28 + depthRatio * 34)}, ${Math.round(30 - depthRatio * 8)}, ${Math.round(36 - depthRatio * 14)}, ${(0.34 + depthRatio * 0.08).toFixed(2)})`;
+        } else if (biome.id === 'magma_basalt') {
+          // Magma & Basalt (Floors 11–20): deep volcanic crimson-amber glow
+          ctx.fillStyle = `rgba(${Math.round(72 + depthRatio * 34)}, ${Math.round(20 + depthRatio * 8)}, 12, ${(0.36 + depthRatio * 0.1).toFixed(2)})`;
+        } else {
+          // Obsidian & Mist (Floors 21–30): abyssal violet-indigo & spectral mist
+          ctx.fillStyle = `rgba(${Math.round(28 + depthRatio * 18)}, ${Math.round(14 + depthRatio * 16)}, ${Math.round(58 + depthRatio * 22)}, ${(0.4 + depthRatio * 0.1).toFixed(2)})`;
+        }
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+        // Biome-specific drifting motes (dust, rising magma embers, or spectral mist wisps)
+        ctx.save();
+        const moteCount = biome.id === 'stone_iron' ? 20 : 28;
+        for (let i = 0; i < moteCount; i++) {
+          const mx =
+            biome.id === 'magma_basalt'
+              ? ((i * 73 + Math.sin(time * 1.8 + i) * 20) % (this.viewW + 20) + this.viewW) %
+                this.viewW
+              : ((i * 89 + time * (8 + (i % 4) * 3)) % (this.viewW + 40)) - 20;
+          const my =
+            biome.id === 'magma_basalt'
+              ? ((this.viewH - ((i * 47 + time * (16 + (i % 5) * 5)) % (this.viewH + 20))) +
+                  this.viewH) %
+                this.viewH
+              : ((i * 53 + Math.sin(time * 1.1 + i) * 18) % (this.viewH + 20) + this.viewH) %
+                this.viewH;
+          const alpha = 0.24 + 0.28 * Math.sin(time * 2.6 + i * 1.7);
+          if (biome.id === 'magma_basalt') {
+            ctx.fillStyle =
+              i % 3 === 0
+                ? `rgba(255, 206, 92, ${alpha.toFixed(2)})`
+                : `rgba(255, 108, 42, ${alpha.toFixed(2)})`;
+          } else if (biome.id === 'obsidian_mist') {
+            ctx.fillStyle =
+              i % 2 === 0
+                ? `rgba(192, 132, 252, ${alpha.toFixed(2)})`
+                : `rgba(45, 212, 191, ${alpha.toFixed(2)})`;
+          } else {
+            ctx.fillStyle =
+              floorNum >= 5
+                ? `rgba(63, 224, 160, ${alpha.toFixed(2)})`
+                : floorNum >= 4
+                ? `rgba(242, 201, 76, ${alpha.toFixed(2)})`
+                : `rgba(210, 228, 245, ${alpha.toFixed(2)})`;
+          }
+          ctx.fillRect(Math.round(mx), Math.round(my), biome.id === 'obsidian_mist' ? 3 : 2, 2);
         }
         ctx.restore();
       } else {
@@ -1718,34 +1772,52 @@ export class Renderer {
           this.drawWinterGroundOverlay(ctx, map);
         }
         this.drawFarmRiverAnimation(ctx, map, time);
+        if (stage11b2?.farmGrassTiles && stage11b2.farmGrassTiles.length > 0) {
+          this.drawFarmPlantedGrass(ctx, map, stage11b2.farmGrassTiles);
+        }
+        if (stage11b2?.farmBrickTiles && stage11b2.farmBrickTiles.length > 0) {
+          this.drawFarmBrickRoads(ctx, stage11b2.farmBrickTiles);
+        }
       }
       this.drawTilledPlots(ctx, farming, isGreenhouse);
 
-      // 4. Target tile highlight (subtle dotted #D9B45B 32x32 outline ahead of player, or multi-tile charge area)
+      // 4. Target tile highlight (Builder preview, pending crop uproot confirm, charge area, or dotted 32x32 outline)
       if (gameState === 'PLAYING') {
-        const chargeTiles = stage11b2?.chargeHighlightTiles;
-        if (chargeTiles && chargeTiles.length > 0) {
-          this.drawChargeTileHighlights(
-            ctx,
-            chargeTiles,
-            stage11b2?.chargeTierColor ?? '#D9B45B',
-            time
-          );
+        if (isFarm && stage11b2?.builderPreview) {
+          this.drawBuilderTilePreview(ctx, stage11b2.builderPreview, time);
         } else {
-          const target = farming.getTargetTileAhead(
-            player.x,
-            player.y,
-            player.facing,
-            map.cols,
-            map.rows
-          );
-          this.drawTargetTileHighlight(
+          const chargeTiles = stage11b2?.chargeHighlightTiles;
+          if (chargeTiles && chargeTiles.length > 0) {
+            this.drawChargeTileHighlights(
+              ctx,
+              chargeTiles,
+              stage11b2?.chargeTierColor ?? '#D9B45B',
+              time
+            );
+          } else {
+            const target = farming.getTargetTileAhead(
+              player.x,
+              player.y,
+              player.facing,
+              map.cols,
+              map.rows
+            );
+            this.drawTargetTileHighlight(
+              ctx,
+              target.col,
+              target.row,
+              isGreenhouse
+                ? farming.isArable(target.col, target.row, true)
+                : map.canTillFarmTile(target.col, target.row),
+              time
+            );
+          }
+        }
+        if (stage11b2?.pendingUprootTile) {
+          this.drawPendingUprootHighlight(
             ctx,
-            target.col,
-            target.row,
-            isGreenhouse
-              ? farming.isArable(target.col, target.row, true)
-              : map.canTillFarmTile(target.col, target.row),
+            stage11b2.pendingUprootTile.col,
+            stage11b2.pendingUprootTile.row,
             time
           );
         }
@@ -2208,13 +2280,25 @@ export class Renderer {
           sortY: sw.y - 40,
           draw: () => {
             const alpha = Math.max(0.1, Math.min(0.92, sw.timer / Math.max(0.01, sw.duration)));
+            const outerRgb =
+              sw.color === '#C084FC'
+                ? '192, 132, 252'
+                : sw.color === '#2DD4BF'
+                ? '45, 212, 191'
+                : '255, 118, 56';
+            const innerRgb =
+              sw.color === '#C084FC'
+                ? '240, 210, 255'
+                : sw.color === '#2DD4BF'
+                ? '185, 255, 240'
+                : '255, 224, 130';
             ctx.save();
-            ctx.strokeStyle = `rgba(255, 118, 56, ${alpha})`;
+            ctx.strokeStyle = `rgba(${outerRgb}, ${alpha})`;
             ctx.lineWidth = 6 * alpha + 2;
             ctx.beginPath();
             ctx.ellipse(sw.x, sw.y, sw.radius, sw.radius * 0.66, 0, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.strokeStyle = `rgba(255, 224, 130, ${alpha * 0.9})`;
+            ctx.strokeStyle = `rgba(${innerRgb}, ${alpha * 0.9})`;
             ctx.lineWidth = 2.5;
             ctx.beginPath();
             ctx.ellipse(sw.x, sw.y, Math.max(4, sw.radius - 6), Math.max(3, (sw.radius - 6) * 0.66), 0, 0, Math.PI * 2);
@@ -2509,6 +2593,21 @@ export class Renderer {
 
     const toHdX = (wx: number) => Math.round((wx - this.camX) * this.renderScale);
     const toHdY = (wy: number) => Math.round((wy - this.camY) * this.renderScale);
+
+    // Compact digital countdown clock above player's head while Time-Warp Potion is active
+    if (gameState === 'PLAYING' && stage11b2?.timeWarp && stage11b2.timeWarp.remainingSec > 0) {
+      const mountLift = player.isMountedOnHorse ? 14 : isPlayerInBoat ? 10 : 0;
+      const clockX = toHdX(isPlayerInBoat && boatSnap ? boatSnap.x : player.x);
+      const clockY = toHdY((isPlayerInBoat && boatSnap ? boatSnap.y : player.y) - 62 - mountLift);
+      this.drawPlayerTimeWarpClock(
+        ctx,
+        clockX,
+        clockY,
+        stage11b2.timeWarp.remainingSec,
+        stage11b2.timeWarp.scale,
+        time
+      );
+    }
 
     if (gameState === 'PLAYING' && nearNpcPrompt) {
       const bob = Math.sin(time * 3.4) * 1.5;
@@ -4721,25 +4820,47 @@ export class Renderer {
       case 'pet-display-parrot': {
         const cx = Math.round(prop.x + prop.w * 0.5);
         const by = Math.round(prop.y + prop.h - 2);
-        const wingBob = Math.sin(time * 5.2) * 1.6;
+        const wingBob = Math.sin(time * 5.2) * 1.4;
         // Wooden perch stand
         ctx.fillStyle = '#5C3A21';
         ctx.fillRect(cx - 2, by - 22, 4, 22);
         ctx.fillRect(cx - 10, by - 22, 20, 3);
         ctx.fillRect(cx - 8, by - 2, 16, 3);
-        // Vibrant emerald parrot with golden crest
-        ctx.fillStyle = '#2ECC71';
-        ctx.beginPath();
-        ctx.ellipse(cx, by - 28 + wingBob, 6, 8, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1E9E56';
-        ctx.fillRect(cx - 5, by - 28 + Math.round(wingBob), 4, 7);
-        ctx.fillStyle = '#F2C94C';
-        ctx.fillRect(cx + 3, by - 33 + Math.round(wingBob), 4, 3);
-        ctx.fillStyle = '#141B24';
-        ctx.fillRect(cx + 1, by - 33 + Math.round(wingBob), 2, 2);
-        ctx.fillStyle = '#3FE0A0';
-        ctx.fillRect(cx - 3, by - 20 + Math.round(wingBob), 3, 7);
+        const birdSheet = this.assets.getImage('animalPassaroAzulPixelSheet');
+        if (birdSheet && birdSheet.naturalWidth > 0) {
+          const fw = Math.floor(birdSheet.naturalWidth / 4);
+          const fh = birdSheet.naturalHeight;
+          const frameIdx = Math.floor(time * 2.6) % 2;
+          const drawSz = 32;
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            birdSheet,
+            frameIdx * fw,
+            0,
+            fw,
+            fh,
+            Math.round(cx - drawSz * 0.5),
+            Math.round(by - 22 - drawSz + 7 + wingBob * 0.45),
+            drawSz,
+            drawSz
+          );
+          ctx.restore();
+        } else {
+          // Procedural fallback while spritesheet loads
+          ctx.fillStyle = '#2ECC71';
+          ctx.beginPath();
+          ctx.ellipse(cx, by - 28 + wingBob, 6, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#1E9E56';
+          ctx.fillRect(cx - 5, by - 28 + Math.round(wingBob), 4, 7);
+          ctx.fillStyle = '#F2C94C';
+          ctx.fillRect(cx + 3, by - 33 + Math.round(wingBob), 4, 3);
+          ctx.fillStyle = '#141B24';
+          ctx.fillRect(cx + 1, by - 33 + Math.round(wingBob), 2, 2);
+          ctx.fillStyle = '#3FE0A0';
+          ctx.fillRect(cx - 3, by - 20 + Math.round(wingBob), 3, 7);
+        }
         break;
       }
       case 'marcos': {
@@ -12612,11 +12733,12 @@ export class Renderer {
       ctx.fill();
     }
 
-    // Floor 5 Broken Elevator Shaft (propElevadorMinaQuebrado)
+    // Boss Floor Broken / Repairable Elevator Shaft (Floors 10, 20, 30)
     if (floor.brokenElevatorZone) {
       const brokenImg = this.assets.getImage('propElevadorMinaQuebrado');
       const bx = Math.round(floor.brokenElevatorZone.x);
       const by = Math.round(floor.brokenElevatorZone.y);
+      const canRepair = floor.brokenElevatorZone.canRepair;
       if (brokenImg && brokenImg.naturalWidth > 0) {
         AssetManager.drawCrisp(
           ctx,
@@ -12633,18 +12755,24 @@ export class Renderer {
       } else {
         ctx.fillStyle = '#3B2E2A';
         ctx.fillRect(bx - 20, by - 22, 40, 34);
-        ctx.fillStyle = '#D95B5B';
+        ctx.fillStyle = canRepair ? '#3FE0A0' : '#D95B5B';
         ctx.fillRect(bx - 16, by - 8, 32, 4);
       }
-      const warnPulse = 0.45 + 0.45 * Math.sin(time * 4.4);
-      ctx.fillStyle = `rgba(232, 138, 73, ${warnPulse.toFixed(2)})`;
+      const pulse = 0.5 + 0.45 * Math.sin(time * (canRepair ? 6.0 : 4.2));
+      if (canRepair) {
+        // Green beacon halo signaling that the Boss is defeated and Elevator can be repaired!
+        this.drawCachedGlow(ctx, bx, by - 22, 34, '63, 224, 160', 0.42 * pulse, 0.4);
+      }
+      ctx.fillStyle = canRepair
+        ? `rgba(63, 224, 160, ${pulse.toFixed(2)})`
+        : `rgba(232, 138, 73, ${pulse.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(bx, by - 42, 4, 0, Math.PI * 2);
+      ctx.arc(bx, by - 42, canRepair ? 5 : 4, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Down Ladder (revealed once floor challenge is completed on Floors 1..4)
-    if (floor.downLadder && floor.floor < 5) {
+    // Down Ladder (revealed once floor challenge or Boss is defeated on Floors 1..29)
+    if (floor.downLadder && floor.floor < MINE_CONFIG.MAX_FLOOR) {
       const dx = Math.round(floor.downLadder.x) - 12;
       const dy = Math.round(floor.downLadder.y) - 12;
       ctx.fillStyle = '#0E141C';
@@ -12759,7 +12887,9 @@ export class Renderer {
 
     // Colored ore glow halo according to mineral vein
     const glowSpec =
-      rock.kind === 'card11' || rock.kind === 'emerald'
+      rock.kind === 'obsidian'
+        ? { rgba: '168, 85, 247', rad: 22, base: 0.46 }
+        : rock.kind === 'card11' || rock.kind === 'emerald'
         ? { rgba: '63, 224, 160', rad: 22, base: 0.45 }
         : rock.kind === 'gold'
         ? { rgba: '232, 184, 73', rad: 19, base: 0.34 }
@@ -12853,6 +12983,20 @@ export class Renderer {
         ctx.fillRect(cx - 5, cy - 9, 4, 8);
         ctx.fillStyle = '#EFE4CE';
         ctx.fillRect(cx + 1, cy - 10, 4, 9);
+      } else if (rock.kind === 'obsidian') {
+        // Volcanic dark glass obsidian crystals with bright violet-magenta facets
+        ctx.fillStyle = '#1E1133';
+        ctx.fillRect(cx - 8, cy - 11, 6, 11);
+        ctx.fillRect(cx + 1, cy - 13, 6, 12);
+        ctx.fillStyle = '#7E22CE';
+        ctx.fillRect(cx - 7, cy - 9, 4, 8);
+        ctx.fillRect(cx + 2, cy - 11, 4, 9);
+        ctx.fillStyle = '#E879F9';
+        ctx.fillRect(cx + 3, cy - 10, 2, 5);
+        if (sparkle) {
+          ctx.fillStyle = '#FDF4FF';
+          ctx.fillRect(cx - 6, cy - 8, 2, 2);
+        }
       } else if (rock.kind === 'emerald' || rock.kind === 'card11') {
         ctx.fillStyle = PALETTE.rune;
         ctx.fillRect(cx - 6, cy - 10, 4, 9);
@@ -13214,6 +13358,15 @@ export class Renderer {
     const cy = Math.round(enemy.y);
     const flash = enemy.hitFlash > 0;
     const isGolem = enemy.kind === 'golem';
+    const isBoss = Boolean(enemy.isBoss);
+    const catalog = MINE_ENEMY_CATALOG[enemy.kind];
+    const isSlimeLike = enemy.kind === 'slime' || enemy.kind === 'magma_slime';
+    const isFlying =
+      enemy.kind === 'bat' ||
+      enemy.kind === 'ember_wraith' ||
+      enemy.kind === 'slate_gargoyle' ||
+      enemy.kind === 'mist_herald';
+    const isHeavy = isGolem || isBoss || enemy.kind === 'obsidian_knight' || enemy.kind === 'iron_beetle';
 
     // Distinct physical animation personality per enemy species
     let hop = 0;
@@ -13222,8 +13375,7 @@ export class Renderer {
     let scaleY = 1;
     let shadowScale = 1;
 
-    if (enemy.kind === 'slime') {
-      // Elastic slime jump with strong squash on landing & stretch mid-air
+    if (isSlimeLike) {
       const s = Math.sin(enemy.hopPhase);
       if (s > 0) {
         const lift = Math.pow(s, 0.85);
@@ -13239,38 +13391,35 @@ export class Renderer {
         shadowScale = 1 + compress * 0.16;
       }
       tilt = (enemy.moveVx / 45) * 0.08;
-    } else if (enemy.kind === 'bat') {
-      // Rapid vertical hover flutter & aerodynamic banking tilt in flight direction
-      const flutter = Math.sin(time * 13.5 + enemy.hopPhase);
-      hop = 10 + flutter * 4.5;
-      tilt = Math.max(-0.24, Math.min(0.24, (enemy.moveVx / 78) * 0.22));
-      scaleX = 1 + flutter * 0.08;
-      scaleY = 1 - flutter * 0.06;
-      shadowScale = 0.68 - flutter * 0.14;
-    } else if (enemy.kind === 'golem') {
-      // Heavy ponderous Slate Golem march with pronounced stomp compression
+    } else if (isFlying) {
+      const flutter = Math.sin(time * 12.5 + enemy.hopPhase);
+      hop = (enemy.kind === 'bat' ? 10 : 7) + flutter * 4.2;
+      tilt = Math.max(-0.22, Math.min(0.22, (enemy.moveVx / 82) * 0.2));
+      scaleX = 1 + flutter * 0.06;
+      scaleY = 1 - flutter * 0.05;
+      shadowScale = 0.72 - flutter * 0.14;
+    } else if (isHeavy) {
       if (enemy.isMoving) {
         const stride = Math.abs(Math.sin(enemy.walkTimer));
-        hop = stride * 2.6;
-        tilt = Math.sin(enemy.walkTimer) * 0.065;
+        hop = stride * (isBoss ? 3.2 : 2.6);
+        tilt = Math.sin(enemy.walkTimer) * (isBoss ? 0.05 : 0.065);
         const stompImpact = stride < 0.28 ? (0.28 - stride) / 0.28 : 0;
-        scaleX = 1 + stompImpact * 0.1 - stride * 0.02;
-        scaleY = 1 - stompImpact * 0.09 + stride * 0.03;
+        scaleX = 1 + stompImpact * 0.09 - stride * 0.02;
+        scaleY = 1 - stompImpact * 0.08 + stride * 0.03;
         shadowScale = 1 + stompImpact * 0.14 - stride * 0.1;
       } else {
-        const breathe = Math.sin(time * 1.8 + enemy.hopPhase);
-        scaleY = 1 + breathe * 0.02;
+        const breathe = Math.sin(time * 2.0 + enemy.hopPhase);
+        scaleY = 1 + breathe * 0.025;
         scaleX = 1 - breathe * 0.015;
       }
     } else {
-      // Bureaucrat Skeleton: brisk marching step tilt & hop
       if (enemy.isMoving) {
-        hop = Math.abs(Math.sin(enemy.walkTimer)) * 3.4;
+        hop = Math.abs(Math.sin(enemy.walkTimer)) * 3.6;
         tilt = Math.sin(enemy.walkTimer) * 0.1;
         const sq = Math.sin(enemy.walkTimer * 2);
         scaleX = 1 + sq * 0.04;
         scaleY = 1 - sq * 0.04;
-        shadowScale = 1 - (hop / 3.4) * 0.2;
+        shadowScale = 1 - (hop / 3.6) * 0.2;
       } else {
         const breathe = Math.sin(time * 2.4 + enemy.hopPhase);
         scaleY = 1 + breathe * 0.016;
@@ -13278,19 +13427,31 @@ export class Renderer {
       }
     }
 
-    // Floor 5 Elite Golem telegraphed seismic shockwave warning ring
-    if (isGolem && (enemy.shockwaveChargeTimer ?? 0) > 0) {
+    // Elite Golem & Floor 10/20/30 Boss telegraphed seismic shockwave warning ring
+    if ((isGolem || isBoss) && (enemy.shockwaveChargeTimer ?? 0) > 0) {
       const maxT = Math.max(0.1, enemy.shockwaveChargeMax ?? 0.85);
       const chargePct = 1 - Math.max(0, (enemy.shockwaveChargeTimer ?? 0) / maxT);
       const pulse = 0.55 + Math.sin(time * 26) * 0.3;
-      const warnR = 118;
+      const warnR = enemy.shockwaveMaxRadius ?? 120;
+      const fillRgb =
+        enemy.kind === 'boss_obsidian_sentinel'
+          ? '168, 85, 247'
+          : enemy.kind === 'boss_mist_sovereign'
+          ? '45, 212, 191'
+          : '232, 72, 48';
+      const strokeRgb =
+        enemy.kind === 'boss_obsidian_sentinel'
+          ? '232, 168, 255'
+          : enemy.kind === 'boss_mist_sovereign'
+          ? '153, 246, 228'
+          : '255, 168, 72';
       ctx.save();
-      ctx.fillStyle = `rgba(232, 72, 48, ${0.12 + chargePct * 0.22})`;
+      ctx.fillStyle = `rgba(${fillRgb}, ${0.12 + chargePct * 0.24})`;
       ctx.beginPath();
       ctx.ellipse(cx, footY, warnR * chargePct, warnR * 0.66 * chargePct, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = `rgba(255, 168, 72, ${pulse})`;
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = `rgba(${strokeRgb}, ${pulse})`;
+      ctx.lineWidth = isBoss ? 3 : 2.5;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
       ctx.ellipse(cx, footY, warnR, warnR * 0.66, 0, 0, Math.PI * 2);
@@ -13300,61 +13461,85 @@ export class Renderer {
     }
 
     // Reactive elliptical ground shadow anchored at enemy feet
-    ctx.fillStyle = 'rgba(15, 22, 32, 0.52)';
+    ctx.fillStyle = isBoss ? 'rgba(8, 12, 20, 0.68)' : 'rgba(15, 22, 32, 0.52)';
     ctx.beginPath();
     ctx.ellipse(
       cx,
       footY,
-      (isGolem ? 14 : 10) * Math.max(0.45, shadowScale),
-      (isGolem ? 4.6 : 3.5) * Math.max(0.45, shadowScale),
+      (isBoss ? 28 : isGolem ? 14 : 11) * Math.max(0.45, shadowScale),
+      (isBoss ? 9.5 : isGolem ? 4.6 : 3.8) * Math.max(0.45, shadowScale),
       0,
       0,
       Math.PI * 2
     );
     ctx.fill();
 
-    // 4x4 Animated Mine Enemy Spritesheets: Crystal Slime, Dark Mine Bat & Corrupted Stone Golem!
-    const sheetKey: AssetKey | null =
-      enemy.kind === 'slime'
-        ? 'enemySlimeCristalSheet'
-        : enemy.kind === 'bat'
-        ? 'enemyMorcegoMinaSheet'
-        : enemy.kind === 'golem'
-        ? 'enemyGolemPedraMinaSheet'
-        : null;
-    const animSheet = sheetKey ? this.assets.getImage(sheetKey) : null;
-
-    if (enemy.kind === 'slime' || enemy.isElite) {
-      const pulse = 0.55 + 0.45 * Math.sin(time * 4.5 + enemy.hopPhase);
-      const auraR = enemy.isElite ? 32 : 22;
+    // Aura glow for Slimes, Elite Golem, spectral deep enemies & Floor 10/20/30 Bosses
+    if (
+      isSlimeLike ||
+      enemy.isElite ||
+      isBoss ||
+      enemy.kind === 'ember_wraith' ||
+      enemy.kind === 'mist_herald' ||
+      enemy.kind === 'obsidian_knight'
+    ) {
+      const pulse = 0.55 + 0.45 * Math.sin(time * (isBoss ? 5.2 : 4.5) + enemy.hopPhase);
+      const auraR = isBoss ? 52 : enemy.isElite ? 32 : 24;
+      const auraRgb =
+        enemy.kind === 'boss_ember_golem' || enemy.kind === 'ember_wraith' || enemy.kind === 'magma_slime'
+          ? '249, 115, 22'
+          : enemy.kind === 'boss_obsidian_sentinel' || enemy.kind === 'obsidian_knight'
+          ? '192, 132, 252'
+          : enemy.kind === 'boss_mist_sovereign' || enemy.kind === 'mist_herald'
+          ? '45, 212, 191'
+          : enemy.isElite
+          ? '242, 201, 76'
+          : '63, 224, 160';
       this.drawCachedGlow(
         ctx,
         cx,
-        footY - 14 - hop,
+        footY - (isBoss ? 34 : 14) - hop,
         auraR,
-        enemy.isElite ? '242,201,76' : '63,224,160',
-        (enemy.isElite ? 0.42 : 0.36) * pulse,
+        auraRgb,
+        (isBoss ? 0.52 : enemy.isElite ? 0.42 : 0.34) * pulse,
         0.42
       );
     }
 
+    // Lookup animated spritesheet (4x4 legacy sheets OR 1024x256 4x1 horizontal strips for the 10 new enemies/bosses)
+    const sheetKey = (catalog?.assetKey ?? null) as AssetKey | null;
+    const animSheet = sheetKey ? this.assets.getImage(sheetKey) : null;
+
     if (animSheet && animSheet.naturalWidth >= 128 && animSheet.naturalHeight >= 128) {
+      const is4x1 = catalog?.grid === '4x1' || animSheet.naturalWidth >= animSheet.naturalHeight * 3;
       const fw = Math.floor(animSheet.naturalWidth / 4);
-      const fh = Math.floor(animSheet.naturalHeight / 4);
-      const col =
-        enemy.kind === 'bat'
-          ? Math.floor(time * 10 + enemy.hopPhase) % 4
-          : enemy.isMoving
-          ? Math.floor(enemy.walkTimer * 1.4) % 4
-          : 0;
-      const row = enemy.facingDir ?? 0;
-      const size =
-        enemy.kind === 'golem' ? (enemy.isElite ? 60 : 52) : enemy.kind === 'bat' ? 40 : 38;
+      const fh = is4x1 ? animSheet.naturalHeight : Math.floor(animSheet.naturalHeight / 4);
+      const col = isFlying
+        ? Math.floor(time * 9.5 + enemy.hopPhase) % 4
+        : isBoss
+        ? Math.floor(time * (enemy.isMoving ? 6.8 : 4.2) + enemy.hopPhase) % 4
+        : enemy.isMoving
+        ? Math.floor(enemy.walkTimer * 1.4) % 4
+        : Math.floor(time * 3.2 + enemy.hopPhase) % 4;
+      const row = is4x1 ? 0 : enemy.facingDir ?? 0;
+
+      const size = is4x1
+        ? catalog.renderSize
+        : enemy.kind === 'golem'
+        ? enemy.isElite
+          ? 60
+          : 52
+        : enemy.kind === 'bat'
+        ? 40
+        : 38;
+
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = is4x1;
       ctx.translate(cx, footY - hop);
       ctx.rotate(tilt);
-      ctx.scale(scaleX, scaleY);
+      // 4x1 horizontal enemy/boss sheets flip smoothly left/right to face their target
+      const flipX = is4x1 && enemy.facingLeft ? -1 : 1;
+      ctx.scale(flipX * scaleX, scaleY);
       ctx.drawImage(
         animSheet,
         col * fw,
@@ -13362,13 +13547,13 @@ export class Renderer {
         fw,
         fh,
         -size * 0.5,
-        -size + 4,
+        -size + (isBoss ? 10 : 5),
         size,
         size
       );
       if (flash) {
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.85;
         ctx.drawImage(
           animSheet,
           col * fw,
@@ -13376,20 +13561,35 @@ export class Renderer {
           fw,
           fh,
           -size * 0.5,
-          -size + 4,
+          -size + (isBoss ? 10 : 5),
           size,
           size
         );
       }
       ctx.restore();
 
+      // Overhead HP bar (regular/elite enemies show overhead bar; Bosses also have the giant HUD Boss HP Bar!)
       const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
-      const barW = enemy.isElite ? 34 : 24;
-      const barY = Math.round(footY - hop - size - 2);
+      const barW = isBoss ? 58 : enemy.isElite ? 34 : 26;
+      const barH = isBoss ? 5 : 4;
+      const barY = Math.round(footY - hop - size + (isBoss ? 2 : -2));
       ctx.fillStyle = PALETTE.night;
-      ctx.fillRect(cx - barW * 0.5, barY, barW, 4);
-      ctx.fillStyle = enemy.isElite ? '#F2C94C' : enemy.kind === 'bat' ? '#C084FC' : '#3FE0A0';
-      ctx.fillRect(cx - barW * 0.5 + 1, barY + 1, Math.round((barW - 2) * hpRatio), 2);
+      ctx.fillRect(cx - barW * 0.5, barY, barW, barH);
+      ctx.fillStyle = catalog?.auraColor ?? (enemy.isElite ? '#F2C94C' : '#3FE0A0');
+      ctx.fillRect(cx - barW * 0.5 + 1, barY + 1, Math.round((barW - 2) * hpRatio), barH - 2);
+
+      // Orbiting golden Stun Stars when stunned by the War Hammer
+      if (enemy.stunTimer > 0) {
+        for (let s = 0; s < 3; s++) {
+          const ang = time * 6.5 + (s * Math.PI * 2) / 3;
+          const sx = Math.round(cx + Math.cos(ang) * (isBoss ? 18 : 11));
+          const sy = Math.round(barY - 5 + Math.sin(ang) * 3.5);
+          ctx.fillStyle = '#FFF0B8';
+          ctx.fillRect(sx - 1, sy - 1, 3, 3);
+          ctx.fillStyle = '#E8A849';
+          ctx.fillRect(sx, sy, 1, 1);
+        }
+      }
       return;
     }
 
@@ -16373,16 +16573,50 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
       ctx.fill();
-      const parrotScale = isBabyPet ? 0.72 : 1.05;
-      this.drawParrotSprite(
-        ctx,
-        footX,
-        footY - Math.round(babyHop) - flightLift,
-        parrotScale,
-        movingLeft,
-        time + animal.homeX,
-        animal.isMoving || airborne
-      );
+      const birdSheet = this.assets.getImage('animalPassaroAzulPixelSheet');
+      if (birdSheet && birdSheet.naturalWidth > 0) {
+        const fw = Math.floor(birdSheet.naturalWidth / 4);
+        const fh = birdSheet.naturalHeight;
+        const activeFlight = animal.isMoving || airborne;
+        const frameIdx = activeFlight
+          ? Math.floor(phaseTime * 10.5) % 4
+          : Math.floor(phaseTime * 2.2) % 2;
+        const birdDrawSize = isBabyPet ? 24 : 34;
+        const bobY = activeFlight
+          ? Math.round(Math.sin(phaseTime * 11) * 1.4)
+          : Math.round(Math.sin(phaseTime * 3.2) * 0.6);
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(
+          footX,
+          Math.round(footY - Math.round(babyHop) - flightLift - Math.round(birdDrawSize * 0.42) + bobY)
+        );
+        // passaro_azul_pixel_sheet.png frames already face right (spriteFacesLeft: false)
+        if (movingLeft) ctx.scale(-1, 1);
+        ctx.drawImage(
+          birdSheet,
+          frameIdx * fw,
+          0,
+          fw,
+          fh,
+          Math.round(-birdDrawSize * 0.5),
+          Math.round(-birdDrawSize * 0.5),
+          birdDrawSize,
+          birdDrawSize
+        );
+        ctx.restore();
+      } else {
+        const parrotScale = isBabyPet ? 0.72 : 1.05;
+        this.drawParrotSprite(
+          ctx,
+          footX,
+          footY - Math.round(babyHop) - flightLift,
+          parrotScale,
+          movingLeft,
+          time + animal.homeX,
+          animal.isMoving || airborne
+        );
+      }
     } else if (animal.sheetAssetKey) {
       const vx = animal.isMoving
         ? animal.vx !== 0 || animal.vy !== 0
@@ -18523,6 +18757,293 @@ export class Renderer {
       ctx.fillStyle = '#F5DA72';
       ctx.fillRect(footX + 6, footY - 22, 6, 8);
     }
+  }
+
+  /**
+   * Renders player-built terracotta brick road/plaza tiles on the Farm with running-bond mortar joints
+   * and subtle auto-joining outer border edges.
+   */
+  private drawFarmBrickRoads(
+    ctx: CanvasRenderingContext2D,
+    brickTiles: Array<{ col: number; row: number }>
+  ): void {
+    const T = WORLD.TILE_SIZE;
+    const tileSet = new Set<string>();
+    for (const bt of brickTiles) {
+      tileSet.add(`${bt.col},${bt.row}`);
+    }
+
+    ctx.save();
+    for (const bt of brickTiles) {
+      const x = bt.col * T;
+      const y = bt.row * T;
+      if (
+        x + T < this.camX - 16 ||
+        x > this.camX + this.viewW + 16 ||
+        y + T < this.camY - 16 ||
+        y > this.camY + this.viewH + 16
+      ) {
+        continue;
+      }
+
+      // Warm dark mortar bed
+      ctx.fillStyle = '#4B332A';
+      ctx.fillRect(x, y, T, T);
+
+      // 4 courses of staggered running-bond clay bricks (8px high each)
+      for (let rowIdx = 0; rowIdx < 4; rowIdx++) {
+        const by = y + rowIdx * 8 + 1;
+        const offset = rowIdx % 2 === 0 ? 0 : 8;
+        const segments =
+          offset === 0
+            ? [
+                { bx: x + 1, bw: 14 },
+                { bx: x + 17, bw: 14 },
+              ]
+            : [
+                { bx: x + 1, bw: 6 },
+                { bx: x + 9, bw: 14 },
+                { bx: x + 25, bw: 6 },
+              ];
+        for (let si = 0; si < segments.length; si++) {
+          const seg = segments[si];
+          const shadeHash = (bt.col * 7 + bt.row * 13 + rowIdx * 3 + si * 5) % 3;
+          ctx.fillStyle =
+            shadeHash === 0 ? '#B55239' : shadeHash === 1 ? '#A74630' : '#C25E42';
+          ctx.fillRect(seg.bx, by, seg.bw, 6);
+          // Top sunlit brick bevel
+          ctx.fillStyle = shadeHash === 2 ? '#DA7C5D' : '#CC6E50';
+          ctx.fillRect(seg.bx, by, seg.bw, 1);
+          // Bottom subtle shadow
+          ctx.fillStyle = '#7E3222';
+          ctx.fillRect(seg.bx, by + 5, seg.bw, 1);
+        }
+      }
+
+      // Clean stone curb edge only on exposed borders (seamless road junctions!)
+      ctx.fillStyle = 'rgba(28, 19, 16, 0.55)';
+      if (!tileSet.has(`${bt.col},${bt.row - 1}`)) ctx.fillRect(x, y, T, 2);
+      if (!tileSet.has(`${bt.col},${bt.row + 1}`)) ctx.fillRect(x, y + T - 2, T, 2);
+      if (!tileSet.has(`${bt.col - 1},${bt.row}`)) ctx.fillRect(x, y, 2, T);
+      if (!tileSet.has(`${bt.col + 1},${bt.row}`)) ctx.fillRect(x + T - 2, y, 2, T);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Renders player-planted green grass tiles on the Farm by reusing the EXACT same
+   * `drawGrassTile` green tile renderer used across the world map.
+   */
+  private drawFarmPlantedGrass(
+    ctx: CanvasRenderingContext2D,
+    map: GameMap,
+    grassTiles: Array<{ col: number; row: number }>
+  ): void {
+    const T = WORLD.TILE_SIZE;
+    ctx.save();
+    for (const gt of grassTiles) {
+      const x = gt.col * T;
+      const y = gt.row * T;
+      if (
+        x + T < this.camX - 16 ||
+        x > this.camX + this.viewW + 16 ||
+        y + T < this.camY - 16 ||
+        y > this.camY + this.viewH + 16
+      ) {
+        continue;
+      }
+      const seed = map.tileSeeds[gt.row]?.[gt.col] ?? ((gt.col * 31 + gt.row * 17) & 0xff);
+      this.drawGrassTile(ctx, x, y, seed, false, map, gt.col, gt.row);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Renders the Builder Mode 32x32 ghost preview ahead of the player on the Farm
+   * (supports both Brick Road paving and Plant Grass turf).
+   */
+  private drawBuilderTilePreview(
+    ctx: CanvasRenderingContext2D,
+    preview: {
+      col: number;
+      row: number;
+      tool: 'brick' | 'grass';
+      exists: boolean;
+      valid: boolean;
+      hasBricks: boolean;
+    },
+    time: number
+  ): void {
+    const T = WORLD.TILE_SIZE;
+    const x = preview.col * T;
+    const y = preview.row * T;
+    const pulse = 0.55 + 0.3 * Math.sin(time * 6.5);
+    ctx.save();
+    if (preview.tool === 'grass') {
+      if (preview.exists) {
+        // Hovering over already-planted grass -> amber revert highlight
+        ctx.fillStyle = `rgba(242, 201, 76, ${(0.22 * pulse).toFixed(2)})`;
+        ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+        ctx.strokeStyle = '#F2C94C';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+      } else if (preview.valid) {
+        // Valid open tile (including soil/dirt or brick to revert) -> lush green turf ghost
+        ctx.fillStyle = `rgba(82, 184, 102, ${(0.36 * pulse).toFixed(2)})`;
+        ctx.fillRect(x + 2, y + 2, T - 4, T - 4);
+        ctx.strokeStyle = '#7CE8A5';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+      } else {
+        ctx.fillStyle = `rgba(224, 92, 92, ${(0.2 * pulse).toFixed(2)})`;
+        ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+        ctx.strokeStyle = '#E85C5C';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (preview.exists) {
+      // Hovering over an existing brick -> amber recover/remove highlight
+      ctx.fillStyle = `rgba(242, 201, 76, ${(0.22 * pulse).toFixed(2)})`;
+      ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+      ctx.strokeStyle = '#F2C94C';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+    } else if (preview.valid && preview.hasBricks) {
+      // Valid empty space with bricks in bag -> translucent brick ghost + emerald border
+      ctx.fillStyle = `rgba(194, 94, 66, ${(0.34 * pulse).toFixed(2)})`;
+      ctx.fillRect(x + 2, y + 2, T - 4, T - 4);
+      ctx.strokeStyle = '#3FE0A0';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+    } else {
+      // Blocked or out of bricks -> soft crimson outline
+      ctx.fillStyle = `rgba(224, 92, 92, ${(0.2 * pulse).toFixed(2)})`;
+      ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+      ctx.strokeStyle = '#E85C5C';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Renders an unmistakable pulsing amber/crimson warning frame on a crop tile armed for uprooting.
+   */
+  private drawPendingUprootHighlight(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    time: number
+  ): void {
+    const T = WORLD.TILE_SIZE;
+    const x = col * T;
+    const y = row * T;
+    const pulse = 0.65 + 0.35 * Math.sin(time * 10);
+    ctx.save();
+    ctx.fillStyle = `rgba(232, 92, 92, ${(0.28 * pulse).toFixed(2)})`;
+    ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+    ctx.strokeStyle = '#F2C94C';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+    ctx.restore();
+  }
+
+  /**
+   * Renders a compact HD digital countdown clock (`MM:SS` + speed multiplier e.g. `0.5x` / `0.25x`)
+   * directly above the player's head while the Time-Warp Potion is active.
+   */
+  private drawPlayerTimeWarpClock(
+    ctx: CanvasRenderingContext2D,
+    centerX: number,
+    centerY: number,
+    remainingSec: number,
+    scale: number,
+    time: number
+  ): void {
+    const totalSec = Math.max(0, Math.ceil(remainingSec));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    const multStr =
+      scale >= 0.5
+        ? '0.5x'
+        : scale >= 0.25
+        ? '0.25x'
+        : scale >= 0.125
+        ? '0.125x'
+        : `${Number(scale.toFixed(3))}x`;
+
+    const s = Math.max(1, this.renderScale * 0.56);
+    const fontSize = Math.max(11, Math.round(12 * s));
+    const multFontSize = Math.max(10, Math.round(10.5 * s));
+    const padX = Math.round(8 * s);
+    const iconW = Math.round(13 * s);
+    const gap = Math.round(5 * s);
+
+    ctx.save();
+    ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    const timeWidth = ctx.measureText(timeStr).width;
+    ctx.font = `700 ${multFontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    const multWidth = ctx.measureText(multStr).width;
+
+    const boxW = Math.ceil(padX * 2 + iconW + gap + timeWidth + gap + multWidth);
+    const boxH = Math.ceil(22 * s);
+    const left = Math.round(centerX - boxW * 0.5);
+    const top = Math.round(centerY - boxH * 0.5);
+
+    const lowWarning = totalSec <= 15;
+    const pulse = 0.72 + 0.28 * Math.sin(time * (lowWarning ? 10 : 4.2));
+
+    // Soft arcane glow behind digital badge
+    ctx.shadowColor = lowWarning ? 'rgba(242, 201, 76, 0.75)' : 'rgba(104, 232, 255, 0.65)';
+    ctx.shadowBlur = Math.round(8 * s * pulse);
+
+    // Compact rounded dark-glass housing
+    const r = Math.round(5 * s);
+    ctx.fillStyle = 'rgba(14, 24, 38, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(left, top, boxW, boxH, r);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = lowWarning ? '#F2C94C' : '#68E8FF';
+    ctx.lineWidth = Math.max(1.2, 1.4 * s);
+    ctx.stroke();
+
+    // Mini animated clock dial icon on left
+    const iconCx = left + padX + iconW * 0.45;
+    const iconCy = top + boxH * 0.5;
+    const iconR = Math.round(5 * s);
+    ctx.strokeStyle = '#9BF6FF';
+    ctx.lineWidth = Math.max(1.2, 1.3 * s);
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, iconR, 0, Math.PI * 2);
+    ctx.stroke();
+    // Sweeping hand slowed down visually
+    const handAngle = -Math.PI * 0.5 + time * Math.max(0.35, scale * 3.0);
+    ctx.beginPath();
+    ctx.moveTo(iconCx, iconCy);
+    ctx.lineTo(iconCx + Math.cos(handAngle) * (iconR * 0.72), iconCy + Math.sin(handAngle) * (iconR * 0.72));
+    ctx.stroke();
+
+    // Crisp digital countdown MM:SS
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    const textX = left + padX + iconW + gap;
+    ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    ctx.fillStyle = lowWarning ? '#FFE082' : '#9BF6FF';
+    ctx.fillText(timeStr, textX, iconCy + 0.5);
+
+    // Multiplier tag (0.5x, 0.25x, 0.125x...)
+    ctx.font = `700 ${multFontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    ctx.fillStyle = '#F2C94C';
+    ctx.fillText(multStr, textX + timeWidth + gap, iconCy + 0.5);
+
+    ctx.restore();
   }
 }
 

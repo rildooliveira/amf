@@ -40,6 +40,8 @@ export interface InputState {
     debugAddAffinity: boolean;
     debugAddSkillXp: boolean;
     dismountHorse: boolean;
+    uprootCrop: boolean;
+    toggleBuilderMode: boolean;
   };
 }
 
@@ -88,6 +90,8 @@ export class InputManager {
     debugAddAffinity: false,
     debugAddSkillXp: false,
     dismountHorse: false,
+    uprootCrop: false,
+    toggleBuilderMode: false,
   };
 
   private prevGamepad: PrevGamepadButtons = {
@@ -149,6 +153,8 @@ export class InputManager {
       debugAddAffinity: false,
       debugAddSkillXp: false,
       dismountHorse: false,
+      uprootCrop: false,
+      toggleBuilderMode: false,
     },
   };
 
@@ -274,6 +280,10 @@ export class InputManager {
       this.queuedActions.eatItem = true;
     } else if (code === 'KeyF') {
       this.queuedActions.dismountHorse = true;
+    } else if (code === 'KeyR') {
+      this.queuedActions.uprootCrop = true;
+    } else if (code === 'KeyB') {
+      this.queuedActions.toggleBuilderMode = true;
     } else if (code === 'Escape') {
       this.queuedActions.cancel = true;
     } else if (code === 'Digit1' || code === 'Numpad1') {
@@ -350,6 +360,8 @@ export class InputManager {
     jp.debugAddAffinity = this.queuedActions.debugAddAffinity;
     jp.debugAddSkillXp = this.queuedActions.debugAddSkillXp;
     jp.dismountHorse = this.queuedActions.dismountHorse;
+    jp.uprootCrop = this.queuedActions.uprootCrop;
+    jp.toggleBuilderMode = this.queuedActions.toggleBuilderMode;
 
     this.queuedActions.confirm = false;
     this.queuedActions.cancel = false;
@@ -375,6 +387,8 @@ export class InputManager {
     this.queuedActions.debugAddAffinity = false;
     this.queuedActions.debugAddSkillXp = false;
     this.queuedActions.dismountHorse = false;
+    this.queuedActions.uprootCrop = false;
+    this.queuedActions.toggleBuilderMode = false;
 
     // 1. Keyboard directional movement & held keys
     let kbX = 0;

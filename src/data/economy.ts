@@ -349,6 +349,28 @@ export const ECONOMY_DATA: EconomyDatabase = {
       ingredients: [{ itemId: 'gold_ore', quantity: 3 }],
       durationMinutes: 120,
     },
+    {
+      id: 'recipe_tijolo',
+      stationId: 'furnace',
+      outputItemId: 'tijolo',
+      outputQuantity: 3,
+      ingredients: [
+        { itemId: 'stone', quantity: 2 },
+        { itemId: 'coal', quantity: 1 },
+      ],
+      durationMinutes: 60,
+    },
+    {
+      id: 'recipe_tijolo_wood',
+      stationId: 'furnace',
+      outputItemId: 'tijolo',
+      outputQuantity: 2,
+      ingredients: [
+        { itemId: 'stone', quantity: 2 },
+        { itemId: 'wood', quantity: 2 },
+      ],
+      durationMinutes: 75,
+    },
   ],
   decrees: [
     {

@@ -1106,8 +1106,14 @@ export function ShopModal({
                       : def.names[lang];
                     const recipe = entry.recipe!;
                     const matOwned = countOwnedItem(recipe.materialId);
+                    const secOwned = recipe.secondaryMaterialId
+                      ? countOwnedItem(recipe.secondaryMaterialId)
+                      : 0;
+                    const secOk =
+                      !recipe.secondaryMaterialId ||
+                      secOwned >= (recipe.secondaryMaterialQty ?? 1);
                     const canAfford =
-                      snapshot.gold >= recipe.gold && matOwned >= recipe.materialQty;
+                      snapshot.gold >= recipe.gold && matOwned >= recipe.materialQty && secOk;
 
                     return (
                       <button
@@ -1176,13 +1182,17 @@ export function ShopModal({
                   const recipe = focused.recipe;
                   const matDef = ITEM_CATALOG[recipe.materialId];
                   const matOwned = countOwnedItem(recipe.materialId);
-                  const matLabel = recipe.isObsidianLabel
-                    ? lang === 'pt-BR'
-                      ? `${matDef.names['pt-BR']} / Obsidiana`
-                      : `${matDef.names.en} / Obsidian`
-                    : matDef.names[lang];
+                  const matLabel = matDef.names[lang];
+                  const secDef = recipe.secondaryMaterialId
+                    ? ITEM_CATALOG[recipe.secondaryMaterialId]
+                    : null;
+                  const secOwned = recipe.secondaryMaterialId
+                    ? countOwnedItem(recipe.secondaryMaterialId)
+                    : 0;
+                  const secQty = recipe.secondaryMaterialQty ?? 1;
+                  const secOk = !recipe.secondaryMaterialId || secOwned >= secQty;
                   const canAfford =
-                    snapshot.gold >= recipe.gold && matOwned >= recipe.materialQty;
+                    snapshot.gold >= recipe.gold && matOwned >= recipe.materialQty && secOk;
                   const isBroken = focused.curDur <= 0;
                   const durPct = Math.round((focused.curDur / Math.max(1, focused.maxDur)) * 100);
                   const durColor = isBroken
@@ -1272,6 +1282,18 @@ export function ShopModal({
                               {matOwned} / {recipe.materialQty}
                             </span>
                           </div>
+                          {secDef && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-[#EFE4CE]/75 truncate">{secDef.names[lang]}</span>
+                              <span
+                                className={`font-bold tabular-nums ${
+                                  secOwned >= secQty ? 'text-[#3FE0A0]' : 'text-[#E87A7A]'
+                                }`}
+                              >
+                                {secOwned} / {secQty}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 

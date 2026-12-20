@@ -62,7 +62,7 @@ import {
 } from '../data/blueprints';
 import { NPC_NARRATIVE_CATALOG } from '../data/npcStories';
 import {
-  buildBarnScene03Nodes,
+  buildAlistairCrypt100CutsceneDialogue,
   buildBartolomeuBark,
   buildBentoBark,
   buildBirthdayGiftReactionDialogue,
@@ -127,10 +127,13 @@ import {
   StoryArcNpcId,
 } from '../dialogue';
 import {
+  drawCountryLocationBatch as drawCountryLocationQuestionBatch,
   drawFlagQuizRound as drawFlagQuizCountryRound,
   FLAG_QUIZ_COUNTRIES,
+  type CountryLocationQuestion,
   type FlagQuizCountry,
 } from '../data/flagQuizData';
+import type { MatheusMinigameReward } from '../components/FlagQuizModal';
 import {
   getValleyProjectById,
   isProjectFullyDelivered,
@@ -190,6 +193,8 @@ import {
   RelationshipSystem,
 } from '../relationships';
 import {
+  CARDS_MIGRATION_VERSION,
+  consumeLastLoadCardsMigratedFlag,
   deleteSaveSlot,
   exportSaveToJsonFile,
   getAllSaveSlotSummaries,
@@ -228,10 +233,14 @@ import {
   PlacedFarmMachine,
 } from './automation';
 import {
+  ARCADE_CARD_TARGET_BY_GAME,
+  CAMILA_DANCE_CARD_ID,
   CARD_MILESTONES,
   CardCollectionSystem,
   getCardMilestoneBonuses,
   LEGEND_CARDS_CATALOG,
+  MATHEUS_MINIGAME_CARD_IDS,
+  RESERVED_EXCLUSIVE_CARD_IDS,
 } from './cards';
 import {
   ATTRIBUTE_CATALOG,
@@ -250,6 +259,7 @@ import {
   ALL_UPGRADABLE_TOOL_IDS,
   AmbientApparition,
   BoatSnapshot,
+  BuilderToolId,
   BuildingLevels,
   BuildingUpgradeId,
   CelebrationBannerState,
@@ -293,6 +303,7 @@ import {
 import { CraftingSystem } from './crafting';
 import {
   CHEST_SIZE,
+  CROP_CATALOG,
   FarmingSystem,
   HOTBAR_SIZE,
   isEdibleItem,
@@ -315,7 +326,14 @@ import {
   WorldAnimalEntity,
   WorldProp,
 } from './map';
-import { ELEVATOR_CHECKPOINTS, MINE_CONFIG, MinesSystem } from './mines';
+import {
+  ELEVATOR_CHECKPOINTS,
+  getBossEntryForFloor,
+  getMineBiomeForFloor,
+  isBossFloor,
+  MINE_CONFIG,
+  MinesSystem,
+} from './mines';
 import { Player } from './player';
 import { Renderer } from './renderer';
 
@@ -594,6 +612,7 @@ export class GameEngine {
   private danceClassRewardsToday = 0;
   private flagQuizAffinityEarnedToday = 0;
   private usedFlagIds: string[] = [];
+  private usedCountryLocationIds: string[] = [];
   private armWrestleChampionRewarded = false;
   private lastArmWrestleWon: boolean | null = null;
 
@@ -609,6 +628,7 @@ export class GameEngine {
   private elevatorModalOpen = false;
   private elevatorSelectedIndex = 0;
   private eternalPactUnlocked = false;
+  private crypt100CardsEventCompleted = false;
   private fishingMouseHold = false;
 
   // Stage 11B-2: Automation, Beehive, 5-Tier Forge Tool Upgrades & Charged Multi-Tile Farm Tools
@@ -683,8 +703,22 @@ export class GameEngine {
   private golemModalTargetId: string | null = null;
   private activePlacedMachineId: string | null = null;
   private chargedToolMode = false;
+  private builderMode = false;
+  private builderTool: BuilderToolId = 'brick';
+  private farmBrickTiles = new Set<string>();
+  private farmGrassTiles = new Set<string>();
+  private pendingUprootTarget: {
+    col: number;
+    row: number;
+    inGreenhouse: boolean;
+    timer: number;
+  } | null = null;
+  private timeWarpRemainingSec = 0;
+  private timeWarpStacks = 0;
+  private static readonly TIME_WARP_DURATION_SEC = 180; // 03:00 real time per dose (resets, never sums)
+  private static readonly TIME_WARP_MAX_STACKS = 6; // Safe floor: 0.5^6 = 0.015625x (never freezes to 0)
   private mineEntryOrigin: 'farm' | 'quarry' = 'quarry';
-  private catacombEntryOrigin: 'farm' | 'graveyard' = 'farm';
+  private catacombEntryOrigin: 'graveyard' = 'graveyard';
   private inspectedCatacombTombs = new Set<string>();
   private cosmetics: CosmeticsState = createDefaultCosmeticsState();
   private builtBlueprints = new Set<FarmBlueprintId>();
@@ -930,11 +964,34 @@ export class GameEngine {
           this.relationships.markMet('clara');
           this.squareMap.startNpcWalkToDoor('bartolomeu');
           this.squareMap.startNpcWalkToDoor('clara');
-        } else if (scriptId === 'barn_scene_03') {
-          this.scene03Completed = true;
-          this.pushToast(this.i18n.t('minesToolsReceivedToast'), 'reward');
         } else if (scriptId === 'alistair_crypt') {
           this.enterCatacombs('graveyard');
+        } else if (scriptId === 'alistair_crypt_100') {
+          const lang = this.i18n.getLanguage();
+          if (!this.crypt100CardsEventCompleted) {
+            this.crypt100CardsEventCompleted = true;
+            this.eternalPactUnlocked = true;
+            this.farming.gold += 5000;
+            this.farming.dailyGoldEarned += 5000;
+            this.civic.civicSeals += 10;
+            this.farming.addMaxEnergy(50);
+            this.farming.energy = this.farming.maxEnergy;
+            this.farming.addItemToChestOrInventory('seed_eternal_pact_flower', 3);
+            this.farming.addItemToChestOrInventory('obsidiana', 2);
+            this.farming.addItemToChestOrInventory('mist_essence', 2);
+            this.farming.spawnBurst(this.player.x, this.player.y - 16, '#D9B45B', '#3FE0A0', 36);
+            this.playCardDiscoveryChime();
+            this.pushToast(
+              lang === 'pt-BR'
+                ? '✨ Lenda das 100 Cartas concluída na Cripta de Alistair! +5.000g, +10 Selos, +50 Energia Máx., 3x Semente Pacto Eterno, 2x Obsidiana, 2x Essência de Bruma!'
+                : "✨ 100-Card Legend fulfilled at Alistair's Crypt! +5,000g, +10 Seals, +50 Max Energy, 3x Eternal Pact Seed, 2x Obsidian, 2x Mist Essence!",
+              'reward'
+            );
+            this.evaluateAllAchievements();
+          }
+          if (this.currentMap === 'graveyard') {
+            this.enterCatacombs('graveyard');
+          }
         } else if (scriptId === 'family_quest_new_generation') {
           this.relationships.completeFamilyQuest();
           const alreadyClaimed = this.achievements.getUnlockedIds().includes('true_home');
@@ -995,12 +1052,18 @@ export class GameEngine {
 
     let dialoguePortraitUrl: string | null = null;
     if (dialogueSnap) {
-      if (dialogueSnap.scriptId !== 'citizen_chat' && dialogueSnap.speakerId === 'marcos') {
+      const dedicatedKey =
+        dialogueSnap.scriptId === 'citizen_chat' && this.activeCitizenPortraitOverride
+          ? this.activeCitizenPortraitOverride
+          : getPortraitAssetKey(dialogueSnap.speakerId, dialogueSnap.expression);
+      const dedicatedUrl = dedicatedKey ? this.assets.getImageUrl(dedicatedKey) : null;
+
+      if (dedicatedUrl) {
+        dialoguePortraitUrl = dedicatedUrl;
+      } else if (dialogueSnap.scriptId !== 'citizen_chat' && dialogueSnap.speakerId === 'marcos') {
         dialoguePortraitUrl = this.extractSheetFacePortrait('npcMarcosSheet', 'marcos');
       } else if (dialogueSnap.scriptId !== 'citizen_chat' && dialogueSnap.speakerId === 'henrique') {
-        dialoguePortraitUrl =
-          this.extractSheetFacePortrait('drMatheusSheet', 'dr_matheus') ??
-          this.assets.getImageUrl('henriqueNeutral');
+        dialoguePortraitUrl = this.extractSheetFacePortrait('drMatheusSheet', 'henrique');
       } else if (
         dialogueSnap.scriptId !== 'citizen_chat' &&
         dialogueSnap.speakerId === 'shadow_merchant'
@@ -1021,14 +1084,6 @@ export class GameEngine {
           dialogueSnap.speakerId,
           spec.tintHex
         );
-      } else {
-        const portraitKey =
-          dialogueSnap.scriptId === 'citizen_chat' && this.activeCitizenPortraitOverride
-            ? this.activeCitizenPortraitOverride
-            : getPortraitAssetKey(dialogueSnap.speakerId, dialogueSnap.expression);
-        if (portraitKey) {
-          dialoguePortraitUrl = this.assets.getImageUrl(portraitKey);
-        }
       }
     }
 
@@ -1066,15 +1121,17 @@ export class GameEngine {
           this.assets.getImageUrl('samiraNeutral') ??
           this.assets.getImageUrl('beatrizNeutral'),
         henrique:
-          this.extractSheetFacePortrait('drMatheusSheet', 'dr_matheus') ??
           this.assets.getImageUrl('henriqueNeutral') ??
+          this.extractSheetFacePortrait('drMatheusSheet', 'henrique') ??
           this.assets.getImageUrl('silasNeutral'),
         joselia:
           this.assets.getImageUrl('joseliaNeutral') ??
           this.assets.getImageUrl('claraNeutral'),
         bento: this.assets.getImageUrl('bentoNeutral'),
         vespera: this.assets.getImageUrl('vesperaNeutral'),
-        marcos: this.extractSheetFacePortrait('npcMarcosSheet', 'marcos'),
+        marcos:
+          this.assets.getImageUrl('marcosNeutral') ??
+          this.extractSheetFacePortrait('npcMarcosSheet', 'marcos'),
         shadow_merchant: this.extractSheetFacePortrait('mercadorSombrasSheet', 'shadow_merchant'),
         valdir: this.extractSheetFacePortrait('npcValdirSheet', 'valdir'),
         otavio_alencar: this.extractSheetFacePortrait('bentoSheet', 'otavio_alencar', '#6E543E'),
@@ -1086,7 +1143,9 @@ export class GameEngine {
         vitor_vasconcelos: this.extractSheetFacePortrait('bartolomeuSheet', 'vitor_vasconcelos', '#3B3A4D'),
         monica_vasconcelos: this.extractSheetFacePortrait('beatrizSheet', 'monica_vasconcelos', '#7D5482'),
         isabela_vasconcelos: this.extractSheetFacePortrait('citizenIsabelaSheet', 'isabela_vasconcelos'),
-        pedrinho_vasconcelos: this.extractSheetFacePortrait('joaoPedroSheet', 'pedrinho_vasconcelos'),
+        pedrinho_vasconcelos:
+          this.assets.getImageUrl('joaoPedroNeutral') ??
+          this.extractSheetFacePortrait('joaoPedroSheet', 'pedrinho_vasconcelos'),
         tereza_ferraz: this.extractSheetFacePortrait('helenaSheet', 'tereza_ferraz', '#8C6747'),
         caua_ferraz: this.extractSheetFacePortrait('citizenCauaSheet', 'caua_ferraz'),
         bia_ferraz: this.extractSheetFacePortrait('citizenMarinaSheet', 'bia_ferraz', '#D9829C'),
@@ -1094,8 +1153,12 @@ export class GameEngine {
         lucia_moreira: this.extractSheetFacePortrait('claraSheet', 'lucia_moreira', '#3E8078'),
         taina_moreira: this.extractSheetFacePortrait('citizenTainaSheet', 'taina_moreira'),
         rildo_fernandes: this.extractSheetFacePortrait('citizenRildoSheet', 'rildo_fernandes'),
-        samuel_fernandes: this.extractSheetFacePortrait('citizenSamuelSheet', 'samuel_fernandes'),
-        matheus_henrique: this.extractSheetFacePortrait('citizenMatheusHenriqueSheet', 'matheus_henrique'),
+        samuel_fernandes:
+          this.assets.getImageUrl('samuelFernandesNeutral') ??
+          this.extractSheetFacePortrait('citizenSamuelSheet', 'samuel_fernandes'),
+        matheus_henrique:
+          this.assets.getImageUrl('matheusHenriqueNeutral') ??
+          this.extractSheetFacePortrait('citizenMatheusHenriqueSheet', 'matheus_henrique'),
         heitor: null,
       },
       audioSettings: this.audio.getSettings(),
@@ -1189,6 +1252,9 @@ export class GameEngine {
       mineHp: this.mines.hp,
       mineMaxHp: this.mines.maxHp,
       unlockedElevatorFloors: this.mines.getUnlockedElevatorFloors(),
+      defeatedBossFloors: this.mines.getDefeatedBossFloors(),
+      repairedElevatorFloors: this.mines.getRepairedElevatorFloors(),
+      activeMineBoss: this.currentMap === 'mines' ? this.mines.getActiveBossSnapshot() : null,
       elevatorModalOpen: this.elevatorModalOpen,
       elevatorSelectedIndex: this.elevatorSelectedIndex,
       eternalPactUnlocked: this.eternalPactUnlocked,
@@ -1300,6 +1366,12 @@ export class GameEngine {
       activeSaveSlot: this.activeSaveSlot,
       saveSlots: this.saveSlots.map((s) => ({ ...s })),
       morality: this.morality,
+      builderMode: this.isBuilderModeActive(),
+      builderTool: this.builderTool,
+      brickCount: this.farming.getItemCount('tijolo'),
+      canUprootCropAhead: this.canUprootCropAheadNow(),
+      timeWarpRemainingSec: Math.ceil(this.timeWarpRemainingSec),
+      timeWarpScale: this.getTimeWarpScale(),
     };
   }
 
@@ -1453,6 +1525,9 @@ export class GameEngine {
       snap.mineHp,
       snap.mineMaxHp,
       snap.unlockedElevatorFloors.join(','),
+      snap.defeatedBossFloors.join(','),
+      snap.repairedElevatorFloors.join(','),
+      snap.activeMineBoss ? `${snap.activeMineBoss.floor}:${snap.activeMineBoss.hp}` : 'no-boss',
       snap.elevatorModalOpen ? '1' : '0',
       snap.elevatorSelectedIndex,
       snap.eternalPactUnlocked ? '1' : '0',
@@ -1547,6 +1622,12 @@ export class GameEngine {
       snap.celebrationBanner ? `${snap.celebrationBanner.title['pt-BR']}:${Math.ceil(snap.celebrationBanner.timer)}` : '',
       snap.seenHeartEvents.join(','),
       String(snap.totalGamerscore),
+      snap.builderMode ? '1' : '0',
+      snap.builderTool,
+      String(snap.brickCount),
+      snap.canUprootCropAhead ? '1' : '0',
+      String(snap.timeWarpRemainingSec),
+      String(snap.timeWarpScale),
     ].join('|');
 
     if (!force && key === this.lastSnapshotKey) return;
@@ -1636,12 +1717,6 @@ export class GameEngine {
       this.sleepFadePhase !== 'none' ||
       this.mapFadePhase !== 'none'
     );
-  }
-
-  private isNearBarnHatch(): boolean {
-    const hatch = this.map.barnHatchZone;
-    if (!hatch) return false;
-    return Math.hypot(this.player.x - hatch.x, this.player.y - hatch.y) <= hatch.radius;
   }
 
   private isNearInteriorExitMat(): boolean {
@@ -2042,6 +2117,7 @@ export class GameEngine {
     const newlyUnlocked = this.achievements.unlock(id);
     if (newlyUnlocked) {
       this.audio.playAchievement();
+      this.maybeUnlockEventCard([1, 4, 7, 9, 10], 1, true);
       this.emitSnapshot(true);
     }
   }
@@ -2313,7 +2389,16 @@ export class GameEngine {
       this.valdirFourHeartUnlocked = false;
       this.valdirPamphletsAccepted = 0;
       this.usedFlagIds = [];
+      this.usedCountryLocationIds = [];
       this.flagQuizAffinityEarnedToday = 0;
+      this.crypt100CardsEventCompleted = false;
+      this.builderMode = false;
+      this.builderTool = 'brick';
+      this.farmBrickTiles.clear();
+      this.farmGrassTiles.clear();
+      this.pendingUprootTarget = null;
+      this.timeWarpRemainingSec = 0;
+      this.timeWarpStacks = 0;
       this.pendingValdirTantrum = false;
       this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
       this.valdirBubbleText = null;
@@ -2868,7 +2953,7 @@ export class GameEngine {
       availableOptions.push('arm_wrestle');
     }
     if (npc.npcId === 'matheus_henrique') {
-      availableOptions.push('flag_quiz');
+      availableOptions.push('flag_quiz', 'country_quiz', 'rps_game');
     }
     if (giftItemId && introDone) availableOptions.push('gift');
     if (canDate) availableOptions.push('date');
@@ -2954,6 +3039,12 @@ export class GameEngine {
       );
       this.playTone(587.33, 0.06, 0.045);
       this.emitSnapshot(true);
+    } else if (option === 'country_quiz') {
+      this.relationships.markMet('matheus_henrique');
+      this.openMinigame('country_quiz');
+    } else if (option === 'rps_game') {
+      this.relationships.markMet('matheus_henrique');
+      this.openMinigame('rps_game');
     } else if (option === 'gift') {
       this.giveEquippedGiftToNpc(npcId);
     } else if (option === 'date') {
@@ -3914,9 +4005,27 @@ export class GameEngine {
       this.playTone(190, 0.1, 0.055);
       return;
     }
+    if (recipe.secondaryMaterialId && recipe.secondaryMaterialQty) {
+      const secOwned = this.farming.getItemCount(recipe.secondaryMaterialId);
+      if (secOwned < recipe.secondaryMaterialQty) {
+        const secName =
+          ITEM_CATALOG[recipe.secondaryMaterialId]?.names[lang] ?? recipe.secondaryMaterialId;
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `Faltam materiais para consertar: ${recipe.secondaryMaterialQty}x ${secName}.`
+            : `Missing repair material: ${recipe.secondaryMaterialQty}x ${secName}.`,
+          'warning'
+        );
+        this.playTone(190, 0.1, 0.055);
+        return;
+      }
+    }
 
     this.farming.gold -= recipe.gold;
     this.farming.consumeItemsById(recipe.materialId, recipe.materialQty);
+    if (recipe.secondaryMaterialId && recipe.secondaryMaterialQty) {
+      this.farming.consumeItemsById(recipe.secondaryMaterialId, recipe.secondaryMaterialQty);
+    }
     if (isUpgradable) {
       this.toolDurability[itemId as UpgradableToolId] = max;
     } else {
@@ -3928,10 +4037,16 @@ export class GameEngine {
       ? getToolDisplayName(itemId, toolLevel, lang, def.names[lang])
       : def.names[lang];
     const matName = ITEM_CATALOG[recipe.materialId]?.names[lang] ?? recipe.materialId;
+    const secSuffix =
+      recipe.secondaryMaterialId && recipe.secondaryMaterialQty
+        ? ` + ${recipe.secondaryMaterialQty}x ${
+            ITEM_CATALOG[recipe.secondaryMaterialId]?.names[lang] ?? recipe.secondaryMaterialId
+          }`
+        : '';
     this.pushToast(
       lang === 'pt-BR'
-        ? `🔧 ${displayName} restaurado(a) para 100% (${max}/${max}) por ${recipe.gold}g + ${recipe.materialQty}x ${matName}!`
-        : `🔧 ${displayName} restored to 100% (${max}/${max}) for ${recipe.gold}g + ${recipe.materialQty}x ${matName}!`,
+        ? `🔧 ${displayName} restaurado(a) para 100% (${max}/${max}) por ${recipe.gold}g + ${recipe.materialQty}x ${matName}${secSuffix}!`
+        : `🔧 ${displayName} restored to 100% (${max}/${max}) for ${recipe.gold}g + ${recipe.materialQty}x ${matName}${secSuffix}!`,
       'reward'
     );
     this.audio.playCoins();
@@ -3951,12 +4066,20 @@ export class GameEngine {
       if (curDur >= maxDur) continue;
       const recipe = getItemRepairRecipe(toolId, curDur, maxDur, level);
       if (!recipe) continue;
+      const hasSecondary =
+        !recipe.secondaryMaterialId ||
+        !recipe.secondaryMaterialQty ||
+        this.farming.getItemCount(recipe.secondaryMaterialId) >= recipe.secondaryMaterialQty;
       if (
         this.farming.gold >= recipe.gold &&
-        this.farming.getItemCount(recipe.materialId) >= recipe.materialQty
+        this.farming.getItemCount(recipe.materialId) >= recipe.materialQty &&
+        hasSecondary
       ) {
         this.farming.gold -= recipe.gold;
         this.farming.consumeItemsById(recipe.materialId, recipe.materialQty);
+        if (recipe.secondaryMaterialId && recipe.secondaryMaterialQty) {
+          this.farming.consumeItemsById(recipe.secondaryMaterialId, recipe.secondaryMaterialQty);
+        }
         this.toolDurability[toolId] = maxDur;
         repairedCount += 1;
       }
@@ -5767,6 +5890,10 @@ export class GameEngine {
       this.useUnlockScrollFromSlot(index);
       return;
     }
+    if (eatenItemId === 'pocao_tempo') {
+      this.consumeTimeWarpPotion(index);
+      return;
+    }
     const cookedRecipe = eatenItemId ? getCookingRecipeByOutputItem(eatenItemId) : null;
     const hasHerbalist = this.characterStats.hasProfession('botany_herbalist');
     const needsHp = this.mines.hp < this.mines.maxHp;
@@ -6166,8 +6293,12 @@ export class GameEngine {
       this.civic.getDailyPassiveGold(),
       spouseBonus + goodnessBonuses.sleepVigorBonus
     );
-    // Periodically sprout farm weeds on open/adjacent crop tiles at dawn
-    this.farming.spawnDailyFarmWeeds((c, r) => this.farmMap.canTillFarmTile(c, r));
+    // Periodically sprout farm weeds on open/adjacent crop tiles at dawn (never on brick roads)
+    this.farming.spawnDailyFarmWeeds((c, r) => this.canTillFarmTileClean(c, r));
+    // Reset Time-Warp Potion & pending uproot on morning dawn
+    this.timeWarpRemainingSec = 0;
+    this.timeWarpStacks = 0;
+    this.pendingUprootTarget = null;
     this.refreshStoryAct();
     // Stage 3A: Dynamic Daily Weather morning automation
     const newWeather = this.timeManager.getWeather();
@@ -6553,6 +6684,7 @@ export class GameEngine {
     const statsSnap = this.characterStats.getSnapshot();
     return {
       version: SAVE_SCHEMA_VERSION,
+      cardsMigrationVersion: CARDS_MIGRATION_VERSION,
       savedAt: new Date().toISOString(),
       language: this.i18n.getLanguage(),
       playerName: resolveDisplayName(this.playerName, this.i18n.getLanguage()),
@@ -6588,6 +6720,8 @@ export class GameEngine {
       greenhouseSprinklers: this.farming.exportGreenhouseSprinklers(),
       plantedTrees: this.farming.exportPlantedTrees(),
       farmWeeds: this.farming.exportWeeds(),
+      farmBrickTiles: this.exportFarmBrickTiles(),
+      farmGrassTiles: this.exportFarmGrassTiles(),
       felledTreesByMap: {
         farm: this.farmMap.exportTreeCutState(),
         square: this.squareMap.exportTreeCutState(),
@@ -6657,6 +6791,8 @@ export class GameEngine {
         unlockedCardIds: this.cards.getUnlockedIds(),
         unlockedAchievementIds: this.achievements.getUnlockedIds(),
         unlockedElevatorFloors: this.mines.getUnlockedElevatorFloors(),
+        defeatedBossFloors: this.mines.getDefeatedBossFloors(),
+        repairedElevatorFloors: this.mines.getRepairedElevatorFloors(),
         eternalPactUnlocked: this.eternalPactUnlocked,
         unlockedExpansions: { ...this.unlockedExpansions },
         enteredBuildingNpcs: Array.from(this.enteredBuildingNpcs),
@@ -6708,6 +6844,11 @@ export class GameEngine {
         valdirFourHeartUnlocked: this.valdirFourHeartUnlocked,
         valdirPamphletsAccepted: this.valdirPamphletsAccepted,
         usedFlagIds: [...this.usedFlagIds],
+        usedCountryLocationIds: [...this.usedCountryLocationIds],
+        cardsMigrationVersion: CARDS_MIGRATION_VERSION,
+        crypt100CardsEventCompleted: this.crypt100CardsEventCompleted,
+        timeWarpRemainingSec: Math.max(0, this.timeWarpRemainingSec),
+        timeWarpStacks: this.timeWarpRemainingSec > 0 ? this.timeWarpStacks : 0,
       },
       equipment: { ...this.equipment },
       cosmetics: {
@@ -6766,11 +6907,21 @@ export class GameEngine {
       this.playTone(190, 0.1, 0.055);
       return false;
     }
+    const cardsWereReset = consumeLastLoadCardsMigratedFlag();
     saveToLocalStorage(parsed, this.activeSaveSlot);
     this.refreshSaveSlotsCache();
     this.applySaveData(parsed);
     this.pauseOpen = false;
     this.pushToast(this.i18n.t('loadSuccessToast'), 'reward');
+    if (cardsWereReset) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🃏 Álbum de Cartas reiniciado (1x): agora todas as 100 cartas são conquistadas em eventos reais do jogo!'
+          : '🃏 Card Album reset (1x): all 100 cards are now earned exclusively from real gameplay events!',
+        'affinity'
+      );
+    }
     this.playCardDiscoveryChime();
     this.emitSnapshot(true);
     return true;
@@ -6785,8 +6936,18 @@ export class GameEngine {
       this.startGame(targetSlot);
       return;
     }
+    const cardsWereReset = consumeLastLoadCardsMigratedFlag();
     this.applySaveData(saved);
     this.refreshSaveSlotsCache();
+    if (cardsWereReset) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🃏 Álbum de Cartas reiniciado (1x): todas as cartas agora são conquistadas em eventos, minigames e desafios!'
+          : '🃏 Card Album reset (1x): all cards are now earned through real events, minigames, and challenges!',
+        'affinity'
+      );
+    }
     this.playCardDiscoveryChime();
     this.emitSnapshot(true);
   }
@@ -6823,6 +6984,8 @@ export class GameEngine {
       plantedTrees: data.plantedTrees,
       farmWeeds: data.farmWeeds,
     });
+    this.restoreFarmBrickTiles(data.farmBrickTiles);
+    this.restoreFarmGrassTiles(data.farmGrassTiles);
     if (data.felledTreesByMap) {
       this.farmMap.restoreTreeCutState(data.felledTreesByMap.farm);
       this.squareMap.restoreTreeCutState(data.felledTreesByMap.square);
@@ -7089,7 +7252,9 @@ export class GameEngine {
     }
     this.mines.restoreState(
       data.economy.hp ?? MINE_CONFIG.MAX_HP,
-      data.progression.unlockedElevatorFloors ?? [1]
+      data.progression.unlockedElevatorFloors ?? [1],
+      data.progression.defeatedBossFloors ?? [],
+      data.progression.repairedElevatorFloors ?? []
     );
     this.syncEquipmentStats();
     this.applyAllExpansionUnlocks();
@@ -7156,6 +7321,22 @@ export class GameEngine {
     this.usedFlagIds = Array.isArray(data.progression.usedFlagIds)
       ? Array.from(new Set(data.progression.usedFlagIds.filter((id) => validFlagIds.has(id))))
       : [];
+    this.usedCountryLocationIds = Array.isArray(data.progression.usedCountryLocationIds)
+      ? Array.from(
+          new Set(data.progression.usedCountryLocationIds.filter((id) => validFlagIds.has(id)))
+        )
+      : [];
+    this.crypt100CardsEventCompleted = Boolean(data.progression.crypt100CardsEventCompleted);
+    const savedWarpSec = Math.max(0, Number(data.progression.timeWarpRemainingSec ?? 0));
+    const savedWarpStacks = Math.max(
+      0,
+      Math.min(GameEngine.TIME_WARP_MAX_STACKS, Math.floor(Number(data.progression.timeWarpStacks ?? 0)))
+    );
+    this.timeWarpRemainingSec = savedWarpSec > 0 && savedWarpStacks > 0 ? savedWarpSec : 0;
+    this.timeWarpStacks = this.timeWarpRemainingSec > 0 ? savedWarpStacks : 0;
+    this.builderMode = false;
+    this.builderTool = 'brick';
+    this.pendingUprootTarget = null;
     this.valdirTantrumRetreatToday = false;
     this.pendingValdirTantrum = false;
     this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
@@ -7350,23 +7531,8 @@ export class GameEngine {
     return true;
   }
 
-  private interactBarnHatch(): void {
-    if (!this.scene03Completed) {
-      this.dialogue.start(
-        'barn_scene_03',
-        buildBarnScene03Nodes(),
-        'barn3_1',
-        this.getDialogueCallbacks()
-      );
-      this.playTone(440, 0.07, 0.05);
-      this.emitSnapshot(true);
-      return;
-    }
-    this.enterCatacombs('farm');
-  }
-
-  public enterCatacombs(origin: 'farm' | 'graveyard'): void {
-    this.catacombEntryOrigin = origin;
+  public enterCatacombs(_origin: 'graveyard' = 'graveyard'): void {
+    this.catacombEntryOrigin = 'graveyard';
     if (this.player.isMountedOnHorse) {
       this.dismountHorse(true);
       this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
@@ -7377,11 +7543,7 @@ export class GameEngine {
 
   public exitCatacombs(): void {
     this.audio.playDoorClose();
-    if (this.catacombEntryOrigin === 'graveyard') {
-      this.beginMapTransition('graveyard', 15 * WORLD.TILE_SIZE, 7.2 * WORLD.TILE_SIZE, 'south');
-    } else {
-      this.beginMapTransition('farm', 4.5 * WORLD.TILE_SIZE, 8.2 * WORLD.TILE_SIZE, 'south');
-    }
+    this.beginMapTransition('graveyard', 15 * WORLD.TILE_SIZE, 7.2 * WORLD.TILE_SIZE, 'south');
   }
 
   private interactCatacombTomb(tomb: {
@@ -7392,6 +7554,23 @@ export class GameEngine {
     inscription: Record<Language, string>;
     inspected: boolean;
   }): void {
+    if (
+      tomb.id === 'tomb-alistair' &&
+      this.cards.getCount().unlocked >= 100 &&
+      !this.crypt100CardsEventCompleted
+    ) {
+      const nodes = buildAlistairCrypt100CutsceneDialogue(false);
+      this.dialogue.start(
+        'alistair_crypt_100',
+        nodes,
+        'crypt100_1',
+        this.getDialogueCallbacks()
+      );
+      this.playCardDiscoveryChime();
+      this.emitSnapshot(true);
+      return;
+    }
+
     const lang = this.i18n.getLanguage();
     const firstTime = !this.inspectedCatacombTombs.has(tomb.id);
     this.inspectedCatacombTombs.add(tomb.id);
@@ -7411,12 +7590,78 @@ export class GameEngine {
 
   private interactBrokenElevator(): void {
     const lang = this.i18n.getLanguage();
+    const fl = this.mines.floorState;
+    const floor = fl?.floor ?? this.mines.currentFloor;
+    const bossEntry = getBossEntryForFloor(floor);
+
+    if (isBossFloor(floor) && bossEntry) {
+      if (!this.mines.isBossDefeatedOnFloor(floor)) {
+        const msg =
+          lang === 'pt-BR'
+            ? `⚙️ Elevador do Andar ${floor} travado! Derrote o Chefão ${bossEntry.names['pt-BR']} primeiro para liberar o conserto.`
+            : `⚙️ Floor ${floor} Elevator is broken! Defeat Boss ${bossEntry.names.en} first to unlock repairs.`;
+        this.pushToast(msg, 'warning');
+        this.playTone(185, 0.14, 0.055);
+        return;
+      }
+
+      if (this.mines.repairElevatorAtFloor(floor)) {
+        const bx = fl?.elevatorZone?.x ?? this.player.x;
+        const by = fl?.elevatorZone?.y ?? this.player.y;
+        this.farming.spawnBurst(bx, by - 16, '#3FE0A0', '#D9B45B', 26);
+        this.farming.spawnFloatingText(
+          bx,
+          by - 38,
+          lang === 'pt-BR' ? `⚙️ Elevador ${floor} Consertado!` : `⚙️ Floor ${floor} Elevator Repaired!`,
+          '#3FE0A0'
+        );
+        this.playCardDiscoveryChime();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `🛠️ Elevador do Andar ${floor} consertado! Viagem rápida liberada direto da entrada até o Andar ${floor}!`
+            : `🛠️ Floor ${floor} Elevator repaired! Direct fast travel unlocked from the entrance up to Floor ${floor}!`,
+          'reward'
+        );
+        this.evaluateAllAchievements();
+        this.emitSnapshot(true);
+        return;
+      }
+    }
+
     const msg =
       lang === 'pt-BR'
-        ? 'Elevador Quebrado — O poço para as profundezas abaixo do 5º andar desabou. Mais andares e segredos chegarão em futuras expansões!'
-        : 'Broken Elevator — The shaft into the depths below Floor 5 has collapsed. More floors and secrets will arrive in future expansions!';
+        ? '⚙️ Elevador quebrado — derrote o guardião da câmara para restaurar o mecanismo.'
+        : '⚙️ Broken elevator — defeat the chamber guardian to restore the mechanism.';
     this.pushToast(msg, 'warning');
     this.playTone(185, 0.14, 0.055);
+  }
+
+  private handleMineBossDefeated(bossFloor: number, x: number, y: number): void {
+    const lang = this.i18n.getLanguage();
+    const bossEntry = getBossEntryForFloor(bossFloor);
+    const bossName = bossEntry ? bossEntry.names[lang] : `Floor ${bossFloor} Boss`;
+    const alreadyRepaired = this.mines.isElevatorRepairedOnFloor(bossFloor);
+
+    this.renderer.triggerCameraShake(8.5, 0.35);
+    this.farming.spawnBurst(x, y - 12, '#D9B45B', '#3FE0A0', 32);
+    this.playCardDiscoveryChime();
+
+    if (!alreadyRepaired) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `👑 ${bossName} derrotado no Andar ${bossFloor}! Agora você pode consertar o Elevador [E] perto da entrada!`
+          : `👑 ${bossName} defeated on Floor ${bossFloor}! You can now repair the Elevator [E] near the entrance!`,
+        'reward'
+      );
+    } else {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `👑 ${bossName} derrotado novamente! Recompensa épica conquistada!`
+          : `👑 ${bossName} defeated again! Epic spoils earned!`,
+        'reward'
+      );
+    }
+    this.evaluateAllAchievements();
   }
 
   public openBlueprintsModal(): void {
@@ -7810,6 +8055,19 @@ export class GameEngine {
       this.mineFloor5Discovered = true;
       this.evaluateAllAchievements();
     }
+    if (isBossFloor(floor)) {
+      const lang = this.i18n.getLanguage();
+      const bossEntry = getBossEntryForFloor(floor);
+      const biome = getMineBiomeForFloor(floor);
+      if (bossEntry) {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `⚔️ Andar ${floor} (${biome.names['pt-BR']}) — Câmara do Chefão: ${bossEntry.names['pt-BR']}!`
+            : `⚔️ Floor ${floor} (${biome.names.en}) — Boss Chamber: ${bossEntry.names.en}!`,
+          'warning'
+        );
+      }
+    }
     this.beginMapTransition('mines', 14.5 * WORLD.TILE_SIZE, 5.2 * WORLD.TILE_SIZE, 'south');
   }
 
@@ -7965,6 +8223,7 @@ export class GameEngine {
     this.farming.spawnBurst(exhibit.pedestalX, exhibit.pedestalY - 18, exhibit.glowColor, '#D9B45B', 16);
     this.characterStats.addAttribute('wisdom', 2);
     this.playCardDiscoveryChime();
+    this.maybeUnlockEventCard([2, 6, 8, 9], 1, true);
 
     // Check 3 / 6 / 9 Museum Milestones
     for (const ms of MUSEUM_MILESTONES) {
@@ -8218,10 +8477,14 @@ export class GameEngine {
 
     consumeFireplaceIngredients(this.farming, recipe, this.secretCookingRecipeUnlocked);
     this.farming.addItemToInventory(recipe.outputItemId, 1);
+    const isFirstTimeRecipe = !this.cookedRecipeIds.has(recipe.id);
     this.cookedRecipeIds.add(recipe.id);
     this.evaluateAllAchievements();
     this.pushToast(`${this.i18n.t('fireplaceCookedToast')}: ${recipe.names[lang]}`, 'reward');
     this.grantSkillXp('farming', 24);
+    if (isFirstTimeRecipe) {
+      this.maybeUnlockEventCard([1, 4, 7], 0.85, true);
+    }
     this.playTone(587.33, 0.07, 0.05);
     setTimeout(() => this.playTone(783.99, 0.09, 0.045), 65);
     this.emitSnapshot(true);
@@ -9315,7 +9578,10 @@ export class GameEngine {
 
   public confirmElevatorFloor(explicitFloor?: number): void {
     const floor = explicitFloor ?? ELEVATOR_FLOORS[this.elevatorSelectedIndex];
-    if (!this.mines.getUnlockedElevatorFloors().includes(floor)) {
+    const allowed = isBossFloor(floor)
+      ? this.mines.isElevatorRepairedOnFloor(floor)
+      : this.mines.getUnlockedElevatorFloors().includes(floor);
+    if (!allowed) {
       this.playTone(190, 0.09, 0.05);
       return;
     }
@@ -9459,6 +9725,17 @@ export class GameEngine {
         this.notifyGolemFlowerDrop(enemy.x, enemy.y, enemy.bonusFlowerItem);
       }
     }
+    if (outcome.bossDefeatedFloor) {
+      const bossKill = outcome.defeated.find((d) => d.isBoss);
+      this.handleMineBossDefeated(
+        outcome.bossDefeatedFloor,
+        bossKill?.x ?? this.player.x,
+        bossKill?.y ?? this.player.y
+      );
+    } else if (outcome.objectiveCompletedNow) {
+      this.pushToast(this.i18n.t('minesLadderRevealedToast'), 'reward');
+      this.playTone(659.25, 0.08, 0.05);
+    }
     this.emitSnapshot(true);
   }
 
@@ -9506,6 +9783,17 @@ export class GameEngine {
         this.mines.spawnDrop(enemy.x, enemy.y - 8, enemy.bonusFlowerItem, 1, 0);
         this.notifyGolemFlowerDrop(enemy.x, enemy.y, enemy.bonusFlowerItem);
       }
+    }
+    if (outcome.bossDefeatedFloor) {
+      const bossKill = outcome.defeated.find((d) => d.isBoss);
+      this.handleMineBossDefeated(
+        outcome.bossDefeatedFloor,
+        bossKill?.x ?? this.player.x,
+        bossKill?.y ?? this.player.y
+      );
+    } else if (outcome.objectiveCompletedNow) {
+      this.pushToast(this.i18n.t('minesLadderRevealedToast'), 'reward');
+      this.playTone(659.25, 0.08, 0.05);
     }
     this.emitSnapshot(true);
   }
@@ -9591,6 +9879,17 @@ export class GameEngine {
           this.mines.spawnDrop(enemy.x, enemy.y - 8, enemy.bonusFlowerItem, 1, 0);
           this.notifyGolemFlowerDrop(enemy.x, enemy.y, enemy.bonusFlowerItem);
         }
+      }
+      if (combatHit.bossDefeatedFloor) {
+        const bossKill = combatHit.defeated.find((d) => d.isBoss);
+        this.handleMineBossDefeated(
+          combatHit.bossDefeatedFloor,
+          bossKill?.x ?? targetX,
+          bossKill?.y ?? targetY
+        );
+      } else if (combatHit.objectiveCompletedNow) {
+        this.pushToast(this.i18n.t('minesLadderRevealedToast'), 'reward');
+        this.playTone(659.25, 0.08, 0.05);
       }
       this.emitSnapshot(true);
       return;
@@ -9768,6 +10067,567 @@ export class GameEngine {
     this.playTone(587.33, 0.08, 0.05);
     setTimeout(() => this.playTone(783.99, 0.1, 0.045), 60);
     this.emitSnapshot(true);
+  }
+
+  // ================= NEW MECHANICS: SAFE CROP UPROOT, BUILDER BRICKS & TIME-WARP POTION =================
+
+  private canTillFarmTileClean(col: number, row: number): boolean {
+    return this.farmMap.canTillFarmTile(col, row) && !this.farmBrickTiles.has(`${col},${row}`);
+  }
+
+  public getTimeWarpScale(): number {
+    if (this.timeWarpRemainingSec <= 0 || this.timeWarpStacks <= 0) return 1;
+    return Math.max(0.015625, Math.pow(0.5, this.timeWarpStacks));
+  }
+
+  private formatTimeWarpScaleLabel(scale: number): string {
+    if (scale >= 0.5) return '0.5x';
+    if (scale >= 0.25) return '0.25x';
+    if (scale >= 0.125) return '0.125x';
+    return `${Number(scale.toFixed(3))}x`;
+  }
+
+  private consumeTimeWarpPotion(slotIdx: number): void {
+    const slot = this.farming.inventory[slotIdx];
+    if (!slot || slot.id !== 'pocao_tempo' || (slot.quantity ?? 0) <= 0) return;
+
+    this.farming.consumeOneFromSlot(slotIdx);
+    const wasActive = this.timeWarpRemainingSec > 0 && this.timeWarpStacks > 0;
+    this.timeWarpStacks = wasActive
+      ? Math.min(GameEngine.TIME_WARP_MAX_STACKS, this.timeWarpStacks + 1)
+      : 1;
+    // CRITICAL RULE: Always RESET countdown to full duration (03:00), NEVER sum remaining time!
+    this.timeWarpRemainingSec = GameEngine.TIME_WARP_DURATION_SEC;
+
+    const scale = this.getTimeWarpScale();
+    const scaleLabel = this.formatTimeWarpScaleLabel(scale);
+    const lang = this.i18n.getLanguage();
+    const atCap = wasActive && this.timeWarpStacks >= GameEngine.TIME_WARP_MAX_STACKS;
+
+    this.farming.spawnBurst(this.player.x, this.player.y - 18, '#68E8FF', '#B58BFF', 22);
+    this.farming.spawnFloatingText(
+      this.player.x,
+      this.player.y - 54,
+      `⏳ ${scaleLabel} · 03:00`,
+      '#9BF6FF'
+    );
+    this.pushToast(
+      lang === 'pt-BR'
+        ? atCap
+          ? `⏳ Poção Alterar Tempo no limite seguro (${scaleLabel})! Cronômetro reiniciado para 03:00.`
+          : `⏳ Poção Alterar Tempo ativa: relógio em ${scaleLabel}! Cronômetro reiniciado para 03:00.`
+        : atCap
+        ? `⏳ Time-Warp Potion at safe cap (${scaleLabel})! Countdown reset to 03:00.`
+        : `⏳ Time-Warp Potion active: clock at ${scaleLabel}! Countdown reset to 03:00.`,
+      'reward'
+    );
+    this.playTone(523.25, 0.08, 0.05);
+    setTimeout(() => this.playTone(659.25, 0.09, 0.05), 65);
+    setTimeout(() => this.playTone(987.77, 0.14, 0.055), 130);
+    this.emitSnapshot(true);
+  }
+
+  private exportFarmBrickTiles(): Array<{ col: number; row: number }> {
+    const out: Array<{ col: number; row: number }> = [];
+    this.farmBrickTiles.forEach((key) => {
+      const [cStr, rStr] = key.split(',');
+      const col = Number(cStr);
+      const row = Number(rStr);
+      if (Number.isFinite(col) && Number.isFinite(row)) {
+        out.push({ col, row });
+      }
+    });
+    return out;
+  }
+
+  private restoreFarmBrickTiles(list?: Array<{ col: number; row: number }>): void {
+    this.farmBrickTiles.clear();
+    if (!Array.isArray(list)) return;
+    for (const entry of list) {
+      if (
+        entry &&
+        typeof entry.col === 'number' &&
+        typeof entry.row === 'number' &&
+        Number.isFinite(entry.col) &&
+        Number.isFinite(entry.row)
+      ) {
+        this.farmBrickTiles.add(`${Math.floor(entry.col)},${Math.floor(entry.row)}`);
+      }
+    }
+  }
+
+  private exportFarmGrassTiles(): Array<{ col: number; row: number }> {
+    const out: Array<{ col: number; row: number }> = [];
+    this.farmGrassTiles.forEach((key) => {
+      const [cStr, rStr] = key.split(',');
+      const col = Number(cStr);
+      const row = Number(rStr);
+      if (Number.isFinite(col) && Number.isFinite(row)) {
+        out.push({ col, row });
+      }
+    });
+    return out;
+  }
+
+  private restoreFarmGrassTiles(list?: Array<{ col: number; row: number }>): void {
+    this.farmGrassTiles.clear();
+    if (!Array.isArray(list)) return;
+    for (const entry of list) {
+      if (
+        entry &&
+        typeof entry.col === 'number' &&
+        typeof entry.row === 'number' &&
+        Number.isFinite(entry.col) &&
+        Number.isFinite(entry.row)
+      ) {
+        this.farmGrassTiles.add(`${Math.floor(entry.col)},${Math.floor(entry.row)}`);
+      }
+    }
+  }
+
+  public isBuilderModeActive(): boolean {
+    return (
+      this.currentMap === 'farm' &&
+      (this.builderMode || this.farming.getEquippedSlot().id === 'tijolo')
+    );
+  }
+
+  public setBuilderTool(tool: BuilderToolId): void {
+    if (this.currentMap !== 'farm') return;
+    this.builderTool = tool;
+    this.builderMode = true;
+    if (tool === 'brick' && this.farming.getEquippedSlot().id !== 'tijolo') {
+      const brickHotbarIdx = this.farming.inventory
+        .slice(0, HOTBAR_SIZE)
+        .findIndex((s) => s.id === 'tijolo' && (s.quantity ?? 0) > 0);
+      if (brickHotbarIdx >= 0) {
+        this.farming.selectSlot(brickHotbarIdx);
+      }
+    }
+    const lang = this.i18n.getLanguage();
+    this.playTone(tool === 'grass' ? 680 : 540, 0.055, 0.04);
+    this.pushToast(
+      tool === 'grass'
+        ? lang === 'pt-BR'
+          ? '🌿 Construtor · Plantar Grama: clique ou aperte [Espaço] para cobrir terra/tijolos com grama verde.'
+          : '🌿 Builder · Plant Grass: click or press [Space] to cover soil/bricks with green grass.'
+        : lang === 'pt-BR'
+          ? '🧱 Construtor · Tijolos: clique ou aperte [Espaço] para colocar/remover pisos de tijolo.'
+          : '🧱 Builder · Bricks: click or press [Space] to place/remove brick tiles.',
+      'affinity'
+    );
+    this.emitSnapshot(true);
+  }
+
+  public toggleBuilderMode(force?: boolean): void {
+    const lang = this.i18n.getLanguage();
+    if (this.currentMap !== 'farm') {
+      this.builderMode = false;
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'O Modo Construtor só pode ser ativado na Fazenda.'
+          : 'Builder Mode can only be activated on the Farm.',
+        'warning'
+      );
+      this.playTone(210, 0.08, 0.045);
+      this.emitSnapshot(true);
+      return;
+    }
+    const next = force !== undefined ? force : !this.builderMode;
+    this.builderMode = next;
+    if (next && this.builderTool === 'brick' && this.farming.getEquippedSlot().id !== 'tijolo') {
+      const brickHotbarIdx = this.farming.inventory
+        .slice(0, HOTBAR_SIZE)
+        .findIndex((s) => s.id === 'tijolo' && (s.quantity ?? 0) > 0);
+      if (brickHotbarIdx >= 0) {
+        this.farming.selectSlot(brickHotbarIdx);
+      }
+    }
+    this.playTone(next ? 620 : 410, 0.06, 0.045);
+    this.pushToast(
+      next
+        ? lang === 'pt-BR'
+          ? '🧱 Modo Construtor ATIVO: alterne entre Tijolos e Plantar Grama no topo ([B] para sair).'
+          : '🧱 Builder Mode ON: switch between Bricks and Plant Grass at top ([B] to exit).'
+        : lang === 'pt-BR'
+        ? '🧱 Modo Construtor desativado.'
+        : '🧱 Builder Mode off.',
+      'affinity'
+    );
+    this.emitSnapshot(true);
+  }
+
+  private isFarmTileValidForBrick(col: number, row: number): {
+    ok: boolean;
+    reason?: 'blocked' | 'crop';
+  } {
+    if (this.currentMap !== 'farm') return { ok: false, reason: 'blocked' };
+    if (col < 2 || col >= this.farmMap.cols - 2 || row < 3 || row >= this.farmMap.rows - 4) {
+      return { ok: false, reason: 'blocked' };
+    }
+    const tile = this.farmMap.tiles[row]?.[col];
+    if (tile === undefined || tile === TileType.Water || tile === TileType.WoodFloor) {
+      return { ok: false, reason: 'blocked' };
+    }
+    // Never block Farmhouse spawn/doorway apron or East Gate NPC/transition corridor
+    if (col >= 10 && col <= 12 && row >= 7 && row <= 9) {
+      return { ok: false, reason: 'blocked' };
+    }
+    if (col >= this.farmMap.cols - 4 && row >= 11 && row <= 18) {
+      return { ok: false, reason: 'blocked' };
+    }
+    const T = WORLD.TILE_SIZE;
+    const cx = col * T + 16;
+    const cy = row * T + 16;
+    const box = { x: col * T + 4, y: row * T + 4, w: T - 8, h: T - 8 };
+    for (const c of this.farmMap.colliders) {
+      if (box.x < c.x + c.w && box.x + box.w > c.x && box.y < c.y + c.h && box.y + box.h > c.y) {
+        return { ok: false, reason: 'blocked' };
+      }
+    }
+    for (const d of this.farmMap.doors) {
+      if (Math.hypot(cx - d.x, cy - d.y) < 42) {
+        return { ok: false, reason: 'blocked' };
+      }
+    }
+    for (const npc of this.farmMap.npcs) {
+      if (npc.mapId === 'farm' && Math.hypot(cx - npc.x, cy - npc.y) < 36) {
+        return { ok: false, reason: 'blocked' };
+      }
+    }
+    for (const p of this.farmMap.props) {
+      if (
+        p.kind === 'dense-bush' ||
+        p.kind === 'tree' ||
+        p.kind === 'rock' ||
+        p.kind === 'farm-twig' ||
+        p.kind === 'well' ||
+        p.kind === 'beehive' ||
+        p.kind === 'shipping-box'
+      ) {
+        const px = p.x + p.w * 0.5;
+        const py = p.sortY - 6;
+        if (Math.hypot(cx - px, cy - py) < 24) {
+          return { ok: false, reason: 'blocked' };
+        }
+      }
+    }
+    if (this.farming.getPlantedTreeAt(col, row)) return { ok: false, reason: 'blocked' };
+    if (this.farming.getSprinklerAt(col, row, false)) return { ok: false, reason: 'blocked' };
+    if (this.automation.machines.some((m) => m.col === col && m.row === row)) {
+      return { ok: false, reason: 'blocked' };
+    }
+    const farmTile = this.farming.getTile(col, row, false);
+    if (farmTile?.crop) {
+      return { ok: false, reason: 'crop' };
+    }
+    if (this.farming.getWeedAt(col, row)) {
+      return { ok: false, reason: 'blocked' };
+    }
+    return { ok: true };
+  }
+
+  private interactBuilderTile(col: number, row: number, removeOnly = false): boolean {
+    if (this.builderMode && this.builderTool === 'grass') {
+      return this.interactBuilderGrassTile(col, row, removeOnly);
+    }
+    return this.interactBuilderBrickTile(col, row, removeOnly);
+  }
+
+  private interactBuilderGrassTile(col: number, row: number, removeOnly = false): boolean {
+    if (this.currentMap !== 'farm') return false;
+    const lang = this.i18n.getLanguage();
+    const key = `${col},${row}`;
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+
+    if (removeOnly) {
+      if (this.farmGrassTiles.has(key)) {
+        this.farmGrassTiles.delete(key);
+        this.farming.spawnBurst(cx, cy, '#67B85B', '#9EE47B', 8);
+        this.playTone(320, 0.055, 0.04);
+        this.emitSnapshot(true);
+        return true;
+      }
+      if (this.farmBrickTiles.has(key)) {
+        return this.interactBuilderBrickTile(col, row, true);
+      }
+      return false;
+    }
+
+    const check = this.isFarmTileValidForBrick(col, row);
+    if (!check.ok) {
+      this.pushToast(
+        check.reason === 'crop'
+          ? lang === 'pt-BR'
+            ? 'Há uma planta nesse canteiro! Remova-a primeiro com a Enxada/Pá ([R]).'
+            : 'There is a crop on this tile! Uproot it first with Hoe/Shovel ([R]).'
+          : lang === 'pt-BR'
+            ? 'Espaço bloqueado para plantar grama.'
+            : 'Tile blocked for planting grass.',
+        'warning'
+      );
+      this.playTone(195, 0.08, 0.045);
+      return true;
+    }
+
+    // If covering an existing built brick tile, remove brick and refund +1 Tijolo!
+    let refundedBrick = false;
+    if (this.farmBrickTiles.has(key)) {
+      this.farmBrickTiles.delete(key);
+      this.farming.addItemToChestOrInventory('tijolo', 1);
+      refundedBrick = true;
+    }
+
+    // Also clear any empty tilled dirt plot cleanly so grass covers it completely
+    const hadEmptyPlot = Boolean(this.farming.getTile(col, row, false));
+    this.farming.clearTilledPlotIfEmpty(col, row);
+    const clearedPlot = hadEmptyPlot && !this.farming.getTile(col, row, false);
+    const alreadyGrass = this.farmGrassTiles.has(key);
+
+    if (alreadyGrass && !refundedBrick && !clearedPlot) {
+      // Clicking an already-planted grass override toggles it back to base terrain
+      this.farmGrassTiles.delete(key);
+      this.farming.spawnBurst(cx, cy, '#72B05E', '#D2B48C', 8);
+      this.playTone(330, 0.055, 0.04);
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    this.farmGrassTiles.add(key);
+    this.farming.spawnBurst(cx, cy, '#58B55B', '#9EF08A', 12);
+    if (refundedBrick) {
+      this.farming.spawnFloatingText(
+        cx,
+        cy - 10,
+        lang === 'pt-BR' ? '🌿 Grama · +1 Tijolo' : '🌿 Grass · +1 Brick',
+        '#9BE89F'
+      );
+    } else {
+      this.farming.spawnFloatingText(
+        cx,
+        cy - 10,
+        lang === 'pt-BR' ? '🌿 Grama' : '🌿 Grass',
+        '#9BE89F'
+      );
+    }
+    this.playTone(460, 0.06, 0.045);
+    setTimeout(() => this.playTone(620, 0.05, 0.035), 40);
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private interactBuilderBrickTile(col: number, row: number, removeOnly = false): boolean {
+    if (this.currentMap !== 'farm') return false;
+    const lang = this.i18n.getLanguage();
+    const key = `${col},${row}`;
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+
+    // Removing an existing brick tile recovers 1x tijolo cleanly!
+    if (this.farmBrickTiles.has(key)) {
+      this.farmBrickTiles.delete(key);
+      this.farming.addItemToChestOrInventory('tijolo', 1);
+      this.farming.spawnBurst(cx, cy, '#B84B32', '#E89274', 10);
+      this.farming.spawnFloatingText(
+        cx,
+        cy - 10,
+        lang === 'pt-BR' ? '+1 Tijolo' : '+1 Brick',
+        '#F2C94C'
+      );
+      this.playTone(340, 0.06, 0.045);
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    if (removeOnly) return false;
+
+    const brickOwned = this.farming.getItemCount('tijolo');
+    if (brickOwned <= 0) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Sem Tijolos de Construção! Funda Pedra + Carvão ou Madeira na Fornalha.'
+          : 'No Builder Bricks left! Smelt Stone + Coal or Wood in the Furnace.',
+        'warning'
+      );
+      this.playTone(210, 0.08, 0.045);
+      return true;
+    }
+
+    const check = this.isFarmTileValidForBrick(col, row);
+    if (!check.ok) {
+      this.pushToast(
+        check.reason === 'crop'
+          ? lang === 'pt-BR'
+            ? 'Há uma planta nesse canteiro! Remova-a primeiro com a Enxada/Pá ([R]).'
+            : 'There is a crop on this tile! Uproot it first with Hoe/Shovel ([R]).'
+          : lang === 'pt-BR'
+          ? 'Espaço bloqueado (porta, água, obstáculo ou rota essencial).'
+          : 'Tile blocked (doorway, water, obstacle, or essential path).',
+        'warning'
+      );
+      this.playTone(195, 0.08, 0.045);
+      return true;
+    }
+
+    const eqSlot = this.farming.getEquippedSlot();
+    if (eqSlot.id === 'tijolo' && (eqSlot.quantity ?? 0) > 0) {
+      this.farming.consumeOneFromSlot(this.farming.selectedSlot);
+    } else {
+      this.farming.consumeItemsById('tijolo', 1);
+    }
+    this.farming.clearTilledPlotIfEmpty(col, row);
+    this.farmGrassTiles.delete(key);
+    this.farmBrickTiles.add(key);
+    this.farming.spawnBurst(cx, cy, '#C95B3E', '#D9B45B', 10);
+    this.playTone(270, 0.065, 0.05);
+    setTimeout(() => this.playTone(380, 0.05, 0.035), 40);
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  private canUprootCropAheadNow(): boolean {
+    if (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse') return false;
+    const eqId = this.farming.getEquippedSlot().id;
+    if (eqId !== 'hoe' && eqId !== 'shovel') return false;
+    const ahead = this.farming.getTargetTileAhead(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      this.map.cols,
+      this.map.rows
+    );
+    const inGreenhouse = this.currentMap === 'interior_greenhouse';
+    return Boolean(this.farming.getTile(ahead.col, ahead.row, inGreenhouse)?.crop);
+  }
+
+  private handleUprootCropAt(col: number, row: number, skipConfirm: boolean): boolean {
+    if (this.currentMap !== 'farm' && this.currentMap !== 'interior_greenhouse') return false;
+    const inGreenhouse = this.currentMap === 'interior_greenhouse';
+    const tile = this.farming.getTile(col, row, inGreenhouse);
+    if (!tile || !tile.crop) return false;
+
+    const eqId = this.farming.getEquippedSlot().id;
+    if (eqId !== 'hoe' && eqId !== 'shovel') return false;
+    if (eqId === 'hoe' && this.isToolBroken('hoe')) {
+      this.notifyBrokenTool('hoe');
+      return true;
+    }
+    if (eqId === 'shovel' && this.isUniversalItemBroken('shovel')) {
+      this.notifyBrokenUniversalItem('shovel');
+      return true;
+    }
+
+    const lang = this.i18n.getLanguage();
+    const cropDef = CROP_CATALOG[tile.crop.cropId];
+    const cropName = cropDef?.names[lang] ?? tile.crop.cropId;
+
+    const alreadyArmed =
+      this.pendingUprootTarget !== null &&
+      this.pendingUprootTarget.col === col &&
+      this.pendingUprootTarget.row === row &&
+      this.pendingUprootTarget.inGreenhouse === inGreenhouse &&
+      this.pendingUprootTarget.timer > 0;
+
+    if (!skipConfirm && !alreadyArmed) {
+      this.pendingUprootTarget = { col, row, inGreenhouse, timer: 3.5 };
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `⚠️ Arrancar ${cropName}? Use novamente neste canteiro (ou aperte [R] / clique direito) para confirmar!`
+          : `⚠️ Uproot ${cropName}? Use on this plot again (or press [R] / right-click) to confirm!`,
+        'warning'
+      );
+      this.playTone(310, 0.07, 0.045);
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    const farmEnergyMult =
+      this.characterStats.getToolEnergyMultiplier() *
+      (1 - this.getGoodnessPhysicalBonuses().farmEnergyDiscount);
+    const uprootRes = this.farming.uprootCropTile(col, row, farmEnergyMult, inGreenhouse);
+    this.pendingUprootTarget = null;
+    if (uprootRes.outOfEnergy) {
+      this.triggerEnergyWarning();
+      return true;
+    }
+    if (!uprootRes.uprooted) return false;
+
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+    if (eqId === 'hoe') {
+      this.consumeToolDurability('hoe', 1);
+    } else {
+      this.consumeUniversalDurability('shovel', 1);
+    }
+    this.player.triggerAction('hoe', cx, cy);
+    this.audio.playHoe();
+    this.farming.spawnFloatingText(
+      cx,
+      cy - 12,
+      lang === 'pt-BR' ? 'Arrancado!' : 'Uprooted!',
+      '#E8A849'
+    );
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `🌱 ${cropName} removido(a)! Espaço livre para novo plantio ou construção.`
+        : `🌱 ${cropName} uprooted! Tile is now clear for planting or building.`,
+      'affinity'
+    );
+    if (this.checkEnergyCollapse()) return true;
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  public uprootCropAhead(): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    const ahead = this.farming.getTargetTileAhead(
+      this.player.x,
+      this.player.y,
+      this.player.facing,
+      this.map.cols,
+      this.map.rows
+    );
+    if (!this.handleUprootCropAt(ahead.col, ahead.row, true)) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Equipe a Enxada ou Pá diante de uma planta para arrancá-la.'
+          : 'Equip the Hoe or Shovel facing a planted crop to uproot it.',
+        'warning'
+      );
+      this.playTone(210, 0.07, 0.04);
+    }
+  }
+
+  public handleCanvasRightClick(normX: number, normY: number): void {
+    if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking() || this.radialOpen) return;
+    const worldX = normX * this.renderer.viewW + this.renderer.camX;
+    const worldY = normY * this.renderer.viewH + this.renderer.camY;
+    const col = Math.floor(worldX / WORLD.TILE_SIZE);
+    const row = Math.floor(worldY / WORLD.TILE_SIZE);
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+    if (Math.hypot(cx - this.player.x, cy - (this.player.y - 6)) > WORLD.TILE_SIZE * 2.4) {
+      return;
+    }
+
+    // Right-click in Builder Mode removes planted grass or recovers an existing brick tile
+    if (this.currentMap === 'farm' && this.isBuilderModeActive()) {
+      if (this.interactBuilderTile(col, row, true)) {
+        return;
+      }
+    }
+
+    // Right-click with Hoe or Shovel on a planted crop uproots it directly (deliberate secondary button!)
+    if (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') {
+      const eqId = this.farming.getEquippedSlot().id;
+      if (eqId === 'hoe' || eqId === 'shovel') {
+        if (this.handleUprootCropAt(col, row, true)) {
+          return;
+        }
+      }
+    }
   }
 
   public handleCanvasClick(normX: number, normY: number): void {
@@ -10005,17 +10865,6 @@ export class GameEngine {
         this.notifyLockedFamilyBedroom(nearBedDoor);
         return;
       }
-    }
-
-    // 6b. Clicking Ancient Barn Hatch (Farm) -> Scene 03 or Catacombs/Mines
-    const hatch = this.map.barnHatchZone;
-    if (
-      hatch &&
-      this.isNearBarnHatch() &&
-      Math.hypot(worldX - hatch.x, worldY - (hatch.y - 16)) <= 44
-    ) {
-      this.interactBarnHatch();
-      return;
     }
 
     // 6b-farm-machines. Clicking placed Farm Campfires, Movable Crafting Stations & Automation Machines
@@ -10299,6 +11148,10 @@ export class GameEngine {
       } else {
         this.player.facing = dy >= 0 ? 'south' : 'north';
       }
+      if (this.currentMap === 'farm' && this.isBuilderModeActive()) {
+        this.interactBuilderTile(clickedCol, clickedRow, false);
+        return;
+      }
       if (this.tryUseStage11B2Tool(clickedCol, clickedRow)) {
         return;
       }
@@ -10311,6 +11164,10 @@ export class GameEngine {
         this.map.cols,
         this.map.rows
       );
+      if (this.currentMap === 'farm' && this.isBuilderModeActive()) {
+        this.interactBuilderTile(ahead.col, ahead.row, false);
+        return;
+      }
       this.performUseItemOn(ahead.col, ahead.row);
     }
   }
@@ -10976,12 +11833,18 @@ export class GameEngine {
         this.tryCollectItem('stone', 2, rx, ry, '#EFE4CE');
         if (rock.oreKind === 'marble') {
           this.tryCollectItem('marble_block', 1, rx, ry - 14, '#F5EFE0');
+          if (this.currentMap === 'quarry' && Math.random() < 0.35) {
+            this.tryCollectItem('obsidiana', 1, rx, ry - 28, '#C48BFF');
+          }
           this.grantSkillXp('mining', 20);
         } else if (rock.oreKind === 'coal') {
           this.tryCollectItem('coal', 2, rx, ry - 14, '#B8B5BA');
           this.grantSkillXp('mining', 12);
         } else if (rock.oreKind === 'gold') {
           this.tryCollectItem('gold_ore', 1, rx, ry - 14, '#F5CC58');
+          if (this.currentMap === 'quarry' && Math.random() < 0.25) {
+            this.tryCollectItem('obsidiana', 1, rx, ry - 28, '#C48BFF');
+          }
           this.grantSkillXp('mining', 18);
         } else if (rock.oreKind === 'iron') {
           this.tryCollectItem('iron_ore', 1, rx, ry - 14, '#C8D4E6');
@@ -11104,6 +11967,15 @@ export class GameEngine {
       return;
     }
     const inGreenhouse = this.currentMap === 'interior_greenhouse';
+    // Safe crop uprooting (including regrowable crops like Wall-Strawberry) via Hoe / Shovel with 2-step confirm
+    if (
+      (equippedCheck.id === 'hoe' || equippedCheck.id === 'shovel') &&
+      this.farming.getTile(col, row, inGreenhouse)?.crop
+    ) {
+      if (this.handleUprootCropAt(col, row, false)) {
+        return;
+      }
+    }
     const farmEnergyMult =
       this.characterStats.getToolEnergyMultiplier() *
       (1 - this.getGoodnessPhysicalBonuses().farmEnergyDiscount);
@@ -11113,7 +11985,7 @@ export class GameEngine {
       farmEnergyMult,
       this.characterStats.hasProfession('botany_herbalist'),
       inGreenhouse,
-      inGreenhouse ? undefined : (c, r) => this.farmMap.canTillFarmTile(c, r)
+      inGreenhouse ? undefined : (c, r) => this.canTillFarmTileClean(c, r)
     );
     if (res.outOfEnergy) {
       this.triggerEnergyWarning();
@@ -11365,7 +12237,7 @@ export class GameEngine {
       level,
       farmEnergyMult,
       inGreenhouse,
-      inGreenhouse ? undefined : (c, r) => this.farmMap.canTillFarmTile(c, r)
+      inGreenhouse ? undefined : (c, r) => this.canTillFarmTileClean(c, r)
     );
     if (res.outOfEnergy) {
       this.triggerEnergyWarning();
@@ -11413,11 +12285,17 @@ export class GameEngine {
     const lang = this.i18n.getLanguage();
     this.farming.consumeOneFromSlot(slotIdx);
     const unlocked = this.mines.getUnlockedElevatorFloors();
-    const nextLocked = ELEVATOR_FLOORS.find((f) => !unlocked.includes(f));
+    // Unlock Scroll only opens non-boss stops (1..5); Floors 10, 20, and 30 strictly require Boss defeat + repair!
+    const nextLocked = ELEVATOR_FLOORS.find((f) => !isBossFloor(f) && !unlocked.includes(f));
     this.farming.spawnBurst(this.player.x, this.player.y - 16, '#E8A849', '#3FE0A0', 22);
     this.playCardDiscoveryChime();
     if (nextLocked !== undefined) {
-      this.mines.restoreState(this.mines.hp, [...unlocked, nextLocked]);
+      this.mines.restoreState(
+        this.mines.hp,
+        [...unlocked, nextLocked],
+        this.mines.getDefeatedBossFloors(),
+        this.mines.getRepairedElevatorFloors()
+      );
       this.pushToast(
         lang === 'pt-BR'
           ? `📜 Pergaminho de Desbloqueio ativado! Elevador das Minas liberado no Andar ${nextLocked}!`
@@ -11448,6 +12326,33 @@ export class GameEngine {
     if (itemId === 'unlock_scroll') {
       this.useUnlockScrollFromSlot(slotIdx);
       return true;
+    }
+    if (itemId === 'pocao_tempo') {
+      this.consumeTimeWarpPotion(slotIdx);
+      return true;
+    }
+    if (itemId === 'tijolo') {
+      if (this.currentMap !== 'farm') {
+        this.pushToast(
+          lang === 'pt-BR'
+            ? 'Os Tijolos de Construção são usados no Modo Construtor da Fazenda!'
+            : 'Builder Bricks are used in Builder Mode on your Farm!',
+          'warning'
+        );
+        this.playTone(210, 0.08, 0.045);
+        return true;
+      }
+      const ahead =
+        explicitCol !== undefined && explicitRow !== undefined
+          ? { col: explicitCol, row: explicitRow }
+          : this.farming.getTargetTileAhead(
+              this.player.x,
+              this.player.y,
+              this.player.facing,
+              this.map.cols,
+              this.map.rows
+            );
+      return this.interactBuilderBrickTile(ahead.col, ahead.row, false);
     }
     if (itemId === 'valdir_pamphlet') {
       const idx = this.valdirPamphletReadCounter++ % VALDIR_PAMPHLET_TEXTS.length;
@@ -11823,11 +12728,27 @@ export class GameEngine {
       return true;
     }
 
-    // 6. Shovel (Pá de Escavação): unearth daily Dig Spots (Farm, Woods, Beach)
+    // 6. Shovel (Pá de Escavação): safely uproot planted crops OR unearth daily Dig Spots (Farm, Woods, Beach)
     if (itemId === 'shovel') {
       if (this.isUniversalItemBroken('shovel')) {
         this.notifyBrokenUniversalItem('shovel');
         return true;
+      }
+      if (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') {
+        const ahead =
+          explicitCol !== undefined && explicitRow !== undefined
+            ? { col: explicitCol, row: explicitRow }
+            : this.farming.getTargetTileAhead(
+                this.player.x,
+                this.player.y,
+                this.player.facing,
+                this.map.cols,
+                this.map.rows
+              );
+        const inGh = this.currentMap === 'interior_greenhouse';
+        if (this.farming.getTile(ahead.col, ahead.row, inGh)?.crop) {
+          return this.handleUprootCropAt(ahead.col, ahead.row, false);
+        }
       }
       const spot = this.map.getNearestDigSpot(this.player.x, this.player.y, 50);
       if (!spot) {
@@ -11835,8 +12756,8 @@ export class GameEngine {
         this.audio.playHoe();
         this.pushToast(
           lang === 'pt-BR'
-            ? 'Procure montes de terra revirada na Fazenda, Floresta ou Praia!'
-            : 'Look for upturned earth mounds on the Farm, Woods, or Beach!',
+            ? 'Procure montes de terra revirada ou use sobre uma planta para arrancá-la!'
+            : 'Look for upturned earth mounds or use over a planted crop to uproot it!',
           'warning'
         );
         return true;
@@ -12083,13 +13004,6 @@ export class GameEngine {
         this.notifyLockedFamilyBedroom(nearBedDoor);
         return;
       }
-    }
-
-    // 6b. Ancient Barn Hatch (Farm) -> Scene 03 or Enter Catacombs / Mines
-    if (this.isNearBarnHatch()) {
-      this.mineEntryOrigin = 'farm';
-      this.interactBarnHatch();
-      return;
     }
 
     // 6b-quarry. Stage 3B: Northern Mountain Mine Entrance (Quarry) -> Enter 10-Floor Mines / Elevator!
@@ -12393,6 +13307,7 @@ export class GameEngine {
         }
       }
       this.audio.playHarvest();
+      this.maybeUnlockEventCard([1, 2, 7], 0.12, true);
       this.emitSnapshot();
       return;
     }
@@ -12535,6 +13450,19 @@ export class GameEngine {
     }
 
     this.unlockAchievement('rhythm_star');
+    if (
+      (result.grade === 'S' || result.grade === 'A' || result.grade === 'B') &&
+      !this.cards.isUnlocked(CAMILA_DANCE_CARD_ID)
+    ) {
+      this.collectCardPickup(CAMILA_DANCE_CARD_ID, this.player.x, this.player.y - 24, true);
+      const danceCard = LEGEND_CARDS_CATALOG.find((c) => c.id === CAMILA_DANCE_CARD_ID);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🃏 Carta Secreta Desbloqueada! #${CAMILA_DANCE_CARD_ID} ${danceCard?.names['pt-BR'] ?? 'Carta Ritmo de Cinzaverde'}!`
+          : `🃏 Secret Card Unlocked! #${CAMILA_DANCE_CARD_ID} ${danceCard?.names.en ?? 'Cinzaverde Rhythm Card'}!`,
+        'reward'
+      );
+    }
     this.farming.spawnBurst(this.player.x, this.player.y - 24, '#F472B6', '#FBBF24', 18);
     this.audio.playCoins();
     this.pushToast(
@@ -12561,6 +13489,7 @@ export class GameEngine {
       const affGain = Math.round(60 * this.characterStats.getCharismaAffinityMultiplier());
       this.relationships.addAffinity('bruto', affGain);
       this.unlockAchievement('iron_arm_champion');
+      this.maybeUnlockEventCard([4, 5, 8], 1, true);
       this.farming.spawnBurst(this.player.x, this.player.y - 24, '#F59E0B', '#3FE0A0', 24);
       this.audio.playCoins();
       this.pushToast(
@@ -12584,9 +13513,15 @@ export class GameEngine {
   }
 
   public drawFlagQuizRound(): FlagQuizCountry[] {
-    const { round, nextUsedFlagIds } = drawFlagQuizCountryRound(this.usedFlagIds, 5);
+    const { round, nextUsedFlagIds } = drawFlagQuizCountryRound(this.usedFlagIds, 20);
     this.usedFlagIds = nextUsedFlagIds;
     return round;
+  }
+
+  public drawCountryLocationBatch(): CountryLocationQuestion[] {
+    const { batch, nextUsedIds } = drawCountryLocationQuestionBatch(this.usedCountryLocationIds, 20);
+    this.usedCountryLocationIds = nextUsedIds;
+    return batch;
   }
 
   public playFlagQuizAnswerSound(isCorrect: boolean): void {
@@ -12599,31 +13534,68 @@ export class GameEngine {
     }
   }
 
-  public completeFlagQuizMatch(
-    correctCount: number,
-    totalQuestions: number
-  ): { awardedLollipop: boolean; sentToChest: boolean; affinityBonus: number } {
+  public playRpsRoundSound(outcome: 'win' | 'lose' | 'draw'): void {
+    if (outcome === 'win') {
+      this.playTone(587.33, 0.06, 0.045);
+      setTimeout(() => this.playTone(880, 0.08, 0.04), 60);
+    } else if (outcome === 'draw') {
+      this.playTone(440, 0.07, 0.038);
+      setTimeout(() => this.playTone(440, 0.07, 0.035), 70);
+    } else {
+      this.playTone(260, 0.09, 0.045);
+      setTimeout(() => this.playTone(195, 0.1, 0.04), 75);
+    }
+  }
+
+  public completeMatheusMinigame(
+    game: 'flag_quiz' | 'country_quiz' | 'rps_game',
+    wins: number,
+    _roundsPlayed: number
+  ): MatheusMinigameReward {
     const lang = this.i18n.getLanguage();
     this.relationships.markMet('matheus_henrique');
-    const isPerfect = totalQuestions === 5 && correctCount === 5;
 
-    if (isPerfect) {
+    if (wins >= 10) {
+      const targetCardId = MATHEUS_MINIGAME_CARD_IDS[game];
+      const alreadyOwned = this.cards.isUnlocked(targetCardId);
+
+      let affinityBonus = 0;
+      if (this.flagQuizAffinityEarnedToday < 45) {
+        const scaled = Math.round(20 * this.characterStats.getCharismaAffinityMultiplier());
+        affinityBonus = Math.min(scaled, 45 - this.flagQuizAffinityEarnedToday);
+        if (affinityBonus > 0) {
+          this.flagQuizAffinityEarnedToday += affinityBonus;
+          this.relationships.addAffinity('matheus_henrique', affinityBonus);
+        }
+      }
+
+      if (!alreadyOwned) {
+        this.collectCardPickup(targetCardId, this.player.x, this.player.y - 24, true);
+        const cardDef = LEGEND_CARDS_CATALOG.find((c) => c.id === targetCardId);
+        const cardName = cardDef?.names[lang] ?? `#${targetCardId}`;
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `🃏 10 vitórias com Matheus Henrique! Carta Secreta #${targetCardId} "${cardName}" desbloqueada${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade` : ''}!`
+            : `🃏 10 wins with Matheus Henrique! Secret Card #${targetCardId} "${cardName}" unlocked${affinityBonus > 0 ? ` · +${affinityBonus} Affinity` : ''}!`,
+          'reward'
+        );
+        this.emitSnapshot(true);
+        return {
+          awardedCardId: targetCardId,
+          awardedCardName: cardName,
+          awardedLollipop: false,
+          sentToChest: false,
+          affinityBonus,
+        };
+      }
+
+      // Already owns this minigame's secret card -> award 1x Colorful Lollipop!
       const addedToBag = this.farming.addItemToInventory('pirulito', 1);
       let sentToChest = false;
       if (!addedToBag) {
         sentToChest = this.farming.addItemToChestOrInventory('pirulito', 1);
       }
       const awardedLollipop = addedToBag || sentToChest;
-
-      let affinityBonus = 0;
-      if (this.flagQuizAffinityEarnedToday < 40) {
-        const scaled = Math.round(20 * this.characterStats.getCharismaAffinityMultiplier());
-        affinityBonus = Math.min(scaled, 40 - this.flagQuizAffinityEarnedToday);
-        if (affinityBonus > 0) {
-          this.flagQuizAffinityEarnedToday += affinityBonus;
-          this.relationships.addAffinity('matheus_henrique', affinityBonus);
-        }
-      }
 
       this.farming.spawnBurst(this.player.x, this.player.y - 24, '#F472B6', '#3FE0A0', 22);
       this.playTone(587.33, 0.07, 0.05);
@@ -12632,19 +13604,31 @@ export class GameEngine {
 
       this.pushToast(
         lang === 'pt-BR'
-          ? `🍭 5/5 no Quiz das Bandeiras! Você ganhou 1x Pirulito Colorido${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade com Matheus Henrique` : ''}!`
-          : `🍭 5/5 on the Flag Quiz! You won 1x Colorful Lollipop${affinityBonus > 0 ? ` · +${affinityBonus} Affinity with Matheus Henrique` : ''}!`,
+          ? `🍭 10 vitórias! Você já tinha a carta e ganhou 1x Pirulito Colorido${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade` : ''}!`
+          : `🍭 10 wins! You already own the card and earned 1x Colorful Lollipop${affinityBonus > 0 ? ` · +${affinityBonus} Affinity` : ''}!`,
         'reward'
       );
       this.emitSnapshot(true);
-      return { awardedLollipop, sentToChest, affinityBonus };
+      return {
+        awardedCardId: null,
+        awardedCardName: null,
+        awardedLollipop,
+        sentToChest,
+        affinityBonus,
+      };
     }
 
-    // Score < 5/5: NO lollipop awarded, friendly encouragement sound only
+    // Gave up before 10 wins: friendly sound, no card/lollipop awarded
     this.playTone(440, 0.07, 0.04);
     setTimeout(() => this.playTone(523.25, 0.09, 0.04), 75);
     this.emitSnapshot(true);
-    return { awardedLollipop: false, sentToChest: false, affinityBonus: 0 };
+    return {
+      awardedCardId: null,
+      awardedCardName: null,
+      awardedLollipop: false,
+      sentToChest: false,
+      affinityBonus: 0,
+    };
   }
 
   public spendGoldForMinigame(amount: number): boolean {
@@ -12664,6 +13648,7 @@ export class GameEngine {
       this.farming.gold += reward.goldDelta;
       this.farming.dailyGoldEarned += reward.goldDelta;
       this.audio.playCoins();
+      this.maybeUnlockEventCard([4, 6], 0.65, true);
     }
     if (reward.dexterityXp > 0) {
       const dexBoost = reward.dexterityXp >= 25 ? 2 : reward.dexterityXp >= 10 ? 1 : 0;
@@ -12697,8 +13682,30 @@ export class GameEngine {
   public recordArcadeScore(gameId: string, score: number): void {
     const clean = Math.max(0, Math.floor(score));
     const prev = this.arcadeHighScores[gameId] ?? 0;
+    let changed = false;
     if (clean > prev) {
       this.arcadeHighScores[gameId] = clean;
+      changed = true;
+    }
+    const target = ARCADE_CARD_TARGET_BY_GAME[gameId];
+    if (
+      target &&
+      target.metric === 'score' &&
+      clean >= target.targetScore &&
+      !this.cards.isUnlocked(target.cardId)
+    ) {
+      this.collectCardPickup(target.cardId, this.player.x, this.player.y - 24, true);
+      const lang = this.i18n.getLanguage();
+      const cardDef = LEGEND_CARDS_CATALOG.find((c) => c.id === target.cardId);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🕹️ Meta batida em ${target.machineNames['pt-BR']} (${clean}/${target.targetScore})! Carta #${target.cardId} "${cardDef?.names['pt-BR'] ?? target.machineNames['pt-BR']}" desbloqueada!`
+          : `🕹️ Goal reached in ${target.machineNames.en} (${clean}/${target.targetScore})! Card #${target.cardId} "${cardDef?.names.en ?? target.machineNames.en}" unlocked!`,
+        'reward'
+      );
+      changed = true;
+    }
+    if (changed) {
       this.emitSnapshot(true);
     }
   }
@@ -12723,6 +13730,22 @@ export class GameEngine {
     if (totalUnlocked >= PLUSHIE_CATALOG.length && !this.achievements.isUnlocked('claw_master')) {
       this.unlockAchievement('claw_master');
       unlockedAchievement = true;
+    }
+
+    const clawTarget = ARCADE_CARD_TARGET_BY_GAME.arcade_claw;
+    if (
+      clawTarget &&
+      totalUnlocked >= clawTarget.targetScore &&
+      !this.cards.isUnlocked(clawTarget.cardId)
+    ) {
+      this.collectCardPickup(clawTarget.cardId, this.player.x, this.player.y - 24, true);
+      const clawCard = LEGEND_CARDS_CATALOG.find((c) => c.id === clawTarget.cardId);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🧸 ${totalUnlocked} pelúcias únicas! Carta #${clawTarget.cardId} "${clawCard?.names['pt-BR'] ?? clawTarget.machineNames['pt-BR']}" desbloqueada!`
+          : `🧸 ${totalUnlocked} unique plushies! Card #${clawTarget.cardId} "${clawCard?.names.en ?? clawTarget.machineNames.en}" unlocked!`,
+        'reward'
+      );
     }
 
     this.playCardDiscoveryChime();
@@ -12905,6 +13928,19 @@ export class GameEngine {
 
   private interactAlistairCrypt(): void {
     const unlockedCount = this.cards.getCount().unlocked;
+    if (unlockedCount >= 100) {
+      const nodes = buildAlistairCrypt100CutsceneDialogue(this.crypt100CardsEventCompleted);
+      const startNodeId = this.crypt100CardsEventCompleted ? 'crypt100_revisit_1' : 'crypt100_1';
+      this.dialogue.start(
+        'alistair_crypt_100',
+        nodes,
+        startNodeId,
+        this.getDialogueCallbacks()
+      );
+      this.playCardDiscoveryChime();
+      this.emitSnapshot(true);
+      return;
+    }
     const currentSeason = this.timeManager.getSnapshot().season;
     const nextLocked =
       LEGEND_CARDS_CATALOG.find((c) => c.season === currentSeason && !this.cards.isUnlocked(c.id)) ??
@@ -12952,6 +13988,7 @@ export class GameEngine {
       this.farming.spawnBurst(tomb.x, tomb.y - 12, '#D9B45B', '#3FE0A0', 20);
     }
     this.playCardDiscoveryChime();
+    this.maybeUnlockEventCard([3, 6, 8, 9], 1, true);
     this.pushToast(
       lang === 'pt-BR'
         ? 'Lápide restaurada! +15 Fé/Benfeitor, +10 Sabedoria, +1 Selo Cívico!'
@@ -13641,7 +14678,38 @@ export class GameEngine {
     }
   }
 
-  private collectCardPickup(cardId: number, x: number, y: number): void {
+  private maybeUnlockEventCard(
+    preferredChapters: number[],
+    chance = 1,
+    suppressLoreModal = false
+  ): number | null {
+    if (chance < 1 && Math.random() > chance) return null;
+    const lockedNonReserved = LEGEND_CARDS_CATALOG.filter(
+      (c) => !this.cards.isUnlocked(c.id) && !RESERVED_EXCLUSIVE_CARD_IDS.has(c.id)
+    );
+    if (lockedNonReserved.length === 0) return null;
+    const chapterSet = new Set(preferredChapters);
+    const preferred = lockedNonReserved.filter((c) => chapterSet.has(c.chapter));
+    const pool = preferred.length > 0 ? preferred : lockedNonReserved;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    if (!picked) return null;
+    this.collectCardPickup(picked.id, this.player.x, this.player.y - 24, suppressLoreModal);
+    const lang = this.i18n.getLanguage();
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `🃏 Nova Carta Conquistada! #${picked.id} ${picked.names['pt-BR']}`
+        : `🃏 New Card Earned! #${picked.id} ${picked.names.en}`,
+      'reward'
+    );
+    return picked.id;
+  }
+
+  private collectCardPickup(
+    cardId: number,
+    x: number,
+    y: number,
+    suppressLoreModal = false
+  ): void {
     const prevCount = this.cards.getCount().unlocked;
     const prevBonuses = getCardMilestoneBonuses(prevCount);
     const unlocked = this.cards.unlockCard(cardId);
@@ -13651,7 +14719,9 @@ export class GameEngine {
     this.farming.spawnBurst(x, y, '#3FE0A0', '#D9B45B', 16);
     this.playCardDiscoveryChime();
 
-    this.cardLoreModalId = unlocked.id;
+    if (!suppressLoreModal) {
+      this.cardLoreModalId = unlocked.id;
+    }
     this.albumSelectedIndex = unlocked.id - 1;
     const newCount = this.cards.getCount().unlocked;
     const nextBonuses = getCardMilestoneBonuses(newCount);
@@ -13974,10 +15044,12 @@ export class GameEngine {
         this.mines.hp = Math.max(0, this.mines.hp - dmg);
         this.wearEquippedDefenseGear(1);
         this.hostilePlayerInvulnTimer = 0.9;
-        const safeKb = this.map.findSafeWalkableSpawn(
-          this.player.x + hTick.knockX,
-          this.player.y + hTick.knockY,
-          false
+        const safeKb = this.map.applySafeKnockback(
+          this.player.x,
+          this.player.y,
+          hTick.knockX,
+          hTick.knockY,
+          isInteriorMap(this.currentMap)
         );
         this.player.x = safeKb.x;
         this.player.y = safeKb.y;
@@ -14618,19 +15690,6 @@ export class GameEngine {
             text: `🔒 ${nearBedDoor.roomTitle[lang]} (${nearBedDoor.requiredHearts}♥ ${ownerName})`,
           };
         }
-      } else if (this.map.barnHatchZone && this.isNearBarnHatch()) {
-        const lang = this.i18n.getLanguage();
-        worldPrompt = {
-          x: this.map.barnHatchZone.x,
-          y: this.map.barnHatchZone.y - 34,
-          text: this.scene03Completed
-            ? `${isXbox ? '[A]' : '[E]'} ${
-                lang === 'pt-BR' ? 'Descer às Catacumbas Antigas' : 'Descend to Ancient Catacombs'
-              }`
-            : isXbox
-            ? this.i18n.t('barnHatchPromptXbox')
-            : this.i18n.t('barnHatchPromptKeyboard'),
-        };
       } else if (
         this.currentMap === 'quarry' &&
         this.map.mineEntranceZone &&
@@ -14804,7 +15863,13 @@ export class GameEngine {
             x: fl.brokenElevatorZone.x,
             y: fl.brokenElevatorZone.y - 34,
             text: `${keyBtn} ${
-              lang === 'pt-BR' ? 'Examinar Elevador Quebrado' : 'Inspect Broken Elevator'
+              fl.brokenElevatorZone.canRepair
+                ? lang === 'pt-BR'
+                  ? `Consertar Elevador (Andar ${fl.brokenElevatorZone.floor})`
+                  : `Repair Elevator (Floor ${fl.brokenElevatorZone.floor})`
+                : lang === 'pt-BR'
+                ? 'Elevador Quebrado (Derrote o Chefão)'
+                : 'Broken Elevator (Defeat Boss)'
             }`,
           };
         } else if (nearMech) {
@@ -15581,6 +16646,50 @@ export class GameEngine {
                 exhausted: this.pendingExhausted,
               }
             : null,
+        farmBrickTiles: this.currentMap === 'farm' ? this.exportFarmBrickTiles() : undefined,
+        farmGrassTiles: this.currentMap === 'farm' ? this.exportFarmGrassTiles() : undefined,
+        builderPreview:
+          this.gameState === 'PLAYING' && this.isBuilderModeActive()
+            ? (() => {
+                const ahead = this.farming.getTargetTileAhead(
+                  this.player.x,
+                  this.player.y,
+                  this.player.facing,
+                  this.map.cols,
+                  this.map.rows
+                );
+                const tool: BuilderToolId = this.builderMode ? this.builderTool : 'brick';
+                const key = `${ahead.col},${ahead.row}`;
+                const exists =
+                  tool === 'grass'
+                    ? this.farmGrassTiles.has(key)
+                    : this.farmBrickTiles.has(key);
+                const valid = exists ? true : this.isFarmTileValidForBrick(ahead.col, ahead.row).ok;
+                return {
+                  col: ahead.col,
+                  row: ahead.row,
+                  exists,
+                  valid,
+                  hasBricks: tool === 'grass' ? true : this.farming.getItemCount('tijolo') > 0,
+                  tool,
+                };
+              })()
+            : null,
+        pendingUprootTile:
+          this.pendingUprootTarget &&
+          this.pendingUprootTarget.timer > 0 &&
+          ((this.currentMap === 'farm' && !this.pendingUprootTarget.inGreenhouse) ||
+            (this.currentMap === 'interior_greenhouse' && this.pendingUprootTarget.inGreenhouse))
+            ? { col: this.pendingUprootTarget.col, row: this.pendingUprootTarget.row }
+            : null,
+        timeWarp:
+          this.timeWarpRemainingSec > 0 && this.timeWarpStacks > 0
+            ? {
+                remainingSec: this.timeWarpRemainingSec,
+                scale: this.getTimeWarpScale(),
+                stacks: this.timeWarpStacks,
+              }
+            : null,
       }
     );
 
@@ -16300,6 +17409,31 @@ export class GameEngine {
   private updatePlaying(dt: number, input: ReturnType<InputManager['update']>): void {
     const jp = input.justPressed;
 
+    // Tick Time-Warp Potion countdown in real-time (unscaled) & pending crop uproot timer
+    if (this.pendingUprootTarget) {
+      this.pendingUprootTarget.timer -= dt;
+      if (this.pendingUprootTarget.timer <= 0) {
+        this.pendingUprootTarget = null;
+      }
+    }
+    if (this.timeWarpRemainingSec > 0) {
+      this.timeWarpRemainingSec = Math.max(0, this.timeWarpRemainingSec - dt);
+      if (this.timeWarpRemainingSec <= 0) {
+        this.timeWarpRemainingSec = 0;
+        this.timeWarpStacks = 0;
+        const lang = this.i18n.getLanguage();
+        this.pushToast(
+          lang === 'pt-BR'
+            ? '⏳ Efeito da Poção Alterar Tempo encerrado — relógio voltou ao normal (1.0x).'
+            : '⏳ Time-Warp Potion expired — clock restored to normal (1.0x).',
+          'affinity'
+        );
+        this.playTone(330, 0.09, 0.04);
+        this.emitSnapshot(true);
+      }
+    }
+    const timeWarpScale = this.getTimeWarpScale();
+
     // 1. Handle Radial Tool Wheel ([LT] held on Xbox / [Q] held on Keyboard)
     if (input.radialHeld) {
       if (!this.radialOpen) {
@@ -16309,7 +17443,7 @@ export class GameEngine {
       }
 
       const beforeRadialMin = this.timeManager.getMinutes();
-      const hitExhaustion = this.timeManager.update(dt * 0.25, false);
+      const hitExhaustion = this.timeManager.update(dt * 0.25 * timeWarpScale, false);
       this.advanceCraftingByClockDelta(beforeRadialMin, this.timeManager.getMinutes());
       if (hitExhaustion) {
         this.radialOpen = false;
@@ -16335,9 +17469,9 @@ export class GameEngine {
       this.playTone(587.33, 0.055, 0.045);
     }
 
-    // 2. Advance real-time in-game clock & crafting benches
+    // 2. Advance real-time in-game clock (scaled by active Time-Warp Potion!) & crafting benches
     const beforeMin = this.timeManager.getMinutes();
-    const hitExhaustion = this.timeManager.update(dt, false);
+    const hitExhaustion = this.timeManager.update(dt * timeWarpScale, false);
     this.advanceCraftingByClockDelta(beforeMin, this.timeManager.getMinutes());
     if (hitExhaustion) {
       this.triggerClinicFaint('midnight');
@@ -16350,6 +17484,16 @@ export class GameEngine {
       (jp.dismountHorse || (jp.cancel && input.activeMode === 'gamepad'))
     ) {
       this.dismountHorse(false);
+      return;
+    }
+
+    // 2a-new. Dedicated Builder Mode toggle ([B]) & Safe Crop Uproot ([R])
+    if (jp.toggleBuilderMode) {
+      this.toggleBuilderMode();
+      return;
+    }
+    if (jp.uprootCrop) {
+      this.uprootCropAhead();
       return;
     }
 
@@ -16683,7 +17827,9 @@ export class GameEngine {
         if (blast.combatXp > 0) {
           this.grantSkillXp('combat', blast.combatXp);
         }
-        if (blast.revealedLadder) {
+        if (blast.bossDefeatedFloor) {
+          this.handleMineBossDefeated(blast.bossDefeatedFloor, blast.x, blast.y);
+        } else if (blast.revealedLadder) {
           this.pushToast(this.i18n.t('minesLadderRevealedToast'), 'reward');
           this.playTone(659.25, 0.08, 0.05);
         }
@@ -16700,6 +17846,12 @@ export class GameEngine {
         this.audio.playSword(true, ph.defeated);
         if (ph.defeated) {
           this.grantSkillXp('combat', ph.xp);
+        }
+        if (ph.bossDefeatedFloor) {
+          this.handleMineBossDefeated(ph.bossDefeatedFloor, ph.x, ph.y);
+        } else if (ph.revealedLadder) {
+          this.pushToast(this.i18n.t('minesLadderRevealedToast'), 'reward');
+          this.playTone(659.25, 0.08, 0.05);
         }
         if (ph.golemFlowerItem) {
           this.notifyGolemFlowerDrop(ph.x, ph.y, ph.golemFlowerItem);
@@ -16722,10 +17874,14 @@ export class GameEngine {
       }
       if (mineTick.playerDamaged > 0) {
         this.wearEquippedDefenseGear(1);
-        // Apply physical knockback away from Crystal Slime / Mine enemy
-        const kbx = this.player.x + mineTick.playerKnockbackX;
-        const kby = this.player.y + mineTick.playerKnockbackY;
-        const safeKb = this.minesMap.findSafeWalkableSpawn(kbx, kby, false);
+        // Apply physical knockback away from Crystal Slime / Mine enemy, strictly clamped inside playable walls
+        const safeKb = this.minesMap.applySafeKnockback(
+          this.player.x,
+          this.player.y,
+          mineTick.playerKnockbackX,
+          mineTick.playerKnockbackY,
+          false
+        );
         this.player.x = safeKb.x;
         this.player.y = safeKb.y;
         this.farming.spawnFloatingText(
@@ -16849,6 +18005,17 @@ export class GameEngine {
           this.performMineUnarmedPunch();
         }
       } else if (this.currentMap === 'farm' || this.currentMap === 'interior_greenhouse') {
+        if (this.currentMap === 'farm' && this.isBuilderModeActive()) {
+          const ahead = this.farming.getTargetTileAhead(
+            this.player.x,
+            this.player.y,
+            this.player.facing,
+            this.map.cols,
+            this.map.rows
+          );
+          this.interactBuilderTile(ahead.col, ahead.row, false);
+          return;
+        }
         const spaceEquipId = this.farming.getEquippedSlot().id;
         const holdingGatherTool = spaceEquipId === 'axe' || spaceEquipId === 'iron_pickaxe';
         if (this.currentMap === 'farm' && holdingGatherTool && this.tryChopOrMineOutdoor()) {
@@ -16862,6 +18029,20 @@ export class GameEngine {
         }
         if (this.currentMap === 'farm' && this.tryChopOrMineOutdoor()) {
           return;
+        }
+        // Safe crop uproot check BEFORE upgraded-hoe charge so a Hoe facing a crop always enters 2-step safe confirm
+        if (spaceEquipId === 'hoe') {
+          const aheadCrop = this.farming.getTargetTileAhead(
+            this.player.x,
+            this.player.y,
+            this.player.facing,
+            this.map.cols,
+            this.map.rows
+          );
+          if (this.farming.getTile(aheadCrop.col, aheadCrop.row, this.currentMap === 'interior_greenhouse')?.crop) {
+            this.handleUprootCropAt(aheadCrop.col, aheadCrop.row, false);
+            return;
+          }
         }
         if (isUpgradedFarmTool) {
           if (this.chargedToolMode) {

@@ -588,10 +588,9 @@ export const UNIVERSAL_DURABILITY_CATALOG: Partial<Record<ItemId, UniversalDurab
   gear_mist_staff: { maxDurability: 185, materialId: 'emerald_crystal', materialQty: 1, baseRepairGold: 115 },
   gear_shadow_blade: {
     maxDurability: 230,
-    materialId: 'emerald_crystal',
+    materialId: 'obsidiana',
     materialQty: 1,
     baseRepairGold: 150,
-    isObsidianLabel: true,
   },
   gear_forest_bow: { maxDurability: 120, materialId: 'wood', materialQty: 4, baseRepairGold: 55 },
   gear_solar_sword: { maxDurability: 260, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 165 },
@@ -614,17 +613,15 @@ export const UNIVERSAL_DURABILITY_CATALOG: Partial<Record<ItemId, UniversalDurab
   gear_lucky_ring: { maxDurability: 165, materialId: 'bar_gold', materialQty: 1, baseRepairGold: 90 },
   gear_occult_amulet: {
     maxDurability: 200,
-    materialId: 'emerald_crystal',
+    materialId: 'obsidiana',
     materialQty: 1,
     baseRepairGold: 125,
-    isObsidianLabel: true,
   },
   gear_shadow_emerald_amulet: {
     maxDurability: 210,
-    materialId: 'emerald_crystal',
+    materialId: 'obsidiana',
     materialQty: 1,
     baseRepairGold: 130,
-    isObsidianLabel: true,
   },
 };
 
@@ -653,6 +650,8 @@ export interface ItemRepairRecipe {
   gold: number;
   materialId: ItemId;
   materialQty: number;
+  secondaryMaterialId?: ItemId;
+  secondaryMaterialQty?: number;
   isObsidianLabel?: boolean;
 }
 
@@ -673,7 +672,14 @@ export function getItemRepairRecipe(
     if (lv === 3) return { gold, materialId: 'bar_copper', materialQty: 2 };
     if (lv === 4) return { gold, materialId: 'bar_iron', materialQty: 2 };
     if (lv === 5) return { gold, materialId: 'bar_gold', materialQty: 2 };
-    return { gold, materialId: 'mist_essence', materialQty: 2, isObsidianLabel: true };
+    // Level 6 Obsidian / Master Tools (including Machado de Obsidiana): real obsidiana + mist_essence
+    return {
+      gold,
+      materialId: 'obsidiana',
+      materialQty: 2,
+      secondaryMaterialId: 'mist_essence',
+      secondaryMaterialQty: 1,
+    };
   }
 
   const spec = UNIVERSAL_DURABILITY_CATALOG[itemId];

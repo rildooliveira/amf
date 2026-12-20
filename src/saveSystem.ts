@@ -39,6 +39,8 @@ import type { ValleyProjectId } from './data/restorationProjects';
 
 export const SAVE_STORAGE_KEY = 'amf_save_v1';
 export const SAVE_SCHEMA_VERSION = 1;
+/** One-time Collectible Cards reset version: resets legacy loose-pickup cards once so all 100 cards are earned via real events */
+export const CARDS_MIGRATION_VERSION = 1;
 
 export interface SavedFarmPlot {
   col: number;
@@ -84,6 +86,8 @@ export interface SavedSkillState {
  */
 export interface SaveGameData {
   version: number;
+  /** Tracks one-time card collection migration reset so legacy saves reset cards exactly once */
+  cardsMigrationVersion?: number;
   savedAt: string;
   language: Language;
   playerName?: string;
@@ -120,6 +124,8 @@ export interface SaveGameData {
   greenhouseSprinklers?: PlacedSprinkler[];
   plantedTrees?: PlantedTreeState[];
   farmWeeds?: FarmWeedState[];
+  farmBrickTiles?: Array<{ col: number; row: number }>;
+  farmGrassTiles?: Array<{ col: number; row: number }>;
   felledTreesByMap?: Record<string, { felled: string[]; stumps: string[] }>;
   craftingStations: SavedCraftingStation[];
   placedMachines?: SavedPlacedMachine[];
@@ -170,6 +176,8 @@ export interface SaveGameData {
     unlockedCardIds: number[];
     unlockedAchievementIds: AchievementId[];
     unlockedElevatorFloors: number[];
+    defeatedBossFloors?: number[];
+    repairedElevatorFloors?: number[];
     eternalPactUnlocked: boolean;
     unlockedExpansions?: UnlockedExpansions;
     enteredBuildingNpcs?: NpcId[];
@@ -217,8 +225,16 @@ export interface SaveGameData {
     /** Irmão Valdir progression (4-heart Mystic Card secret + pamphlets accepted) */
     valdirFourHeartUnlocked?: boolean;
     valdirPamphletsAccepted?: number;
-    /** Persisted rotation of already-used country IDs for Matheus Henrique's 100-country Flag Quiz */
+    /** Persisted rotation of already-used country IDs for Matheus Henrique's 100-country Flag & Location Quizzes */
     usedFlagIds?: string[];
+    usedCountryLocationIds?: string[];
+    /** True once the player triggers and claims the legendary 100/100 Legend Cards event at Alistair's Crypt */
+    crypt100CardsEventCompleted?: boolean;
+    /** Active Time-Warp Potion real-time countdown (seconds) and stack count */
+    timeWarpRemainingSec?: number;
+    timeWarpStacks?: number;
+    /** Mirrored card migration version flag inside progression */
+    cardsMigrationVersion?: number;
   };
   equipment?: EquipmentLoadout;
   settings?: {
@@ -360,12 +376,26 @@ export function saveToLocalStorage(data: SaveGameData, slot: SaveSlotId = 1): bo
   }
 }
 
+let lastLoadTriggeredCardsReset = false;
+
+export function consumeLastLoadCardsMigratedFlag(): boolean {
+  const triggered = lastLoadTriggeredCardsReset;
+  lastLoadTriggeredCardsReset = false;
+  return triggered;
+}
+
 export function loadFromLocalStorage(slot: SaveSlotId = 1): SaveGameData | null {
   ensureLegacySlotMigrated();
+  lastLoadTriggeredCardsReset = false;
   try {
     const raw = window.localStorage.getItem(getSaveSlotStorageKey(slot));
     if (!raw) return null;
-    return parseSaveJson(raw);
+    const parsed = parseSaveJson(raw);
+    if (parsed && lastLoadTriggeredCardsReset) {
+      // Immediately persist the one-time cards reset migration so it never runs twice
+      saveToLocalStorage(parsed, slot);
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -473,6 +503,24 @@ function migrateLegacySaveData(data: SaveGameData): SaveGameData {
       }
       data.progression.discoveredNpcFavorites[npcId] = Array.from(deduped);
     }
+  }
+
+  // 5. Mandatory one-time Collectible Cards reset migration (all cards now earned via real events)
+  const existingCardMigration =
+    typeof data.cardsMigrationVersion === 'number'
+      ? data.cardsMigrationVersion
+      : typeof data.progression?.cardsMigrationVersion === 'number'
+        ? data.progression.cardsMigrationVersion
+        : 0;
+  if (existingCardMigration < CARDS_MIGRATION_VERSION) {
+    lastLoadTriggeredCardsReset = true;
+    if (data.progression) {
+      data.progression.unlockedCardIds = [];
+      data.progression.eternalPactUnlocked = false;
+      data.progression.crypt100CardsEventCompleted = false;
+      data.progression.cardsMigrationVersion = CARDS_MIGRATION_VERSION;
+    }
+    data.cardsMigrationVersion = CARDS_MIGRATION_VERSION;
   }
 
   return data;

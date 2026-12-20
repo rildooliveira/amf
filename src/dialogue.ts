@@ -121,6 +121,14 @@ export function getPortraitAssetKey(
       return 'bentoNeutral';
     case 'vespera':
       return 'vesperaNeutral';
+    case 'marcos':
+      return 'marcosNeutral';
+    case 'matheus_henrique':
+      return 'matheusHenriqueNeutral';
+    case 'samuel_fernandes':
+      return 'samuelFernandesNeutral';
+    case 'pedrinho_vasconcelos':
+      return 'joaoPedroNeutral';
     default:
       return null;
   }
@@ -488,8 +496,8 @@ export function buildGideonBark(params: {
           expression: 'dark',
           text: {
             'pt-BR':
-              'A névoa engrossou e já passou das oito... Olhe só aquele brilho esmeralda vazando do Celeiro Antigo. Se for bisbilhotar atrás dele, leve sua lanterna bem acesa.',
-            en: 'The mist has thickened past eight... Look at that eerie emerald glow leaking from the Ancient Barn. If you go poking around behind it, keep your lantern bright.',
+              'A névoa engrossou e já passou das oito... Dizem que a Cripta de Alistair no Cemitério da Colina brilha em esmeralda nestas horas. Se for investigar o subsolo por lá, leve sua lanterna bem acesa.',
+            en: "The mist has thickened past eight... They say Alistair's Crypt up at Hilltop Cemetery glows emerald at this hour. If you go exploring the catacombs there, keep your lantern bright.",
           },
           nextNodeId: null,
         },
@@ -2135,9 +2143,8 @@ export function buildFamilyQuestScene(
 }
 
 /**
- * Scene 03 — "O Segredo sob o Celeiro Antigo" / "The Secret Beneath the Ancient Barn"
- * Triggered when inspecting the glowing hatch at the Ancient Barn door.
- * Gideon reveals the Municipal Catacombs and equips the player with Iron Pickaxe + Rusty Sword.
+ * Scene 03 — "O Segredo da Cripta de Alistair" / "The Secret of Alistair's Crypt"
+ * Gideon explains the Municipal Catacombs exclusively entered through Alistair's Crypt in the Graveyard.
  */
 export function buildBarnScene03Nodes(): Record<string, DialogueNode> {
   return {
@@ -2147,8 +2154,8 @@ export function buildBarnScene03Nodes(): Record<string, DialogueNode> {
       expression: 'dark',
       text: {
         'pt-BR':
-          'Espere aí, {heir} {name}... Eu sabia que um dia você notaria o brilho esmeralda vazando por baixo das tábuas do Celeiro Antigo.',
-        en: 'Hold on there, {heir} {name}... I knew one day you would notice that emerald glow leaking from beneath the Ancient Barn floorboards.',
+          'Espere aí, {heir} {name}... Eu sabia que um dia você alcançaria o selo esmeralda da Cripta de Alistair no Cemitério.',
+        en: "Hold on there, {heir} {name}... I knew one day you would reach the emerald seal of Alistair's Crypt up at the Cemetery.",
       },
       nextNodeId: 'barn3_2',
     },
@@ -2158,8 +2165,8 @@ export function buildBarnScene03Nodes(): Record<string, DialogueNode> {
       expression: 'worried',
       text: {
         'pt-BR':
-          'Esse alçapão de pedra leva às Catacumbas Municipais — as antigas minas seladas por Alistair e pela Prefeitura quando a Bruma subiu das profundezas.',
-        en: 'That stone hatch descends into the Municipal Catacombs—the old mines sealed off by Alistair and Town Hall when the Mist rose from below.',
+          'A Cripta de Alistair guarda a entrada oficial para as Catacumbas Municipais — os túneis antigos selados por seu avô quando a Bruma subiu das profundezas.',
+        en: "Alistair's Crypt guards the sole entrance to the Municipal Catacombs—the ancient tunnels your grandfather sealed when the Mist rose from below.",
       },
       nextNodeId: 'barn3_3',
     },
@@ -2170,8 +2177,8 @@ export function buildBarnScene03Nodes(): Record<string, DialogueNode> {
       reward: { itemId: 'iron_pickaxe', quantity: 1 },
       text: {
         'pt-BR':
-          'Lá embaixo há minérios raros de Cobre, Ferro, Ouro e Cristal Esmeralda... além das últimas Cartas seladas nos andares 5 e 10. Tome a Picareta de Ferro de Alistair, {name}.',
-        en: "Down there lie rare Copper, Iron, Gold, and Emerald Crystals... along with the final sealed Cards on Floors 5 and 10. Take Alistair's Iron Pickaxe, {name}.",
+          'Lá embaixo e nas Minas há minérios raros de Cobre, Ferro, Ouro e Obsidiana... além das cartas seladas nas profundezas. Mantenha sua Picareta de Ferro sempre afiada, {name}.',
+        en: 'Down in the depths and Mines lie rare Copper, Iron, Gold, and Obsidian... along with sealed Cards. Keep your Iron Pickaxe sharp, {name}.',
       },
       nextNodeId: 'barn3_4',
     },
@@ -2182,8 +2189,91 @@ export function buildBarnScene03Nodes(): Record<string, DialogueNode> {
       reward: { itemId: 'rusty_sword', quantity: 1 },
       text: {
         'pt-BR':
-          'E leve esta Espada Enferrujada também, {rookie}. Slimes da Névoa, Morcegos das Catacumbas e até Esqueletos Burocratas ainda patrulham os túneis. Leve comida para curar sua Vida — o elevador destrava nos andares 5 e 10!',
-        en: 'And take this Rusty Sword too, {rookie}. Mist Slimes, Catacomb Bats, and even Bureaucrat Skeletons still patrol the tunnels. Pack food to restore your Health—the mine elevator unlocks at Floors 5 and 10!',
+          'E mantenha sua espada por perto, {rookie}. Ceifadores da Bruma patrulham a cripta, e nas Minas há criaturas ainda mais ferozes. Leve comida para curar sua Vida!',
+        en: 'And keep your blade close, {rookie}. Mist Reapers patrol the crypt, and even fiercer foes lurk in the Mines. Pack food to restore your Health!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Legendary 100/100 Legend Cards Event at Alistair's Crypt.
+ * Triggered when the player brings all 100 Legend Cards to Alistair's Crypt (Graveyard or Tomb).
+ */
+export function buildAlistairCrypt100CutsceneDialogue(
+  alreadyClaimed: boolean
+): Record<string, DialogueNode> {
+  if (alreadyClaimed) {
+    return {
+      crypt100_revisit_1: {
+        id: 'crypt100_revisit_1',
+        speakerId: 'gideon',
+        expression: 'happy',
+        speakerNameOverride: {
+          'pt-BR': 'Eco de Alistair Vane',
+          en: 'Echo of Alistair Vane',
+        },
+        text: {
+          'pt-BR':
+            'As 100 Cartas da Lenda brilham em harmonia sobre o altar da Cripta. O Pacto Eterno de Cinzaverde permanece selado em seu nome, {heir} {name}.',
+          en: 'All 100 Legend Cards shimmer in harmony above the Crypt altar. The Eternal Pact of Cinzaverde remains sealed in your name, {heir} {name}.',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  return {
+    crypt100_1: {
+      id: 'crypt100_1',
+      speakerId: 'gideon',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Pelas minhas palhas e botões... Todas as 100 Cartas da Lenda estão vibrando juntas na sua mochila, {name}! Os selos da Cripta de Alistair acabam de despertar!',
+        en: "By my straw and buttons... All 100 Legend Cards are resonating together in your pack, {name}! The seals of Alistair's Crypt have just awakened!",
+      },
+      nextNodeId: 'crypt100_2',
+    },
+    crypt100_2: {
+      id: 'crypt100_2',
+      speakerId: 'gideon',
+      expression: 'dark',
+      speakerNameOverride: {
+        'pt-BR': 'Eco de Alistair Vane',
+        en: 'Echo of Alistair Vane',
+      },
+      text: {
+        'pt-BR':
+          '"{name}... {heir} da Fazenda Raiz-Funda. Você reuniu todas as 100 memórias que eu espalhei pelo vale — das raízes da fazenda às profundezas da Bruma."',
+        en: '"{name}... {heir} of Deep-Root Farm. You gathered all 100 memories I scattered across the valley—from the farm roots to the depths of the Mist."',
+      },
+      nextNodeId: 'crypt100_3',
+    },
+    crypt100_3: {
+      id: 'crypt100_3',
+      speakerId: 'gideon',
+      expression: 'happy',
+      speakerNameOverride: {
+        'pt-BR': 'Eco de Alistair Vane',
+        en: 'Echo of Alistair Vane',
+      },
+      text: {
+        'pt-BR':
+          '"Com o Grimório das 100 Lendas completo, eu libero o Tesouro da Cripta e a Bênção do Pacto Eterno: +5.000 Ouro, +10 Selos Cívicos, +50 Energia Máxima, 3 Sementes da Flor do Pacto Eterno, 2 Obsidiana e 2 Essências de Bruma!"',
+        en: '"With the Grimoire of 100 Legends complete, I unlock the Crypt Treasury and the Eternal Pact Blessing: +5,000 Gold, +10 Civic Seals, +50 Max Energy, 3 Eternal Pact Flower Seeds, 2 Obsidian, and 2 Mist Essence!"',
+      },
+      nextNodeId: 'crypt100_4',
+    },
+    crypt100_4: {
+      id: 'crypt100_4',
+      speakerId: 'gideon',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'O selo dourado da Cripta se abriu de par em par diante de você, {name}! A verdadeira lenda de Cinzaverde agora leva o seu nome.',
+        en: 'The golden seal of the Crypt has swung wide open before you, {name}! The true legend of Cinzaverde now bears your name.',
       },
       nextNodeId: null,
     },
@@ -6116,15 +6206,26 @@ export function buildFamilyResidentDialogue(
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'Oi, {name}!! Você já bateu meu recorde no Fliperama "Pixel & Vapor" ou viu um slime brilhante nas minas?!',
-          en: 'Hi, {name}!! Have you beaten my high score at the "Pixel & Steam" Arcade or spotted a glowing slime in the mines?!',
+          'pt-BR': isInArcade
+            ? 'E aí, {name}!! Chegou pra tentar tirar o meu trono no Pixel & Vapor?! O Samuel acha que manda aqui, mas eu fiz 250 pontos na Chuva de Meteoros e quase levei a Carta da máquina!'
+            : 'Oi, {name}!! O Samuel ficou se achando ontem porque ganhou de mim no Quebra-Blocos, mas hoje à tarde eu vou dar o troco no Fliperama! Aparece lá pra ver quem é o rei!',
+          en: isInArcade
+            ? 'Hey, {name}!! Here to try taking my Pixel & Steam throne?! Samuel thinks he runs this place, yet I hit 250 in Meteor Shower and nearly snagged the cabinet’s Card!'
+            : 'Hi, {name}!! Samuel was bragging all yesterday after beating me at Breakout, so this afternoon I’m getting my rematch at the Arcade! Swing by to see who’s king!',
         },
       },
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'A professora Ester passou tarefa sobre plantas hoje, mas depois quero ganhar uma pelúcia nova na máquina de garra! Posso visitar sua fazenda qualquer dia?!',
-          en: 'Teacher Ester gave us homework about plants today, and after that I want to win a new plushie from the claw machine! Can I visit your farm sometime?!',
+          'pt-BR': 'Segredo só pra você, {name}: cada máquina do Fliperama dá uma Carta Secreta! Faz 250 na Chuva de Meteoros, 150 na Cobra da Bruma, 300 no Quebra-Blocos Arcano e 160 na Pesca Relâmpago!',
+          en: 'Just between us, {name}: every Arcade machine awards a Secret Card! Score 250 in Meteor Shower, 150 in Mist Serpent, 300 in Arcane Breakout, and 160 in Lightning Fishing!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'E não esquece das outras máquinas, {name}: 240 pontos na Corrida de Carroças, 100 na Memória das Runas e 3 pelúcias diferentes na Garra de Esferas! Duvido você conseguir antes do Samuel!',
+          en: 'And don’t forget the other machines, {name}: 240 points in Wagon Rush, 100 in Rune Memory, and 3 unique plushies from the Claw Machine! Bet you can’t beat Samuel to them!',
         },
       },
     ],
@@ -6257,18 +6358,25 @@ export function buildFamilyResidentDialogue(
         expression: 'happy',
         text: {
           'pt-BR': isInArcade
-            ? 'E aí, {name}!! Chegou na hora certa no Pixel & Vapor! Acabei de quase bater o recorde da máquina retrô — já tentou pegar uma pelúcia rara na garra mecânica?!'
-            : 'Fala, {name}! Assim que termino a tarefa que meu pai Rildo passa, corro direto pro Fliperama Pixel & Vapor! Cola lá à tarde pra disputar os minigames!',
+            ? 'E aí, {name}!! O João Pedro ficou se gabando de novo? Relaxa — eu ainda seguro os melhores placares do Pixel & Vapor! Bora ver se você consegue destravar as cartas das 7 máquinas!'
+            : 'Fala, {name}! Assim que termino as tarefas que meu pai Rildo passa, corro direto pro Fliperama Pixel & Vapor! Eu e o João Pedro estamos numa disputa absurda de recordes!',
           en: isInArcade
-            ? 'Yo, {name}!! Right on time at Pixel & Steam! I almost broke the retro cabinet high score—have you tried winning a rare plushie from the claw machine yet?!'
-            : 'Hey, {name}! As soon as I finish the study tasks my dad Rildo sets, I sprint straight to Pixel & Steam Arcade! Drop by in the afternoon for minigames!',
+            ? 'Yo, {name}!! Was João Pedro bragging again? Relax—I still hold the best boards at Pixel & Steam! Let’s see if you can unlock the cards on all 7 cabinets!'
+            : 'Hey, {name}! As soon as I finish the study tasks my dad Rildo sets, I sprint straight to Pixel & Steam Arcade! João Pedro and I are locked in an epic high-score battle!',
         },
       },
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'Minha mãe, a Enfermeira Josélia, sempre fala pra eu não ficar até tarde nos jogos... mas quando o placar pisca com novo recorde é impossível parar! Haha!',
-          en: 'My mom, Nurse Josélia, always tells me not to stay late at the cabinets... yet when the scoreboard flashes a new high score you just cannot stop! Haha!',
+          'pt-BR': 'Vou te passar a cola oficial de veterano, {name}: Chuva de Meteoros pede 250 pts, Cobra da Bruma 150 pts, Quebra-Blocos Arcano 300 pts e Pesca Relâmpago 160 pts pra liberar cada Carta Secreta!',
+          en: 'Here’s the official veteran cheat-sheet, {name}: Meteor Shower needs 250 pts, Mist Serpent 150 pts, Arcane Breakout 300 pts, and Lightning Fishing 160 pts to unlock each Secret Card!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Quer completar a coleção do Fliperama, {name}? Bate 240 pts na Corrida de Carroças, 100 pts na Memória das Runas e puxa 3 pelúcias diferentes na Garra! Se conseguir tudo, até eu e o João Pedro batemos palmas!',
+          en: 'Want the full Arcade set, {name}? Hit 240 pts in Wagon Rush, 100 pts in Rune Memory, and pull 3 different plushies from the Claw! Pull that off and even João Pedro and I will applaud!',
         },
       },
     ],
@@ -6276,15 +6384,22 @@ export function buildFamilyResidentDialogue(
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'Oi, {name}!! Quando eu crescer vou ser médico que nem a minha mamãe Josélia e o tio Dr. Zenon Arquimedes! Deixa eu ouvir seu coração com meu estetoscópio... tum-tum, tá fortão!',
-          en: 'Hi, {name}!! When I grow up I am going to be a doctor just like my mom Josélia and Uncle Dr. Zenon Arquimedes! Let me listen to your heartbeat with my stethoscope... thump-thump, super strong!',
+          'pt-BR': 'Oi, {name}!! Quando eu crescer vou ser médico igual a minha mamãe Josélia e o tio Dr. Zenon Arquimedes! Deixa eu ouvir seu coração com meu estetoscópio... tum-tum, tá fortão!',
+          en: 'Hi, {name}!! When I grow up I’m going to be a doctor just like my mom Josélia and Uncle Dr. Zenon Arquimedes! Let me check your heartbeat with my stethoscope... thump-thump, super strong!',
         },
       },
       {
         expression: 'happy',
         text: {
-          'pt-BR': 'Você comeu frutas e bebeu água hoje, {name}?! Meu papai Rildo disse que fazendeiro saudável colhe o dobro de morangos!',
-          en: 'Did you eat fruit and drink water today, {name}?! My dad Rildo says healthy farmers harvest twice as many strawberries!',
+          'pt-BR': 'Sabia que meu papai Rildo me ensinou 100 países no computador, {name}?! Agora eu tenho TRÊS jogos pra brincar com você: Quiz de Bandeiras, Quiz de Continentes e Pedra, Papel e Tesoura!',
+          en: 'Did you know my dad Rildo taught me 100 countries on the computer, {name}?! Now I have THREE games to play with you: Flag Quiz, Continents Quiz, and Rock, Paper, Scissors!',
+        },
+      },
+      {
+        expression: 'happy',
+        text: {
+          'pt-BR': 'Se você fizer 10 vitórias em qualquer um dos meus 3 jogos, eu te dou uma Carta Secreta especial — e se você já tiver a carta, ganha um Pirulito Colorido! Mas pode parar quando quiser, tá bom?',
+          en: 'If you win 10 rounds in any of my 3 games, I’ll give you a special Secret Card—and if you already own it, you get a Colorful Lollipop! And you can stop anytime you want, okay?',
         },
       },
     ],
@@ -6544,8 +6659,96 @@ const EXPANDED_NPC_DAILY_POOLS: Partial<
     {
       expression: 'happy',
       text: {
-        'pt-BR': 'O Bruno lá do Fliperama me ensinou um macete na Serpente da Bruma! Quando eu crescer quero ter um fliperama igualzinho ao Pixel & Vapor!',
-        en: 'Bruno at the Arcade taught me a pro trick in Mist Serpent! When I grow up I want an arcade just like Pixel & Steam!',
+        'pt-BR': 'O Bruno lá do Fliperama me ensinou um macete na Cobra da Bruma! Anota aí, {name}: 150 pontos liberam a Carta da Cobra — o Samuel demorou três dias pra conseguir, haha!',
+        en: 'Bruno at the Arcade taught me a pro trick in Mist Serpent! Write it down, {name}: 150 points unlock the Serpent Card—it took Samuel three days to pull off, haha!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Ei, {name}! O Samuel disse que ninguém bate 300 no Quebra-Blocos Arcano nem 240 na Corrida de Carroças. Se você conseguir as cartas dessas máquinas, me mostra só pra eu rir da cara dele!',
+        en: 'Hey, {name}! Samuel claimed nobody can hit 300 in Arcane Breakout or 240 in Wagon Rush. If you win those cabinet cards, show me just so I can laugh at his reaction!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Na Pesca Relâmpago precisa de 160 pontos, na Memória das Runas 100 pontos e na Garra 3 pelúcias diferentes! Eu e o Samuel somos melhores amigos, mas no placar não existe amizade, hehe!',
+        en: 'Lightning Fishing takes 160 points, Rune Memory takes 100 points, and the Claw takes 3 unique plushies! Samuel and I are best friends, yet on the leaderboard there’s zero mercy, hehe!',
+      },
+    },
+  ],
+  samuel_fernandes: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Fala, {name}! O João Pedro tá contando vantagem de novo, né? Pode deixar: na Chuva de Meteoros a meta da Carta é 250 pts e eu passo disso com uma mão nas costas!',
+        en: 'Hey, {name}! João Pedro is bragging again, huh? Don’t sweat it: Meteor Shower’s Card target is 250 pts and I clear that with one hand behind my back!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Anota o guia completo do Pixel & Vapor, {name}: Cobra da Bruma (150 pts), Quebra-Blocos Arcano (300 pts), Pesca Relâmpago (160 pts) e Corrida de Carroças (240 pts). Cada uma solta uma Carta exclusiva!',
+        en: 'Here’s the full Pixel & Steam guide, {name}: Mist Serpent (150 pts), Arcane Breakout (300 pts), Lightning Fishing (160 pts), and Wagon Rush (240 pts). Every single one drops an exclusive Card!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Não subestima a Memória das Runas (100 pts) nem a Máquina de Garra (3 pelúcias únicas), {name}! O João Pedro gastou metade da mesada na Garra e ainda só pegou duas pelúcias diferentes, haha!',
+        en: 'Don’t sleep on Rune Memory (100 pts) or the Claw Machine (3 unique plushies), {name}! João Pedro blew half his allowance on the Claw and still only has two different plushies, haha!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Brincadeiras à parte, o João Pedro é meu melhor parceiro de jogatina aqui em Cinzaverde. E meu irmãozinho Matheus Henrique vive torcendo pela gente com o estetoscópio dele no pescoço!',
+        en: 'Jokes aside, João Pedro is my best gaming buddy in Cinzaverde. And my little brother Matheus Henrique cheers us on with his toy stethoscope slung around his neck!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Minha mãe Josélia só me libera pro Fliperama depois que eu ajudo o Matheus nas bandeiras e reviso os códigos do papai Rildo. Vale cada minuto quando a ficha cai na máquina!',
+        en: 'Mom Josélia only lets me hit the Arcade after I help Matheus with his flags and review Dad Rildo’s computer notes. Worth every minute once the coin drops in the slot!',
+      },
+    },
+  ],
+  matheus_henrique: [
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Oi, {name}!! Você já tentou ganhar a minha Carta País Matheus no Quiz de Bandeiras? É só acertar 10 perguntas — e se você já tiver a carta, eu te dou um pirulito bem gostoso!',
+        en: 'Hi, {name}!! Have you tried winning my Matheus’s Country Card in the Flag Quiz? Just get 10 right—and if you already own the card, I’ll give you a yummy lollipop!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Eu também inventei o Quiz de Localização de Países com 100 países! Tipo: em qual continente fica a Costa Rica?! Quem fizer 10 acertos leva a Carta Atlas dos Continentes!',
+        en: 'I also made a 100-Country Location Quiz! Like: which continent is Costa Rica in?! Score 10 right and you win the Continents Atlas Card!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'E se você quiser uma brincadeira bem rapidinha, {name}, bora jogar Pedra, Papel e Tesoura! Quem vencer 10 jogadas ganha a Carta Mão Relâmpago — eu treino com o Samuel todo dia!',
+        en: 'And if you want a super quick game, {name}, let’s play Rock, Paper, Scissors! Win 10 rounds to earn the Lightning Hand Card—I practice with Samuel every day!',
+      },
+    },
+    {
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Hoje fui visitar a mamãe Josélia e o Dr. Zenon na Clínica. Ele me deixou olhar uma folha no microscópio! Quando eu virar médico vou cuidar de toda a Vila de Cinzaverde!',
+        en: 'Today I visited Mom Josélia and Dr. Zenon at the Clinic. He let me peek at a leaf under the microscope! When I become a doctor I’ll take care of all of Cinzaverde!',
+      },
+    },
+    {
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Meu irmão Samuel e o João Pedro ficam disputando quem é melhor no Fliperama, mas eu falei que o melhor jogo do mundo é descobrir onde fica cada país no mapa do papai Rildo!',
+        en: 'My brother Samuel and João Pedro argue over who’s best at the Arcade, yet I told them the best game in the world is finding every country on Dad Rildo’s map!',
       },
     },
   ],
@@ -7578,7 +7781,7 @@ export function buildBrutoArmWrestleDialogue(
 }
 
 /**
- * Bilingual invitation dialogue for Matheus Henrique Fernandes' 30-Country Flag Colors Quiz.
+ * Bilingual invitation dialogue for Matheus Henrique Fernandes' Flag Colors Quiz.
  */
 export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNode> {
   return {
@@ -7588,8 +7791,8 @@ export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNod
       expression: 'happy',
       text: {
         'pt-BR':
-          'Oi! Quer brincar de um quiz de 5 perguntas sobre as cores das bandeiras? Se acertar todas, eu te dou um pirulito!',
-        en: "Hi! Want to play a 5-question quiz about flag colors? If you get all of them right, I'll give you a lollipop!",
+          'Oi! Quer brincar de Quiz das Cores das Bandeiras? Se você fizer 10 acertos, eu te dou a Carta País Matheus (ou um Pirulito Colorido se você já tiver ela) — e pode desistir quando quiser!',
+        en: "Hi! Want to play the Flag Colors Quiz? Get 10 right and I'll give you Matheus's Country Card (or a Colorful Lollipop if you already own it)—and you can stop anytime!",
       },
       choices: [
         {
@@ -7616,8 +7819,8 @@ export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNod
       speakerId: 'matheus_henrique',
       expression: 'happy',
       text: {
-        'pt-BR': 'Ebaaa! Vou pegar meu caderno de bandeiras agora mesmo!',
-        en: 'Yayyy! I’ll grab my flag notebook right away!',
+        'pt-BR': 'Ebaaa! Vou pegar meu caderno de 100 bandeiras agora mesmo!',
+        en: 'Yayyy! I’ll grab my 100-flag notebook right away!',
       },
       nextNodeId: null,
     },
@@ -7626,8 +7829,8 @@ export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNod
       speakerId: 'matheus_henrique',
       expression: 'neutral',
       text: {
-        'pt-BR': 'Tudo bem! Quando quiser brincar com as bandeiras, é só falar comigo!',
-        en: 'Okay! Whenever you want to play the flag game, just talk to me!',
+        'pt-BR': 'Tudo bem! Quando quiser brincar de bandeiras, continentes ou Pedra, Papel e Tesoura, é só falar comigo!',
+        en: 'Okay! Whenever you want to play flags, continents, or Rock, Paper, Scissors, just talk to me!',
       },
       nextNodeId: null,
     },

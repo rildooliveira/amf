@@ -12,6 +12,21 @@ import {
   vStripes,
 } from './flagSvgs';
 
+export type ContinentId = 'americas' | 'europe' | 'asia' | 'africa' | 'oceania';
+
+export interface ContinentOptionDef {
+  id: ContinentId;
+  labels: { pt: string; en: string };
+}
+
+export const CONTINENT_OPTIONS: readonly ContinentOptionDef[] = [
+  { id: 'americas', labels: { pt: 'América', en: 'Americas' } },
+  { id: 'europe', labels: { pt: 'Europa', en: 'Europe' } },
+  { id: 'asia', labels: { pt: 'Ásia', en: 'Asia' } },
+  { id: 'africa', labels: { pt: 'África', en: 'Africa' } },
+  { id: 'oceania', labels: { pt: 'Oceania', en: 'Oceania' } },
+];
+
 export interface FlagQuizCountry {
   id: string;
   name: { pt: string; en: string };
@@ -19,6 +34,12 @@ export interface FlagQuizCountry {
   correctColors: { pt: string; en: string };
   wrongColors: { pt: string; en: string };
   flagSvg: string;
+}
+
+export interface CountryLocationQuestion {
+  country: FlagQuizCountry;
+  continent: ContinentId;
+  question: { pt: string; en: string };
 }
 
 function q(
@@ -1081,4 +1102,67 @@ export function drawFlagQuizRound(
   const nextUsedFlagIds = overflow.map((c) => c.id);
   return { round, nextUsedFlagIds };
 }
+
+/**
+ * Exact continent assignment for all 100 countries in FLAG_QUIZ_COUNTRIES:
+ * Indices 0..19 = Americas (20), 20..51 = Europe (32), 52..75 = Asia (24),
+ * 76..95 = Africa (20), 96..99 = Oceania (4). Total = 100 countries.
+ */
+export function getCountryContinent(countryId: string): ContinentId {
+  const idx = FLAG_QUIZ_COUNTRIES.findIndex((c) => c.id === countryId);
+  if (idx >= 0 && idx < 20) return 'americas';
+  if (idx >= 20 && idx < 52) return 'europe';
+  if (idx >= 52 && idx < 76) return 'asia';
+  if (idx >= 76 && idx < 96) return 'africa';
+  return 'oceania';
+}
+
+export function getContinentLabel(continent: ContinentId, isPt: boolean): string {
+  const found = CONTINENT_OPTIONS.find((o) => o.id === continent);
+  return found ? (isPt ? found.labels.pt : found.labels.en) : continent;
+}
+
+/**
+ * Generates natural bilingual "Which continent is [Country] in?" questions for all 100 countries,
+ * deriving exact Portuguese article agreement ("fica o / fica a / fica / ficam os / ficam as")
+ * from the country's existing flag question preposition.
+ */
+export function buildCountryLocationQuestion(country: FlagQuizCountry): CountryLocationQuestion {
+  const continent = getCountryContinent(country.id);
+  const qPt = country.question.pt;
+  let ptPhrase = `fica ${country.name.pt}`;
+  if (qPt.includes('bandeira dos ')) {
+    ptPhrase = `ficam os ${country.name.pt}`;
+  } else if (qPt.includes('bandeira das ')) {
+    ptPhrase = `ficam as ${country.name.pt}`;
+  } else if (qPt.includes('bandeira do ')) {
+    ptPhrase = `fica o ${country.name.pt}`;
+  } else if (qPt.includes('bandeira da ')) {
+    ptPhrase = `fica a ${country.name.pt}`;
+  }
+  return {
+    country,
+    continent,
+    question: {
+      pt: `Em qual continente ${ptPhrase}?`,
+      en: `Which continent is ${country.name.en} located in?`,
+    },
+  };
+}
+
+/** Complete 100-question Country Location Quiz catalog reusing all 100 countries */
+export const COUNTRY_LOCATION_QUESTIONS: readonly CountryLocationQuestion[] =
+  FLAG_QUIZ_COUNTRIES.map((c) => buildCountryLocationQuestion(c));
+
+export function drawCountryLocationBatch(
+  usedIds: readonly string[],
+  count = 20
+): { batch: CountryLocationQuestion[]; nextUsedIds: string[] } {
+  const { round, nextUsedFlagIds } = drawFlagQuizRound(usedIds, count);
+  return {
+    batch: round.map((c) => buildCountryLocationQuestion(c)),
+    nextUsedIds: nextUsedFlagIds,
+  };
+}
+
 

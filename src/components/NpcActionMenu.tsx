@@ -5,10 +5,12 @@ import {
   Flag,
   Flower2,
   Gift,
+  Globe2,
   Heart,
   HelpCircle,
   MessageSquare,
   Music,
+  Scissors,
   ShoppingBag,
   Sparkles,
   Wrench,
@@ -306,7 +308,55 @@ export function NpcActionMenu({
               <span className="inline-flex items-center gap-2">
                 <Flag className="w-3.5 h-3.5 text-[#3FE0A0]" aria-hidden="true" />
                 <span>
-                  {language === 'pt-BR' ? 'Quiz das Bandeiras' : 'Flag Colors Quiz'}
+                  {language === 'pt-BR' ? 'Quiz de Bandeiras' : 'Flag Colors Quiz'}
+                </span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('country_quiz') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'country_quiz'}
+              onMouseEnter={() => onSelectOption('country_quiz')}
+              onClick={() => onConfirm('country_quiz')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'country_quiz'
+                  ? 'bg-[#173042] border-2 border-[#6EC6E6] text-[#E6F8FF]'
+                  : 'bg-[#12222E] border border-[#6EC6E6]/55 text-[#9BDDF5] hover:border-[#6EC6E6]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Globe2 className="w-3.5 h-3.5 text-[#6EC6E6]" aria-hidden="true" />
+                <span>
+                  {language === 'pt-BR'
+                    ? 'Quiz de Localização (100 Países)'
+                    : 'Country Location Quiz (100)'}
+                </span>
+              </span>
+              <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+            </button>
+          )}
+
+          {menu.availableOptions.includes('rps_game') && (
+            <button
+              type="button"
+              data-focused={menu.selectedOption === 'rps_game'}
+              onMouseEnter={() => onSelectOption('rps_game')}
+              onClick={() => onConfirm('rps_game')}
+              className={`cursor-pointer w-full px-3 py-2 min-h-[36px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                menu.selectedOption === 'rps_game'
+                  ? 'bg-[#382B16] border-2 border-[#FBBF24] text-[#FEF3C7]'
+                  : 'bg-[#241C11] border border-[#FBBF24]/55 text-[#FDE68A] hover:border-[#FBBF24]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Scissors className="w-3.5 h-3.5 text-[#FBBF24]" aria-hidden="true" />
+                <span>
+                  {language === 'pt-BR'
+                    ? 'Pedra, Papel e Tesoura'
+                    : 'Rock, Paper, Scissors'}
                 </span>
               </span>
               <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />

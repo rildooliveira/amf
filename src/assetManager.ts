@@ -168,6 +168,30 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  matheusHenriqueNeutral: {
+    path: '/assets/portraits/matheus_henrique_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  samuelFernandesNeutral: {
+    path: '/assets/portraits/samuel_fernandes_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  joaoPedroNeutral: {
+    path: '/assets/portraits/joao_pedro_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  marcosNeutral: {
+    path: '/assets/portraits/marcos_neutral.png',
+    category: 'portraits',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
 
   // ===== 16 NPC Sprites + 3 Protagonist Sprites (64x64) =====
   gideon: {
@@ -1677,6 +1701,12 @@ export const ASSET_MANIFEST = {
     frameWidth: 128,
     frameHeight: 128,
   },
+  animalPassaroAzulPixelSheet: {
+    path: '/assets/animals/passaro_azul_pixel_sheet.png',
+    category: 'animals',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
   animalGaivotaVoandoSheet: {
     path: '/assets/sprites/animals/gaivota_voando_sheet.png',
     category: 'animals',
@@ -1822,6 +1852,30 @@ export const ASSET_MANIFEST = {
     frameWidth: 64,
     frameHeight: 64,
   },
+  itemObsidiana: {
+    path: '/assets/items/obsidiana.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemPirulito: {
+    path: '/assets/items/pirulito.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemTijolo: {
+    path: '/assets/items/tijolo.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
+  itemPocaoTempo: {
+    path: '/assets/items/pocao_tempo.png',
+    category: 'items',
+    frameWidth: 64,
+    frameHeight: 64,
+  },
   machineFornalhaMinerios: {
     path: '/assets/machines/fornalha_minerios.png',
     category: 'machines',
@@ -1901,6 +1955,67 @@ export const ASSET_MANIFEST = {
     category: 'enemies',
     frameWidth: 128,
     frameHeight: 128,
+  },
+  // ===== Mines Floors 6–30 Expansion: 7 Regular Enemies + 3 Bosses (1024×256, 4×1 horizontal grid, 256×256 cells) =====
+  enemyBesouroFerroSheet: {
+    path: '/assets/enemies/besouro_ferro_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  enemyEspectroBrasaSheet: {
+    path: '/assets/enemies/espectro_brasa_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  enemySlimeMagmaSheet: {
+    path: '/assets/enemies/slime_magma_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  enemyAranhaCavernaSheet: {
+    path: '/assets/enemies/aranha_caverna_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  enemyGargulaArdosiaSheet: {
+    path: '/assets/enemies/gargula_ardosia_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  enemyCavaleiroObsidianaSheet: {
+    path: '/assets/enemies/cavaleiro_obsidiana_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  enemyArautoBrumaSheet: {
+    path: '/assets/enemies/arauto_bruma_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  bossAndar10ForjaSheet: {
+    path: '/assets/enemies/chefao_andar10_forja_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  bossAndar20ObsidianaSheet: {
+    path: '/assets/enemies/chefao_andar20_obsidiana_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  bossAndar30CoracaoBrumaSheet: {
+    path: '/assets/enemies/chefao_andar30_coracao_bruma_sheet.png',
+    category: 'enemies',
+    frameWidth: 256,
+    frameHeight: 256,
   },
   npcMarcosSheet: {
     path: '/assets/sprites/npcs/engenheiro_marcos_sheet.png',

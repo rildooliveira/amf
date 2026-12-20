@@ -1,0 +1,428 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Award, CheckCircle2, Globe2, RotateCcw, Sparkles, Trophy, X, XCircle } from 'lucide-react';
+import {
+  CONTINENT_OPTIONS,
+  drawCountryLocationBatch,
+  getContinentLabel,
+  type ContinentId,
+  type CountryLocationQuestion,
+} from '../data/flagQuizData';
+import type { Language } from '../game/config';
+import type { MatheusMinigameReward } from './FlagQuizModal';
+import { HotbarItemIcon } from './HotbarIcons';
+import { PortraitView } from './PortraitView';
+
+interface CountryQuizModalProps {
+  language: Language;
+  matheusPortraitUrl: string | null;
+  cardAlreadyOwned: boolean;
+  drawBatch: () => CountryLocationQuestion[];
+  onAnswerFeedback?: (isCorrect: boolean) => void;
+  onCompleteMatch: (wins: number, roundsPlayed: number) => MatheusMinigameReward;
+  onClose: () => void;
+}
+
+const TARGET_WINS = 10;
+
+function toFlagDataUri(flagSvg: string): string {
+  return `data:image/svg+xml;utf8,${encodeURIComponent(flagSvg)}`;
+}
+
+export function CountryQuizModal({
+  language,
+  matheusPortraitUrl,
+  cardAlreadyOwned,
+  drawBatch,
+  onAnswerFeedback,
+  onCompleteMatch,
+  onClose,
+}: CountryQuizModalProps) {
+  const isPt = language === 'pt-BR';
+
+  const getSafeBatch = useCallback((): CountryLocationQuestion[] => {
+    const drawn = drawBatch();
+    if (drawn && drawn.length >= TARGET_WINS) {
+      return drawn;
+    }
+    return drawCountryLocationBatch([], 20).batch;
+  }, [drawBatch]);
+
+  const [deck, setDeck] = useState<CountryLocationQuestion[]>(() => getSafeBatch());
+  const [deckIndex, setDeckIndex] = useState(0);
+  const [wins, setWins] = useState(0);
+  const [roundsPlayed, setRoundsPlayed] = useState(0);
+  const [phase, setPhase] = useState<'question' | 'victory'>('question');
+  const [answered, setAnswered] = useState(false);
+  const [selectedContinent, setSelectedContinent] = useState<ContinentId | null>(null);
+  const [wasCorrect, setWasCorrect] = useState<boolean | null>(null);
+  const [matchReward, setMatchReward] = useState<MatheusMinigameReward | null>(null);
+  const completedRef = useRef(false);
+
+  const item = deck[deckIndex] ?? deck[0];
+  const flagDataUri = useMemo(() => toFlagDataUri(item.country.flagSvg), [item.country.flagSvg]);
+
+  const handleSelectContinent = useCallback(
+    (choiceId: ContinentId) => {
+      if (phase !== 'question' || answered) return;
+      const ok = choiceId === item.continent;
+      setAnswered(true);
+      setSelectedContinent(choiceId);
+      setWasCorrect(ok);
+      setRoundsPlayed((r) => r + 1);
+      if (ok) {
+        setWins((w) => w + 1);
+      }
+      onAnswerFeedback?.(ok);
+    },
+    [answered, item.continent, onAnswerFeedback, phase]
+  );
+
+  const handleAdvance = useCallback(() => {
+    if (phase !== 'question' || !answered) return;
+    if (wins >= TARGET_WINS) {
+      setPhase('victory');
+      if (!completedRef.current) {
+        completedRef.current = true;
+        const reward = onCompleteMatch(wins, roundsPlayed);
+        setMatchReward(reward);
+      }
+      return;
+    }
+    const nextIdx = deckIndex + 1;
+    if (nextIdx >= deck.length) {
+      setDeck(getSafeBatch());
+      setDeckIndex(0);
+    } else {
+      setDeckIndex(nextIdx);
+    }
+    setAnswered(false);
+    setSelectedContinent(null);
+    setWasCorrect(null);
+  }, [answered, deck.length, deckIndex, getSafeBatch, onCompleteMatch, phase, roundsPlayed, wins]);
+
+  const handlePlayAgain = useCallback(() => {
+    completedRef.current = false;
+    setDeck(getSafeBatch());
+    setDeckIndex(0);
+    setWins(0);
+    setRoundsPlayed(0);
+    setPhase('question');
+    setAnswered(false);
+    setSelectedContinent(null);
+    setWasCorrect(null);
+    setMatchReward(null);
+  }, [getSafeBatch]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (phase === 'question') {
+        if (!answered) {
+          const num = Number(e.key);
+          if (num >= 1 && num <= CONTINENT_OPTIONS.length) {
+            e.preventDefault();
+            handleSelectContinent(CONTINENT_OPTIONS[num - 1].id);
+          }
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleAdvance();
+        }
+      } else if (phase === 'victory' && e.key === 'Enter') {
+        e.preventDefault();
+        handlePlayAgain();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [answered, handleAdvance, handlePlayAgain, handleSelectContinent, onClose, phase]);
+
+  const correctContinentText = getContinentLabel(item.continent, isPt);
+
+  const rewardPreviewText = cardAlreadyOwned
+    ? isPt
+      ? 'Meta: 10 vitórias → 1x Pirulito Colorido (você já tem a Carta Atlas dos Continentes!)'
+      : 'Goal: 10 wins → 1x Colorful Lollipop (you already own the Continents Atlas Card!)'
+    : isPt
+      ? 'Meta: 10 vitórias → Carta Secreta: Carta Atlas dos Continentes!'
+      : 'Goal: 10 wins → Secret Card: Continents Atlas Card!';
+
+  const matheusReaction =
+    phase === 'victory'
+      ? matchReward?.awardedCardName
+        ? isPt
+          ? `INCRÍVEL!! Você conhece o mapa-múndi inteiro! Toma a ${matchReward.awardedCardName}!!`
+          : `AMAZING!! You know the whole world map! Take the ${matchReward.awardedCardName}!!`
+        : isPt
+          ? 'Show de geografia!! Como você já tem a carta, toma 1x Pirulito Colorido!'
+          : 'Geography superstar!! Since you already own the card, take 1x Colorful Lollipop!'
+      : !answered
+        ? isPt
+          ? 'Girei meu globo de 100 países! Em qual continente fica esse país?'
+          : 'I spun my 100-country globe! Which continent is this country in?'
+        : wasCorrect
+          ? isPt
+            ? `Isso mesmo!! ${item.country.name.pt} fica na ${correctContinentText}! (${wins}/${TARGET_WINS} vitórias)`
+            : `Spot on!! ${item.country.name.en} is in ${correctContinentText}! (${wins}/${TARGET_WINS} wins)`
+          : isPt
+            ? `Ops! ${item.country.name.pt} fica na ${correctContinentText}! Vamos para o próximo país!`
+            : `Oops! ${item.country.name.en} is in ${correctContinentText}! Let’s try the next country!`;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isPt ? 'Quiz de Localização de Países — Matheus Henrique' : 'Country Location Quiz — Matheus Henrique'}
+      className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[#0F1724]/82 p-3"
+    >
+      <div className="parchment-frame w-full max-w-[580px] max-h-[94vh] overflow-y-auto p-4 flex flex-col gap-3">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#4A3528] pb-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <PortraitView
+              speakerId="matheus_henrique"
+              expression={phase === 'victory' ? 'happy' : answered && !wasCorrect ? 'worried' : 'happy'}
+              imageUrl={matheusPortraitUrl}
+              alt="Matheus Henrique Fernandes"
+              sizeClass="w-12 h-12"
+            />
+            <div className="min-w-0">
+              <h2 className="font-gothic font-bold text-[#E6FFF5] text-base sm:text-lg leading-tight flex items-center gap-1.5">
+                <Globe2 className="w-4 h-4 text-[#6EC6E6] shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {isPt ? 'Quiz de Países (100 Questões) — Matheus' : 'Country Location Quiz (100 Qs) — Matheus'}
+                </span>
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 font-pixel text-[11px] tabular-nums">
+                <span className="text-[#7CF0C2] font-bold">
+                  {isPt ? `Vitórias: ${wins} / ${TARGET_WINS}` : `Wins: ${wins} / ${TARGET_WINS}`}
+                </span>
+                <span aria-hidden="true" className="text-[#EFE4CE]/40">·</span>
+                <span className="text-[#FDE68A]">
+                  {isPt ? `Rodada ${roundsPlayed + (answered ? 0 : 1)}` : `Round ${roundsPlayed + (answered ? 0 : 1)}`}
+                </span>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isPt ? 'Desistir e fechar quiz' : 'Give up and close quiz'}
+            className="cursor-pointer p-1.5 bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#F87171] hover:text-[#FEE2E2]"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Reward Goal Line */}
+        <p className="font-pixel text-[11px] text-[#D9B45B] leading-snug">{rewardPreviewText}</p>
+
+        {/* 10-Win Progress Bar */}
+        <div className="grid grid-cols-10 gap-1" aria-hidden="true">
+          {Array.from({ length: TARGET_WINS }).map((_, idx) => {
+            const filled = idx < wins;
+            const isNext = idx === wins && phase === 'question';
+            const style = filled
+              ? 'bg-[#173D4A] border-[#6EC6E6]'
+              : isNext
+                ? 'bg-[#3A2B18] border-[#FBBF24]'
+                : 'bg-[#181412] border-[#3D2E25]';
+            return <div key={idx} className={`h-2 border ${style}`} />;
+          })}
+        </div>
+
+        {/* Matheus Speech Bubble */}
+        <div className="bg-[#16202A] border border-[#3B596A] px-3 py-2 font-pixel text-xs text-[#E2F5FF] leading-relaxed flex items-start gap-2">
+          <Sparkles className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{matheusReaction}</span>
+        </div>
+
+        {phase === 'question' ? (
+          <div className="bg-[#1B1614] border-2 border-[#4A3528] p-4 flex flex-col items-center gap-3 text-center">
+            <div className="flex items-center gap-3">
+              <div className="p-1 bg-[#0F131A] border border-[#6E523F] shrink-0">
+                <img
+                  src={flagDataUri}
+                  alt={isPt ? `Bandeira de ${item.country.name.pt}` : `Flag of ${item.country.name.en}`}
+                  className="w-[72px] h-[48px] block object-cover"
+                />
+              </div>
+              <h3 className="font-gothic font-bold text-base sm:text-lg text-[#EFE4CE] text-left">
+                {isPt ? item.question.pt : item.question.en}
+              </h3>
+            </div>
+
+            {answered && (
+              <div
+                className={`inline-flex items-center gap-1.5 font-pixel text-xs font-bold px-2.5 py-1 border ${
+                  wasCorrect
+                    ? 'bg-[#122B22] border-[#3FE0A0] text-[#3FE0A0]'
+                    : 'bg-[#2E1618] border-[#F87171] text-[#FCA5A5]'
+                }`}
+              >
+                {wasCorrect ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {wasCorrect
+                    ? isPt
+                      ? `Resposta Correta! (${correctContinentText})`
+                      : `Correct Answer! (${correctContinentText})`
+                    : isPt
+                      ? `Incorreto — Resposta certa: ${correctContinentText}`
+                      : `Incorrect — Right answer: ${correctContinentText}`}
+                </span>
+              </div>
+            )}
+
+            {/* 5 Continent Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+              {CONTINENT_OPTIONS.map((opt, idx) => {
+                const isCorrectOpt = opt.id === item.continent;
+                const isSelected = selectedContinent === opt.id;
+                let btnStyle =
+                  'bg-[#231D1A] border border-[#5B4435] text-[#EFE4CE] hover:border-[#6EC6E6] hover:bg-[#1E2A33]';
+                if (answered) {
+                  if (isCorrectOpt) {
+                    btnStyle = 'bg-[#153328] border-2 border-[#3FE0A0] text-[#E6FFF5]';
+                  } else if (isSelected && !isCorrectOpt) {
+                    btnStyle = 'bg-[#361A1D] border-2 border-[#F87171] text-[#FEE2E2]';
+                  } else {
+                    btnStyle = 'bg-[#191513] border border-[#3B2C24] text-[#EFE4CE]/45';
+                  }
+                }
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={answered}
+                    onClick={() => handleSelectContinent(opt.id)}
+                    className={`cursor-pointer disabled:cursor-default w-full px-3 py-2.5 text-left font-pixel text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors ${btnStyle} ${
+                      idx === CONTINENT_OPTIONS.length - 1 ? 'sm:col-span-2' : ''
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="inline-flex items-center justify-center w-5 h-5 bg-[#120F0E] border border-[#6E523F] text-[#6EC6E6] text-[11px] shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span>{isPt ? opt.labels.pt : opt.labels.en}</span>
+                    </span>
+                    {answered && isCorrectOpt && (
+                      <CheckCircle2 className="w-4 h-4 text-[#3FE0A0] shrink-0" aria-hidden="true" />
+                    )}
+                    {answered && isSelected && !isCorrectOpt && (
+                      <XCircle className="w-4 h-4 text-[#F87171] shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-[#1B1614] border-2 border-[#4A3528] p-4 flex flex-col items-center gap-3 text-center">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-7 h-7 text-[#FBBF24]" aria-hidden="true" />
+              <h3 className="font-gothic font-bold text-xl text-[#EFE4CE] tabular-nums">
+                {isPt
+                  ? `10 Vitórias no Atlas! (${roundsPlayed} rodadas)`
+                  : `10 Atlas Wins! (${roundsPlayed} rounds)`}
+              </h3>
+            </div>
+
+            {matchReward?.awardedCardName ? (
+              <div className="w-full bg-[#1C2A24] border-2 border-[#FBBF24] px-3.5 py-3 flex items-center justify-center gap-3">
+                <Award className="w-10 h-10 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                <div className="text-left">
+                  <p className="font-gothic font-bold text-sm sm:text-base text-[#FEF3C7]">
+                    {isPt
+                      ? `Carta Secreta: ${matchReward.awardedCardName}!`
+                      : `Secret Card: ${matchReward.awardedCardName}!`}
+                  </p>
+                  <p className="font-pixel text-[11px] text-[#7CF0C2]">
+                    {isPt
+                      ? 'Adicionada ao Álbum das 100 Cartas Lendárias!'
+                      : 'Added to your 100 Legend Cards Album!'}
+                    {matchReward.affinityBonus > 0
+                      ? isPt
+                        ? ` · +${matchReward.affinityBonus} Afinidade`
+                        : ` · +${matchReward.affinityBonus} Affinity`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="w-full bg-[#132C22] border-2 border-[#3FE0A0] px-3.5 py-3 flex items-center justify-center gap-3">
+                <div className="w-12 h-12 bg-[#0D1E18] border border-[#3FE0A0]/70 flex items-center justify-center shrink-0">
+                  <HotbarItemIcon itemId="pirulito" className="w-10 h-10" />
+                </div>
+                <div className="text-left">
+                  <p className="font-gothic font-bold text-sm sm:text-base text-[#E6FFF5]">
+                    {isPt ? '+1 Pirulito Colorido!' : '+1 Colorful Lollipop!'}
+                  </p>
+                  <p className="font-pixel text-[11px] text-[#7CF0C2]">
+                    {matchReward?.sentToChest
+                      ? isPt
+                        ? 'Você já tinha a carta — pirulito guardado no baú!'
+                        : 'Card already owned — lollipop placed in your farm chest!'
+                      : isPt
+                        ? 'Você já tinha a carta — pirulito adicionado à mochila!'
+                        : 'Card already owned — lollipop added to your inventory!'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Footer Controls — Give Up always enabled */}
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#4A3528]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer px-4 py-2 bg-[#2B1719] hover:bg-[#3D1E22] border border-[#A65252] text-[#FEE2E2] font-pixel text-xs whitespace-nowrap"
+          >
+            {phase === 'victory'
+              ? isPt
+                ? 'Fechar (Esc)'
+                : 'Close (Esc)'
+              : isPt
+                ? 'Desistir (Esc)'
+                : 'Give Up (Esc)'}
+          </button>
+
+          {phase === 'question' && answered && (
+            <button
+              type="button"
+              onClick={handleAdvance}
+              className="cursor-pointer px-5 py-2 bg-[#0F5132] hover:bg-[#146C43] border-2 border-[#3FE0A0] text-[#E6FFF5] font-pixel text-xs font-bold whitespace-nowrap"
+            >
+              {wins >= TARGET_WINS
+                ? isPt
+                  ? 'Receber prêmio! (Enter)'
+                  : 'Claim reward! (Enter)'
+                : isPt
+                  ? 'Próximo país (Enter)'
+                  : 'Next country (Enter)'}
+            </button>
+          )}
+
+          {phase === 'victory' && (
+            <button
+              type="button"
+              onClick={handlePlayAgain}
+              className="cursor-pointer inline-flex items-center gap-1.5 px-5 py-2 bg-[#0F5132] hover:bg-[#146C43] border-2 border-[#3FE0A0] text-[#E6FFF5] font-pixel text-xs font-bold whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isPt ? 'Jogar novamente (Enter)' : 'Play again (Enter)'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

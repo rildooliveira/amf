@@ -19,6 +19,7 @@ import {
   Save,
   Scale,
   Shield,
+  Skull,
   Sparkles,
   Sun,
   Sword,
@@ -27,6 +28,7 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react';
+import { getMineBiomeForFloor, MINE_CONFIG } from './game/mines';
 import { ASSET_MANIFEST } from './assetManager';
 import { DEFAULT_AUDIO_SETTINGS } from './audio';
 import { DEFAULT_APPEARANCE } from './characterCreator';
@@ -49,6 +51,7 @@ import { CivicBoardModal } from './components/CivicBoardModal';
 import { getFestivalForSeason, getWeatherLabel } from './data/calendar';
 import { DynamicControlLegend } from './components/ControlPrompts';
 import { ArmWrestlingModal } from './components/ArmWrestlingModal';
+import { CountryQuizModal } from './components/CountryQuizModal';
 import { CraftingModal } from './components/CraftingModal';
 import { DanceClassModal } from './components/DanceClassModal';
 import { DialogueBox } from './components/DialogueBox';
@@ -69,6 +72,7 @@ import { Achievements1000GPanel, PauseMenuModal } from './components/PauseMenuMo
 import { ProfessionModal } from './components/ProfessionModal';
 import { RadialWheel } from './components/RadialWheel';
 import { ArcadeMinigamesModal } from './components/ArcadeMinigamesModal';
+import { RpsMinigameModal } from './components/RpsMinigameModal';
 import { SalonModal } from './components/SalonModal';
 import { ShippingBoxModal } from './components/ShippingBoxModal';
 import { ShopModal } from './components/ShopModal';
@@ -76,7 +80,7 @@ import { StudioSplashOverlay } from './components/StudioSplashOverlay';
 import { TavernMinigamesModal } from './components/TavernMinigamesModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import { getAchievementDef, MAX_GAMERSCORE } from './game/achievements';
-import { LEGEND_CARDS_CATALOG } from './game/cards';
+import { LEGEND_CARDS_CATALOG, MATHEUS_MINIGAME_CARD_IDS } from './game/cards';
 import { SKILL_ORDER } from './game/characterStats';
 import {
   ALL_UPGRADABLE_TOOL_IDS,
@@ -352,6 +356,9 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   mineHp: 100,
   mineMaxHp: 100,
   unlockedElevatorFloors: [1],
+  defeatedBossFloors: [],
+  repairedElevatorFloors: [],
+  activeMineBoss: null,
   elevatorModalOpen: false,
   elevatorSelectedIndex: 0,
   eternalPactUnlocked: false,
@@ -462,6 +469,12 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
     { slot: 3, occupied: false, playerName: null, day: 1, season: 'spring', year: 1, gold: 0, savedAt: null },
   ],
   morality: 0,
+  builderMode: false,
+  builderTool: 'brick',
+  brickCount: 0,
+  canUprootCropAhead: false,
+  timeWarpRemainingSec: 0,
+  timeWarpScale: 1,
 };
 
 export default function App() {
@@ -506,6 +519,18 @@ export default function App() {
     const normX = (e.clientX - rect.left) / rect.width;
     const normY = (e.clientY - rect.top) / rect.height;
     engine.handleCanvasClick(normX, normY);
+  };
+
+  const handleCanvasContextMenu = (e: MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const canvas = canvasRef.current;
+    const engine = engineRef.current;
+    if (!canvas || !engine) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const normX = (e.clientX - rect.left) / rect.width;
+    const normY = (e.clientY - rect.top) / rect.height;
+    engine.handleCanvasRightClick(normX, normY);
   };
 
   const handleStageMouseMove = (e: MouseEvent<HTMLDivElement>) => {
@@ -631,6 +656,7 @@ export default function App() {
         <canvas
           ref={canvasRef}
           onClick={handleCanvasClick}
+          onContextMenu={handleCanvasContextMenu}
           className="block w-full h-full cursor-crosshair"
         />
 
@@ -1075,7 +1101,8 @@ export default function App() {
                           if (snapshot.currentMap === 'swamp') return t.locationSwampName;
                           if (snapshot.currentMap === 'catacombs') return t.locationCatacombsName;
                           if (snapshot.currentMap === 'mines') {
-                            return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}/5`;
+                            const biome = getMineBiomeForFloor(snapshot.mineFloor);
+                            return `${t.locationMinesName} · ${t.mineFloorBadge} ${snapshot.mineFloor}/${MINE_CONFIG.MAX_FLOOR} · ${biome.names[snapshot.language]}`;
                           }
                           return t.locationName;
                         })()}
@@ -1205,16 +1232,16 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Compact Mine Floor Challenge HUD (5 Progressive Floors) */}
+                  {/* Compact Mine Floor Challenge HUD (30 Progressive Floors + 3 Biomes) */}
                   {snapshot.currentMap === 'mines' &&
                     snapshot.mineObjective &&
                     !anyBlockingModal && (
-                      <div className="parchment-frame px-3 py-1.5 border border-[#D9B45B]/90 flex flex-col gap-0.5 max-w-[340px]">
+                      <div className="parchment-frame px-3 py-1.5 border border-[#D9B45B]/90 flex flex-col gap-0.5 max-w-[360px]">
                         <div className="flex items-center justify-between gap-3 font-pixel text-[clamp(0.56rem,0.88vw,0.74rem)]">
                           <span className="text-[#D9B45B] font-bold">
                             {snapshot.language === 'pt-BR'
-                              ? `Andar ${snapshot.mineObjective.floor}/5`
-                              : `Floor ${snapshot.mineObjective.floor}/5`}
+                              ? `Andar ${snapshot.mineObjective.floor}/${MINE_CONFIG.MAX_FLOOR}`
+                              : `Floor ${snapshot.mineObjective.floor}/${MINE_CONFIG.MAX_FLOOR}`}
                           </span>
                           <span
                             className={`font-bold tabular-nums ${
@@ -1230,6 +1257,54 @@ export default function App() {
                         <span className="font-ui text-[clamp(0.54rem,0.82vw,0.68rem)] text-[#EFE4CE]/90 leading-snug">
                           {snapshot.mineObjective.title[snapshot.language]}
                         </span>
+                      </div>
+                    )}
+
+                  {/* Floor 10 / 20 / 30 Dedicated Boss HP Bar */}
+                  {snapshot.currentMap === 'mines' &&
+                    snapshot.activeMineBoss &&
+                    !anyBlockingModal && (
+                      <div
+                        className="parchment-frame px-3.5 py-2 border-2 flex flex-col gap-1.5 w-full max-w-[420px] shadow-[0_6px_22px_rgba(0,0,0,0.65)]"
+                        style={{ borderColor: snapshot.activeMineBoss.accentColor }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Skull
+                              className="w-4 h-4 shrink-0"
+                              style={{ color: snapshot.activeMineBoss.accentColor }}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-gothic font-bold text-sm text-[#EFE4CE] leading-tight truncate">
+                                {snapshot.activeMineBoss.name[snapshot.language]}
+                              </div>
+                              <div className="font-pixel text-[9px] text-[#EFE4CE]/75 leading-none mt-0.5 truncate">
+                                {snapshot.activeMineBoss.subtitle[snapshot.language]}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="font-pixel text-[11px] font-bold text-[#EFE4CE] tabular-nums shrink-0">
+                            {snapshot.activeMineBoss.hp} / {snapshot.activeMineBoss.maxHp}
+                          </span>
+                        </div>
+                        <div className="w-full h-3 bg-[#151110] border border-[#4A3528] overflow-hidden">
+                          <div
+                            className="h-full transition-all duration-150"
+                            style={{
+                              width: `${Math.max(
+                                0,
+                                Math.min(
+                                  100,
+                                  (snapshot.activeMineBoss.hp /
+                                    Math.max(1, snapshot.activeMineBoss.maxHp)) *
+                                    100
+                                )
+                              )}%`,
+                              background: `linear-gradient(90deg, #9E2A2B 0%, ${snapshot.activeMineBoss.accentColor} 100%)`,
+                            }}
+                          />
+                        </div>
                       </div>
                     )}
 
@@ -1863,6 +1938,72 @@ export default function App() {
                           : '1×1 Mode · Toggle'}
                       </button>
                     )}
+
+                    {snapshot.currentMap === 'farm' && (
+                      <div className="pointer-events-auto flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => engineRef.current?.toggleBuilderMode()}
+                          className={`cursor-pointer px-2 py-0.5 font-pixel text-[10px] border transition-colors whitespace-nowrap ${
+                            snapshot.builderMode
+                              ? 'bg-[#3D221B] border-[#E89274] text-[#FFD7B8]'
+                              : 'bg-[#241E1C]/90 border-[#D9B45B]/65 text-[#EFE4CE]/85 hover:border-[#E89274]'
+                          }`}
+                          title={
+                            snapshot.language === 'pt-BR'
+                              ? 'Ativar/Desativar Modo Construtor [B] (Tijolos e Plantar Grama)'
+                              : 'Toggle Builder Mode [B] (Bricks & Plant Grass)'
+                          }
+                        >
+                          {snapshot.language === 'pt-BR'
+                            ? `Construtor [B]${snapshot.brickCount > 0 ? ` (${snapshot.brickCount})` : ''}`
+                            : `Builder [B]${snapshot.brickCount > 0 ? ` (${snapshot.brickCount})` : ''}`}
+                        </button>
+                        {snapshot.builderMode && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => engineRef.current?.setBuilderTool('brick')}
+                              className={`cursor-pointer px-2 py-0.5 font-pixel text-[10px] border transition-colors whitespace-nowrap ${
+                                snapshot.builderTool === 'brick'
+                                  ? 'bg-[#4E281C] border-[#F0A47A] text-[#FFE0C4]'
+                                  : 'bg-[#241E1C]/90 border-[#6E5644] text-[#EFE4CE]/80 hover:border-[#E89274]'
+                              }`}
+                            >
+                              {snapshot.language === 'pt-BR'
+                                ? `Tijolo (${snapshot.brickCount})`
+                                : `Brick (${snapshot.brickCount})`}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => engineRef.current?.setBuilderTool('grass')}
+                              className={`cursor-pointer px-2 py-0.5 font-pixel text-[10px] border transition-colors whitespace-nowrap ${
+                                snapshot.builderTool === 'grass'
+                                  ? 'bg-[#1F3A22] border-[#78D872] text-[#C8F8C2]'
+                                  : 'bg-[#241E1C]/90 border-[#4A6B4A] text-[#EFE4CE]/80 hover:border-[#78D872]'
+                              }`}
+                            >
+                              {snapshot.language === 'pt-BR' ? 'Plantar Grama' : 'Plant Grass'}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {snapshot.canUprootCropAhead && (
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.uprootCropAhead()}
+                        className="pointer-events-auto cursor-pointer px-2 py-0.5 font-pixel text-[10px] border bg-[#3A1E1E]/95 border-[#E85C5C] text-[#FFD0D0] hover:bg-[#4D2424] transition-colors whitespace-nowrap"
+                        title={
+                          snapshot.language === 'pt-BR'
+                            ? 'Arrancar a planta à frente com segurança [R]'
+                            : 'Safely uproot the planted crop ahead [R]'
+                        }
+                      >
+                        {snapshot.language === 'pt-BR' ? 'Arrancar Planta [R]' : 'Uproot Crop [R]'}
+                      </button>
+                    )}
                   </div>
 
                   <div
@@ -2479,12 +2620,15 @@ export default function App() {
                 />
               )}
 
-              {/* ================= CATACOMBS ELEVATOR MODAL (STAGE 08C) ================= */}
+              {/* ================= MINES ELEVATOR MODAL (FLOORS 1–30) ================= */}
               {snapshot.elevatorModalOpen && (
                 <ElevatorModal
                   unlockedFloors={snapshot.unlockedElevatorFloors}
+                  defeatedBossFloors={snapshot.defeatedBossFloors}
+                  repairedElevatorFloors={snapshot.repairedElevatorFloors}
                   selectedIndex={snapshot.elevatorSelectedIndex}
                   currentFloor={snapshot.mineFloor}
+                  language={snapshot.language}
                   isXbox={isXbox}
                   t={t}
                   onSelectIndex={(idx) => engineRef.current?.selectElevatorIndex(idx)}
@@ -2549,15 +2693,57 @@ export default function App() {
                 />
               )}
 
-              {/* ================= MATHEUS HENRIQUE 100-COUNTRY FLAG COLORS QUIZ ================= */}
+              {/* ================= MATHEUS HENRIQUE 3 MINIGAMES (FLAGS, CONTINENTS, RPS) ================= */}
               {snapshot.activeMinigame === 'flag_quiz' && (
                 <FlagQuizModal
                   language={snapshot.language}
                   matheusPortraitUrl={snapshot.npcPortraitUrls.matheus_henrique ?? null}
+                  cardAlreadyOwned={snapshot.unlockedCardIds.includes(MATHEUS_MINIGAME_CARD_IDS.flag_quiz)}
                   drawRound={() => engineRef.current?.drawFlagQuizRound() ?? []}
                   onAnswerFeedback={(ok) => engineRef.current?.playFlagQuizAnswerSound(ok)}
-                  onCompleteMatch={(correctCount, totalQuestions) =>
-                    engineRef.current?.completeFlagQuizMatch(correctCount, totalQuestions) ?? {
+                  onCompleteMatch={(wins, roundsPlayed) =>
+                    engineRef.current?.completeMatheusMinigame('flag_quiz', wins, roundsPlayed) ?? {
+                      awardedCardId: null,
+                      awardedCardName: null,
+                      awardedLollipop: false,
+                      sentToChest: false,
+                      affinityBonus: 0,
+                    }
+                  }
+                  onClose={() => engineRef.current?.closeMinigame()}
+                />
+              )}
+
+              {snapshot.activeMinigame === 'country_quiz' && (
+                <CountryQuizModal
+                  language={snapshot.language}
+                  matheusPortraitUrl={snapshot.npcPortraitUrls.matheus_henrique ?? null}
+                  cardAlreadyOwned={snapshot.unlockedCardIds.includes(MATHEUS_MINIGAME_CARD_IDS.country_quiz)}
+                  drawBatch={() => engineRef.current?.drawCountryLocationBatch() ?? []}
+                  onAnswerFeedback={(ok) => engineRef.current?.playFlagQuizAnswerSound(ok)}
+                  onCompleteMatch={(wins, roundsPlayed) =>
+                    engineRef.current?.completeMatheusMinigame('country_quiz', wins, roundsPlayed) ?? {
+                      awardedCardId: null,
+                      awardedCardName: null,
+                      awardedLollipop: false,
+                      sentToChest: false,
+                      affinityBonus: 0,
+                    }
+                  }
+                  onClose={() => engineRef.current?.closeMinigame()}
+                />
+              )}
+
+              {snapshot.activeMinigame === 'rps_game' && (
+                <RpsMinigameModal
+                  language={snapshot.language}
+                  matheusPortraitUrl={snapshot.npcPortraitUrls.matheus_henrique ?? null}
+                  cardAlreadyOwned={snapshot.unlockedCardIds.includes(MATHEUS_MINIGAME_CARD_IDS.rps_game)}
+                  onRoundFeedback={(outcome) => engineRef.current?.playRpsRoundSound(outcome)}
+                  onCompleteMatch={(wins, roundsPlayed) =>
+                    engineRef.current?.completeMatheusMinigame('rps_game', wins, roundsPlayed) ?? {
+                      awardedCardId: null,
+                      awardedCardName: null,
                       awardedLollipop: false,
                       sentToChest: false,
                       affinityBonus: 0,
@@ -2583,6 +2769,7 @@ export default function App() {
                   ownedFurniture={snapshot.ownedFurnitureIds}
                   unlockedPlushieIds={snapshot.unlockedPlushieIds}
                   arcadeHighScores={snapshot.arcadeHighScores}
+                  unlockedCardIds={snapshot.unlockedCardIds}
                   language={snapshot.language}
                   onClose={() => engineRef.current?.closeMinigame()}
                   onSpendGold={(amount) =>

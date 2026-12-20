@@ -712,6 +712,9 @@ export interface HostileCreatureEntity {
   defeated: boolean;
   fadeAlpha?: number;
   fadingOut?: boolean;
+  /** Lateral steering memory so swamp alligators smoothly round corners instead of jittering */
+  steerSign?: 1 | -1;
+  steerTimer?: number;
 }
 
 const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
@@ -724,7 +727,7 @@ const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
   cao_caramelo: 'animalCachorroSheet',
   gato: 'animalGatoSheet',
   gato_vila: 'animalGatoSheet',
-  papagaio: 'animalCorvoSheet',
+  papagaio: 'animalPassaroAzulPixelSheet',
   pato: 'animalPatoSheet',
   pato_rio: 'animalPatoSheet',
   cabra: 'animalCabraSheet',
@@ -1120,12 +1123,12 @@ export class GameMap {
       { x: 0, y: this.height, w: this.width, h: 16 }
     );
 
-    // 5. Ancient Barn (Celeiro Antigo) + Stage 08C Catacombs Hatch
+    // 5. Ancient Barn (Celeiro Antigo — strictly farm barn, separated from Alistair's Crypt)
     const barnX = 2 * T;
     const barnY = 3 * T;
     const barnW = 5 * T;
     const barnH = 4 * T;
-    this.barnHatchZone = { x: barnX + barnW * 0.5, y: barnY + barnH + 4, radius: 52 };
+    this.barnHatchZone = null;
     this.props.push({
       id: 'ancient-barn',
       kind: 'barn',
@@ -1140,15 +1143,6 @@ export class GameMap {
       y: barnY + 56,
       w: barnW - 20,
       h: barnH - 60,
-    });
-    this.lights.push({
-      x: barnX + barnW * 0.5,
-      y: barnY + barnH - 6,
-      radius: 82,
-      color: 'rune',
-      intensity: 0.72,
-      flickerSpeed: 2.2,
-      phase: 0.4,
     });
 
     // 5b. Farm crafting stations (Stone Mill, Rustic Oven, Alchemy Bench, Smelting Furnace, Campfire)
@@ -9057,7 +9051,7 @@ export class GameMap {
           ? 'animalCachorroSheet'
           : pet.species === 'gato'
           ? 'animalGatoSheet'
-          : 'animalCorvoSheet';
+          : 'animalPassaroAzulPixelSheet';
       const stageSuffixPt = isBaby ? ' (Filhote)' : ' (Adulto)';
       const stageSuffixEn = isBaby ? ' (Baby)' : ' (Adult)';
       const entity = this.createAnimal(
@@ -9073,6 +9067,7 @@ export class GameMap {
           speed: isBaby ? 30 : 25,
           size: scaledSize,
           interactRadius: 52,
+          spriteFacesLeft: false,
         }
       );
       entity.petId = pet.id;
@@ -9330,20 +9325,113 @@ export class GameMap {
         }
         if (distPlayer > 14) {
           const step = h.chaseSpeed * safeDt;
-          const nx = h.x + (toPlayerX / distPlayer) * step;
-          const ny = h.y + (toPlayerY / distPlayer) * step;
-          // Specters & Graveyard Spirits float cleanly over obstacles; alligators respect world colliders
-          if (isFloating || !this.collidesWithWorld(nx, h.y, 10, 12)) {
-            h.x = Math.max(3.5 * this.tileSize, Math.min(this.width - 3.5 * this.tileSize, nx));
+          const oldX = h.x;
+          const oldY = h.y;
+          const dirX = toPlayerX / distPlayer;
+          const dirY = toPlayerY / distPlayer;
+          const minBoundX = 3.5 * this.tileSize;
+          const maxBoundX = this.width - 3.5 * this.tileSize;
+          const minBoundY = 3.5 * this.tileSize;
+          const maxBoundY = this.height - 3.0 * this.tileSize;
+
+          if (h.steerTimer && h.steerTimer > 0) {
+            h.steerTimer = Math.max(0, h.steerTimer - safeDt);
           }
-          if (isFloating || !this.collidesWithWorld(h.x, ny, 10, 12)) {
-            h.y = Math.max(3.5 * this.tileSize, Math.min(this.height - 3.0 * this.tileSize, ny));
-          }
-          h.isMoving = true;
-          if (Math.abs(toPlayerX) >= Math.abs(toPlayerY)) {
-            h.dir = toPlayerX < 0 ? 'left' : 'right';
+
+          if (isFloating) {
+            h.x = Math.max(minBoundX, Math.min(maxBoundX, h.x + dirX * step));
+            h.y = Math.max(minBoundY, Math.min(maxBoundY, h.y + dirY * step));
           } else {
-            h.dir = toPlayerY < 0 ? 'up' : 'down';
+            // Grounded pursuit (Swamp Alligators): try direct axis-separated step first,
+            // then apply smooth lateral detour steering around corners so they never jitter in place!
+            const tryMove = (dxStep: number, dyStep: number): number => {
+              const startX = h.x;
+              const startY = h.y;
+              const candX = Math.max(minBoundX, Math.min(maxBoundX, h.x + dxStep));
+              if (!this.collidesWithWorld(candX, h.y, 10, 12)) {
+                h.x = candX;
+              }
+              const candY = Math.max(minBoundY, Math.min(maxBoundY, h.y + dyStep));
+              if (!this.collidesWithWorld(h.x, candY, 10, 12)) {
+                h.y = candY;
+              }
+              return Math.hypot(h.x - startX, h.y - startY);
+            };
+
+            const directMoved = tryMove(dirX * step, dirY * step);
+            if (directMoved < step * 0.45) {
+              // Primary path blocked by a wall/corner: slide along free perpendicular axis with hysteresis
+              const primaryXBlocked =
+                Math.abs(dirX) >= Math.abs(dirY) ||
+                this.collidesWithWorld(h.x + Math.sign(dirX || 1) * 8, h.y, 10, 12);
+              const probeDist = 14;
+              const canMoveAxis = (axis: 'x' | 'y', sign: 1 | -1): boolean => {
+                const px = axis === 'x' ? h.x + sign * probeDist : h.x;
+                const py = axis === 'y' ? h.y + sign * probeDist : h.y;
+                if (px < minBoundX || px > maxBoundX || py < minBoundY || py > maxBoundY) {
+                  return false;
+                }
+                return !this.collidesWithWorld(px, py, 10, 12);
+              };
+
+              const slideAxis: 'x' | 'y' = primaryXBlocked ? 'y' : 'x';
+              const altAxis: 'x' | 'y' = slideAxis === 'y' ? 'x' : 'y';
+
+              let chosenSign: 1 | -1 = h.steerSign ?? (slideAxis === 'y' ? (toPlayerY >= 0 ? 1 : -1) : (toPlayerX >= 0 ? 1 : -1));
+              if (!h.steerTimer || h.steerTimer <= 0 || !canMoveAxis(slideAxis, chosenSign)) {
+                const pref: 1 | -1 =
+                  slideAxis === 'y'
+                    ? toPlayerY >= 0
+                      ? 1
+                      : -1
+                    : toPlayerX >= 0
+                    ? 1
+                    : -1;
+                const opp: 1 | -1 = pref === 1 ? -1 : 1;
+                if (canMoveAxis(slideAxis, pref)) {
+                  chosenSign = pref;
+                } else if (canMoveAxis(slideAxis, opp)) {
+                  chosenSign = opp;
+                }
+                h.steerSign = chosenSign;
+                h.steerTimer = 0.75;
+              }
+
+              const slideStep = Math.max(0.5, step - directMoved);
+              const slideMoved =
+                slideAxis === 'y'
+                  ? tryMove(0, chosenSign * slideStep)
+                  : tryMove(chosenSign * slideStep, 0);
+
+              // If inside an L-corner where primary slide axis is also blocked, nudge along altAxis
+              if (slideMoved < slideStep * 0.25) {
+                const altSign: 1 | -1 =
+                  altAxis === 'x'
+                    ? canMoveAxis('x', 1)
+                      ? 1
+                      : -1
+                    : canMoveAxis('y', 1)
+                    ? 1
+                    : -1;
+                if (altAxis === 'x') tryMove(altSign * slideStep, 0);
+                else tryMove(0, altSign * slideStep);
+                h.steerSign = (chosenSign === 1 ? -1 : 1) as 1 | -1;
+                h.steerTimer = 0.65;
+              }
+            } else if ((h.steerTimer ?? 0) <= 0) {
+              h.steerSign = undefined;
+            }
+          }
+
+          const actualDx = h.x - oldX;
+          const actualDy = h.y - oldY;
+          h.isMoving = Math.hypot(actualDx, actualDy) > 0.15;
+          const faceX = h.isMoving ? actualDx : toPlayerX;
+          const faceY = h.isMoving ? actualDy : toPlayerY;
+          if (Math.abs(faceX) >= Math.abs(faceY)) {
+            h.dir = faceX < 0 ? 'left' : 'right';
+          } else {
+            h.dir = faceY < 0 ? 'up' : 'down';
           }
         }
       } else {
@@ -10819,6 +10907,118 @@ export class GameMap {
   }
 
   /**
+   * Returns strict walkable inner room bounds for this map so neither spawning nor knockback
+   * can ever place the player inside outer masonry walls or outside the playable chamber.
+   */
+  public getPlayableBounds(isInterior = false): {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  } {
+    const T = this.tileSize;
+    if (this.id === 'mines' || this.id === 'catacombs') {
+      // Mines & Catacombs walkable floor: cols 4..26 (x: 128..832), rows 4..17 (y: 128..544)
+      // Player hitbox is x: [px-7..px+7], y: [py-10..py], so enforce strict inner wall clearance!
+      return {
+        minX: 4 * T + 10,
+        maxX: 26 * T - 10,
+        minY: 4 * T + 12,
+        maxY: 17 * T - 6,
+      };
+    }
+    if (isInterior) {
+      return {
+        minX: 48,
+        maxX: this.width - 48,
+        minY: 96,
+        maxY: this.height - 32,
+      };
+    }
+    return {
+      minX: 1.8 * T,
+      maxX: this.width - 1.8 * T,
+      minY: 1.8 * T,
+      maxY: this.height - 1.8 * T,
+    };
+  }
+
+  private isPlayerHitboxFreeAt(cx: number, cy: number, isInterior = false): boolean {
+    const T = this.tileSize;
+    const bounds = this.getPlayableBounds(isInterior);
+    if (cx < bounds.minX || cx > bounds.maxX || cy < bounds.minY || cy > bounds.maxY) {
+      return false;
+    }
+    const col = Math.floor(cx / T);
+    const row = Math.floor((cy - 4) / T);
+    if (!isInterior && this.id !== 'mines' && this.id !== 'catacombs') {
+      const tile = this.tiles[row]?.[col];
+      if (tile === TileType.Water) {
+        const onBridge = this.bridgeZones.some(
+          (b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h
+        );
+        if (!onBridge) return false;
+      }
+    }
+    const hb: Rect = { x: cx - 7, y: cy - 10, w: 14, h: 10 };
+    for (const c of this.colliders) {
+      if (hb.x < c.x + c.w && hb.x + hb.w > c.x && hb.y < c.y + c.h && hb.y + hb.h > c.y) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Applies physical knockback using incremental axis-separated wall collision sliding and
+   * strict inner playable-room clamping so the player is NEVER knocked out of bounds or
+   * trapped inside walls/voids (Alistair's Crypt stairwell, Mines corners, Swamp edges, etc.).
+   */
+  public applySafeKnockback(
+    curX: number,
+    curY: number,
+    dx: number,
+    dy: number,
+    isInterior = false
+  ): { x: number; y: number } {
+    const bounds = this.getPlayableBounds(isInterior);
+    let px = Math.max(bounds.minX, Math.min(bounds.maxX, curX));
+    let py = Math.max(bounds.minY, Math.min(bounds.maxY, curY));
+
+    if (!this.isPlayerHitboxFreeAt(px, py, isInterior)) {
+      const safeOrigin = this.findSafeWalkableSpawn(px, py, isInterior);
+      px = safeOrigin.x;
+      py = safeOrigin.y;
+    }
+
+    const totalDist = Math.hypot(dx, dy);
+    if (totalDist < 0.01) {
+      return { x: px, y: py };
+    }
+
+    // Sub-step knockback at <= 4px per step with independent X/Y wall slide
+    const steps = Math.max(1, Math.ceil(totalDist / 4));
+    const stepX = dx / steps;
+    const stepY = dy / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const candX = Math.max(bounds.minX, Math.min(bounds.maxX, px + stepX));
+      if (this.isPlayerHitboxFreeAt(candX, py, isInterior)) {
+        px = candX;
+      }
+      const candY = Math.max(bounds.minY, Math.min(bounds.maxY, py + stepY));
+      if (this.isPlayerHitboxFreeAt(px, candY, isInterior)) {
+        py = candY;
+      }
+    }
+
+    return {
+      x: Math.max(bounds.minX, Math.min(bounds.maxX, px)),
+      y: Math.max(bounds.minY, Math.min(bounds.maxY, py)),
+    };
+  }
+
+  /**
    * Guarantees a 100% walkable, non-colliding spawn point on map entry (at least `marginTiles`
    * inside outdoor borders so the player never spawns on a trigger edge, tree, or water tile).
    */
@@ -10827,47 +11027,26 @@ export class GameMap {
     targetY: number,
     isInterior = false
   ): { x: number; y: number } {
-    const T = this.tileSize;
-    const minX = isInterior ? 48 : 2.2 * T;
-    const maxX = isInterior ? this.width - 48 : this.width - 2.2 * T;
-    const minY = isInterior ? 96 : 2.2 * T;
-    const maxY = isInterior ? this.height - 32 : this.height - 2.2 * T;
-    const baseX = Math.max(minX, Math.min(maxX, targetX));
-    const baseY = Math.max(minY, Math.min(maxY, targetY));
+    const bounds = this.getPlayableBounds(isInterior);
+    const baseX = Math.max(bounds.minX, Math.min(bounds.maxX, targetX));
+    const baseY = Math.max(bounds.minY, Math.min(bounds.maxY, targetY));
 
-    const isFree = (cx: number, cy: number): boolean => {
-      if (cx < minX || cx > maxX || cy < minY || cy > maxY) return false;
-      const col = Math.floor(cx / T);
-      const row = Math.floor((cy - 4) / T);
-      if (!isInterior) {
-        const tile = this.tiles[row]?.[col];
-        if (tile === TileType.Water) {
-          const onBridge = this.bridgeZones.some(
-            (b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h
-          );
-          if (!onBridge) return false;
-        }
-      }
-      const hb: Rect = { x: cx - 7, y: cy - 10, w: 14, h: 10 };
-      for (const c of this.colliders) {
-        if (hb.x < c.x + c.w && hb.x + hb.w > c.x && hb.y < c.y + c.h && hb.y + hb.h > c.y) {
-          return false;
-        }
-      }
-      return true;
-    };
+    if (this.isPlayerHitboxFreeAt(baseX, baseY, isInterior)) return { x: baseX, y: baseY };
 
-    if (isFree(baseX, baseY)) return { x: baseX, y: baseY };
-
-    for (let rad = 16; rad <= 220; rad += 16) {
+    for (let rad = 12; rad <= 220; rad += 12) {
       for (let step = 0; step < 16; step++) {
         const angle = (step / 16) * Math.PI * 2;
         const nx = baseX + Math.cos(angle) * rad;
         const ny = baseY + Math.sin(angle) * rad;
-        if (isFree(nx, ny)) return { x: nx, y: ny };
+        if (this.isPlayerHitboxFreeAt(nx, ny, isInterior)) return { x: nx, y: ny };
       }
     }
-    return { x: baseX, y: baseY };
+    // Ultimate chamber center fallback so player is never placed inside a wall
+    const fallbackX = (bounds.minX + bounds.maxX) * 0.5;
+    const fallbackY = (bounds.minY + bounds.maxY) * 0.5;
+    return this.isPlayerHitboxFreeAt(fallbackX, fallbackY, isInterior)
+      ? { x: fallbackX, y: fallbackY }
+      : { x: baseX, y: baseY };
   }
 
   /**

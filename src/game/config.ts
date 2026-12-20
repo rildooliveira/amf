@@ -84,7 +84,10 @@ export type ActiveMinigameId =
   | 'gym_dance'
   | 'gym_arm_wrestle'
   | 'flag_quiz'
+  | 'country_quiz'
+  | 'rps_game'
   | null;
+export type BuilderToolId = 'brick' | 'grass';
 export type OutdoorMapId =
   | 'farm'
   | 'square'
@@ -292,7 +295,9 @@ export type NpcMenuOptionId =
   | 'maria_hint'
   | 'dance_class'
   | 'arm_wrestle'
-  | 'flag_quiz';
+  | 'flag_quiz'
+  | 'country_quiz'
+  | 'rps_game';
 
 export interface NotificationToast {
   id: number;
@@ -346,6 +351,16 @@ export interface DaySummaryData {
   shippedItemsCount: number;
   exhausted: boolean;
   familyMilestoneNote?: string | null;
+}
+
+export interface MineBossSnapshot {
+  floor: number;
+  kind: string;
+  name: Record<Language, string>;
+  subtitle: Record<Language, string>;
+  hp: number;
+  maxHp: number;
+  accentColor: string;
 }
 
 export interface GameSnapshot {
@@ -446,6 +461,9 @@ export interface GameSnapshot {
   mineHp: number;
   mineMaxHp: number;
   unlockedElevatorFloors: number[];
+  defeatedBossFloors: number[];
+  repairedElevatorFloors: number[];
+  activeMineBoss: MineBossSnapshot | null;
   elevatorModalOpen: boolean;
   elevatorSelectedIndex: number;
   eternalPactUnlocked: boolean;
@@ -563,6 +581,13 @@ export interface GameSnapshot {
   inventoryWeightKg: number;
   maxInventoryWeightKg: number;
   isOverencumbered: boolean;
+  /** Builder Mode (Brick Road paving & Grass planting) & Safe Crop Uproot & Time-Warp Potion HUD states */
+  builderMode: boolean;
+  builderTool: BuilderToolId;
+  brickCount: number;
+  canUprootCropAhead: boolean;
+  timeWarpRemainingSec: number;
+  timeWarpScale: number;
 }
 
 export type ActiveFoodBuffId =

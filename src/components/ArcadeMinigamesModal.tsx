@@ -3,6 +3,7 @@ import { Coins, Gift, RotateCcw, Sparkles, Ticket, Trophy, X } from 'lucide-reac
 import { getLoadedAssetUrl } from '../assetManager';
 import { PlushieDef, PlushieItemId, rollRandomPlushie } from '../data/plushies';
 import { ARCADE_PRIZE_CATALOG, FurnitureId } from '../data/shops';
+import { ARCADE_CARD_TARGET_BY_GAME, LEGEND_CARDS_CATALOG } from '../game/cards';
 import { Language } from '../game/config';
 import { ItemId } from '../game/farming';
 
@@ -30,6 +31,7 @@ interface ArcadeMinigamesModalProps {
   ownedFurniture: FurnitureId[];
   unlockedPlushieIds: PlushieItemId[];
   arcadeHighScores: Record<string, number>;
+  unlockedCardIds: number[];
   language: Language;
   onClose: () => void;
   onSpendGold: (amount: number) => boolean;
@@ -2223,6 +2225,7 @@ export function ArcadeMinigamesModal({
   ownedFurniture,
   unlockedPlushieIds,
   arcadeHighScores,
+  unlockedCardIds,
   language,
   onClose,
   onSpendGold,
@@ -2279,6 +2282,47 @@ export function ArcadeMinigamesModal({
             </button>
           </div>
         </div>
+
+        {/* Exclusive Card Goal Banner */}
+        {(() => {
+          const cardTarget = ARCADE_CARD_TARGET_BY_GAME[station];
+          if (!cardTarget) return null;
+          const cardDef = LEGEND_CARDS_CATALOG.find((c) => c.id === cardTarget.cardId);
+          const isUnlocked = unlockedCardIds.includes(cardTarget.cardId);
+          const progressText =
+            cardTarget.metric === 'plushies'
+              ? language === 'pt-BR'
+                ? `Meta: ${unlockedPlushieIds.length}/${cardTarget.targetScore} pelúcias únicas`
+                : `Goal: ${unlockedPlushieIds.length}/${cardTarget.targetScore} unique plushies`
+              : language === 'pt-BR'
+                ? `Meta: ${cardTarget.targetScore} pts (Recorde: ${arcadeHighScores[station] ?? 0})`
+                : `Goal: ${cardTarget.targetScore} pts (Best: ${arcadeHighScores[station] ?? 0})`;
+          return (
+            <div
+              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 border font-pixel text-[10px] ${
+                isUnlocked
+                  ? 'bg-[#1D2D1E]/90 border-[#58A65C] text-[#9BE89F]'
+                  : 'bg-[#221A14]/90 border-[#7A5B30] text-[#E8CF8E]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#D9B45B]" />
+                <span className="truncate">
+                  {language === 'pt-BR'
+                    ? `Carta #${cardTarget.cardId}: ${cardDef?.names['pt-BR'] ?? cardTarget.machineNames['pt-BR']}`
+                    : `Card #${cardTarget.cardId}: ${cardDef?.names.en ?? cardTarget.machineNames.en}`}
+                </span>
+              </span>
+              <span className="shrink-0 font-num tabular-nums">
+                {isUnlocked
+                  ? language === 'pt-BR'
+                    ? 'Desbloqueada ✓'
+                    : 'Unlocked ✓'
+                  : progressText}
+              </span>
+            </div>
+          );
+        })()}
 
         {/* Active Station View */}
         {station === 'arcade_shooter' && (

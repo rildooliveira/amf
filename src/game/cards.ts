@@ -103,6 +103,97 @@ export function getCardSeasonForId(cardId: number): CardSeason {
   return 'winter';
 }
 
+/**
+ * Dedicated exclusive Secret Cards earned ONLY from specific minigames & arcade machines
+ * (never granted randomly by unrelated drops or loose ground pickups).
+ */
+export const MATHEUS_MINIGAME_CARD_IDS = {
+  flag_quiz: 13, // Carta País Matheus
+  country_quiz: 14, // Carta Atlas dos Continentes
+  rps_game: 15, // Carta Mão Relâmpago
+} as const;
+
+export const CAMILA_DANCE_CARD_ID = 16;
+
+export interface ArcadeCardTargetDef {
+  gameId:
+    | 'arcade_shooter'
+    | 'arcade_snake'
+    | 'arcade_breakout'
+    | 'arcade_fishing'
+    | 'arcade_racing'
+    | 'arcade_memory'
+    | 'arcade_claw';
+  cardId: number;
+  targetScore: number;
+  metric: 'score' | 'plushies';
+  machineNames: Record<Language, string>;
+}
+
+export const ARCADE_CARD_TARGETS: readonly ArcadeCardTargetDef[] = [
+  {
+    gameId: 'arcade_shooter',
+    cardId: 17,
+    targetScore: 250,
+    metric: 'score',
+    machineNames: { 'pt-BR': 'Chuva de Meteoros', en: 'Meteor Shower' },
+  },
+  {
+    gameId: 'arcade_snake',
+    cardId: 18,
+    targetScore: 150,
+    metric: 'score',
+    machineNames: { 'pt-BR': 'Cobra da Bruma', en: 'Mist Serpent' },
+  },
+  {
+    gameId: 'arcade_breakout',
+    cardId: 19,
+    targetScore: 300,
+    metric: 'score',
+    machineNames: { 'pt-BR': 'Quebra-Blocos Arcano', en: 'Arcane Breakout' },
+  },
+  {
+    gameId: 'arcade_fishing',
+    cardId: 20,
+    targetScore: 160,
+    metric: 'score',
+    machineNames: { 'pt-BR': 'Pesca Relâmpago', en: 'Lightning Fishing' },
+  },
+  {
+    gameId: 'arcade_racing',
+    cardId: 21,
+    targetScore: 240,
+    metric: 'score',
+    machineNames: { 'pt-BR': 'Corrida de Carroças', en: 'Wagon Rush' },
+  },
+  {
+    gameId: 'arcade_memory',
+    cardId: 22,
+    targetScore: 100,
+    metric: 'score',
+    machineNames: { 'pt-BR': 'Memória das Runas', en: 'Rune Memory' },
+  },
+  {
+    gameId: 'arcade_claw',
+    cardId: 23,
+    targetScore: 3,
+    metric: 'plushies',
+    machineNames: { 'pt-BR': 'Garra de Esferas', en: 'Capsule Claw' },
+  },
+];
+
+export const ARCADE_CARD_TARGET_BY_GAME: Record<string, ArcadeCardTargetDef> = Object.fromEntries(
+  ARCADE_CARD_TARGETS.map((entry) => [entry.gameId, entry])
+);
+
+export const RESERVED_EXCLUSIVE_CARD_IDS = new Set<number>([
+  MATHEUS_MINIGAME_CARD_IDS.flag_quiz,
+  MATHEUS_MINIGAME_CARD_IDS.country_quiz,
+  MATHEUS_MINIGAME_CARD_IDS.rps_game,
+  CAMILA_DANCE_CARD_ID,
+  ...ARCADE_CARD_TARGETS.map((a) => a.cardId),
+]);
+
 export const CARD_CHAPTERS: readonly CardChapterDef[] = [
   {
     id: 1,
@@ -332,8 +423,8 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
       en: '+10% sell value on all harvested crops.',
     },
     hint: {
-      'pt-BR': 'Procure um brilho rúnico diante das portas do Celeiro Antigo.',
-      en: 'Search for a runic glimmer before the doors of the Ancient Barn.',
+      'pt-BR': 'Colha safras na Fazenda Raiz-Funda ou complete Decretos Cívicos.',
+      en: 'Harvest crops on Deep-Root Farm or complete Civic Decrees.',
     },
   },
   {
@@ -344,20 +435,20 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     accentColor: '#3FE0A0',
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta do Espantalho Vivo', en: 'The Living Scarecrow' },
-    titles: { 'pt-BR': 'Carta #002 · Noturna (20:00–02:00)', en: 'Card #002 · Nocturnal (20:00–02:00)' },
-    region: { 'pt-BR': 'Atrás do Celeiro Antigo', en: 'Behind the Ancient Barn' },
+    titles: { 'pt-BR': 'Carta #002 · Fazenda Raiz-Funda', en: 'Card #002 · Deep-Root Farm' },
+    region: { 'pt-BR': 'Colheitas & Remessas da Fazenda', en: 'Farm Harvests & Shipments' },
     lore: {
       'pt-BR':
-        'Quando Alistair Vane ergueu a última cerca de Raiz-Funda, selou em palha e cinza de lampião uma promessa silenciosa: enquanto a bruma correr atrás do celeiro à noite, Gideão vigiará o Portão Leste.',
-      en: 'When Alistair Vane raised the final fence of Deep-Root Farm, he bound a quiet vow in straw and lantern ash: so long as mist gathers behind the barn after dusk, Gideon will watch the East Gate.',
+        'Quando Alistair Vane ergueu a última cerca de Raiz-Funda, selou em palha e cinza de lampião uma promessa silenciosa: enquanto a bruma correr na fazenda à noite, Gideão vigiará o Portão Leste.',
+      en: 'When Alistair Vane raised the final fence of Deep-Root Farm, he bound a quiet vow in straw and lantern ash: so long as mist gathers across the farm after dusk, Gideon will watch the East Gate.',
     },
     passiveBonus: {
       'pt-BR': 'Revela fagulhas esmeralda sutis nas noites de névoa e +20% nas remessas.',
       en: 'Reveals subtle emerald shimmer across misty nights and +20% shipping bonus.',
     },
     hint: {
-      'pt-BR': 'Um brilho esmeralda desperta atrás do celeiro somente quando a noite cai (20:00–02:00).',
-      en: 'An emerald glow awakens behind the barn only once night falls (20:00–02:00).',
+      'pt-BR': 'Colha plantações maduras na Fazenda ou venda colheitas na Caixa de Remessa.',
+      en: 'Harvest ripe crops on your Farm or ship produce in the Shipping Box.',
     },
   },
   {
@@ -369,19 +460,19 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta do Carimbo Perdido', en: 'The Lost Stamp' },
     titles: { 'pt-BR': 'Carta #003 · Praça Central', en: 'Card #003 · Cinzaverde Square' },
-    region: { 'pt-BR': 'Atrás da Prefeitura', en: 'Behind Town Hall' },
+    region: { 'pt-BR': 'Prefeitura & Obras Cívicas', en: 'Town Hall & Civic Works' },
     lore: {
       'pt-BR':
-        'Oculta no beco úmido atrás da Prefeitura colonial. Reza a crônica que Alistair Vane escondeu o selo original de isenção da Fazenda Raiz-Funda para lembrar os prefeitos de que a terra viva vale mais que burocracia.',
-      en: 'Tucked in the damp alley behind the colonial Town Hall. Chronicles say Alistair Vane hid Deep-Root Farm’s original tax-exemption seal to remind mayors that living soil outweighs parchment.',
+        'Reza a crônica que Alistair Vane entregou o selo original de isenção da Fazenda Raiz-Funda aos cidadãos que reconstruíssem a vila com trabalho honesto.',
+      en: 'Chronicles say Alistair Vane entrusted Deep-Root Farm’s original tax-exemption seal to citizens who rebuild the town through honest civic work.',
     },
     passiveBonus: {
       'pt-BR': 'Prestígio cívico reconhecido nos arquivos de Cinzaverde.',
       en: 'Civic standing recognized across the Cinzaverde archives.',
     },
     hint: {
-      'pt-BR': 'Um micro-brilho dourado espreita no corredor estreito atrás da Prefeitura na Praça Central.',
-      en: 'A faint golden glint lingers in the narrow alley behind Town Hall in Cinzaverde Square.',
+      'pt-BR': 'Conclua Decretos Cívicos, Obras do Vale ou missões de moradores.',
+      en: 'Complete Civic Decrees, Valley Projects, or villager secret quests.',
     },
   },
   {
@@ -392,20 +483,20 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     accentColor: '#E8A849',
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta do Fermento de Ouro', en: 'The Golden Yeast' },
-    titles: { 'pt-BR': 'Carta #004 · Praça Central', en: 'Card #004 · Cinzaverde Square' },
-    region: { 'pt-BR': 'Fundos da Padaria da Clara', en: "Behind Clara's Bakery" },
+    titles: { 'pt-BR': 'Carta #004 · Culinária & Padaria', en: 'Card #004 · Cooking & Bakery' },
+    region: { 'pt-BR': 'Lareira & Padaria da Clara', en: "Hearth & Clara's Bakery" },
     lore: {
       'pt-BR':
-        'Guardada entre os vasos aromáticos de erva-doce nos fundos da Padaria. Alistair presenteou a família Moinho com a primeira isca de fermento dourado.',
-      en: 'Hidden behind the fragrant ash-fennel planters at the rear of the Bakery. Alistair gifted the Moinho family their very first golden yeast starter.',
+        'Alistair presenteou a família Moinho com a primeira isca de fermento dourado, celebrando cada receita preparada com carinho na lareira.',
+      en: 'Alistair gifted the Moinho family their very first golden yeast starter, celebrating every meal cooked with care over the hearth.',
     },
     passiveBonus: {
       'pt-BR': 'Aroma de pão quente que inspira fartura na cozinha e no campo.',
       en: 'Warm hearth aroma inspiring abundance in kitchen and field.',
     },
     hint: {
-      'pt-BR': 'Procure um brilho discreto atrás dos vasos de erva-doce nos fundos da Padaria da Dona Clara.',
-      en: 'Look for a quiet glimmer behind the ash-fennel planters at the back of Dona Clara’s Bakery.',
+      'pt-BR': 'Prepare receitas na Lareira ou complete pedidos culinários dos moradores.',
+      en: 'Cook recipes at your Fireplace or complete villagers’ culinary requests.',
     },
   },
   {
@@ -416,20 +507,20 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     accentColor: '#A65238',
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta da Engrenagem Silenciosa', en: 'The Silent Gear' },
-    titles: { 'pt-BR': 'Carta #005 · Praça Central', en: 'Card #005 · Cinzaverde Square' },
-    region: { 'pt-BR': 'Forja da Helena (Nordeste)', en: "Helena's Forge (Northeast)" },
+    titles: { 'pt-BR': 'Carta #005 · Forja & Desafios', en: 'Card #005 · Forge & Challenges' },
+    region: { 'pt-BR': 'Oficinas & Queda de Braço', en: 'Workshops & Arm Wrestling' },
     lore: {
       'pt-BR':
-        'Escondida atrás da chaminé de tijolos e da pilha de sucata de Helena no canto nordeste da Praça. Dizem que Alistair Vane forjou esta engrenagem sem dentes ruidosos.',
-      en: "Tucked behind Helena's brick chimney and scrap pile in the northeast corner of the Square. Legend says Alistair Vane cast this noiseless brass gear.",
+        'Dizem que Alistair Vane forjou esta engrenagem sem dentes ruidosos para premiar artesãos e atletas de pulso firme em Cinzaverde.',
+      en: 'Legend says Alistair Vane cast this noiseless brass gear to reward steady-handed artisans and athletes across Cinzaverde.',
     },
     passiveBonus: {
       'pt-BR': 'Oficinas e engrenagens de Raiz-Funda operam com precisão silenciosa.',
       en: 'Workshops and gears across Deep-Root Farm turn with quiet precision.',
     },
     hint: {
-      'pt-BR': 'Procure um micro-brilho metálico atrás da chaminé e sucata no canto nordeste da Praça Central.',
-      en: 'Search for a faint metallic glint behind the chimney and scrap pile in the northeast corner of Cinzaverde Square.',
+      'pt-BR': 'Vença desafios na Taberna, Queda de Braço com Mestre Bruto ou missões de ofício.',
+      en: 'Win Tavern minigames, Master Bruto’s Arm Wrestling, or crafting quests.',
     },
   },
   {
@@ -441,19 +532,19 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta do Frasco Proibido', en: 'The Forbidden Vial Card' },
     titles: { 'pt-BR': 'Carta #006 · Bosque dos Sussurros', en: 'Card #006 · Whispering Woods' },
-    region: { 'pt-BR': 'Árvore Retorcida (Oeste)', en: 'Gnarled Tree Hollow (West)' },
+    region: { 'pt-BR': 'Coleta no Bosque dos Sussurros', en: 'Whispering Woods Foraging' },
     lore: {
       'pt-BR':
-        'Escondida no oco de uma árvore retorcida no canto oeste do Bosque dos Sussurros. O rótulo manuscrito por Alistair Vane adverte que a essência esmeralda só deve ser destilada por mãos que respeitam a floresta.',
-      en: 'Tucked inside the hollow of a gnarled ancient tree in the western grove of Whispering Woods. Alistair Vane’s label warns that emerald essence belongs only to hands that revere the forest.',
+        'O rótulo manuscrito por Alistair Vane adverte que a essência esmeralda só se revela a quem colhe ervas, flores e madeira respeitando o bosque.',
+      en: 'Alistair Vane’s label warns that emerald essence reveals itself only to hands that forage herbs, flowers, and timber with respect for the woods.',
     },
     passiveBonus: {
       'pt-BR': 'Aguça o olhar botânico ao coletar cogumelos e ervas raras.',
       en: 'Sharpens botanical intuition when foraging rare mushrooms and herbs.',
     },
     hint: {
-      'pt-BR': 'Procure um brilho esmeralda no oco da árvore retorcida no canto oeste do Bosque dos Sussurros.',
-      en: 'Look for an emerald shimmer inside the gnarled tree hollow in the west corner of Whispering Woods.',
+      'pt-BR': 'Colete flores, frutos e madeira no Bosque dos Sussurros ou conclua missões do Bosque.',
+      en: 'Forage herbs, berries, and timber in Whispering Woods or finish forest quests.',
     },
   },
   {
@@ -465,19 +556,19 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta dos Menires', en: 'The Menhir Card' },
     titles: { 'pt-BR': 'Carta #007 · Bosque dos Sussurros', en: 'Card #007 · Whispering Woods' },
-    region: { 'pt-BR': 'Círculo de Menires Antigos', en: 'Ancient Menhir Circle' },
+    region: { 'pt-BR': 'Harmonia do Bosque & Conquistas', en: 'Woods Harmony & Achievements' },
     lore: {
       'pt-BR':
-        'Repousava no centro exato do círculo de pedras antigas onde as raízes da Fazenda Raiz-Funda encontram o bosque.',
-      en: 'Rested at the exact center of the ancient standing-stone circle where Deep-Root Farm’s roots meet the forest.',
+        'Homenageia o círculo de pedras antigas onde as raízes da Fazenda Raiz-Funda encontram o Bosque dos Sussurros.',
+      en: 'Honors the ancient standing-stone circle where Deep-Root Farm’s roots meet Whispering Woods.',
     },
     passiveBonus: {
       'pt-BR': 'Harmoniza a energia do Bosque dos Sussurros e fortalece a Sabedoria.',
       en: 'Harmonizes the energy of Whispering Woods and strengthens Wisdom.',
     },
     hint: {
-      'pt-BR': 'Investigue o centro do círculo de menires antigos no coração do Bosque dos Sussurros.',
-      en: 'Investigate the center of the ancient standing-stone circle in Whispering Woods.',
+      'pt-BR': 'Desbloqueie conquistas, colha no Bosque ou complete Projetos de Restauração.',
+      en: 'Unlock achievements, forage in the Woods, or complete Valley Restoration Projects.',
     },
   },
   {
@@ -489,19 +580,19 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta da Página Arrancada', en: 'The Torn Page' },
     titles: { 'pt-BR': 'Carta #008 · Praça da Igreja', en: 'Card #008 · Church Square' },
-    region: { 'pt-BR': 'Adro da Capela Antiga', en: 'Ancient Chapel Churchyard' },
+    region: { 'pt-BR': 'Lápides & Museu de Cinzaverde', en: 'Tombstones & Cinzaverde Museum' },
     lore: {
       'pt-BR':
-        'Encontrada sob o banco de pedra mais afastado do adro da Igreja. A folha arrancada do diário de Alistair Vane registra preces antigas pela proteção das colheitas sob a bruma esmeralda.',
-      en: "Tucked beneath the farthest stone bench in the Churchyard. This torn leaf from Alistair Vane's journal preserves ancient prayers for harvests sheltered beneath the emerald mist.",
+        'Folha arrancada do diário de Alistair Vane preservando preces antigas pela proteção das colheitas sob a bruma esmeralda.',
+      en: "A torn leaf from Alistair Vane's journal preserving ancient prayers for harvests sheltered beneath the emerald mist.",
     },
     passiveBonus: {
       'pt-BR': 'Desperta +1 Sabedoria / Arcano e inspira serenidade no vale.',
       en: 'Grants +1 Wisdom / Arcane and inspires quiet serenity across the valley.',
     },
     hint: {
-      'pt-BR': 'Procure um brilho discreto sob o banco de pedra mais afastado do adro da Praça da Igreja.',
-      en: 'Search for a faint glint beneath the farthest stone bench in the Church Square courtyard.',
+      'pt-BR': 'Restaure lápides no Cemitério ou doe relíquias ao Museu de Cinzaverde.',
+      en: 'Restore tombstones in the Graveyard or donate relics to the Cinzaverde Museum.',
     },
   },
   {
@@ -512,20 +603,20 @@ const CORE_12_CARDS: LegendCardDefinition[] = [
     accentColor: '#E8A849',
     assetKey: 'uiCardSealed',
     names: { 'pt-BR': 'A Carta da Maré Baixa', en: 'The Low-Tide Card' },
-    titles: { 'pt-BR': 'Carta #009 · Cais da Neblina (Após 17:00)', en: 'Card #009 · Mist Pier (After 17:00)' },
-    region: { 'pt-BR': 'Extremo Leste do Trapiche', en: 'Far East Abandoned Pier' },
+    titles: { 'pt-BR': 'Carta #009 · Cais da Neblina', en: 'Card #009 · Mist Pier' },
+    region: { 'pt-BR': 'Pescaria no Cais da Neblina', en: 'Mist Pier Fishing' },
     lore: {
       'pt-BR':
-        'Visível somente quando o entardecer abaixa a névoa sobre o extremo leste do trapiche abandonado. Alistair deixou esta carta amarrada à última estaca para os pescadores pacientes da costa.',
-      en: 'Visible only as dusk lowers the tide across the far eastern abandoned pier. Alistair tied this card to the last mooring post for patient anglers of the misty coast.',
+        'Alistair selou esta carta como recompensa para os pescadores pacientes que desafiam as correntezas do Cais da Neblina e do Rio.',
+      en: 'Alistair sealed this card as a reward for patient anglers who brave the currents of Mist Pier and the River.',
     },
     passiveBonus: {
       'pt-BR': 'Atrai cardumes serenos ao entardecer no Cais da Neblina.',
       en: 'Draws calm shoals at twilight along Mist Pier.',
     },
     hint: {
-      'pt-BR': 'Caminhe até o extremo leste do trapiche abandonado no Cais da Neblina após as 17:00.',
-      en: 'Walk to the far east tip of the abandoned dock at Mist Pier after 17:00.',
+      'pt-BR': 'Pesque peixes no Cais da Neblina, na Cachoeira ou no Rio da Fazenda.',
+      en: 'Catch fish at Mist Pier, the Waterfall, or the Farm River.',
     },
   },
   {
@@ -617,151 +708,140 @@ interface SeedCardSpec {
 }
 
 const EXPANDED_CARD_SPECS: readonly SeedCardSpec[] = [
-  // Chapter 2 (13..20) — Praça Central & Ofícios
+  // Chapter 2 (13..20) & Chapter 3 (21..23) — Exclusive Minigame, Dance & Arcade Challenge Cards
   {
     id: 13,
     chapter: 2,
-    namePt: 'O Sino da Torre do Relógio',
-    nameEn: 'The Clock Tower Bell',
-    regionPt: 'Praça Central · Torre',
-    regionEn: 'Central Square · Clock Tower',
-    lorePt: 'Gravura de bronze deixada pelo Sr. Bento na fundação do relógio municipal.',
-    loreEn: 'Bronze engraving left by Mr. Bento inside the foundation of the town clock.',
-    hintPt: 'Explore perto da fonte e do relógio na Praça Central.',
-    hintEn: 'Explore near the fountain and clock in Central Square.',
-    pickup: { mapId: 'square', col: 14, row: 11 },
+    namePt: 'Carta País Matheus',
+    nameEn: "Matheus's Country Card",
+    regionPt: 'Matheus Henrique · Quiz de Bandeiras',
+    regionEn: 'Matheus Henrique · Flag Colors Quiz',
+    lorePt: 'Desenhada à mão por Matheus Henrique no caderno colorido de bandeiras do mundo que ganhou de seu pai Rildo.',
+    loreEn: 'Hand-drawn by Matheus Henrique inside the colorful world-flags notebook his dad Rildo gave him.',
+    hintPt: 'Vença 10 rodadas no Quiz de Bandeiras com Matheus Henrique.',
+    hintEn: "Win 10 rounds in Matheus Henrique's Flag Colors Quiz.",
   },
   {
     id: 14,
     chapter: 2,
-    namePt: 'A Agulha de Prata',
-    nameEn: 'The Silver Needle',
-    regionPt: 'Alfaiataria da Beatriz',
-    regionEn: "Beatriz's Tailor Shop",
-    lorePt: 'Costurou o primeiro manto de gala usado na inauguração da Prefeitura de Cinzaverde.',
-    loreEn: 'Stitched the very first gala cloak worn at the inauguration of Cinzaverde Town Hall.',
-    hintPt: 'Investigue as redondezas da Alfaiataria e do Ateliê na Praça.',
-    hintEn: 'Investigate near the Tailor Shop and Atelier in Town Square.',
-    pickup: { mapId: 'square', col: 25, row: 15 },
+    namePt: 'Carta Atlas dos Continentes',
+    nameEn: 'Continents Atlas Card',
+    regionPt: 'Matheus Henrique · Quiz de Países',
+    regionEn: 'Matheus Henrique · Country Location Quiz',
+    lorePt: 'Um mini-globo dourado que Matheus Henrique usa para estudar onde fica cada país antes de sonhar em ser médico sem fronteiras.',
+    loreEn: 'A golden mini-globe Matheus Henrique uses to learn where every country sits as he dreams of becoming a doctor without borders.',
+    hintPt: 'Vença 10 rodadas no Quiz de Localização de Países com Matheus Henrique.',
+    hintEn: "Win 10 rounds in Matheus Henrique's Country Location Quiz.",
   },
   {
     id: 15,
     chapter: 2,
-    namePt: 'O Estetoscópio Antigo',
-    nameEn: 'The Antique Stethoscope',
-    regionPt: 'Clínica do Dr. Zenon Arquimedes',
-    regionEn: "Dr. Zenon Arquimedes's Clinic",
-    lorePt: 'Usado para registrar os primeiros batimentos calmos após o fim da Grande Neblina.',
-    loreEn: 'Used to listen to steady heartbeats after the Great Mist subsided.',
-    hintPt: 'Procure nos canteiros próximos à Clínica Médica ou ajude o Dr. Zenon Arquimedes.',
-    hintEn: 'Search the planters near the Medical Clinic or aid Dr. Zenon Arquimedes.',
-    pickup: { mapId: 'square', col: 32, row: 10 },
+    namePt: 'Carta Mão Relâmpago',
+    nameEn: 'Lightning Hand Card',
+    regionPt: 'Matheus Henrique · Pedra, Papel e Tesoura',
+    regionEn: 'Matheus Henrique · Rock, Paper, Scissors',
+    lorePt: 'Troféu secreto das disputas rápidas de Pedra, Papel e Tesoura na Praça Central entre Matheus Henrique e seus amigos.',
+    loreEn: 'Secret trophy from lightning-fast Rock, Paper, Scissors duels in Central Square between Matheus Henrique and his friends.',
+    hintPt: 'Vença 10 rodadas no Pedra, Papel e Tesoura com Matheus Henrique.',
+    hintEn: "Win 10 rounds in Matheus Henrique's Rock, Paper, Scissors minigame.",
   },
   {
     id: 16,
     chapter: 2,
-    namePt: 'O Compasso do Engenheiro',
-    nameEn: "The Engineer's Compass",
-    regionPt: 'Oficina do Eng. Marcos',
-    regionEn: "Eng. Marcos's Workshop",
-    lorePt: 'Traçou as plantas originais da ponte de pedra e das reformas de toda a vila.',
-    loreEn: 'Drafted the original blueprints of the stone bridge and every village upgrade.',
-    hintPt: 'Procure perto da Oficina do Engenheiro Marcos na Praça Central.',
-    hintEn: "Search beside Engineer Marcos's Workshop in Central Square.",
-    pickup: { mapId: 'square', col: 9, row: 21 },
+    namePt: 'Carta Ritmo de Cinzaverde',
+    nameEn: 'Cinzaverde Rhythm Card',
+    regionPt: 'Aula de Dança · Camila Ritmo',
+    regionEn: 'Dance Class · Camila Ritmo',
+    lorePt: 'Selada com passos perfeitos sobre o tapete musical da Academia: celebra quem domina a batida ao lado de Camila Ritmo.',
+    loreEn: 'Sealed with crisp footwork on the Gym dance mat: celebrates dancers who master the beat alongside Camila Ritmo.',
+    hintPt: 'Vença o desafio da aula de dança com Camila Ritmo (Nota B, A ou S).',
+    hintEn: "Win Camila Ritmo's dance class challenge (Grade B, A, or S).",
   },
   {
     id: 17,
     chapter: 2,
-    namePt: 'A Ficha Dourada do Fliperama',
-    nameEn: 'The Golden Arcade Token',
-    regionPt: 'Fliperama de Cinzaverde',
-    regionEn: 'Cinzaverde Arcade',
-    lorePt: 'Uma ficha rara que jamais trava na máquina de garra das 20 pelúcias.',
-    loreEn: 'A rare token said never to jam inside the 20-plushie claw machine.',
-    hintPt: 'Examine o canto perto do Fliperama ou vença missões de moradores.',
-    hintEn: 'Inspect the corner near the Arcade or complete villager quests.',
-    pickup: { mapId: 'square', col: 19, row: 24 },
+    namePt: 'A Ficha Dourada: Chuva de Meteoros',
+    nameEn: 'Golden Token: Meteor Shower',
+    regionPt: 'Fliperama · Chuva de Meteoros',
+    regionEn: 'Arcade · Meteor Shower',
+    lorePt: 'Conquistada nos controles quentes de Chuva de Meteoros — Samuel Fernandes e João Pedro ainda discutem quem fez o primeiro recorde!',
+    loreEn: 'Won on the glowing controls of Meteor Shower—Samuel Fernandes and João Pedro still debate who set the very first record!',
+    hintPt: 'Faça 250+ pontos na máquina Chuva de Meteoros no Fliperama.',
+    hintEn: 'Score 250+ points on the Meteor Shower cabinet at the Arcade.',
   },
   {
     id: 18,
     chapter: 2,
-    namePt: 'A Coleira de Seda',
-    nameEn: 'The Silk Collar',
-    regionPt: 'Loja de Pets',
-    regionEn: 'Pet Shop',
-    lorePt: 'Celebrando a amizade eterna entre fazendeiros, cães, gatos e papagaios do vale.',
-    loreEn: 'Celebrating the timeless bond between farmers, dogs, cats, and valley parrots.',
-    hintPt: 'Procure perto da Loja de Pets na Praça Central.',
-    hintEn: 'Search near the Pet Shop in Central Square.',
-    pickup: { mapId: 'square', col: 30, row: 22 },
+    namePt: 'Carta Cobra da Bruma',
+    nameEn: 'Mist Serpent Card',
+    regionPt: 'Fliperama · Cobra da Bruma',
+    regionEn: 'Arcade · Mist Serpent',
+    lorePt: 'Emblema pixelado da serpente esmeralda que desliza em alta velocidade no gabinete retrô do Fliperama Pixel & Vapor.',
+    loreEn: 'Pixelated emblem of the emerald serpent gliding at top speed inside the Pixel & Steam Arcade retro cabinet.',
+    hintPt: 'Faça 150+ pontos na máquina Cobra da Bruma no Fliperama.',
+    hintEn: 'Score 150+ points on the Mist Serpent cabinet at the Arcade.',
   },
   {
     id: 19,
     chapter: 2,
-    namePt: 'O Espelho da Samira',
-    nameEn: "Samira's Mirror",
-    regionPt: 'Salão Brilho da Bruma',
-    regionEn: 'Mist Glow Salon',
-    lorePt: 'Reflete não apenas o corte de cabelo, mas a coragem de recomeçar em paz.',
-    loreEn: 'Reflects not only a fresh hairstyle, but the courage to start anew in peace.',
-    hintPt: 'Conquiste amizade ou explore o entorno do Salão na Praça.',
-    hintEn: 'Build friendship or explore around the Salon in Town Square.',
-    pickup: { mapId: 'square', col: 11, row: 14 },
+    namePt: 'Carta Quebra-Blocos Arcano',
+    nameEn: 'Arcane Breakout Card',
+    regionPt: 'Fliperama · Quebra-Blocos Arcano',
+    regionEn: 'Arcade · Arcane Breakout',
+    lorePt: 'Prêmio exclusivo dos mestres do rebote no Quebra-Blocos Arcano — a máquina favorita de Samuel nas tardes de chuva.',
+    loreEn: 'Exclusive prize for paddle masters on Arcane Breakout—Samuel’s favorite cabinet on rainy afternoons.',
+    hintPt: 'Faça 300+ pontos na máquina Quebra-Blocos Arcano no Fliperama.',
+    hintEn: 'Score 300+ points on the Arcane Breakout cabinet at the Arcade.',
   },
   {
     id: 20,
     chapter: 2,
-    namePt: 'A Caneca da Taberna',
-    nameEn: 'The Tavern Tankard',
-    regionPt: 'Taberna da Praça',
-    regionEn: 'Square Tavern',
-    lorePt: 'Brindada toda sexta-feira à noite ao som da sanfona e das histórias de colheita.',
-    loreEn: 'Raised every Friday night to accordion tunes and harvest tales.',
-    hintPt: 'Aparece ao entardecer perto da Taberna da Praça Central.',
-    hintEn: 'Appears at dusk near the Tavern in Central Square.',
-    pickup: { mapId: 'square', col: 23, row: 8, eveningOnly: true },
+    namePt: 'Carta Pesca Relâmpago',
+    nameEn: 'Lightning Fishing Card',
+    regionPt: 'Fliperama · Pesca Relâmpago',
+    regionEn: 'Arcade · Lightning Fishing',
+    lorePt: 'Cartão reluzente ganho por reflexos certeiros no gabinete Pesca Relâmpago, onde João Pedro adora desafiar visitantes.',
+    loreEn: 'Gleaming card earned for razor-sharp reflexes on Lightning Fishing, where João Pedro loves challenging newcomers.',
+    hintPt: 'Faça 160+ pontos na máquina Pesca Relâmpago no Fliperama.',
+    hintEn: 'Score 160+ points on the Lightning Fishing cabinet at the Arcade.',
   },
 
-  // Chapter 3 (21..30) — Bosque dos Sussurros
+  // Chapter 3 (21..30) — Remaining 3 Arcade Machine Cards (21..23) + Bosque dos Sussurros Events (24..30)
   {
     id: 21,
     chapter: 3,
-    namePt: 'A Folha de Âmbar',
-    nameEn: 'The Amber Leaf',
-    regionPt: 'Bosque · Entrada Leste',
-    regionEn: 'Woods · East Clearing',
-    lorePt: 'Preservada em resina natural há mais de um século sob as copas esmeralda.',
-    loreEn: 'Preserved in natural resin for over a century beneath the emerald canopy.',
-    hintPt: 'Explore a clareira leste do Bosque dos Sussurros.',
-    hintEn: 'Explore the eastern clearing of Whispering Woods.',
-    pickup: { mapId: 'woods', col: 24, row: 12 },
+    namePt: 'Carta Corrida de Carroças',
+    nameEn: 'Wagon Rush Card',
+    regionPt: 'Fliperama · Corrida de Carroças',
+    regionEn: 'Arcade · Wagon Rush',
+    lorePt: 'Troféu de velocidade do Fliperama Pixel & Vapor para pilotos que desviam de troncos e rochas sem frear.',
+    loreEn: 'Speed trophy from Pixel & Steam Arcade for drivers dodging logs and boulders without ever hitting the brakes.',
+    hintPt: 'Faça 240+ pontos na máquina Corrida de Carroças no Fliperama.',
+    hintEn: 'Score 240+ points on the Wagon Rush cabinet at the Arcade.',
   },
   {
     id: 22,
     chapter: 3,
-    namePt: 'O Pilão do Dr. Silas',
-    nameEn: "Dr. Silas's Mortar",
-    regionPt: 'Dispensário do Bosque',
-    regionEn: 'Woods Apothecary',
-    lorePt: 'Tritura erva-doce, lavanda cinza e musgo brilhante em tônicos suaves.',
-    loreEn: 'Grinds ash-fennel, gray lavender, and glowing moss into soothing tonics.',
-    hintPt: 'Procure junto ao Dispensário do Dr. Silas no Bosque.',
-    hintEn: "Search beside Dr. Silas's Apothecary in the Woods.",
-    pickup: { mapId: 'woods', col: 10, row: 5 },
+    namePt: 'Carta Memória das Runas',
+    nameEn: 'Rune Memory Card',
+    regionPt: 'Fliperama · Memória das Runas',
+    regionEn: 'Arcade · Rune Memory',
+    lorePt: 'Grava as quatro notas místicas do gabinete Memória das Runas, orgulho das disputas intelectuais entre Samuel e João Pedro.',
+    loreEn: 'Etches the four mystic tones of the Rune Memory cabinet, pride of Samuel and João Pedro’s brainy rivalries.',
+    hintPt: 'Faça 100+ pontos na máquina Memória das Runas no Fliperama.',
+    hintEn: 'Score 100+ points on the Rune Memory cabinet at the Arcade.',
   },
   {
     id: 23,
     chapter: 3,
-    namePt: 'A Pinha Prateada',
-    nameEn: 'The Silver Pinecone',
-    regionPt: 'Bosque · Pinheiral Norte',
-    regionEn: 'Woods · North Pines',
-    lorePt: 'Cai apenas dos pinheiros mais antigos quando o vento sopra do lago alpino.',
-    loreEn: 'Falls only from the oldest pines whenever wind blows down from the alpine lake.',
-    hintPt: 'Investigue o norte arborizado do Bosque dos Sussurros.',
-    hintEn: 'Investigate the northern pines of Whispering Woods.',
-    pickup: { mapId: 'woods', col: 19, row: 4 },
+    namePt: 'Carta Garra de Pelúcia',
+    nameEn: 'Capsule Claw Card',
+    regionPt: 'Fliperama · Garra de Esferas',
+    regionEn: 'Arcade · Capsule Claw Machine',
+    lorePt: 'Selo colecionável para quem domina a Garra de Esferas e conquista pelo menos 3 pelúcias diferentes no Fliperama.',
+    loreEn: 'Collectible seal for players who master the Capsule Claw Machine and collect at least 3 distinct plushies at the Arcade.',
+    hintPt: 'Capture 3 pelúcias diferentes na máquina Garra de Esferas no Fliperama.',
+    hintEn: 'Catch 3 different plushies in the Capsule Claw Machine at the Arcade.',
   },
   {
     id: 24,
@@ -1782,6 +1862,49 @@ const EXPANDED_CARD_SPECS: readonly SeedCardSpec[] = [
   },
 ];
 
+const CHAPTER_EVENT_HINTS: Record<number, Record<Language, string>> = {
+  1: {
+    'pt-BR': 'Conquistada ao colher safras na Fazenda, cumprir Decretos Cívicos ou missões dos moradores.',
+    en: 'Earned by harvesting Farm crops, completing Civic Decrees, or finishing villager quests.',
+  },
+  2: {
+    'pt-BR': 'Conquistada em minigames, desafios da Praça/Taberna, culinária ou missões de amizade.',
+    en: 'Earned through minigames, Square/Tavern challenges, cooking, or friendship quests.',
+  },
+  3: {
+    'pt-BR': 'Conquistada ao coletar ervas, flores e madeira no Bosque dos Sussurros ou missões florestais.',
+    en: 'Earned by foraging herbs, flowers, and timber in Whispering Woods or completing forest quests.',
+  },
+  4: {
+    'pt-BR': 'Conquistada pescando no Rio e na Cachoeira, ou completando marcos aquáticos e conquistas.',
+    en: 'Earned by fishing at the River and Waterfall, or completing aquatic milestones and achievements.',
+  },
+  5: {
+    'pt-BR': 'Conquistada ao minerar mármore, quartzo e veios de pedra na Pedreira Norte.',
+    en: 'Earned by mining marble, quartz, and stone veins in the Northern Quarry.',
+  },
+  6: {
+    'pt-BR': 'Conquistada ao minerar minérios raros ou derrotar monstros nas Minas Profundas.',
+    en: 'Earned by mining rare ores or defeating monsters inside the Deep Mines.',
+  },
+  7: {
+    'pt-BR': 'Conquistada ao restaurar lápides, doar relíquias ao Museu ou vencer batalhas nas Catacumbas.',
+    en: 'Earned by restoring tombstones, donating relics to the Museum, or winning Catacomb battles.',
+  },
+  8: {
+    'pt-BR': 'Conquistada derrotando criaturas nos Esgotos, cumprindo pactos ou missões secretas.',
+    en: 'Earned by defeating Sewer creatures, signing quests, or completing secret missions.',
+  },
+  9: {
+    'pt-BR': 'Conquistada coletando cogumelos/lótus ou vencendo combates no Pântano da Bruma.',
+    en: 'Earned by foraging mushrooms/lotus or winning battles in the Mist Swamp.',
+  },
+  10: {
+    'pt-BR': 'Conquistada pescando peixes raros no Cais, cozinhando receitas, Projetos do Vale e Conquistas.',
+    en: 'Earned by catching rare Pier fish, cooking recipes, Valley Restoration Projects, and Achievements.',
+  },
+};
+
 function buildExpandedCards(): LegendCardDefinition[] {
   const chapterById = new Map(CARD_CHAPTERS.map((ch) => [ch.id, ch]));
   const normalizedCore: LegendCardDefinition[] = CORE_12_CARDS.map((card) => ({
@@ -1792,6 +1915,10 @@ function buildExpandedCards(): LegendCardDefinition[] {
     const ch = chapterById.get(spec.chapter) ?? CARD_CHAPTERS[0];
     const numStr = String(spec.id).padStart(3, '0');
     const cardSeason = getCardSeasonForId(spec.id);
+    const isExclusive = RESERVED_EXCLUSIVE_CARD_IDS.has(spec.id);
+    const eventHint = isExclusive
+      ? { 'pt-BR': spec.hintPt, en: spec.hintEn }
+      : CHAPTER_EVENT_HINTS[spec.chapter] ?? { 'pt-BR': spec.hintPt, en: spec.hintEn };
     return {
       id: spec.id,
       chapter: spec.chapter,
@@ -1810,7 +1937,7 @@ function buildExpandedCards(): LegendCardDefinition[] {
         'pt-BR': 'Contribui para os marcos passivos de 10, 25, 50, 75 e 100 Cartas (+1 Sabedoria).',
         en: 'Counts toward the 10, 25, 50, 75 & 100 Card passive milestones (+1 Wisdom).',
       },
-      hint: { 'pt-BR': spec.hintPt, en: spec.hintEn },
+      hint: eventHint,
     };
   });
   return [...normalizedCore, ...expanded];
@@ -1820,6 +1947,7 @@ function buildExpandedCards(): LegendCardDefinition[] {
  * Full 100-Card Collection ("As 100 Cartas Lendárias de Cinzaverde")
  * divided into exactly 25 cards per season (Spring #001–#025, Summer #026–#050, Autumn #051–#075, Winter #076–#100)
  * across 10 Chapters with progressive milestones at 10, 25, 50, 75, and 100.
+ * 100% of cards are awarded through real gameplay events, minigames, and challenges (ZERO loose ground pickups).
  */
 export const LEGEND_CARDS_CATALOG: LegendCardDefinition[] = buildExpandedCards();
 
@@ -1833,6 +1961,7 @@ export function getCardsForSeason(season: CardSeason): LegendCardDefinition[] {
 
 export class CardCollectionSystem {
   private unlockedIds = new Set<number>();
+  /** Always empty: loose passive ground pickups have been completely removed in favor of real events */
   public worldPickups: WorldCardPickup[] = [];
 
   constructor() {
@@ -1841,149 +1970,22 @@ export class CardCollectionSystem {
 
   public reset(): void {
     this.unlockedIds.clear();
-    const corePickups: WorldCardPickup[] = [
-      // Card #01: resting in front of the Ancient Barn runic glow (Deep-Root Farm)
-      {
-        cardId: 1,
-        season: getCardSeasonForId(1),
-        mapId: 'farm',
-        x: 4 * WORLD.TILE_SIZE + 16,
-        y: 7 * WORLD.TILE_SIZE + 22,
-        interactRadius: 42,
-        collected: false,
-        nightOnly: false,
-      },
-      // Card #02 ("A Carta do Espantalho Vivo"): hidden behind Ancient Barn, 20:00–02:00 only
-      {
-        cardId: 2,
-        season: getCardSeasonForId(2),
-        mapId: 'farm',
-        x: 2 * WORLD.TILE_SIZE + 22,
-        y: 3 * WORLD.TILE_SIZE + 16,
-        interactRadius: 46,
-        collected: false,
-        nightOnly: true,
-      },
-      // Card #03: behind Town Hall
-      {
-        cardId: 3,
-        season: getCardSeasonForId(3),
-        mapId: 'square',
-        x: 5 * WORLD.TILE_SIZE + 16,
-        y: 3 * WORLD.TILE_SIZE + 14,
-        interactRadius: 44,
-        collected: false,
-        nightOnly: false,
-        proximityRevealRadius: 64,
-      },
-      // Card #04: behind Clara's Bakery
-      {
-        cardId: 4,
-        season: getCardSeasonForId(4),
-        mapId: 'square',
-        x: 21 * WORLD.TILE_SIZE + 16,
-        y: 4 * WORLD.TILE_SIZE + 8,
-        interactRadius: 44,
-        collected: false,
-        nightOnly: false,
-        proximityRevealRadius: 64,
-      },
-      // Card #05: behind Helena's Forge
-      {
-        cardId: 5,
-        season: getCardSeasonForId(5),
-        mapId: 'square',
-        x: 26 * WORLD.TILE_SIZE + 24,
-        y: 3 * WORLD.TILE_SIZE + 2,
-        interactRadius: 46,
-        collected: false,
-        nightOnly: false,
-        proximityRevealRadius: 64,
-      },
-      // Card #06: west Whispering Woods
-      {
-        cardId: 6,
-        season: getCardSeasonForId(6),
-        mapId: 'woods',
-        x: 4 * WORLD.TILE_SIZE + 16,
-        y: 8 * WORLD.TILE_SIZE + 16,
-        interactRadius: 48,
-        collected: false,
-        nightOnly: false,
-        proximityRevealRadius: 88,
-      },
-      // Card #07: menhir circle in Whispering Woods
-      {
-        cardId: 7,
-        season: getCardSeasonForId(7),
-        mapId: 'woods',
-        x: 15 * WORLD.TILE_SIZE + 16,
-        y: 9 * WORLD.TILE_SIZE + 16,
-        interactRadius: 46,
-        collected: false,
-        nightOnly: false,
-      },
-      // Card #08: stone bench in Church Square
-      {
-        cardId: 8,
-        season: getCardSeasonForId(8),
-        mapId: 'church',
-        x: 25 * WORLD.TILE_SIZE + 16,
-        y: 12 * WORLD.TILE_SIZE + 18,
-        interactRadius: 46,
-        collected: false,
-        nightOnly: false,
-        proximityRevealRadius: 64,
-      },
-      // Card #09: far east pier tip at Mist Pier, visible after 17:00
-      {
-        cardId: 9,
-        season: getCardSeasonForId(9),
-        mapId: 'beach',
-        x: 25 * WORLD.TILE_SIZE + 16,
-        y: 15 * WORLD.TILE_SIZE + 16,
-        interactRadius: 48,
-        collected: false,
-        nightOnly: false,
-        eveningOnly: true,
-      },
-    ];
-
-    const expandedPickups: WorldCardPickup[] = [];
-    for (const spec of EXPANDED_CARD_SPECS) {
-      if (!spec.pickup) continue;
-      expandedPickups.push({
-        cardId: spec.id,
-        season: getCardSeasonForId(spec.id),
-        mapId: spec.pickup.mapId,
-        x: spec.pickup.col * WORLD.TILE_SIZE + 16,
-        y: spec.pickup.row * WORLD.TILE_SIZE + 16,
-        interactRadius: 44,
-        collected: false,
-        nightOnly: Boolean(spec.pickup.nightOnly),
-        eveningOnly: spec.pickup.eveningOnly,
-        proximityRevealRadius: 112,
-      });
-    }
-
-    this.worldPickups = [...corePickups, ...expandedPickups];
+    this.worldPickups = [];
   }
 
   public restoreUnlocked(ids: number[]): void {
     this.unlockedIds.clear();
-    for (const pickup of this.worldPickups) {
-      pickup.collected = false;
-    }
     for (const id of ids) {
-      this.unlockedIds.add(id);
-      for (const pickup of this.worldPickups) {
-        if (pickup.cardId === id) {
-          pickup.collected = true;
-        }
+      if (LEGEND_CARDS_CATALOG.some((c) => c.id === id)) {
+        this.unlockedIds.add(id);
       }
     }
   }
 
+  /**
+   * Returns a random locked non-exclusive card (never hands out Matheus/Camila/Arcade reserved cards
+   * #13–#23 from unrelated activities). Falls back cleanly if chapter/season pool is exhausted.
+   */
   public getRandomUndiscoveredCard(
     chapterId?: number,
     season?: CardSeason
@@ -1991,11 +1993,13 @@ export class CardCollectionSystem {
     const missing = LEGEND_CARDS_CATALOG.filter(
       (c) =>
         !this.unlockedIds.has(c.id) &&
+        !RESERVED_EXCLUSIVE_CARD_IDS.has(c.id) &&
         (chapterId === undefined || c.chapter === chapterId) &&
         (season === undefined || c.season === season)
     );
     if (missing.length === 0) {
       if (chapterId !== undefined) return this.getRandomUndiscoveredCard(undefined, season);
+      if (season !== undefined) return this.getRandomUndiscoveredCard(undefined, undefined);
       return null;
     }
     const idx = Math.floor(Math.random() * missing.length);
@@ -2007,12 +2011,6 @@ export class CardCollectionSystem {
     const def = LEGEND_CARDS_CATALOG.find((c) => c.id === cardId) ?? null;
     if (!def) return null;
     this.unlockedIds.add(cardId);
-
-    for (const pickup of this.worldPickups) {
-      if (pickup.cardId === cardId) {
-        pickup.collected = true;
-      }
-    }
     return def;
   }
 
@@ -2032,60 +2030,25 @@ export class CardCollectionSystem {
   }
 
   public isPickupVisible(
-    pickup: WorldCardPickup,
-    currentMap: MapId,
-    isNightWindow: boolean,
-    playerX?: number,
-    playerY?: number,
-    isEveningWindow = false,
-    currentSeason?: CardSeason
+    _pickup: WorldCardPickup,
+    _currentMap: MapId,
+    _isNightWindow: boolean,
+    _playerX?: number,
+    _playerY?: number,
+    _isEveningWindow = false,
+    _currentSeason?: CardSeason
   ): boolean {
-    if (pickup.collected) return false;
-    if (pickup.mapId !== currentMap) return false;
-    if (currentSeason && pickup.season !== currentSeason) return false;
-    if (pickup.nightOnly && !isNightWindow) return false;
-    if (pickup.eveningOnly && !isEveningWindow && !isNightWindow) return false;
-    if (
-      pickup.proximityRevealRadius !== undefined &&
-      playerX !== undefined &&
-      playerY !== undefined
-    ) {
-      const dist = Math.hypot(playerX - pickup.x, playerY - pickup.y);
-      if (dist > pickup.proximityRevealRadius) return false;
-    }
-    return true;
+    return false;
   }
 
   public getNearestPickup(
-    currentMap: MapId,
-    px: number,
-    py: number,
-    isNightWindow: boolean,
-    isEveningWindow = false,
-    currentSeason?: CardSeason
+    _currentMap: MapId,
+    _px: number,
+    _py: number,
+    _isNightWindow: boolean,
+    _isEveningWindow = false,
+    _currentSeason?: CardSeason
   ): WorldCardPickup | null {
-    let best: WorldCardPickup | null = null;
-    let bestDist = Infinity;
-    for (const pickup of this.worldPickups) {
-      if (
-        !this.isPickupVisible(
-          pickup,
-          currentMap,
-          isNightWindow,
-          px,
-          py,
-          isEveningWindow,
-          currentSeason
-        )
-      ) {
-        continue;
-      }
-      const dist = Math.hypot(px - pickup.x, py - pickup.y);
-      if (dist <= pickup.interactRadius && dist < bestDist) {
-        best = pickup;
-        bestDist = dist;
-      }
-    }
-    return best;
+    return null;
   }
 }

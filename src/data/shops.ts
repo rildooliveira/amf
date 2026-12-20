@@ -659,6 +659,7 @@ export const SHOPS_CATALOG: Record<ShopId, ShopDefinition> = {
       en: 'Magic potions, rare seeds, and trade for Swamp Mushrooms, Pinecones & Wild Berries.',
     },
     offers: [
+      { offerId: 'witch_time_warp_potion', kind: 'item', itemId: 'pocao_tempo', price: 240 },
       { offerId: 'witch_swamp_vigor', kind: 'item', itemId: 'potion_swamp_vigor', price: 130 },
       { offerId: 'witch_mist_clarity', kind: 'item', itemId: 'potion_mist_clarity', price: 175 },
       { offerId: 'witch_hat_offer', kind: 'item', itemId: 'gear_witch_hat', price: 480 },

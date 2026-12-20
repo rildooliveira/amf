@@ -2339,14 +2339,150 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
     'Escreve à luz de velas no Largo do Relógio e guarda manuscritos secretos sobre as lendas da Bruma em seu quarto.',
     'Writes by candlelight in Clock Square and locks secret manuscripts about Mist legends inside her bedroom.'
   ),
-  pedrinho_vasconcelos: createStandardNpcRecord(
-    'pedrinho_vasconcelos',
-    ['forage_apple', 'food_maca_mel', 'food_torta_frutas'],
-    'Fã de fliperama de 8 anos · Família Vasconcelos',
-    '8-year-old arcade fan · Vasconcelos Family',
-    'Corre entre a fonte da Praça Central e o Fliperama à tarde imaginando recordes épicos e aventuras pelas Minas.',
-    'Races between Central Square’s fountain and the Arcade each afternoon chasing high scores and imagining adventures in the Mines.'
-  ),
+  pedrinho_vasconcelos: {
+    npcId: 'pedrinho_vasconcelos',
+    secretFavorites: ['forage_apple', 'food_maca_mel', 'food_torta_frutas'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: {
+          'pt-BR': 'Cap. I — O Garoto dos Recordes de Cinzaverde',
+          en: 'Ch. I — Cinzaverde’s High-Score Kid',
+        },
+        body: {
+          'pt-BR':
+            'João Pedro Vasconcelos tem 8 anos, é filho de Vitor e Mônica e irmão caçula da escritora Isabela. Assim que acaba a lição da Professora Ester, dispara direto para o Fliperama Pixel & Vapor para desafiar seu melhor amigo e maior rival: Samuel Fernandes!',
+          en: 'João Pedro Vasconcelos is 8 years old, son of Vitor and Mônica and younger brother of novelist Isabela. The second Teacher Ester’s homework is done, he bolts straight to Pixel & Steam Arcade to challenge his best friend and fiercest rival: Samuel Fernandes!',
+        },
+        connectionTag: {
+          'pt-BR': 'Fliperama · Melhor Amigo e Rival de Samuel',
+          en: 'Arcade · Samuel’s Best Friend & Rival',
+        },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 3,
+        title: {
+          'pt-BR': 'Cap. II — A Lista Secreta das Cartas do Fliperama',
+          en: 'Ch. II — The Secret Arcade Card List',
+        },
+        body: {
+          'pt-BR':
+            'João Pedro guarda num caderninho amassado a pontuação exata que destrava cada carta secreta do Fliperama: 250 na Chuva de Meteoros, 150 na Cobra da Bruma, 300 no Quebra-Blocos Arcano, 160 na Pesca Relâmpago, 240 na Corrida de Carroças, 100 na Memória das Runas e 3 pelúcias únicas na Garra de Esferas!',
+          en: 'João Pedro keeps a crumpled notebook listing the exact score that unlocks each secret Arcade card: 250 in Meteor Shower, 150 in Mist Serpent, 300 in Arcane Breakout, 160 in Lightning Fishing, 240 in Wagon Rush, 100 in Rune Memory, and 3 unique plushies from the Claw Machine!',
+        },
+        connectionTag: {
+          'pt-BR': 'Segredos das 7 Máquinas do Fliperama',
+          en: 'Secrets of All 7 Arcade Cabinets',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 6,
+        title: {
+          'pt-BR': 'Cap. III — O Duelo da Máquina de Garra',
+          en: 'Ch. III — The Claw Machine Duel',
+        },
+        body: {
+          'pt-BR':
+            'Embora provoque Samuel o dia inteiro chamando o recorde dele de "sorte de principiante", João Pedro admite em segredo que foi Samuel quem lhe ensinou a segurar o manche sem tremer e a dividir fichas quando a mesada acaba.',
+          en: 'Though he teases Samuel all afternoon calling his scores "beginner’s luck", João Pedro secretly admits it was Samuel who taught him steady joystick control—and who splits coins with him whenever his allowance runs out.',
+        },
+        connectionTag: {
+          'pt-BR': 'Ligação: Samuel Fernandes & Bruno do Fliperama',
+          en: 'Link: Samuel Fernandes & Arcade Bruno',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: {
+          'pt-BR': 'Cap. IV — Trio dos Campeões Pixel & Vapor',
+          en: 'Ch. IV — Pixel & Steam Champions Trio',
+        },
+        body: {
+          'pt-BR':
+            'João Pedro desenha um troféu de papelão com três nomes — ele, Samuel e você — e cola perto do balcão de prêmios. Ele promete que quando crescer vai construir o maior fliperama da região com uma fazenda de lanches ao lado!',
+          en: 'João Pedro crafts a cardboard trophy with three names—himself, Samuel, and you—and tapes it near the prize counter. He vows that when he grows up he will build the biggest arcade in the region right next to a snack farm!',
+        },
+        connectionTag: {
+          'pt-BR': 'Rivalidade Lendária · Arc Completa',
+          en: 'Legendary Rivalry · Arc Complete',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_pedrinho_2',
+        npcId: 'pedrinho_vasconcelos',
+        minHearts: 2,
+        title: {
+          'pt-BR': 'Lanche de Fliperama do João Pedro',
+          en: 'João Pedro’s Arcade Snack',
+        },
+        description: {
+          'pt-BR': 'Traga 2 Maçãs Silvestres para o João Pedro manter o reflexo afiado na disputa contra o Samuel.',
+          en: 'Bring 2 Wild Apples so João Pedro keeps his reflexes sharp in his duel against Samuel.',
+        },
+        requiredItemId: 'forage_apple',
+        requiredQty: 2,
+        rewardGold: 150,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'João Pedro morde a maçã e pisca: "Dica de campeão: 250 pts na Chuva de Meteoros e 150 na Cobra da Bruma dão cartas secretas!"',
+          en: 'João Pedro crunches the apple and winks: "Champ tip: 250 pts in Meteor Shower and 150 in Mist Serpent unlock secret cards!"',
+        },
+      },
+      {
+        id: 'quest_pedrinho_4',
+        npcId: 'pedrinho_vasconcelos',
+        minHearts: 4,
+        title: {
+          'pt-BR': 'Energia Doce para o Quebra-Blocos',
+          en: 'Sweet Fuel for Arcane Breakout',
+        },
+        description: {
+          'pt-BR': 'Entregue 1 Maçã Caramelizada com Mel para o João Pedro tentar bater os 300 pontos no Quebra-Blocos Arcano.',
+          en: 'Deliver 1 Honeyed Apple so João Pedro can attempt 300 points in Arcane Breakout.',
+        },
+        requiredItemId: 'food_maca_mel',
+        requiredQty: 1,
+        rewardGold: 260,
+        rewardItemId: 'pirulito',
+        rewardItemQty: 1,
+        completionNote: {
+          'pt-BR': 'João Pedro comemora e divide um pirulito colorido com você! "Se bater 300 no Quebra-Blocos e 240 na Corrida de Carroças, o Samuel vai ficar de queixo caído!"',
+          en: 'João Pedro cheers and shares a colorful lollipop with you! "Beat 300 in Breakout and 240 in Wagon Rush and Samuel’s jaw will hit the floor!"',
+        },
+      },
+      {
+        id: 'quest_pedrinho_6',
+        npcId: 'pedrinho_vasconcelos',
+        minHearts: 6,
+        title: {
+          'pt-BR': 'Festa dos Campeões do Pixel & Vapor',
+          en: 'Pixel & Steam Champions Feast',
+        },
+        description: {
+          'pt-BR': 'Traga 1 Torta de Frutas para comemorar a amizade e a rivalidade entre João Pedro, Samuel e você.',
+          en: 'Bring 1 Fruit Pie to celebrate the friendship and arcade rivalry between João Pedro, Samuel, and you.',
+        },
+        requiredItemId: 'food_torta_frutas',
+        requiredQty: 1,
+        rewardGold: 420,
+        rewardSeals: 2,
+        completionNote: {
+          'pt-BR': 'João Pedro escreve seu nome no topo do caderninho de campeões do Fliperama: "Você entrou oficialmente no nosso time!"',
+          en: 'João Pedro writes your name at the top of his Arcade champions notebook: "You’re officially on our squad!"',
+        },
+      },
+    ],
+  },
   tereza_ferraz: createStandardNpcRecord(
     'tereza_ferraz',
     ['marble_block', 'emerald_crystal', 'coal'],
@@ -2403,22 +2539,295 @@ export const NPC_NARRATIVE_CATALOG: Record<NpcId, NpcNarrativeRecord> = {
     'Trabalha no escritório da Casa Fernandes dando aulas para uma escola da Capital e passeia pela Praça com a família no fim da tarde.',
     'Teaches remote IT classes for a Capital school from his home study and strolls Central Square with his family at dusk.'
   ),
-  samuel_fernandes: createStandardNpcRecord(
-    'samuel_fernandes',
-    ['food_maca_mel', 'food_torta_frutas', 'crop_wall_strawberry'],
-    'Adolescente de 13 anos apaixonado por fliperama · Família Fernandes',
-    '13-year-old arcade enthusiast · Fernandes Family',
-    'Filho mais velho de Rildo e Josélia; passa as tardes dentro do Fliperama Pixel & Vapor comentando recordes e pelúcias!',
-    'Eldest son of Rildo and Josélia; spends afternoons inside Pixel & Steam Arcade talking about high scores and plushies!'
-  ),
-  matheus_henrique: createStandardNpcRecord(
-    'matheus_henrique',
-    ['forage_apple', 'food_maca_mel', 'flower_lavanda_cinza'],
-    'Garoto de 7 anos que sonha em ser médico · Família Fernandes',
-    '7-year-old boy who dreams of becoming a doctor · Fernandes Family',
-    'Filho caçula de Rildo e Josélia; admira a mãe e o Dr. Zenon Arquimedes, adora brincar de estetoscópio e visitar a Clínica.',
-    'Youngest son of Rildo and Josélia; admires his mom and Dr. Zenon Arquimedes, loves toy stethoscopes, and loves visiting the Clinic.'
-  ),
+  samuel_fernandes: {
+    npcId: 'samuel_fernandes',
+    secretFavorites: ['food_maca_mel', 'food_torta_frutas', 'crop_wall_strawberry'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: {
+          'pt-BR': 'Cap. I — O Veterano de 13 Anos do Pixel & Vapor',
+          en: 'Ch. I — The 13-Year-Old Veteran of Pixel & Steam',
+        },
+        body: {
+          'pt-BR':
+            'Samuel Fernandes é o filho mais velho de Rildo e da Enfermeira Josélia, e irmão mais velho de Matheus Henrique. Conhecido no Fliperama Pixel & Vapor como "Rei das Fichas", vive disputando cada máquina ponto a ponto com seu melhor amigo e rival João Pedro Vasconcelos.',
+          en: 'Samuel Fernandes is the eldest son of Rildo and Nurse Josélia, and older brother of Matheus Henrique. Known inside Pixel & Steam Arcade as the "Token King", he battles cabinet by cabinet against his best friend and rival João Pedro Vasconcelos.',
+        },
+        connectionTag: {
+          'pt-BR': 'Família Fernandes · Rival de João Pedro',
+          en: 'Fernandes Family · João Pedro’s Rival',
+        },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 3,
+        title: {
+          'pt-BR': 'Cap. II — Estratégias das 7 Máquinas',
+          en: 'Ch. II — Blueprint for All 7 Cabinets',
+        },
+        body: {
+          'pt-BR':
+            'Samuel decorou os padrões de cada gabinete do Fliperama e gosta de provocar quem chega perto: "Quer as cartas exclusivas daqui? Faz 250 na Chuva de Meteoros, 150 na Cobra da Bruma, 300 no Quebra-Blocos, 160 na Pesca Relâmpago, 240 na Corrida de Carroças, 100 na Memória das Runas e puxa 3 pelúcias diferentes na Garra!"',
+          en: 'Samuel memorized the patterns of every cabinet and loves teasing challengers: "Want the exclusive Arcade cards? Hit 250 in Meteor Shower, 150 in Mist Serpent, 300 in Breakout, 160 in Lightning Fishing, 240 in Wagon Rush, 100 in Rune Memory, and pull 3 unique plushies from the Claw!"',
+        },
+        connectionTag: {
+          'pt-BR': 'Dicas Oficiais · Cartas #17 a #23',
+          en: 'Official Tips · Cards #17 to #23',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 6,
+        title: {
+          'pt-BR': 'Cap. III — Irmão Mais Velho de Coração Gigante',
+          en: 'Ch. III — Big Brother with a Giant Heart',
+        },
+        body: {
+          'pt-BR':
+            'Apesar da pose de campeão invencível no Fliperama, Samuel confessa que ajuda o pai Rildo nos testes de computador e passa noites ajudando o caçula Matheus Henrique a recortar bandeiras de papel para o caderno de geografia.',
+          en: 'Despite his unbeatable arcade-champ swagger, Samuel confides that he helps his dad Rildo test computer lessons and spends evenings helping little brother Matheus Henrique cut paper flags for his geography notebook.',
+        },
+        connectionTag: {
+          'pt-BR': 'Ligação: Rildo, Josélia & Matheus Henrique',
+          en: 'Link: Rildo, Josélia & Matheus Henrique',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: {
+          'pt-BR': 'Cap. IV — O Desafio Supremo da Amizade',
+          en: 'Ch. IV — The Ultimate Friendship Challenge',
+        },
+        body: {
+          'pt-BR':
+            'Samuel reconhece que ter um rival à altura — primeiro João Pedro, e agora você — tornou o Fliperama muito mais divertido. Ele promete nunca deixar uma máquina sem um recorde digno para vocês três quebrarem juntos!',
+          en: 'Samuel admits that having worthy rivals—first João Pedro, and now you—made the Arcade ten times more fun. He vows to never leave a cabinet without a worthy high score for the three of you to chase together!',
+        },
+        connectionTag: {
+          'pt-BR': 'Lenda do Fliperama · Arc Completa',
+          en: 'Arcade Legend · Arc Complete',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_samuel_2',
+        npcId: 'samuel_fernandes',
+        minHearts: 2,
+        title: {
+          'pt-BR': 'Morangos da Maratona Retrô',
+          en: 'Retro Marathon Strawberries',
+        },
+        description: {
+          'pt-BR': 'Traga 2 Morangos de Muro para o Samuel dividir com o João Pedro durante a maratona de fliperama.',
+          en: 'Bring 2 Wall Strawberries for Samuel to share with João Pedro during their arcade marathon.',
+        },
+        requiredItemId: 'crop_wall_strawberry',
+        requiredQty: 2,
+        rewardGold: 190,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Samuel dá um sorriso maroto: "Valeu! Agora tenta bater 160 na Pesca Relâmpago e 100 na Memória das Runas — duvido você conseguir antes de mim!"',
+          en: 'Samuel grins cheekily: "Thanks! Now try beating 160 in Lightning Fishing and 100 in Rune Memory—bet you can’t do it before me!"',
+        },
+      },
+      {
+        id: 'quest_samuel_4',
+        npcId: 'samuel_fernandes',
+        minHearts: 4,
+        title: {
+          'pt-BR': 'Aposta da Maçã com Mel',
+          en: 'Honeyed Apple Bet',
+        },
+        description: {
+          'pt-BR': 'Entregue 1 Maçã Caramelizada com Mel para o Samuel pagar a aposta de uma partida épica contra João Pedro.',
+          en: 'Deliver 1 Honeyed Apple so Samuel can settle a friendly arcade bet with João Pedro.',
+        },
+        requiredItemId: 'food_maca_mel',
+        requiredQty: 1,
+        rewardGold: 300,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Samuel ri alto: "Beleza, o João Pedro empatou meu recorde na Cobra da Bruma... mas só hoje! Vai lá pegar sua carta com 150 pontos!"',
+          en: 'Samuel laughs out loud: "Fine, João Pedro tied my Mist Serpent score... just for today! Go claim your card at 150 points!"',
+        },
+      },
+      {
+        id: 'quest_samuel_6',
+        npcId: 'samuel_fernandes',
+        minHearts: 6,
+        title: {
+          'pt-BR': 'Torta dos Reis do Fliperama',
+          en: 'Arcade Kings Pie',
+        },
+        description: {
+          'pt-BR': 'Leve 1 Torta de Frutas para Samuel celebrar o campeonato do Pixel & Vapor com a família Fernandes e João Pedro.',
+          en: 'Bring 1 Fruit Pie for Samuel to celebrate the Pixel & Steam tournament with the Fernandes family and João Pedro.',
+        },
+        requiredItemId: 'food_torta_frutas',
+        requiredQty: 1,
+        rewardGold: 480,
+        rewardSeals: 2,
+        completionNote: {
+          'pt-BR': 'Samuel bate o punho no seu: "Ninguém segura nossa dupla—digo, nosso trio! Pixel & Vapor é nosso território!"',
+          en: 'Samuel fist-bumps you: "Nobody stops our duo—I mean our trio! Pixel & Steam is our turf!"',
+        },
+      },
+    ],
+  },
+  matheus_henrique: {
+    npcId: 'matheus_henrique',
+    secretFavorites: ['forage_apple', 'food_maca_mel', 'pirulito'],
+    chapters: [
+      {
+        stage: 1,
+        minHearts: 0,
+        minDay: 1,
+        title: {
+          'pt-BR': 'Cap. I — O Pequeno Doutor Curioso',
+          en: 'Ch. I — The Curious Little Doctor',
+        },
+        body: {
+          'pt-BR':
+            'Matheus Henrique Fernandes tem 7 anos, é filho caçula de Rildo e da Enfermeira Josélia e irmãozinho de Samuel. Anda sempre com um estetoscópio de brinquedo e um caderno colorido de geografia, sonhando em um dia trabalhar na Clínica ao lado da mãe e do tio Dr. Zenon Arquimedes.',
+          en: 'Matheus Henrique Fernandes is 7 years old, youngest son of Rildo and Nurse Josélia and little brother of Samuel. He always carries a toy stethoscope and a colorful geography notebook, dreaming of one day working at the Clinic beside his mom and Uncle Dr. Zenon Arquimedes.',
+        },
+        connectionTag: {
+          'pt-BR': 'Família Fernandes · Futuro Médico',
+          en: 'Fernandes Family · Future Doctor',
+        },
+      },
+      {
+        stage: 2,
+        minHearts: 2,
+        minDay: 3,
+        title: {
+          'pt-BR': 'Cap. II — O Atlas de 100 Países do Papai Rildo',
+          en: 'Ch. II — Dad Rildo’s 100-Country Atlas',
+        },
+        body: {
+          'pt-BR':
+            'Nas noites de chuva, Rildo abre mapas do mundo no computador e ensina Matheus Henrique as cores das bandeiras e o continente de cada país. O menino decorou todos os 100 países e adora desafiar os amigos com seus quizzes valendo cartas secretas e pirulitos!',
+          en: 'On rainy evenings, Rildo opens world maps on his computer and teaches Matheus Henrique every flag’s colors and continent. The boy memorized all 100 countries and loves challenging friends to quizzes for secret cards and lollipops!',
+        },
+        connectionTag: {
+          'pt-BR': 'Minigames: Bandeiras & Continentes',
+          en: 'Minigames: Flags & Continents',
+        },
+      },
+      {
+        stage: 3,
+        minHearts: 4,
+        minDay: 6,
+        title: {
+          'pt-BR': 'Cap. III — Pedra, Papel e Tesoura na Sala de Espera',
+          en: 'Ch. III — Rock, Paper, Scissors in the Waiting Room',
+        },
+        body: {
+          'pt-BR':
+            'Josélia conta que, sempre que alguma criança fica com medo de tomar vacina ou curativo na Clínica, Matheus Henrique inventa um campeonato relâmpago de Pedra, Papel e Tesoura até todo mundo cair na gargalhada. Dr. Zenon diz que isso vale mais que metade dos xaropes!',
+          en: 'Josélia shares that whenever a kid feels nervous about bandages or checkups at the Clinic, Matheus Henrique sparks a lightning Rock, Paper, Scissors match until everyone is giggling. Dr. Zenon says that cures faster than half his syrups!',
+        },
+        connectionTag: {
+          'pt-BR': 'Ligação: Clínica · Josélia & Dr. Zenon',
+          en: 'Link: Clinic · Josélia & Dr. Zenon',
+        },
+      },
+      {
+        stage: 4,
+        minHearts: 6,
+        minDay: 10,
+        title: {
+          'pt-BR': 'Cap. IV — O Juramento do Médico Viajante',
+          en: 'Ch. IV — Oath of the Traveling Doctor',
+        },
+        body: {
+          'pt-BR':
+            'Matheus Henrique revela seu maior sonho: crescer, virar médico de Cinzaverde e viajar pelos cinco continentes do seu atlas levando remédios, sorrisos e pirulitos coloridos para crianças do mundo inteiro — levando você como seu paciente VIP número um!',
+          en: 'Matheus Henrique shares his biggest dream: growing up to become Cinzaverde’s doctor and traveling all five continents in his atlas bringing medicine, smiles, and colorful lollipops to kids everywhere—with you as his VIP patient number one!',
+        },
+        connectionTag: {
+          'pt-BR': 'Vocação Brilhante · Arc Completa',
+          en: 'Bright Calling · Arc Complete',
+        },
+      },
+    ],
+    secretQuests: [
+      {
+        id: 'quest_matheus_henrique_2',
+        npcId: 'matheus_henrique',
+        minHearts: 2,
+        title: {
+          'pt-BR': 'Receita de Maçãs do Dr. Matheus',
+          en: 'Dr. Matheus’s Apple Prescription',
+        },
+        description: {
+          'pt-BR': 'Traga 2 Maçãs Silvestres para Matheus Henrique montar sua "cesta de vitaminas" na Clínica da mamãe Josélia.',
+          en: 'Bring 2 Wild Apples so Matheus Henrique can build his "vitamin basket" at Mom Josélia’s Clinic.',
+        },
+        requiredItemId: 'forage_apple',
+        requiredQty: 2,
+        rewardGold: 160,
+        rewardItemId: 'pirulito',
+        rewardItemQty: 1,
+        completionNote: {
+          'pt-BR': 'Matheus Henrique carimba um desenho de coração na sua mão e entrega um pirulito! "Receita médica oficial: brincar de Quiz de Bandeiras comigo!"',
+          en: 'Matheus Henrique stamps a little heart on your hand and hands over a lollipop! "Official doctor’s orders: play Flag Quiz with me!"',
+        },
+      },
+      {
+        id: 'quest_matheus_henrique_4',
+        npcId: 'matheus_henrique',
+        minHearts: 4,
+        title: {
+          'pt-BR': 'Lavanda Calmante para a Clínica',
+          en: 'Calming Lavender for the Clinic',
+        },
+        description: {
+          'pt-BR': 'Entregue 2 Lavandas Cinza para Matheus Henrique perfumar a mesa da mamãe Josélia e do Dr. Zenon.',
+          en: 'Deliver 2 Gray Lavender stems so Matheus Henrique can freshen up Mom Josélia and Dr. Zenon’s desk.',
+        },
+        requiredItemId: 'flower_lavanda_cinza',
+        requiredQty: 2,
+        rewardGold: 270,
+        rewardSeals: 1,
+        completionNote: {
+          'pt-BR': 'Matheus Henrique pula de alegria: "Ficou cheiroso demais! Sabia que se você vencer 10 rodadas nos meus 3 jogos ganha 3 Cartas Secretas diferentes?!"',
+          en: 'Matheus Henrique hops with joy: "Smells amazing! Did you know winning 10 rounds in each of my 3 games awards 3 different Secret Cards?!"',
+        },
+      },
+      {
+        id: 'quest_matheus_henrique_6',
+        npcId: 'matheus_henrique',
+        minHearts: 6,
+        title: {
+          'pt-BR': 'Lanche do Atlas dos 5 Continentes',
+          en: 'Five-Continents Atlas Treat',
+        },
+        description: {
+          'pt-BR': 'Traga 1 Maçã Caramelizada com Mel para Matheus Henrique comemorar a conclusão do seu Caderno de 100 Bandeiras.',
+          en: 'Bring 1 Honeyed Apple for Matheus Henrique to celebrate finishing his 100-Flag Notebook.',
+        },
+        requiredItemId: 'food_maca_mel',
+        requiredQty: 1,
+        rewardGold: 420,
+        rewardSeals: 2,
+        rewardItemId: 'pirulito',
+        rewardItemQty: 2,
+        completionNote: {
+          'pt-BR': 'Matheus Henrique abraça seu caderno todo orgulhoso: "Obrigado, melhor amigo(a)! Quando eu abrir meu consultório, você nunca vai pagar consulta!"',
+          en: 'Matheus Henrique hugs his notebook proudly: "Thank you, best friend! When I open my doctor’s office, your checkups are free forever!"',
+        },
+      },
+    ],
+  },
   heitor: {
     npcId: 'heitor',
     secretFavorites: ['relic_fossil_bruma', 'clandestine_relic', 'marble_block'],

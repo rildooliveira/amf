@@ -5,18 +5,23 @@ import type { Language } from '../game/config';
 import { HotbarItemIcon } from './HotbarIcons';
 import { PortraitView } from './PortraitView';
 
-export interface FlagQuizMatchReward {
+export interface MatheusMinigameReward {
+  awardedCardId: number | null;
+  awardedCardName: string | null;
   awardedLollipop: boolean;
   sentToChest: boolean;
   affinityBonus: number;
 }
 
+export type FlagQuizMatchReward = MatheusMinigameReward;
+
 interface FlagQuizModalProps {
   language: Language;
   matheusPortraitUrl: string | null;
+  cardAlreadyOwned: boolean;
   drawRound: () => FlagQuizCountry[];
   onAnswerFeedback?: (isCorrect: boolean) => void;
-  onCompleteMatch: (correctCount: number, totalQuestions: number) => FlagQuizMatchReward;
+  onCompleteMatch: (wins: number, roundsPlayed: number) => MatheusMinigameReward;
   onClose: () => void;
 }
 
@@ -25,7 +30,7 @@ interface ShuffledChoice {
   isCorrect: boolean;
 }
 
-const QUESTIONS_PER_MATCH = 5;
+const TARGET_WINS = 10;
 
 function buildChoicesForCountry(country: FlagQuizCountry, isPt: boolean): [ShuffledChoice, ShuffledChoice] {
   const correct: ShuffledChoice = {
@@ -46,6 +51,7 @@ function toFlagDataUri(flagSvg: string): string {
 export function FlagQuizModal({
   language,
   matheusPortraitUrl,
+  cardAlreadyOwned,
   drawRound,
   onAnswerFeedback,
   onCompleteMatch,
@@ -53,28 +59,28 @@ export function FlagQuizModal({
 }: FlagQuizModalProps) {
   const isPt = language === 'pt-BR';
 
-  const getSafeRound = useCallback((): FlagQuizCountry[] => {
+  const getSafeBatch = useCallback((): FlagQuizCountry[] => {
     const drawn = drawRound();
-    if (drawn && drawn.length >= QUESTIONS_PER_MATCH) {
-      return drawn.slice(0, QUESTIONS_PER_MATCH);
+    if (drawn && drawn.length >= TARGET_WINS) {
+      return drawn;
     }
-    return drawFlagQuizRound([], QUESTIONS_PER_MATCH).round;
+    return drawFlagQuizRound([], 20).round;
   }, [drawRound]);
 
-  const [roundCountries, setRoundCountries] = useState<FlagQuizCountry[]>(() => getSafeRound());
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [phase, setPhase] = useState<'question' | 'result'>('question');
+  const [deck, setDeck] = useState<FlagQuizCountry[]>(() => getSafeBatch());
+  const [deckIndex, setDeckIndex] = useState(0);
+  const [wins, setWins] = useState(0);
+  const [roundsPlayed, setRoundsPlayed] = useState(0);
+  const [phase, setPhase] = useState<'question' | 'victory'>('question');
   const [answered, setAnswered] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [wasCorrect, setWasCorrect] = useState<boolean | null>(null);
-  const [results, setResults] = useState<Array<boolean | null>>(() => Array(QUESTIONS_PER_MATCH).fill(null));
+  const [wonCountries, setWonCountries] = useState<FlagQuizCountry[]>([]);
   const [roundNonce, setRoundNonce] = useState(0);
-  const [matchReward, setMatchReward] = useState<FlagQuizMatchReward | null>(null);
-  const completedRoundRef = useRef(false);
+  const [matchReward, setMatchReward] = useState<MatheusMinigameReward | null>(null);
+  const completedRef = useRef(false);
 
-  const country = roundCountries[questionIndex] ?? roundCountries[0];
-  const correctCount = useMemo(() => results.filter((r) => r === true).length, [results]);
-  const isLastQuestion = questionIndex >= QUESTIONS_PER_MATCH - 1;
+  const country = deck[deckIndex] ?? deck[0];
 
   const choices = useMemo(
     () => buildChoicesForCountry(country, isPt),
@@ -91,47 +97,55 @@ export function FlagQuizModal({
       setAnswered(true);
       setSelectedIdx(idx);
       setWasCorrect(choice.isCorrect);
-      setResults((prev) => {
-        const next = [...prev];
-        next[questionIndex] = choice.isCorrect;
-        return next;
-      });
+      setRoundsPlayed((r) => r + 1);
+      if (choice.isCorrect) {
+        setWins((w) => w + 1);
+        setWonCountries((prev) => [...prev, country]);
+      }
       onAnswerFeedback?.(choice.isCorrect);
     },
-    [answered, choices, onAnswerFeedback, phase, questionIndex]
+    [answered, choices, country, onAnswerFeedback, phase]
   );
 
   const handleAdvance = useCallback(() => {
     if (phase !== 'question' || !answered) return;
-    if (!isLastQuestion) {
-      setQuestionIndex((prev) => prev + 1);
-      setAnswered(false);
-      setSelectedIdx(null);
-      setWasCorrect(null);
-      setRoundNonce((n) => n + 1);
-    } else {
-      setPhase('result');
-      if (!completedRoundRef.current) {
-        completedRoundRef.current = true;
-        const finalScore = results.filter((r) => r === true).length;
-        const reward = onCompleteMatch(finalScore, QUESTIONS_PER_MATCH);
+    if (wins >= TARGET_WINS) {
+      setPhase('victory');
+      if (!completedRef.current) {
+        completedRef.current = true;
+        const reward = onCompleteMatch(wins, roundsPlayed);
         setMatchReward(reward);
       }
+      return;
     }
-  }, [answered, isLastQuestion, onCompleteMatch, phase, results]);
 
-  const handlePlayAnotherRound = useCallback(() => {
-    completedRoundRef.current = false;
-    setRoundCountries(getSafeRound());
-    setQuestionIndex(0);
+    const nextIdx = deckIndex + 1;
+    if (nextIdx >= deck.length) {
+      setDeck(getSafeBatch());
+      setDeckIndex(0);
+    } else {
+      setDeckIndex(nextIdx);
+    }
+    setAnswered(false);
+    setSelectedIdx(null);
+    setWasCorrect(null);
+    setRoundNonce((n) => n + 1);
+  }, [answered, deck.length, deckIndex, getSafeBatch, onCompleteMatch, phase, roundsPlayed, wins]);
+
+  const handlePlayAgain = useCallback(() => {
+    completedRef.current = false;
+    setDeck(getSafeBatch());
+    setDeckIndex(0);
+    setWins(0);
+    setRoundsPlayed(0);
     setPhase('question');
     setAnswered(false);
     setSelectedIdx(null);
     setWasCorrect(null);
-    setResults(Array(QUESTIONS_PER_MATCH).fill(null));
+    setWonCountries([]);
     setMatchReward(null);
     setRoundNonce((n) => n + 1);
-  }, [getSafeRound]);
+  }, [getSafeBatch]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -153,60 +167,58 @@ export function FlagQuizModal({
           e.preventDefault();
           handleAdvance();
         }
-      } else if (phase === 'result' && e.key === 'Enter') {
+      } else if (phase === 'victory' && e.key === 'Enter') {
         e.preventDefault();
-        handlePlayAnotherRound();
+        handlePlayAgain();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [answered, handleAdvance, handlePlayAnotherRound, handleSelectChoice, onClose, phase]);
+  }, [answered, handleAdvance, handlePlayAgain, handleSelectChoice, onClose, phase]);
 
-  const isPerfectScore = correctCount === QUESTIONS_PER_MATCH;
+  const rewardPreviewText = cardAlreadyOwned
+    ? isPt
+      ? 'Meta: 10 vitórias → 1x Pirulito Colorido (você já tem a Carta País Matheus!)'
+      : 'Goal: 10 wins → 1x Colorful Lollipop (you already own Matheus’s Country Card!)'
+    : isPt
+      ? 'Meta: 10 vitórias → Carta Secreta: Carta País Matheus!'
+      : 'Goal: 10 wins → Secret Card: Matheus’s Country Card!';
 
   const matheusReaction =
-    phase === 'result'
-      ? isPerfectScore
+    phase === 'victory'
+      ? matchReward?.awardedCardName
         ? isPt
-          ? 'UAU!! Você acertou TODAS as 5 bandeiras!! Promessa é dívida — aqui está o seu Pirulito Colorido!'
-          : 'WHOA!! You got ALL 5 flags right!! A promise is a promise — here is your Colorful Lollipop!'
+          ? `UAU!! Você venceu 10 rodadas de bandeiras!! Toma a minha carta especial: ${matchReward.awardedCardName}!!`
+          : `WHOA!! You won 10 flag rounds!! Here is my special card: ${matchReward.awardedCardName}!!`
         : isPt
-          ? `Boa tentativa! Você acertou ${correctCount} de ${QUESTIONS_PER_MATCH}! Tenta de novo — se acertar todas as 5, eu te dou o pirulito!`
-          : `Nice try! You got ${correctCount} out of ${QUESTIONS_PER_MATCH}! Try again — if you get all 5 right, I'll give you the lollipop!`
+          ? 'Incrível!! Como você já tem a Carta País Matheus, toma 1x Pirulito Colorido pra comemorar!'
+          : 'Awesome!! Since you already own Matheus’s Country Card, take 1x Colorful Lollipop to celebrate!'
       : !answered
         ? isPt
-          ? 'Hihi! Eu escondi a bandeira! Qual dessas opções tem as cores certas?'
-          : 'Hehe! I hid the flag! Which of these choices has the right colors?'
+          ? 'Hihi! Eu escondi a bandeira no meu caderno! Qual dessas opções tem as cores certas?'
+          : 'Hehe! I hid the flag in my notebook! Which of these choices has the right colors?'
         : wasCorrect
           ? isPt
-            ? `Acertou em cheio!! Olha como a bandeira de ${country.name.pt} é bonita!`
-            : `Bullseye!! Look how awesome the flag of ${country.name.en} is!`
+            ? `Acertou em cheio!! Olha a bandeira de ${country.name.pt}! (${wins}/${TARGET_WINS} vitórias)`
+            : `Bullseye!! Look at the flag of ${country.name.en}! (${wins}/${TARGET_WINS} wins)`
           : isPt
-            ? `Quase! Olha a bandeira de ${country.name.pt}: as cores certas são ${country.correctColors.pt}!`
-            : `Almost! Look at the flag of ${country.name.en}: the right colors are ${country.correctColors.en}!`;
+            ? `Quase! Olha a bandeira de ${country.name.pt}: as cores certas são ${country.correctColors.pt}! Vamos pra próxima!`
+            : `Almost! Look at the flag of ${country.name.en}: the right colors are ${country.correctColors.en}! On to the next one!`;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isPt ? 'Quiz das Bandeiras com Matheus Henrique' : 'Flag Colors Quiz with Matheus Henrique'}
+      aria-label={isPt ? 'Quiz de Bandeiras com Matheus Henrique' : 'Flag Colors Quiz with Matheus Henrique'}
       className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[#0F1724]/82 p-3"
     >
-      <div className="parchment-frame w-full max-w-[560px] max-h-[94vh] overflow-y-auto p-4 flex flex-col gap-3">
+      <div className="parchment-frame w-full max-w-[580px] max-h-[94vh] overflow-y-auto p-4 flex flex-col gap-3">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[#4A3528] pb-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <PortraitView
               speakerId="matheus_henrique"
-              expression={
-                phase === 'result'
-                  ? 'happy'
-                  : answered
-                    ? wasCorrect
-                      ? 'happy'
-                      : 'worried'
-                    : 'happy'
-              }
+              expression={phase === 'victory' ? 'happy' : answered && !wasCorrect ? 'worried' : 'happy'}
               imageUrl={matheusPortraitUrl}
               alt="Matheus Henrique Fernandes"
               sizeClass="w-12 h-12"
@@ -215,23 +227,16 @@ export function FlagQuizModal({
               <h2 className="font-gothic font-bold text-[#E6FFF5] text-base sm:text-lg leading-tight flex items-center gap-1.5">
                 <Flag className="w-4 h-4 text-[#3FE0A0] shrink-0" aria-hidden="true" />
                 <span className="truncate">
-                  {isPt ? 'Quiz das Bandeiras — Matheus Henrique' : 'Flag Colors Quiz — Matheus Henrique'}
+                  {isPt ? 'Quiz de Bandeiras — Matheus Henrique' : 'Flag Colors Quiz — Matheus Henrique'}
                 </span>
               </h2>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 font-pixel text-[11px]">
-                <span className="text-[#FDE68A] font-bold">
-                  {phase === 'result'
-                    ? isPt
-                      ? 'Resultado Final'
-                      : 'Final Results'
-                    : isPt
-                      ? `Pergunta ${questionIndex + 1} / ${QUESTIONS_PER_MATCH}`
-                      : `Question ${questionIndex + 1} / ${QUESTIONS_PER_MATCH}`}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 font-pixel text-[11px] tabular-nums">
+                <span className="text-[#7CF0C2] font-bold">
+                  {isPt ? `Vitórias: ${wins} / ${TARGET_WINS}` : `Wins: ${wins} / ${TARGET_WINS}`}
                 </span>
-                <span className="text-[#7CF0C2]">
-                  {isPt
-                    ? `Acertos: ${correctCount} / ${QUESTIONS_PER_MATCH}`
-                    : `Score: ${correctCount} / ${QUESTIONS_PER_MATCH}`}
+                <span aria-hidden="true" className="text-[#EFE4CE]/40">·</span>
+                <span className="text-[#FDE68A]">
+                  {isPt ? `Rodada ${roundsPlayed + (answered ? 0 : 1)}` : `Round ${roundsPlayed + (answered ? 0 : 1)}`}
                 </span>
               </div>
             </div>
@@ -239,25 +244,26 @@ export function FlagQuizModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label={isPt ? 'Fechar quiz' : 'Close quiz'}
-            className="cursor-pointer p-1.5 bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#3FE0A0] hover:text-[#E6FFF5]"
+            aria-label={isPt ? 'Desistir e fechar quiz' : 'Give up and close quiz'}
+            className="cursor-pointer p-1.5 bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#F87171] hover:text-[#FEE2E2]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* 5-Question Progress Bar */}
-        <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
-          {results.map((res, idx) => {
-            const isCurrent = phase === 'question' && idx === questionIndex;
-            const style =
-              res === true
-                ? 'bg-[#174634] border-[#3FE0A0]'
-                : res === false
-                  ? 'bg-[#481B20] border-[#F87171]'
-                  : isCurrent
-                    ? 'bg-[#3A2B18] border-[#FBBF24]'
-                    : 'bg-[#181412] border-[#3D2E25]';
+        {/* Reward Goal Line */}
+        <p className="font-pixel text-[11px] text-[#D9B45B] leading-snug">{rewardPreviewText}</p>
+
+        {/* 10-Win Progress Bar */}
+        <div className="grid grid-cols-10 gap-1" aria-hidden="true">
+          {Array.from({ length: TARGET_WINS }).map((_, idx) => {
+            const filled = idx < wins;
+            const isNext = idx === wins && phase === 'question';
+            const style = filled
+              ? 'bg-[#174634] border-[#3FE0A0]'
+              : isNext
+                ? 'bg-[#3A2B18] border-[#FBBF24]'
+                : 'bg-[#181412] border-[#3D2E25]';
             return <div key={idx} className={`h-2 border ${style}`} />;
           })}
         </div>
@@ -269,13 +275,12 @@ export function FlagQuizModal({
         </div>
 
         {phase === 'question' ? (
-          /* ================= QUESTION PHASE ================= */
           <div className="bg-[#1B1614] border-2 border-[#4A3528] p-4 flex flex-col items-center gap-3 text-center">
             <h3 className="font-gothic font-bold text-base sm:text-lg text-[#EFE4CE]">
               {isPt ? country.question.pt : country.question.en}
             </h3>
 
-            {/* Flag Reveal Area (STRICTLY hidden until player chooses an option) */}
+            {/* Flag Reveal Area (hidden until answered) */}
             {!answered ? (
               <div className="w-[198px] h-[132px] bg-[#131720] border-2 border-dashed border-[#4A5B6E] flex flex-col items-center justify-center gap-1.5 text-[#94A3B8]">
                 <Flag className="w-7 h-7 text-[#D9B45B]/80" aria-hidden="true" />
@@ -308,11 +313,11 @@ export function FlagQuizModal({
                     {isPt ? country.name.pt : country.name.en} —{' '}
                     {wasCorrect
                       ? isPt
-                        ? 'Resposta Correta!'
-                        : 'Correct Answer!'
+                        ? 'Correto! (+1 Vitória)'
+                        : 'Correct! (+1 Win)'
                       : isPt
-                        ? 'Resposta Incorreta'
-                        : 'Wrong Answer'}
+                        ? 'Incorreto'
+                        : 'Incorrect'}
                   </span>
                 </div>
               </div>
@@ -359,22 +364,38 @@ export function FlagQuizModal({
             </div>
           </div>
         ) : (
-          /* ================= FINAL RESULT PHASE ================= */
           <div className="bg-[#1B1614] border-2 border-[#4A3528] p-4 flex flex-col items-center gap-3 text-center">
             <div className="flex items-center gap-2">
-              {isPerfectScore ? (
-                <Trophy className="w-7 h-7 text-[#FBBF24]" aria-hidden="true" />
-              ) : (
-                <Award className="w-7 h-7 text-[#7CF0C2]" aria-hidden="true" />
-              )}
-              <h3 className="font-gothic font-bold text-xl text-[#EFE4CE]">
+              <Trophy className="w-7 h-7 text-[#FBBF24]" aria-hidden="true" />
+              <h3 className="font-gothic font-bold text-xl text-[#EFE4CE] tabular-nums">
                 {isPt
-                  ? `Pontuação: ${correctCount} / ${QUESTIONS_PER_MATCH}`
-                  : `Score: ${correctCount} / ${QUESTIONS_PER_MATCH}`}
+                  ? `10 Vitórias Conquistadas! (${roundsPlayed} rodadas)`
+                  : `10 Wins Achieved! (${roundsPlayed} rounds)`}
               </h3>
             </div>
 
-            {isPerfectScore ? (
+            {matchReward?.awardedCardName ? (
+              <div className="w-full bg-[#1C2A24] border-2 border-[#FBBF24] px-3.5 py-3 flex items-center justify-center gap-3">
+                <Award className="w-10 h-10 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                <div className="text-left">
+                  <p className="font-gothic font-bold text-sm sm:text-base text-[#FEF3C7]">
+                    {isPt
+                      ? `Carta Secreta: ${matchReward.awardedCardName}!`
+                      : `Secret Card: ${matchReward.awardedCardName}!`}
+                  </p>
+                  <p className="font-pixel text-[11px] text-[#7CF0C2]">
+                    {isPt
+                      ? 'Adicionada ao Álbum das 100 Cartas Lendárias!'
+                      : 'Added to your 100 Legend Cards Album!'}
+                    {matchReward.affinityBonus > 0
+                      ? isPt
+                        ? ` · +${matchReward.affinityBonus} Afinidade`
+                        : ` · +${matchReward.affinityBonus} Affinity`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+            ) : (
               <div className="w-full bg-[#132C22] border-2 border-[#3FE0A0] px-3.5 py-3 flex items-center justify-center gap-3">
                 <div className="w-12 h-12 bg-[#0D1E18] border border-[#3FE0A0]/70 flex items-center justify-center shrink-0">
                   <HotbarItemIcon itemId="pirulito" className="w-10 h-10" />
@@ -386,100 +407,77 @@ export function FlagQuizModal({
                   <p className="font-pixel text-[11px] text-[#7CF0C2]">
                     {matchReward?.sentToChest
                       ? isPt
-                        ? 'Mochila cheia — guardado no baú da fazenda!'
-                        : 'Bag full — placed in your farm chest!'
+                        ? 'Você já tinha a carta — pirulito guardado no baú!'
+                        : 'Card already owned — lollipop placed in your farm chest!'
                       : isPt
-                        ? 'Adicionado ao seu inventário!'
-                        : 'Added to your inventory!'}
-                    {matchReward && matchReward.affinityBonus > 0
-                      ? isPt
-                        ? ` · +${matchReward.affinityBonus} Afinidade com Matheus`
-                        : ` · +${matchReward.affinityBonus} Affinity with Matheus`
-                      : ''}
+                        ? 'Você já tinha a carta — pirulito adicionado à mochila!'
+                        : 'Card already owned — lollipop added to your inventory!'}
                   </p>
                 </div>
               </div>
-            ) : (
-              <div className="w-full bg-[#241C18] border border-[#6E523F] px-3.5 py-2.5 flex items-center justify-center gap-3">
-                <div className="w-10 h-10 bg-[#181311] border border-[#4A3528] flex items-center justify-center opacity-65 shrink-0">
-                  <HotbarItemIcon itemId="pirulito" className="w-8 h-8" />
-                </div>
-                <p className="font-pixel text-xs text-[#E5D3B3] text-left leading-relaxed">
-                  {isPt
-                    ? 'Acerte todas as 5 perguntas em uma rodada para ganhar um Pirulito Colorido do Matheus!'
-                    : 'Get all 5 questions right in a round to win a Colorful Lollipop from Matheus!'}
-                </p>
-              </div>
             )}
 
-            {/* Mini-Recap of all 5 flags from this round */}
+            {/* 10 Won Flags Recap */}
             <div className="grid grid-cols-5 gap-1.5 w-full pt-1">
-              {roundCountries.map((c, idx) => {
-                const ok = results[idx] === true;
-                return (
-                  <div
-                    key={c.id}
-                    className={`p-1 border flex flex-col items-center gap-1 ${
-                      ok ? 'bg-[#12261E] border-[#3FE0A0]/70' : 'bg-[#291517] border-[#F87171]/70'
-                    }`}
-                  >
-                    <img
-                      src={toFlagDataUri(c.flagSvg)}
-                      alt={isPt ? c.name.pt : c.name.en}
-                      className="w-full aspect-[3/2] object-cover border border-black/40"
-                    />
-                    <span className="font-pixel text-[9px] text-[#EFE4CE] truncate w-full text-center">
-                      {isPt ? c.name.pt : c.name.en}
-                    </span>
-                  </div>
-                );
-              })}
+              {wonCountries.slice(0, TARGET_WINS).map((c, idx) => (
+                <div
+                  key={`${c.id}-${idx}`}
+                  className="p-1 border bg-[#12261E] border-[#3FE0A0]/65 flex flex-col items-center gap-0.5"
+                >
+                  <img
+                    src={toFlagDataUri(c.flagSvg)}
+                    alt={isPt ? c.name.pt : c.name.en}
+                    className="w-full aspect-[3/2] object-cover border border-black/40"
+                  />
+                  <span className="font-pixel text-[9px] text-[#EFE4CE] truncate w-full text-center">
+                    {isPt ? c.name.pt : c.name.en}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         )}
 
-        {/* Footer Controls */}
+        {/* Footer Controls — Give Up ALWAYS accessible on every turn */}
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#4A3528]">
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer px-4 py-2 bg-[#1D1816] hover:bg-[#2C221E] border border-[#5B4435] text-[#EFE4CE]/85 font-pixel text-xs"
+            className="cursor-pointer px-4 py-2 bg-[#2B1719] hover:bg-[#3D1E22] border border-[#A65252] text-[#FEE2E2] font-pixel text-xs whitespace-nowrap"
           >
-            {isPt ? 'Fechar (Esc)' : 'Close (Esc)'}
+            {phase === 'victory'
+              ? isPt
+                ? 'Fechar (Esc)'
+                : 'Close (Esc)'
+              : isPt
+                ? 'Desistir (Esc)'
+                : 'Give Up (Esc)'}
           </button>
 
           {phase === 'question' && answered && (
             <button
               type="button"
               onClick={handleAdvance}
-              className="cursor-pointer px-5 py-2 bg-[#0F5132] hover:bg-[#146C43] border-2 border-[#3FE0A0] text-[#E6FFF5] font-pixel text-xs font-bold"
+              className="cursor-pointer px-5 py-2 bg-[#0F5132] hover:bg-[#146C43] border-2 border-[#3FE0A0] text-[#E6FFF5] font-pixel text-xs font-bold whitespace-nowrap"
             >
-              {isLastQuestion
+              {wins >= TARGET_WINS
                 ? isPt
-                  ? 'Ver resultado (Enter)'
-                  : 'See results (Enter)'
+                  ? 'Receber prêmio! (Enter)'
+                  : 'Claim reward! (Enter)'
                 : isPt
-                  ? 'Próxima pergunta (Enter)'
-                  : 'Next question (Enter)'}
+                  ? 'Próxima bandeira (Enter)'
+                  : 'Next flag (Enter)'}
             </button>
           )}
 
-          {phase === 'result' && (
+          {phase === 'victory' && (
             <button
               type="button"
-              onClick={handlePlayAnotherRound}
-              className="cursor-pointer inline-flex items-center gap-1.5 px-5 py-2 bg-[#0F5132] hover:bg-[#146C43] border-2 border-[#3FE0A0] text-[#E6FFF5] font-pixel text-xs font-bold"
+              onClick={handlePlayAgain}
+              className="cursor-pointer inline-flex items-center gap-1.5 px-5 py-2 bg-[#0F5132] hover:bg-[#146C43] border-2 border-[#3FE0A0] text-[#E6FFF5] font-pixel text-xs font-bold whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {isPerfectScore
-                  ? isPt
-                    ? 'Jogar outra rodada (Enter)'
-                    : 'Play another round (Enter)'
-                  : isPt
-                    ? 'Tentar novamente (Enter)'
-                    : 'Try again (Enter)'}
-              </span>
+              <span>{isPt ? 'Jogar novamente (Enter)' : 'Play again (Enter)'}</span>
             </button>
           )}
         </div>

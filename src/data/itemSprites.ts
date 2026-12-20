@@ -136,6 +136,10 @@ export const ITEM_PNG_ASSET_MAP: Partial<Record<ItemId, AssetKey>> = {
   engagement_amulet: 'accAmuletoEsmeralda',
   seed_tree_common: 'itemSementeArvoreHd',
   seed_tree_fruit: 'itemSeedTreeFruit',
+  obsidiana: 'itemObsidiana',
+  pirulito: 'itemPirulito',
+  tijolo: 'itemTijolo',
+  pocao_tempo: 'itemPocaoTempo',
 };
 
 function wrapPixelSvg(inner: string): string {
@@ -150,6 +154,24 @@ function wrapPixelSvg(inner: string): string {
  */
 export const ITEM_PIXEL_ART_SVG_MAP: Partial<Record<ItemId, string>> = {
   // ===== 23 Audited Catalog Items (Combat / Fishing / Utility / Gear / Farm / Meats) =====
+  tijolo: wrapPixelSvg(`
+    <rect x="2" y="5" width="12" height="7" fill="#3A1D16"/>
+    <rect x="3" y="6" width="10" height="5" fill="#B84B32"/>
+    <rect x="3" y="6" width="10" height="2" fill="#D4694B"/>
+    <rect x="4" y="6" width="3" height="1" fill="#E89274"/>
+    <rect x="3" y="10" width="10" height="1" fill="#7D2D1E"/>
+    <rect x="7" y="7" width="1" height="4" fill="#8C3724"/>
+  `),
+  pocao_tempo: wrapPixelSvg(`
+    <rect x="6" y="1" width="4" height="2" fill="#5A3A22"/>
+    <rect x="5" y="3" width="6" height="2" fill="#D9B45B"/>
+    <rect x="3" y="5" width="10" height="9" fill="#18273A"/>
+    <rect x="4" y="6" width="8" height="7" fill="#2A5E7A"/>
+    <rect x="5" y="7" width="6" height="5" fill="#68E8FF"/>
+    <rect x="6" y="8" width="4" height="3" fill="#B58BFF"/>
+    <rect x="7" y="7" width="2" height="2" fill="#FFFFFF"/>
+    <rect x="5" y="12" width="6" height="1" fill="#D9B45B"/>
+  `),
   bait_mist: wrapPixelSvg(`
     <rect x="4" y="2" width="8" height="2" fill="#2A1E17"/>
     <rect x="5" y="2" width="6" height="2" fill="#D9B45B"/>
@@ -628,6 +650,12 @@ export const ITEM_PIXEL_ART_SVG_MAP: Partial<Record<ItemId, string>> = {
     <path d="M10.8 7.8 A3.2 3.2 0 0 1 6.2 9.2" fill="none" stroke="#3FE0A0" stroke-width="1.15" stroke-linecap="round"/>
     <circle cx="6.5" cy="4.2" r="0.8" fill="#FFFFFF"/>
   `),
+  obsidiana: wrapPixelSvg(`
+    <polygon points="8,1 13,5 12,13 7,15 3,11 4,4" fill="#181224"/>
+    <polygon points="8,2 12,5 11,12 7,14 4,10 5,5" fill="#2F2145"/>
+    <polygon points="8,3 11,6 9,10 6,8" fill="#6F4CA8"/>
+    <rect x="6" y="4" width="2" height="2" fill="#C49BFF"/>
+  `),
   food_caldo_abobora_nabo: wrapPixelSvg(`
     <rect x="2" y="7" width="12" height="7" fill="#2B1A10"/>
     <rect x="3" y="8" width="10" height="5" fill="#5C3B28"/>
@@ -719,6 +747,9 @@ export const ITEM_FALLBACK_PNG_MAP: Partial<Record<ItemId, AssetKey>> = {
   iron_ore: 'uiIronOre',
   gold_ore: 'uiGoldOre',
   emerald_crystal: 'uiEmeraldCrystal',
+  obsidiana: 'oreCristalBruma',
+  tijolo: 'uiStone',
+  pocao_tempo: 'uiElixirMist',
   machine_ore_furnace: 'machineFornalha',
   machine_smelting_furnace: 'machineFornalha',
   machine_auto_sprinkler: 'machineAspersor',

@@ -220,6 +220,9 @@ export type ItemId =
   | 'food_espetinho_fogueira'
   | 'food_prato_mineiro'
   | 'pirulito'
+  | 'obsidiana'
+  | 'tijolo'
+  | 'pocao_tempo'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -2250,6 +2253,42 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     sellPrice: 45,
     energyRestore: 28,
   },
+  obsidiana: {
+    id: 'obsidiana',
+    kind: 'ore',
+    names: { 'pt-BR': 'Obsidiana', en: 'Obsidian' },
+    descriptions: {
+      'pt-BR':
+        'Vidro vulcânico negro e afiado encontrado nos andares profundos das Minas e nos veios nobres da Pedreira. Usado na Forja para reparar o Machado de Obsidiana e armas sombrias.',
+      en: 'Razor-sharp dark volcanic glass found in the deep Mine floors and rich Quarry veins. Used at the Forge to repair the Obsidian Axe and shadow gear.',
+    },
+    sellPrice: 120,
+    energyRestore: 0,
+  },
+  tijolo: {
+    id: 'tijolo',
+    kind: 'processed',
+    names: { 'pt-BR': 'Tijolo de Construção', en: 'Builder Brick' },
+    descriptions: {
+      'pt-BR':
+        'Tijolo cozido na Fornalha (Pedra + Carvão ou Madeira). Equipe para ativar o Modo Construtor e pavimentar estradas e pátios na Fazenda!',
+      en: 'Kiln-fired brick smelted in the Furnace (Stone + Coal or Wood). Equip to enter Builder Mode and pave brick roads & plazas on your Farm!',
+    },
+    sellPrice: 25,
+    energyRestore: 0,
+  },
+  pocao_tempo: {
+    id: 'pocao_tempo',
+    kind: 'food',
+    names: { 'pt-BR': 'Poção Alterar Tempo', en: 'Time-Warp Potion' },
+    descriptions: {
+      'pt-BR':
+        'Elixir arcano da Bruxa Vespera. Reduz a passagem do relógio em 50% (0.5x) por 03:00. Tomar outra dose enquanto ativo duplica a desaceleração (0.25x, 0.125x...) e REINICIA o cronômetro!',
+      en: 'Arcane elixir brewed by Witch Vespera. Slows the in-game clock by 50% (0.5x) for 03:00. Drinking another dose while active doubles the slowdown (0.25x, 0.125x...) and RESETS the countdown!',
+    },
+    sellPrice: 160,
+    energyRestore: 0,
+  },
 };
 
 const ITEM_WEIGHT_OVERRIDES: Partial<Record<ItemId, number>> = {
@@ -2262,7 +2301,10 @@ const ITEM_WEIGHT_OVERRIDES: Partial<Record<ItemId, number>> = {
   copper_ore: 1.6,
   bar_copper: 1.5,
   stone: 1.5,
+  obsidiana: 1.4,
   coal: 1.0,
+  tijolo: 0.8,
+  pocao_tempo: 0.3,
   hardwood: 1.2,
   wood: 0.8,
   mist_quartz: 1.1,
@@ -3954,6 +3996,55 @@ export class FarmingSystem {
       col,
       row,
     };
+  }
+
+  /**
+   * Safely uproots ANY planted crop (including continuously regrowing crops like Wall-Strawberry
+   * or Eternal Pact Flower) and resets the tile cleanly so it is immediately free for new
+   * planting, tree saplings, machines, or Builder brick paving.
+   */
+  public uprootCropTile(
+    col: number,
+    row: number,
+    energyMultiplier = 1,
+    inGreenhouse = false
+  ): { uprooted: boolean; outOfEnergy: boolean; cropId?: CropId } {
+    const tile = this.getTile(col, row, inGreenhouse);
+    if (!tile || !tile.crop) {
+      return { uprooted: false, outOfEnergy: false };
+    }
+    const cost = Math.max(1, Math.round(1 * energyMultiplier));
+    if (this.energy <= 0 || this.energy < cost) {
+      return { uprooted: false, outOfEnergy: true };
+    }
+    this.energy = Math.max(0, this.energy - cost);
+    const removedCropId = tile.crop.cropId;
+    tile.crop = null;
+    tile.tilled = false;
+    tile.watered = false;
+    tile.fertilizer = 'none';
+    if (!inGreenhouse && !this.isArable(col, row, false)) {
+      this.tiles.delete(this.key(col, row));
+    }
+    const cx = col * WORLD.TILE_SIZE + 16;
+    const cy = row * WORLD.TILE_SIZE + 16;
+    this.spawnBurst(cx, cy, '#5A3C2A', '#7BAE5B', 12);
+    return { uprooted: true, outOfEnergy: false, cropId: removedCropId };
+  }
+
+  /**
+   * Clears an empty tilled Farm tile (when no crop is planted) so Builder brick paving
+   * sits cleanly on fresh ground without tilled dirt showing underneath.
+   */
+  public clearTilledPlotIfEmpty(col: number, row: number): void {
+    const tile = this.getTile(col, row, false);
+    if (!tile || tile.crop) return;
+    tile.tilled = false;
+    tile.watered = false;
+    tile.fertilizer = 'none';
+    if (!this.isArable(col, row, false)) {
+      this.tiles.delete(this.key(col, row));
+    }
   }
 
   /**
