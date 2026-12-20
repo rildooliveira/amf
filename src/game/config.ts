@@ -139,7 +139,7 @@ export type LedgerTab =
   | 'achievements';
 export type ChestPaneFocus = 'bag' | 'chest';
 export type ShopTab = 'buy' | 'sell' | 'upgrades' | 'repair';
-export type CivicBoardTab = 'decrees' | 'works' | 'restoration';
+export type CivicBoardTab = 'decrees' | 'jobs' | 'works' | 'restoration';
 export type SleepPromptFocus = 'yes' | 'no' | 'crib';
 
 export interface BoatSnapshot {
@@ -281,6 +281,7 @@ export interface WorldGroundDrop {
 }
 
 export type NpcMenuOptionId =
+  | 'deliver_job'
   | 'talk'
   | 'gift'
   | 'shop'
@@ -305,6 +306,15 @@ export interface NotificationToast {
   tone: 'affinity' | 'benefactor' | 'tycoon' | 'reward' | 'warning';
 }
 
+export interface NpcActiveJobSummary {
+  jobId: string;
+  itemId: ItemId;
+  quantity: number;
+  ownedCount: number;
+  rewardGold: number;
+  ready: boolean;
+}
+
 export interface NpcActionMenuState {
   npcId: NpcId;
   giftItemId: ItemId | null;
@@ -312,6 +322,7 @@ export interface NpcActionMenuState {
   canDate: boolean;
   canPropose: boolean;
   canFamilyQuest: boolean;
+  activeJob?: NpcActiveJobSummary | null;
   availableOptions: NpcMenuOptionId[];
   selectedOption: NpcMenuOptionId;
 }
@@ -435,6 +446,9 @@ export interface GameSnapshot {
   civicBoardSelectedIndex: number;
   completedDecreeIds: DecreeId[];
   completedWorkIds: CivicWorkId[];
+  civicJobs: import('./civic').CivicJobOrder[];
+  civicJobsDaysUntilRefresh: number;
+  civicLastJobsRefreshDay: number;
   // Stage 08A: Character Creator, Romance, Family Quest & Xbox Achievements
   playerName: string;
   playerAppearance: PlayerAppearance;

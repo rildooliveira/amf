@@ -1,8 +1,11 @@
 import {
+  Briefcase,
   Calendar,
   CheckCircle2,
+  Clock,
   Coins,
   Hammer,
+  Heart,
   Landmark,
   Scale,
   ScrollText,
@@ -20,9 +23,11 @@ import {
 import { CivicBoardTab, GameSnapshot } from '../game/config';
 import { ITEM_CATALOG } from '../game/farming';
 import { TranslationDictionary } from '../game/i18n';
+import { NPC_CATALOG } from '../relationships';
 import { WeatherGlyph } from './CalendarModal';
 import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
+import { PortraitView } from './PortraitView';
 
 interface CivicBoardModalProps {
   snapshot: GameSnapshot;
@@ -32,14 +37,17 @@ interface CivicBoardModalProps {
   onSelectTab: (tab: CivicBoardTab) => void;
   onSelectIndex: (index: number) => void;
   onDeliverDecree: (decreeId: DecreeId) => void;
+  onAcceptJob: (jobId: string) => void;
   onBuildWork: (workId: CivicWorkId) => void;
   onContributeProject: (projectId: ValleyProjectId, slotId?: string) => void;
 }
 
 /**
- * Town Hall Notice Board Modal — 2 Tabs:
+ * Town Hall Notice Board Modal — 4 Tabs:
  * - Tab 1: Decretos da Prefeitura (Civic Orders awarding Gold, Civic Seals & Benefactor rep)
- * - Tab 2: Obras Cívicas (Benefactor Bakery Restoration vs. Tycoon Mist Distillery)
+ * - Tab 2: Trabalhos / Jobs (3 rotating NPC item delivery jobs refreshed every 3 days)
+ * - Tab 3: Obras Cívicas (Benefactor Bakery Restoration vs. Tycoon Mist Distillery)
+ * - Tab 4: Projetos do Vale (Valley Restoration Projects)
  */
 export function CivicBoardModal({
   snapshot,
@@ -49,6 +57,7 @@ export function CivicBoardModal({
   onSelectTab,
   onSelectIndex,
   onDeliverDecree,
+  onAcceptJob,
   onBuildWork,
   onContributeProject,
 }: CivicBoardModalProps) {
@@ -75,6 +84,11 @@ export function CivicBoardModal({
       ? ECONOMY_DATA.decrees[snapshot.civicBoardSelectedIndex] ?? ECONOMY_DATA.decrees[0]
       : null;
 
+  const focusedJob =
+    snapshot.civicBoardTab === 'jobs'
+      ? snapshot.civicJobs[snapshot.civicBoardSelectedIndex] ?? snapshot.civicJobs[0] ?? null
+      : null;
+
   const focusedWork =
     snapshot.civicBoardTab === 'works'
       ? ECONOMY_DATA.civicWorks[snapshot.civicBoardSelectedIndex] ?? ECONOMY_DATA.civicWorks[0]
@@ -85,6 +99,9 @@ export function CivicBoardModal({
       ? VALLEY_RESTORATION_PROJECTS[snapshot.civicBoardSelectedIndex] ??
         VALLEY_RESTORATION_PROJECTS[0]
       : null;
+
+  const completedJobsCount = snapshot.civicJobs.filter((j) => j.status === 'completed').length;
+  const daysLeftForJobs = Math.max(1, snapshot.civicJobsDaysUntilRefresh ?? 3);
 
   return (
     <div
@@ -139,8 +156,8 @@ export function CivicBoardModal({
           </div>
         </div>
 
-        {/* 2-Tab Switcher ([LB / RB] or [Q / E]) */}
-        <div className="flex items-center gap-1.5">
+        {/* 4-Tab Switcher ([LB / RB] or [Q / E]) */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <ControlPromptBadge isXbox={isXbox} xboxButton="LB" keyboardKey="Q" />
 
           <button
@@ -158,6 +175,24 @@ export function CivicBoardModal({
             <span>
               {t.civicBoardTabDecrees} ({snapshot.completedDecreeIds.length}/
               {ECONOMY_DATA.decrees.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={snapshot.civicBoardTab === 'jobs'}
+            onClick={() => onSelectTab('jobs')}
+            className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              snapshot.civicBoardTab === 'jobs'
+                ? 'bg-[#352B25] border-2 border-[#FBBF24] text-[#FDE68A]'
+                : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#FBBF24]/65'
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>
+              {lang === 'pt-BR' ? 'Trabalhos' : 'Jobs'} ({completedJobsCount}/
+              {snapshot.civicJobs.length})
             </span>
           </button>
 
@@ -392,6 +427,256 @@ export function CivicBoardModal({
                   })()}
                 </>
               )}
+            </div>
+          </div>
+        ) : snapshot.civicBoardTab === 'jobs' ? (
+          /* ================= TAB 2: VILLAGE JOBS (3-DAY ROTATION) ================= */
+          <div className="flex flex-col gap-2.5 min-h-0 flex-1 overflow-y-auto">
+            {/* Refresh countdown banner */}
+            <div className="bg-[#1D1816] border border-[#D9B45B]/55 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-pixel text-xs text-[#FDE68A]">
+                <Clock className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                <span>
+                  {lang === 'pt-BR'
+                    ? `Novos trabalhos em ${daysLeftForJobs} ${daysLeftForJobs === 1 ? 'dia' : 'dias'}`
+                    : `New jobs in ${daysLeftForJobs} ${daysLeftForJobs === 1 ? 'day' : 'days'}`}
+                </span>
+              </div>
+              <span className="font-ui text-[11px] text-[#EFE4CE]/75">
+                {lang === 'pt-BR'
+                  ? 'Aceite pedidos da vila e entregue ao morador para receber ouro extra!'
+                  : 'Accept village requests and deliver to the villager for bonus gold!'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[1.25fr_1fr] gap-3 items-stretch min-h-0 flex-1">
+              {/* Up to 3 simultaneous job cards */}
+              <div className="flex flex-col gap-2">
+                {snapshot.civicJobs.map((job, idx) => {
+                  const npcDef = NPC_CATALOG[job.npcId];
+                  const itemDef = ITEM_CATALOG[job.itemId];
+                  const owned = countOwned(job.itemId);
+                  const readyToDeliver = job.status === 'accepted' && owned >= job.quantity;
+                  const isFocused = snapshot.civicBoardSelectedIndex === idx;
+
+                  const statusLabel =
+                    job.status === 'completed'
+                      ? lang === 'pt-BR'
+                        ? 'Concluído'
+                        : 'Completed'
+                      : job.status === 'accepted'
+                        ? readyToDeliver
+                          ? lang === 'pt-BR'
+                            ? 'Pronto!'
+                            : 'Ready!'
+                          : lang === 'pt-BR'
+                            ? 'Aceito'
+                            : 'Accepted'
+                        : lang === 'pt-BR'
+                          ? 'Disponível'
+                          : 'Available';
+
+                  const statusClass =
+                    job.status === 'completed'
+                      ? 'bg-[#122B22] border-[#3FE0A0] text-[#3FE0A0]'
+                      : job.status === 'accepted'
+                        ? readyToDeliver
+                          ? 'bg-[#123326] border-[#3FE0A0] text-[#7CF0C2]'
+                          : 'bg-[#172B3A] border-[#6EC6E6] text-[#9BDDF5]'
+                        : 'bg-[#2E2417] border-[#D9B45B]/80 text-[#FDE68A]';
+
+                  return (
+                    <button
+                      key={job.id}
+                      type="button"
+                      onMouseEnter={() => onSelectIndex(idx)}
+                      onClick={() => {
+                        onSelectIndex(idx);
+                        if (job.status === 'available') {
+                          onAcceptJob(job.id);
+                        }
+                      }}
+                      className={`cursor-pointer w-full px-2.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors ${
+                        isFocused
+                          ? 'bg-[#382E28] border-2 border-[#FBBF24] shadow-[inset_0_0_10px_rgba(251,191,36,0.24)]'
+                          : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PortraitView
+                          speakerId={job.npcId}
+                          expression={job.status === 'completed' ? 'happy' : 'neutral'}
+                          imageUrl={snapshot.npcPortraitUrls[job.npcId] ?? null}
+                          alt={npcDef?.names[lang] ?? job.npcId}
+                          sizeClass="w-11 h-11"
+                        />
+                        <div className="w-9 h-9 shrink-0 bg-[#1D1816] border border-[#4A3528] flex items-center justify-center relative">
+                          <HotbarItemIcon itemId={job.itemId} className="w-6 h-6 pixel-canvas" />
+                          <span className="absolute -bottom-1 -right-1 bg-[#14100E] border border-[#6E523F] px-1 font-pixel text-[9px] text-[#FDE68A] tabular-nums leading-tight">
+                            ×{job.quantity}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                            {npcDef?.names[lang] ?? job.npcId}
+                          </div>
+                          <div className="font-pixel text-[10px] text-[#EFE4CE]/85 truncate mt-0.5">
+                            {itemDef?.names[lang] ?? job.itemId} ×{job.quantity}
+                          </div>
+                          <div className="font-pixel text-[10px] mt-0.5 flex flex-wrap items-center gap-2 tabular-nums">
+                            <span className="text-[#D9B45B] font-bold inline-flex items-center gap-1">
+                              <Coins className="w-3 h-3" aria-hidden="true" />+{job.rewardGold}{' '}
+                              {t.goldLabel}
+                            </span>
+                            {job.status !== 'completed' && (
+                              <span
+                                className={
+                                  owned >= job.quantity ? 'text-[#3FE0A0]' : 'text-[#EFE4CE]/60'
+                                }
+                              >
+                                ({owned}/{job.quantity})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 border font-pixel text-[10px] font-bold whitespace-nowrap shrink-0 ${statusClass}`}
+                      >
+                        {job.status === 'completed' && (
+                          <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{statusLabel}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Focused Job Details Panel */}
+              <div className="bg-[#1D1816] border border-[#4A3528] p-3 sm:p-3.5 flex flex-col justify-between gap-3">
+                {focusedJob && (() => {
+                  const npcDef = NPC_CATALOG[focusedJob.npcId];
+                  const itemDef = ITEM_CATALOG[focusedJob.itemId];
+                  const owned = countOwned(focusedJob.itemId);
+                  const missing = Math.max(0, focusedJob.quantity - owned);
+                  const isCompleted = focusedJob.status === 'completed';
+                  const isAccepted = focusedJob.status === 'accepted';
+                  const isAvailable = focusedJob.status === 'available';
+
+                  return (
+                    <>
+                      <div className="flex flex-col gap-2.5">
+                        <div className="flex items-start gap-2.5">
+                          <PortraitView
+                            speakerId={focusedJob.npcId}
+                            expression={isCompleted ? 'happy' : 'neutral'}
+                            imageUrl={snapshot.npcPortraitUrls[focusedJob.npcId] ?? null}
+                            alt={npcDef?.names[lang] ?? focusedJob.npcId}
+                            sizeClass="w-12 h-12"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-pixel text-[10px] text-[#FBBF24] mb-0.5">
+                              {lang === 'pt-BR' ? 'Pedido da Vila' : 'Village Job Request'}
+                            </div>
+                            <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug truncate">
+                              {npcDef?.names[lang] ?? focusedJob.npcId}
+                            </h3>
+                            <p className="font-pixel text-[10px] text-[#EFE4CE]/65 truncate">
+                              {npcDef?.roles[lang]}
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="font-ui text-xs text-[#EFE4CE]/88 leading-relaxed bg-[#241E1C] border border-[#4A3528]/80 px-2.5 py-2 italic">
+                          “{focusedJob.requestText[lang]}”
+                        </p>
+
+                        <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1.5 font-pixel text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 min-w-0 text-[#EFE4CE]/85">
+                              <HotbarItemIcon
+                                itemId={focusedJob.itemId}
+                                className="w-5 h-5 pixel-canvas shrink-0"
+                              />
+                              <span className="truncate">
+                                {itemDef?.names[lang] ?? focusedJob.itemId}
+                              </span>
+                            </span>
+                            <span
+                              className={`font-bold tabular-nums shrink-0 ${
+                                isCompleted || owned >= focusedJob.quantity
+                                  ? 'text-[#3FE0A0]'
+                                  : 'text-[#E87A7A]'
+                              }`}
+                            >
+                              {isCompleted
+                                ? `${focusedJob.quantity}/${focusedJob.quantity}`
+                                : `${owned}/${focusedJob.quantity}`}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-1 border-t border-[#4A3528]/60">
+                            <span className="text-[#EFE4CE]/70">{t.civicDecreeRewardLabel}</span>
+                            <span className="text-[#D9B45B] font-bold tabular-nums inline-flex items-center gap-1">
+                              <Coins className="w-3.5 h-3.5" aria-hidden="true" />+
+                              {focusedJob.rewardGold} {t.goldLabel}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#EFE4CE]/70">
+                              {lang === 'pt-BR' ? 'Bônus de Amizade' : 'Friendship Bonus'}
+                            </span>
+                            <span className="text-[#F472B6] font-bold tabular-nums inline-flex items-center gap-1">
+                              <Heart className="w-3 h-3 fill-[#F472B6]" aria-hidden="true" />+
+                              {focusedJob.affinityBonus}{' '}
+                              {lang === 'pt-BR' ? 'Afinidade' : 'Affinity'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {isAvailable ? (
+                        <button
+                          type="button"
+                          onClick={() => onAcceptJob(focusedJob.id)}
+                          className="parchment-cta cursor-pointer w-full py-2 px-3 min-h-[40px] flex items-center justify-center gap-2 font-pixel text-xs sm:text-sm whitespace-nowrap"
+                        >
+                          <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                          <span>{lang === 'pt-BR' ? 'Aceitar Trabalho' : 'Accept Job'}</span>
+                        </button>
+                      ) : isCompleted ? (
+                        <div className="w-full py-2 px-3 min-h-[40px] bg-[#122B22] border border-[#3FE0A0] text-[#3FE0A0] flex items-center justify-center gap-2 font-pixel text-xs">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>
+                            {lang === 'pt-BR' ? 'Trabalho Concluído!' : 'Job Completed!'}
+                          </span>
+                        </div>
+                      ) : isAccepted && missing === 0 ? (
+                        <div className="w-full py-2 px-3 min-h-[40px] bg-[#123326] border border-[#3FE0A0] text-[#E6FFF5] flex items-center justify-center gap-2 font-pixel text-[11px] text-center">
+                          <Sparkles className="w-4 h-4 text-[#3FE0A0] shrink-0" aria-hidden="true" />
+                          <span>
+                            {lang === 'pt-BR'
+                              ? `Você tem os itens! Entregue para ${npcDef?.names[lang] ?? focusedJob.npcId}.`
+                              : `Items ready! Deliver to ${npcDef?.names[lang] ?? focusedJob.npcId}.`}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="w-full py-2 px-3 min-h-[40px] bg-[#172B3A] border border-[#6EC6E6]/75 text-[#E6F8FF] flex items-center justify-center gap-2 font-pixel text-[11px] text-center">
+                          <Briefcase className="w-4 h-4 text-[#6EC6E6] shrink-0" aria-hidden="true" />
+                          <span>
+                            {lang === 'pt-BR'
+                              ? `Aceito — faltam ${missing}× ${itemDef?.names[lang] ?? focusedJob.itemId} para entregar.`
+                              : `Accepted — need ${missing}× more ${itemDef?.names[lang] ?? focusedJob.itemId}.`}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         ) : snapshot.civicBoardTab === 'works' ? (
@@ -786,6 +1071,10 @@ export function CivicBoardModal({
               <span>
                 {snapshot.civicBoardTab === 'decrees'
                   ? t.civicDecreeDeliverAction
+                  : snapshot.civicBoardTab === 'jobs'
+                  ? lang === 'pt-BR'
+                    ? 'Aceitar Trabalho'
+                    : 'Accept Job'
                   : snapshot.civicBoardTab === 'works'
                   ? t.civicWorkBuildAction
                   : lang === 'pt-BR'

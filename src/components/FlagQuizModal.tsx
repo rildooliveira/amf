@@ -21,7 +21,7 @@ interface FlagQuizModalProps {
   cardAlreadyOwned: boolean;
   drawRound: () => FlagQuizCountry[];
   onAnswerFeedback?: (isCorrect: boolean) => void;
-  onCompleteMatch: (wins: number, roundsPlayed: number) => MatheusMinigameReward;
+  onCompleteMatch: (wins: number, totalRounds: number) => MatheusMinigameReward;
   onClose: () => void;
 }
 
@@ -30,7 +30,12 @@ interface ShuffledChoice {
   isCorrect: boolean;
 }
 
-const TARGET_WINS = 10;
+interface QuestionRecapEntry {
+  country: FlagQuizCountry;
+  correct: boolean;
+}
+
+const TOTAL_QUESTIONS = 10;
 
 function buildChoicesForCountry(country: FlagQuizCountry, isPt: boolean): [ShuffledChoice, ShuffledChoice] {
   const correct: ShuffledChoice = {
@@ -59,28 +64,28 @@ export function FlagQuizModal({
 }: FlagQuizModalProps) {
   const isPt = language === 'pt-BR';
 
-  const getSafeBatch = useCallback((): FlagQuizCountry[] => {
+  const getSafeMatchDeck = useCallback((): FlagQuizCountry[] => {
     const drawn = drawRound();
-    if (drawn && drawn.length >= TARGET_WINS) {
-      return drawn;
+    if (drawn && drawn.length >= TOTAL_QUESTIONS) {
+      return drawn.slice(0, TOTAL_QUESTIONS);
     }
-    return drawFlagQuizRound([], 20).round;
+    return drawFlagQuizRound([], TOTAL_QUESTIONS).round;
   }, [drawRound]);
 
-  const [deck, setDeck] = useState<FlagQuizCountry[]>(() => getSafeBatch());
-  const [deckIndex, setDeckIndex] = useState(0);
-  const [wins, setWins] = useState(0);
-  const [roundsPlayed, setRoundsPlayed] = useState(0);
-  const [phase, setPhase] = useState<'question' | 'victory'>('question');
+  const [deck, setDeck] = useState<FlagQuizCountry[]>(() => getSafeMatchDeck());
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [phase, setPhase] = useState<'question' | 'summary'>('question');
   const [answered, setAnswered] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [wasCorrect, setWasCorrect] = useState<boolean | null>(null);
-  const [wonCountries, setWonCountries] = useState<FlagQuizCountry[]>([]);
+  const [history, setHistory] = useState<QuestionRecapEntry[]>([]);
   const [roundNonce, setRoundNonce] = useState(0);
   const [matchReward, setMatchReward] = useState<MatheusMinigameReward | null>(null);
   const completedRef = useRef(false);
 
-  const country = deck[deckIndex] ?? deck[0];
+  const country = deck[questionIndex] ?? deck[0];
 
   const choices = useMemo(
     () => buildChoicesForCountry(country, isPt),
@@ -90,6 +95,9 @@ export function FlagQuizModal({
 
   const flagDataUri = useMemo(() => toFlagDataUri(country.flagSvg), [country.flagSvg]);
 
+  const isUndefeated = wrongCount === 0;
+  const isPerfectMatch = correctCount === TOTAL_QUESTIONS && wrongCount === 0;
+
   const handleSelectChoice = useCallback(
     (idx: 0 | 1) => {
       if (phase !== 'question' || answered) return;
@@ -97,10 +105,11 @@ export function FlagQuizModal({
       setAnswered(true);
       setSelectedIdx(idx);
       setWasCorrect(choice.isCorrect);
-      setRoundsPlayed((r) => r + 1);
+      setHistory((prev) => [...prev, { country, correct: choice.isCorrect }]);
       if (choice.isCorrect) {
-        setWins((w) => w + 1);
-        setWonCountries((prev) => [...prev, country]);
+        setCorrectCount((c) => c + 1);
+      } else {
+        setWrongCount((w) => w + 1);
       }
       onAnswerFeedback?.(choice.isCorrect);
     },
@@ -109,43 +118,37 @@ export function FlagQuizModal({
 
   const handleAdvance = useCallback(() => {
     if (phase !== 'question' || !answered) return;
-    if (wins >= TARGET_WINS) {
-      setPhase('victory');
+    if (questionIndex + 1 >= TOTAL_QUESTIONS) {
+      setPhase('summary');
       if (!completedRef.current) {
         completedRef.current = true;
-        const reward = onCompleteMatch(wins, roundsPlayed);
+        const reward = onCompleteMatch(correctCount, TOTAL_QUESTIONS);
         setMatchReward(reward);
       }
       return;
     }
 
-    const nextIdx = deckIndex + 1;
-    if (nextIdx >= deck.length) {
-      setDeck(getSafeBatch());
-      setDeckIndex(0);
-    } else {
-      setDeckIndex(nextIdx);
-    }
+    setQuestionIndex((idx) => idx + 1);
     setAnswered(false);
     setSelectedIdx(null);
     setWasCorrect(null);
     setRoundNonce((n) => n + 1);
-  }, [answered, deck.length, deckIndex, getSafeBatch, onCompleteMatch, phase, roundsPlayed, wins]);
+  }, [answered, correctCount, onCompleteMatch, phase, questionIndex]);
 
   const handlePlayAgain = useCallback(() => {
     completedRef.current = false;
-    setDeck(getSafeBatch());
-    setDeckIndex(0);
-    setWins(0);
-    setRoundsPlayed(0);
+    setDeck(getSafeMatchDeck());
+    setQuestionIndex(0);
+    setCorrectCount(0);
+    setWrongCount(0);
     setPhase('question');
     setAnswered(false);
     setSelectedIdx(null);
     setWasCorrect(null);
-    setWonCountries([]);
+    setHistory([]);
     setMatchReward(null);
     setRoundNonce((n) => n + 1);
-  }, [getSafeBatch]);
+  }, [getSafeMatchDeck]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -167,7 +170,7 @@ export function FlagQuizModal({
           e.preventDefault();
           handleAdvance();
         }
-      } else if (phase === 'victory' && e.key === 'Enter') {
+      } else if (phase === 'summary' && e.key === 'Enter') {
         e.preventDefault();
         handlePlayAgain();
       }
@@ -176,34 +179,42 @@ export function FlagQuizModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [answered, handleAdvance, handlePlayAgain, handleSelectChoice, onClose, phase]);
 
-  const rewardPreviewText = cardAlreadyOwned
-    ? isPt
-      ? 'Meta: 10 vitórias → 1x Pirulito Colorido (você já tem a Carta País Matheus!)'
-      : 'Goal: 10 wins → 1x Colorful Lollipop (you already own Matheus’s Country Card!)'
+  const statusBadgeText = isUndefeated
+    ? cardAlreadyOwned
+      ? isPt
+        ? 'Invicto — 10/10 (Carta já obtida → +1 Pirulito!)'
+        : 'Undefeated — 10/10 (Card already owned → +1 Lollipop!)'
+      : isPt
+        ? 'Invicto — Carta garantida!'
+        : 'Undefeated — Secret Card guaranteed!'
     : isPt
-      ? 'Meta: 10 vitórias → Carta Secreta: Carta País Matheus!'
-      : 'Goal: 10 wins → Secret Card: Matheus’s Country Card!';
+      ? 'Termine para ganhar um Pirulito!'
+      : 'Finish the match to earn a Lollipop!';
 
   const matheusReaction =
-    phase === 'victory'
+    phase === 'summary'
       ? matchReward?.awardedCardName
         ? isPt
-          ? `UAU!! Você venceu 10 rodadas de bandeiras!! Toma a minha carta especial: ${matchReward.awardedCardName}!!`
-          : `WHOA!! You won 10 flag rounds!! Here is my special card: ${matchReward.awardedCardName}!!`
-        : isPt
-          ? 'Incrível!! Como você já tem a Carta País Matheus, toma 1x Pirulito Colorido pra comemorar!'
-          : 'Awesome!! Since you already own Matheus’s Country Card, take 1x Colorful Lollipop to celebrate!'
+          ? `UAU!! 10 DE 10 PERFEITO!! Você sabe TODAS as bandeiras! Toma a minha carta especial: ${matchReward.awardedCardName}!!`
+          : `WHOA!! A PERFECT 10 OUT OF 10!! You know EVERY flag! Here is my special card: ${matchReward.awardedCardName}!!`
+        : isPerfectMatch
+          ? isPt
+            ? '10 de 10 perfeito!! Como você já tem a Carta País Matheus, toma 1x Pirulito Colorido pra comemorar!'
+            : 'Perfect 10 out of 10!! Since you already own Matheus’s Country Card, take 1x Colorful Lollipop to celebrate!'
+          : isPt
+            ? `Mandou muito bem por terminar as 10 perguntas (${correctCount}/10)! Adorei sua persistência — toma 1x Pirulito Colorido!`
+            : `Way to stick with all 10 questions (${correctCount}/10)! I love your persistence—take 1x Colorful Lollipop!`
       : !answered
         ? isPt
-          ? 'Hihi! Eu escondi a bandeira no meu caderno! Qual dessas opções tem as cores certas?'
-          : 'Hehe! I hid the flag in my notebook! Which of these choices has the right colors?'
+          ? 'Hihi! Escondi a bandeira no meu caderno! Responda as 10 perguntas: 10/10 vale minha Carta Secreta, e terminar vale um Pirulito!'
+          : 'Hehe! I hid the flag in my notebook! Answer all 10 questions: 10/10 wins my Secret Card, and finishing earns a Lollipop!'
         : wasCorrect
           ? isPt
-            ? `Acertou em cheio!! Olha a bandeira de ${country.name.pt}! (${wins}/${TARGET_WINS} vitórias)`
-            : `Bullseye!! Look at the flag of ${country.name.en}! (${wins}/${TARGET_WINS} wins)`
+            ? `Acertou em cheio!! Olha a bandeira de ${country.name.pt}!`
+            : `Bullseye!! Look at the flag of ${country.name.en}!`
           : isPt
-            ? `Quase! Olha a bandeira de ${country.name.pt}: as cores certas são ${country.correctColors.pt}! Vamos pra próxima!`
-            : `Almost! Look at the flag of ${country.name.en}: the right colors are ${country.correctColors.en}! On to the next one!`;
+            ? `Quase! Olha a bandeira de ${country.name.pt}: as cores certas são ${country.correctColors.pt}. Vamos continuar até a 10ª!`
+            : `Close! Look at the flag of ${country.name.en}: the right colors are ${country.correctColors.en}. Let’s keep going to #10!`;
 
   return (
     <div
@@ -218,7 +229,7 @@ export function FlagQuizModal({
           <div className="flex items-center gap-2.5 min-w-0">
             <PortraitView
               speakerId="matheus_henrique"
-              expression={phase === 'victory' ? 'happy' : answered && !wasCorrect ? 'worried' : 'happy'}
+              expression={phase === 'summary' ? 'happy' : answered && !wasCorrect ? 'worried' : 'happy'}
               imageUrl={matheusPortraitUrl}
               alt="Matheus Henrique Fernandes"
               sizeClass="w-12 h-12"
@@ -231,40 +242,69 @@ export function FlagQuizModal({
                 </span>
               </h2>
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 font-pixel text-[11px] tabular-nums">
-                <span className="text-[#7CF0C2] font-bold">
-                  {isPt ? `Vitórias: ${wins} / ${TARGET_WINS}` : `Wins: ${wins} / ${TARGET_WINS}`}
+                <span className="text-[#FDE68A] font-bold">
+                  {phase === 'summary'
+                    ? isPt
+                      ? `Pergunta ${TOTAL_QUESTIONS} / ${TOTAL_QUESTIONS}`
+                      : `Question ${TOTAL_QUESTIONS} / ${TOTAL_QUESTIONS}`
+                    : isPt
+                      ? `Pergunta ${questionIndex + 1} / ${TOTAL_QUESTIONS}`
+                      : `Question ${questionIndex + 1} / ${TOTAL_QUESTIONS}`}
                 </span>
                 <span aria-hidden="true" className="text-[#EFE4CE]/40">·</span>
-                <span className="text-[#FDE68A]">
-                  {isPt ? `Rodada ${roundsPlayed + (answered ? 0 : 1)}` : `Round ${roundsPlayed + (answered ? 0 : 1)}`}
+                <span className="text-[#7CF0C2] font-bold">
+                  {isPt ? `Acertos: ${correctCount}` : `Correct: ${correctCount}`}
                 </span>
+                {wrongCount > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-[#EFE4CE]/40">·</span>
+                    <span className="text-[#FCA5A5]">
+                      {isPt ? `Erros: ${wrongCount}` : `Misses: ${wrongCount}`}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={isPt ? 'Desistir e fechar quiz' : 'Give up and close quiz'}
+            aria-label={isPt ? 'Desistir e fechar quiz' : 'Quit and close quiz'}
             className="cursor-pointer p-1.5 bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#F87171] hover:text-[#FEE2E2]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Reward Goal Line */}
-        <p className="font-pixel text-[11px] text-[#D9B45B] leading-snug">{rewardPreviewText}</p>
+        {/* Perfect-Card vs Lollipop Bonus Status Banner */}
+        <div
+          className={`px-3 py-1.5 border font-pixel text-[11px] font-bold flex items-center gap-2 ${
+            isUndefeated
+              ? 'bg-[#122D22] border-[#3FE0A0] text-[#7CF0C2]'
+              : 'bg-[#2E1F28] border-[#F472B6] text-[#FBCFE8]'
+          }`}
+        >
+          {isUndefeated ? (
+            <Award className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
+          ) : (
+            <Sparkles className="w-4 h-4 text-[#F472B6] shrink-0" aria-hidden="true" />
+          )}
+          <span>{statusBadgeText}</span>
+        </div>
 
-        {/* 10-Win Progress Bar */}
+        {/* 10-Question Progress Bar */}
         <div className="grid grid-cols-10 gap-1" aria-hidden="true">
-          {Array.from({ length: TARGET_WINS }).map((_, idx) => {
-            const filled = idx < wins;
-            const isNext = idx === wins && phase === 'question';
-            const style = filled
-              ? 'bg-[#174634] border-[#3FE0A0]'
-              : isNext
+          {Array.from({ length: TOTAL_QUESTIONS }).map((_, idx) => {
+            const entry = history[idx];
+            const isCurrent = idx === questionIndex && phase === 'question';
+            const style = entry
+              ? entry.correct
+                ? 'bg-[#174634] border-[#3FE0A0]'
+                : 'bg-[#3A1C1F] border-[#F87171]'
+              : isCurrent
                 ? 'bg-[#3A2B18] border-[#FBBF24]'
                 : 'bg-[#181412] border-[#3D2E25]';
-            return <div key={idx} className={`h-2 border ${style}`} />;
+            return <div key={idx} className={`h-2.5 border transition-colors ${style}`} />;
           })}
         </div>
 
@@ -280,7 +320,7 @@ export function FlagQuizModal({
               {isPt ? country.question.pt : country.question.en}
             </h3>
 
-            {/* Flag Reveal Area (hidden until answered) */}
+            {/* Flag Reveal Area (hidden until answered; ALWAYS shown in SVG after answering!) */}
             {!answered ? (
               <div className="w-[198px] h-[132px] bg-[#131720] border-2 border-dashed border-[#4A5B6E] flex flex-col items-center justify-center gap-1.5 text-[#94A3B8]">
                 <Flag className="w-7 h-7 text-[#D9B45B]/80" aria-hidden="true" />
@@ -313,8 +353,8 @@ export function FlagQuizModal({
                     {isPt ? country.name.pt : country.name.en} —{' '}
                     {wasCorrect
                       ? isPt
-                        ? 'Correto! (+1 Vitória)'
-                        : 'Correct! (+1 Win)'
+                        ? 'Correto!'
+                        : 'Correct!'
                       : isPt
                         ? 'Incorreto'
                         : 'Incorrect'}
@@ -368,9 +408,13 @@ export function FlagQuizModal({
             <div className="flex items-center gap-2">
               <Trophy className="w-7 h-7 text-[#FBBF24]" aria-hidden="true" />
               <h3 className="font-gothic font-bold text-xl text-[#EFE4CE] tabular-nums">
-                {isPt
-                  ? `10 Vitórias Conquistadas! (${roundsPlayed} rodadas)`
-                  : `10 Wins Achieved! (${roundsPlayed} rounds)`}
+                {isPerfectMatch
+                  ? isPt
+                    ? 'Desempenho Perfeito! (10 / 10)'
+                    : 'Perfect Score! (10 / 10)'
+                  : isPt
+                    ? `Partida Concluída! (${correctCount} / ${TOTAL_QUESTIONS} acertos)`
+                    : `Match Finished! (${correctCount} / ${TOTAL_QUESTIONS} correct)`}
               </h3>
             </div>
 
@@ -405,32 +449,49 @@ export function FlagQuizModal({
                     {isPt ? '+1 Pirulito Colorido!' : '+1 Colorful Lollipop!'}
                   </p>
                   <p className="font-pixel text-[11px] text-[#7CF0C2]">
-                    {matchReward?.sentToChest
+                    {isPerfectMatch
+                      ? matchReward?.sentToChest
+                        ? isPt
+                          ? 'Você já tinha a carta — pirulito guardado no baú!'
+                          : 'Card already owned — lollipop placed in your farm chest!'
+                        : isPt
+                          ? 'Você já tinha a carta — pirulito adicionado à mochila!'
+                          : 'Card already owned — lollipop added to your inventory!'
+                      : matchReward?.sentToChest
+                        ? isPt
+                          ? 'Prêmio por completar as 10 perguntas — guardado no baú!'
+                          : 'Completion reward for finishing all 10 questions — placed in chest!'
+                        : isPt
+                          ? 'Prêmio por completar as 10 perguntas — adicionado à mochila!'
+                          : 'Completion reward for finishing all 10 questions — added to bag!'}
+                    {matchReward && matchReward.affinityBonus > 0
                       ? isPt
-                        ? 'Você já tinha a carta — pirulito guardado no baú!'
-                        : 'Card already owned — lollipop placed in your farm chest!'
-                      : isPt
-                        ? 'Você já tinha a carta — pirulito adicionado à mochila!'
-                        : 'Card already owned — lollipop added to your inventory!'}
+                        ? ` · +${matchReward.affinityBonus} Afinidade`
+                        : ` · +${matchReward.affinityBonus} Affinity`
+                      : ''}
                   </p>
                 </div>
               </div>
             )}
 
-            {/* 10 Won Flags Recap */}
+            {/* 10 Flags Recap */}
             <div className="grid grid-cols-5 gap-1.5 w-full pt-1">
-              {wonCountries.slice(0, TARGET_WINS).map((c, idx) => (
+              {history.slice(0, TOTAL_QUESTIONS).map((entry, idx) => (
                 <div
-                  key={`${c.id}-${idx}`}
-                  className="p-1 border bg-[#12261E] border-[#3FE0A0]/65 flex flex-col items-center gap-0.5"
+                  key={`${entry.country.id}-${idx}`}
+                  className={`p-1 border flex flex-col items-center gap-0.5 ${
+                    entry.correct
+                      ? 'bg-[#12261E] border-[#3FE0A0]/70'
+                      : 'bg-[#2B1618] border-[#F87171]/70'
+                  }`}
                 >
                   <img
-                    src={toFlagDataUri(c.flagSvg)}
-                    alt={isPt ? c.name.pt : c.name.en}
+                    src={toFlagDataUri(entry.country.flagSvg)}
+                    alt={isPt ? entry.country.name.pt : entry.country.name.en}
                     className="w-full aspect-[3/2] object-cover border border-black/40"
                   />
                   <span className="font-pixel text-[9px] text-[#EFE4CE] truncate w-full text-center">
-                    {isPt ? c.name.pt : c.name.en}
+                    {isPt ? entry.country.name.pt : entry.country.name.en}
                   </span>
                 </div>
               ))}
@@ -438,20 +499,20 @@ export function FlagQuizModal({
           </div>
         )}
 
-        {/* Footer Controls — Give Up ALWAYS accessible on every turn */}
+        {/* Footer Controls — Quit ALWAYS accessible on every turn */}
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#4A3528]">
           <button
             type="button"
             onClick={onClose}
             className="cursor-pointer px-4 py-2 bg-[#2B1719] hover:bg-[#3D1E22] border border-[#A65252] text-[#FEE2E2] font-pixel text-xs whitespace-nowrap"
           >
-            {phase === 'victory'
+            {phase === 'summary'
               ? isPt
                 ? 'Fechar (Esc)'
                 : 'Close (Esc)'
               : isPt
                 ? 'Desistir (Esc)'
-                : 'Give Up (Esc)'}
+                : 'Quit (Esc)'}
           </button>
 
           {phase === 'question' && answered && (
@@ -460,17 +521,17 @@ export function FlagQuizModal({
               onClick={handleAdvance}
               className="cursor-pointer px-5 py-2 bg-[#0F5132] hover:bg-[#146C43] border-2 border-[#3FE0A0] text-[#E6FFF5] font-pixel text-xs font-bold whitespace-nowrap"
             >
-              {wins >= TARGET_WINS
+              {questionIndex + 1 >= TOTAL_QUESTIONS
                 ? isPt
-                  ? 'Receber prêmio! (Enter)'
-                  : 'Claim reward! (Enter)'
+                  ? 'Ver prêmio! (Enter)'
+                  : 'See reward! (Enter)'
                 : isPt
-                  ? 'Próxima bandeira (Enter)'
-                  : 'Next flag (Enter)'}
+                  ? 'Próxima pergunta (Enter)'
+                  : 'Next question (Enter)'}
             </button>
           )}
 
-          {phase === 'victory' && (
+          {phase === 'summary' && (
             <button
               type="button"
               onClick={handlePlayAgain}

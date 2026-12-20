@@ -13,11 +13,11 @@ interface RpsMinigameModalProps {
   matheusPortraitUrl: string | null;
   cardAlreadyOwned: boolean;
   onRoundFeedback?: (outcome: RoundOutcome) => void;
-  onCompleteMatch: (wins: number, roundsPlayed: number) => MatheusMinigameReward;
+  onCompleteMatch: (wins: number, totalRounds: number) => MatheusMinigameReward;
   onClose: () => void;
 }
 
-const TARGET_WINS = 10;
+const TOTAL_ROUNDS = 5;
 const MOVES: readonly RpsMove[] = ['rock', 'paper', 'scissors'];
 
 function resolveRps(player: RpsMove, cpu: RpsMove): RoundOutcome {
@@ -57,7 +57,8 @@ export function RpsMinigameModal({
   const [wins, setWins] = useState(0);
   const [losses, setLosses] = useState(0);
   const [draws, setDraws] = useState(0);
-  const [phase, setPhase] = useState<'playing' | 'animating' | 'victory'>('playing');
+  const [roundResults, setRoundResults] = useState<Array<'win' | 'lose'>>([]);
+  const [phase, setPhase] = useState<'playing' | 'animating' | 'summary'>('playing');
   const [playerMove, setPlayerMove] = useState<RpsMove | null>(null);
   const [matheusMove, setMatheusMove] = useState<RpsMove | null>(null);
   const [lastOutcome, setLastOutcome] = useState<RoundOutcome | null>(null);
@@ -66,14 +67,18 @@ export function RpsMinigameModal({
 
   const timerRef = useRef<number | null>(null);
   const completedRef = useRef(false);
-  const roundsRef = useRef(0);
   const winsRef = useRef(0);
+  const decidedRef = useRef(0);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
+
+  const isUndefeated = losses === 0;
+  const isPerfectMatch = wins === TOTAL_ROUNDS && losses === 0;
+  const currentRoundDisplay = Math.min(roundResults.length + 1, TOTAL_ROUNDS);
 
   const handleChooseMove = useCallback(
     (chosen: RpsMove) => {
@@ -87,26 +92,33 @@ export function RpsMinigameModal({
       const cpuMove = MOVES[Math.floor(Math.random() * MOVES.length)];
       timerRef.current = window.setTimeout(() => {
         const outcome = resolveRps(chosen, cpuMove);
-        roundsRef.current += 1;
         setMatheusMove(cpuMove);
         setLastOutcome(outcome);
         setClashPulse(false);
+        onRoundFeedback?.(outcome);
 
+        if (outcome === 'draw') {
+          // Tie does NOT consume a round — replay until a winner is decided
+          setDraws((d) => d + 1);
+          setPhase('playing');
+          return;
+        }
+
+        decidedRef.current += 1;
         if (outcome === 'win') {
           winsRef.current += 1;
           setWins(winsRef.current);
-        } else if (outcome === 'lose') {
-          setLosses((l) => l + 1);
+          setRoundResults((prev) => [...prev, 'win']);
         } else {
-          setDraws((d) => d + 1);
+          setLosses((l) => l + 1);
+          setRoundResults((prev) => [...prev, 'lose']);
         }
-        onRoundFeedback?.(outcome);
 
-        if (winsRef.current >= TARGET_WINS) {
-          setPhase('victory');
+        if (decidedRef.current >= TOTAL_ROUNDS) {
+          setPhase('summary');
           if (!completedRef.current) {
             completedRef.current = true;
-            const reward = onCompleteMatch(winsRef.current, roundsRef.current);
+            const reward = onCompleteMatch(winsRef.current, TOTAL_ROUNDS);
             setMatchReward(reward);
           }
         } else {
@@ -120,11 +132,12 @@ export function RpsMinigameModal({
   const handlePlayAgain = useCallback(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     completedRef.current = false;
-    roundsRef.current = 0;
     winsRef.current = 0;
+    decidedRef.current = 0;
     setWins(0);
     setLosses(0);
     setDraws(0);
+    setRoundResults([]);
     setPlayerMove(null);
     setMatheusMove(null);
     setLastOutcome(null);
@@ -151,7 +164,7 @@ export function RpsMinigameModal({
           e.preventDefault();
           handleChooseMove('scissors');
         }
-      } else if (phase === 'victory' && e.key === 'Enter') {
+      } else if (phase === 'summary' && e.key === 'Enter') {
         e.preventDefault();
         handlePlayAgain();
       }
@@ -160,42 +173,50 @@ export function RpsMinigameModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleChooseMove, handlePlayAgain, onClose, phase]);
 
-  const rewardPreviewText = cardAlreadyOwned
-    ? isPt
-      ? 'Meta: 10 vitórias → 1x Pirulito Colorido (você já tem a Carta Mão Relâmpago!)'
-      : 'Goal: 10 wins → 1x Colorful Lollipop (you already own the Lightning Hand Card!)'
+  const statusBadgeText = isUndefeated
+    ? cardAlreadyOwned
+      ? isPt
+        ? 'Invicto — 5/5 (Carta já obtida → +1 Pirulito!)'
+        : 'Undefeated — 5/5 (Card already owned → +1 Lollipop!)'
+      : isPt
+        ? 'Invicto — Carta garantida!'
+        : 'Undefeated — Secret Card guaranteed!'
     : isPt
-      ? 'Meta: 10 vitórias → Carta Secreta: Carta Mão Relâmpago!'
-      : 'Goal: 10 wins → Secret Card: Lightning Hand Card!';
+      ? 'Termine para ganhar um Pirulito!'
+      : 'Finish the match to earn a Lollipop!';
 
   const matheusLine =
-    phase === 'victory'
+    phase === 'summary'
       ? matchReward?.awardedCardName
         ? isPt
-          ? `CARAMBA!! Você me venceu 10 vezes no Jo-Ken-Pô!! Toma a ${matchReward.awardedCardName}!!`
-          : `WHOA!! You beat me 10 times at Rock-Paper-Scissors!! Take the ${matchReward.awardedCardName}!!`
-        : isPt
-          ? 'Mão rápida demais!! Como você já tem a carta, toma 1x Pirulito Colorido!'
-          : 'Too fast!! Since you already own the card, take 1x Colorful Lollipop!'
+          ? `CARAMBA!! 5 DE 5 PERFEITO NO JO-KEN-PÔ!! Toma a ${matchReward.awardedCardName}!!`
+          : `WHOA!! A PERFECT 5/5 AT ROCK-PAPER-SCISSORS!! Take the ${matchReward.awardedCardName}!!`
+        : isPerfectMatch
+          ? isPt
+            ? '5 de 5 perfeito!! Como você já tem a Carta Mão Relâmpago, toma 1x Pirulito Colorido!'
+            : 'Perfect 5 out of 5!! Since you already own the Lightning Hand Card, take 1x Colorful Lollipop!'
+          : isPt
+            ? `Que partida divertida (${wins}×${losses})! Valeu demais por jogar as 5 rodadas — toma 1x Pirulito Colorido!`
+            : `What a fun match (${wins}–${losses})! Thanks for playing all 5 rounds—take 1x Colorful Lollipop!`
       : phase === 'animating'
         ? isPt
           ? 'Jo... Ken... PÔ!!'
           : 'Rock... Paper... SHOOT!!'
         : lastOutcome === 'win'
           ? isPt
-            ? `Aiii, você ganhou essa! (${wins}/${TARGET_WINS} vitórias) Manda a próxima!`
-            : `Whoa, you won that round! (${wins}/${TARGET_WINS} wins) Bring on the next!`
+            ? `Aiii, você venceu essa rodada!! Manda a próxima!`
+            : `Whoa, you won that round!! Bring on the next!`
           : lastOutcome === 'lose'
             ? isPt
-              ? 'Hihi! Ponto pro Matheus! Tenta de novo — você ainda consegue!'
-              : 'Hehe! Point for Matheus! Try again — you’ve still got this!'
+              ? 'Hihi! Ponto pro Matheus! Bora terminar as 5 rodadas — ainda tem Pirulito no final!'
+              : 'Hehe! Point for Matheus! Let’s finish all 5 rounds—there’s still a Lollipop at the end!'
             : lastOutcome === 'draw'
               ? isPt
-                ? 'Empatou!! A gente pensou igualzinho! Joga outra!'
-                : 'A tie!! We picked the exact same thing! Go again!'
+                ? 'Empatou!! Essa rodada não conta — joga de novo até alguém vencer!'
+                : 'A tie!! That round doesn’t count—go again until someone wins!'
               : isPt
-                ? 'Preparado?! Escolhe Pedra, Papel ou Tesoura! Quem vencer 10 rodadas leva o prêmio!'
-                : 'Ready?! Pick Rock, Paper, or Scissors! Win 10 rounds to claim the prize!';
+                ? 'Preparado?! São 5 rodadas (empate repete)! 5/5 vitórias vale minha Carta Secreta, e terminar vale um Pirulito!'
+                : 'Ready?! 5 rounds (ties replay)! 5/5 wins earns my Secret Card, and finishing earns a Lollipop!';
 
   return (
     <div
@@ -210,7 +231,7 @@ export function RpsMinigameModal({
           <div className="flex items-center gap-2.5 min-w-0">
             <PortraitView
               speakerId="matheus_henrique"
-              expression={phase === 'victory' ? 'happy' : lastOutcome === 'win' ? 'worried' : 'happy'}
+              expression={phase === 'summary' ? 'happy' : lastOutcome === 'win' ? 'worried' : 'happy'}
               imageUrl={matheusPortraitUrl}
               alt="Matheus Henrique Fernandes"
               sizeClass="w-12 h-12"
@@ -223,40 +244,70 @@ export function RpsMinigameModal({
                 </span>
               </h2>
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 font-pixel text-[11px] tabular-nums">
-                <span className="text-[#3FE0A0] font-bold">
-                  {isPt ? `Vitórias: ${wins}/${TARGET_WINS}` : `Wins: ${wins}/${TARGET_WINS}`}
+                <span className="text-[#FDE68A] font-bold">
+                  {phase === 'summary'
+                    ? isPt
+                      ? `Rodada ${TOTAL_ROUNDS} / ${TOTAL_ROUNDS}`
+                      : `Round ${TOTAL_ROUNDS} / ${TOTAL_ROUNDS}`
+                    : isPt
+                      ? `Rodada ${currentRoundDisplay} / ${TOTAL_ROUNDS}`
+                      : `Round ${currentRoundDisplay} / ${TOTAL_ROUNDS}`}
                 </span>
                 <span aria-hidden="true" className="text-[#EFE4CE]/40">·</span>
-                <span className="text-[#FDE68A]">{isPt ? `Empates: ${draws}` : `Draws: ${draws}`}</span>
+                <span className="text-[#3FE0A0] font-bold">
+                  {isPt ? `Vitórias: ${wins}` : `Wins: ${wins}`}
+                </span>
                 <span aria-hidden="true" className="text-[#EFE4CE]/40">·</span>
                 <span className="text-[#FCA5A5]">{isPt ? `Matheus: ${losses}` : `Matheus: ${losses}`}</span>
+                {draws > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-[#EFE4CE]/40">·</span>
+                    <span className="text-[#EFE4CE]/70">{isPt ? `Empates: ${draws}` : `Ties: ${draws}`}</span>
+                  </>
+                )}
               </div>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={isPt ? 'Desistir e fechar jogo' : 'Give up and close game'}
+            aria-label={isPt ? 'Desistir e fechar jogo' : 'Quit and close game'}
             className="cursor-pointer p-1.5 bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#F87171] hover:text-[#FEE2E2]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Reward Goal Line */}
-        <p className="font-pixel text-[11px] text-[#D9B45B] leading-snug">{rewardPreviewText}</p>
+        {/* Perfect-Card vs Lollipop Bonus Status Banner */}
+        <div
+          className={`px-3 py-1.5 border font-pixel text-[11px] font-bold flex items-center gap-2 ${
+            isUndefeated
+              ? 'bg-[#122D22] border-[#3FE0A0] text-[#7CF0C2]'
+              : 'bg-[#2E1F28] border-[#F472B6] text-[#FBCFE8]'
+          }`}
+        >
+          {isUndefeated ? (
+            <Award className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
+          ) : (
+            <Sparkles className="w-4 h-4 text-[#F472B6] shrink-0" aria-hidden="true" />
+          )}
+          <span>{statusBadgeText}</span>
+        </div>
 
-        {/* 10-Win Progress Bar */}
-        <div className="grid grid-cols-10 gap-1" aria-hidden="true">
-          {Array.from({ length: TARGET_WINS }).map((_, idx) => {
-            const filled = idx < wins;
-            const isNext = idx === wins && phase !== 'victory';
-            const style = filled
-              ? 'bg-[#3C2F14] border-[#FBBF24]'
-              : isNext
-                ? 'bg-[#2C2017] border-[#D9B45B]'
-                : 'bg-[#181412] border-[#3D2E25]';
-            return <div key={idx} className={`h-2 border ${style}`} />;
+        {/* 5-Round Progress Bar */}
+        <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
+          {Array.from({ length: TOTAL_ROUNDS }).map((_, idx) => {
+            const res = roundResults[idx];
+            const isCurrent = idx === roundResults.length && phase !== 'summary';
+            const style =
+              res === 'win'
+                ? 'bg-[#174634] border-[#3FE0A0]'
+                : res === 'lose'
+                  ? 'bg-[#3A1C1F] border-[#F87171]'
+                  : isCurrent
+                    ? 'bg-[#3A2B18] border-[#FBBF24]'
+                    : 'bg-[#181412] border-[#3D2E25]';
+            return <div key={idx} className={`h-2.5 border transition-colors ${style}`} />;
           })}
         </div>
 
@@ -266,7 +317,7 @@ export function RpsMinigameModal({
           <span>{matheusLine}</span>
         </div>
 
-        {phase !== 'victory' ? (
+        {phase !== 'summary' ? (
           <div className="bg-[#1B1614] border-2 border-[#4A3528] p-4 flex flex-col items-center gap-4">
             {/* Animated Battle Arena */}
             <div className="w-full grid grid-cols-3 items-center gap-2 text-center">
@@ -313,12 +364,10 @@ export function RpsMinigameModal({
                         ? 'VITÓRIA!'
                         : 'WIN!'
                       : lastOutcome === 'lose'
-                        ? isPt
-                          ? 'MATHEUS!'
-                          : 'MATHEUS!'
+                        ? 'MATHEUS!'
                         : isPt
-                          ? 'EMPATE'
-                          : 'DRAW'}
+                          ? 'EMPATE · REPETE'
+                          : 'TIE · REPLAY'}
                   </span>
                 )}
               </div>
@@ -354,7 +403,7 @@ export function RpsMinigameModal({
                 <button
                   key={m}
                   type="button"
-                  disabled={phase === 'animating'}
+                  disabled={phase !== 'playing'}
                   onClick={() => handleChooseMove(m)}
                   className="cursor-pointer disabled:opacity-50 px-2 py-3 bg-[#241D19] hover:bg-[#332720] active:scale-95 border-2 border-[#6E523F] hover:border-[#FBBF24] text-[#EFE4CE] flex flex-col items-center gap-1.5 transition-transform"
                 >
@@ -370,7 +419,13 @@ export function RpsMinigameModal({
             <div className="flex items-center gap-2">
               <Trophy className="w-7 h-7 text-[#FBBF24]" aria-hidden="true" />
               <h3 className="font-gothic font-bold text-xl text-[#EFE4CE] tabular-nums">
-                {isPt ? 'Campeão do Jo-Ken-Pô! (10 Vitórias)' : 'RPS Champion! (10 Wins)'}
+                {isPerfectMatch
+                  ? isPt
+                    ? 'Campeão Perfeito do Jo-Ken-Pô! (5 / 5)'
+                    : 'Perfect RPS Champion! (5 / 5)'
+                  : isPt
+                    ? `Partida Concluída! (${wins} / ${TOTAL_ROUNDS} vitórias)`
+                    : `Match Finished! (${wins} / ${TOTAL_ROUNDS} wins)`}
               </h3>
             </div>
 
@@ -405,13 +460,26 @@ export function RpsMinigameModal({
                     {isPt ? '+1 Pirulito Colorido!' : '+1 Colorful Lollipop!'}
                   </p>
                   <p className="font-pixel text-[11px] text-[#7CF0C2]">
-                    {matchReward?.sentToChest
+                    {isPerfectMatch
+                      ? matchReward?.sentToChest
+                        ? isPt
+                          ? 'Você já tinha a carta — pirulito guardado no baú!'
+                          : 'Card already owned — lollipop placed in your farm chest!'
+                        : isPt
+                          ? 'Você já tinha a carta — pirulito adicionado à mochila!'
+                          : 'Card already owned — lollipop added to your inventory!'
+                      : matchReward?.sentToChest
+                        ? isPt
+                          ? 'Prêmio por completar as 5 rodadas — guardado no baú!'
+                          : 'Completion reward for finishing all 5 rounds — placed in chest!'
+                        : isPt
+                          ? 'Prêmio por completar as 5 rodadas — adicionado à mochila!'
+                          : 'Completion reward for finishing all 5 rounds — added to bag!'}
+                    {matchReward && matchReward.affinityBonus > 0
                       ? isPt
-                        ? 'Você já tinha a carta — pirulito guardado no baú!'
-                        : 'Card already owned — lollipop placed in your farm chest!'
-                      : isPt
-                        ? 'Você já tinha a carta — pirulito adicionado à mochila!'
-                        : 'Card already owned — lollipop added to your inventory!'}
+                        ? ` · +${matchReward.affinityBonus} Afinidade`
+                        : ` · +${matchReward.affinityBonus} Affinity`
+                      : ''}
                   </p>
                 </div>
               </div>
@@ -419,23 +487,23 @@ export function RpsMinigameModal({
           </div>
         )}
 
-        {/* Footer Controls — Give Up ALWAYS accessible */}
+        {/* Footer Controls — Quit ALWAYS accessible */}
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#4A3528]">
           <button
             type="button"
             onClick={onClose}
             className="cursor-pointer px-4 py-2 bg-[#2B1719] hover:bg-[#3D1E22] border border-[#A65252] text-[#FEE2E2] font-pixel text-xs whitespace-nowrap"
           >
-            {phase === 'victory'
+            {phase === 'summary'
               ? isPt
                 ? 'Fechar (Esc)'
                 : 'Close (Esc)'
               : isPt
                 ? 'Desistir (Esc)'
-                : 'Give Up (Esc)'}
+                : 'Quit (Esc)'}
           </button>
 
-          {phase === 'victory' && (
+          {phase === 'summary' && (
             <button
               type="button"
               onClick={handlePlayAgain}

@@ -127,12 +127,14 @@ import {
   StoryArcNpcId,
 } from '../dialogue';
 import {
-  drawCountryLocationBatch as drawCountryLocationQuestionBatch,
   drawFlagQuizRound as drawFlagQuizCountryRound,
   FLAG_QUIZ_COUNTRIES,
-  type CountryLocationQuestion,
   type FlagQuizCountry,
 } from '../data/flagQuizData';
+import {
+  drawGeographyQuizBatch,
+  type GeographyQuestion,
+} from '../data/geographyQuizData';
 import type { MatheusMinigameReward } from '../components/FlagQuizModal';
 import {
   getValleyProjectById,
@@ -1221,7 +1223,11 @@ export class GameEngine {
       ownedFurnitureIds: [...this.ownedFurnitureIds],
       ownedOutfitIds: [...this.ownedOutfitIds],
       npcActionMenu: this.npcActionMenu
-        ? { ...this.npcActionMenu, availableOptions: [...this.npcActionMenu.availableOptions] }
+        ? {
+            ...this.npcActionMenu,
+            activeJob: this.npcActionMenu.activeJob ? { ...this.npcActionMenu.activeJob } : null,
+            availableOptions: [...this.npcActionMenu.availableOptions],
+          }
         : null,
       craftingOpenStation: this.craftingOpenStation,
       craftingSelectedIndex: this.craftingSelectedIndex,
@@ -1231,6 +1237,11 @@ export class GameEngine {
       civicBoardSelectedIndex: this.civicBoardSelectedIndex,
       completedDecreeIds: this.civic.getCompletedDecreeIds(),
       completedWorkIds: this.civic.getCompletedWorkIds(),
+      civicJobs: this.civic.getJobs(),
+      civicJobsDaysUntilRefresh: this.civic.getDaysUntilNextJobsRefresh(
+        this.getCurrentAbsoluteDay()
+      ),
+      civicLastJobsRefreshDay: this.civic.getLastJobsRefreshDay(),
       playerName: this.playerName,
       playerAppearance: { ...this.player.appearance },
       creatorFocusRow: this.creatorFocusRow,
@@ -1509,6 +1520,7 @@ export class GameEngine {
       snap.civicBoardSelectedIndex,
       snap.completedDecreeIds.join(','),
       snap.completedWorkIds.join(','),
+      `${snap.civicJobsDaysUntilRefresh}:${snap.civicJobs.map((j) => `${j.id}-${j.status}`).join(',')}`,
       appKey,
       achKey,
       statsKey,
@@ -2623,6 +2635,22 @@ export class GameEngine {
     this.refreshStoryAct();
     this.evaluateAllAchievements();
 
+    // Friendly non-blocking reminder if player accepted a Village Job for this NPC but still lacks items
+    const pendingJob = this.civic.getAcceptedJobForNpc(npcId);
+    if (pendingJob) {
+      const ownedQty = this.farming.getItemCount(pendingJob.itemId);
+      if (ownedQty < pendingJob.quantity) {
+        const itemName = ITEM_CATALOG[pendingJob.itemId]?.names[lang] ?? pendingJob.itemId;
+        const missingQty = pendingJob.quantity - ownedQty;
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `📋 ${npcDisplayName}: Lembrete do trabalho! Ainda faltam ${missingQty}× ${itemName} (${ownedQty}/${pendingJob.quantity}).`
+            : `📋 ${npcDisplayName}: Job reminder! Still need ${missingQty}× more ${itemName} (${ownedQty}/${pendingJob.quantity}).`,
+          'affinity'
+        );
+      }
+    }
+
     // Phase 3D: Dedicated Heart Scenes at 4, 6 & 8 Hearts for romanceable adults
     const npcMeta = NPC_CATALOG[npcId];
     if (npcMeta?.romanceEligible) {
@@ -2932,7 +2960,21 @@ export class GameEngine {
     const canFamilyQuest = this.relationships.canStartFamilyQuest(npc.npcId);
     const shopId = SHOPKEEPER_MAP[npc.npcId];
 
-    const availableOptions: NpcMenuOptionId[] = ['talk'];
+    const acceptedJob = this.civic.getAcceptedJobForNpc(npc.npcId);
+    const activeJob = acceptedJob
+      ? {
+          jobId: acceptedJob.id,
+          itemId: acceptedJob.itemId,
+          quantity: acceptedJob.quantity,
+          ownedCount: this.farming.getItemCount(acceptedJob.itemId),
+          rewardGold: acceptedJob.rewardGold,
+          ready: this.farming.getItemCount(acceptedJob.itemId) >= acceptedJob.quantity,
+        }
+      : null;
+
+    const availableOptions: NpcMenuOptionId[] = activeJob?.ready
+      ? ['deliver_job', 'talk']
+      : ['talk'];
     if (shopId && introDone) availableOptions.push('shop');
     if (npc.npcId === 'vespera') {
       availableOptions.push('awaken_golem');
@@ -2968,6 +3010,7 @@ export class GameEngine {
         canDate,
         canPropose,
         canFamilyQuest,
+        activeJob,
         availableOptions,
         selectedOption: availableOptions[0],
       };
@@ -3000,7 +3043,9 @@ export class GameEngine {
     const option = explicitOption ?? this.npcActionMenu.selectedOption;
     this.npcActionMenu = null;
 
-    if (option === 'talk') {
+    if (option === 'deliver_job') {
+      this.deliverCivicJobForNpc(npcId);
+    } else if (option === 'talk') {
       this.startNpcConversation(npcId);
     } else if (option === 'shop') {
       if (
@@ -4910,10 +4955,15 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
-  // ================= STAGE 07: CIVIC DECREES & WORKS BOARD =================
+  // ================= STAGE 07: CIVIC DECREES, JOBS & WORKS BOARD =================
+
+  private getCurrentAbsoluteDay(): number {
+    return this.timeManager.getSnapshot().totalDaysElapsed + 1;
+  }
 
   public openCivicBoard(): void {
     if (this.gameState !== 'PLAYING' || this.isAnyModalBlocking()) return;
+    this.civic.ensureJobsUpToDate(this.getCurrentAbsoluteDay());
     this.civicBoardOpen = true;
     this.civicBoardTab = 'decrees';
     this.civicBoardSelectedIndex = 0;
@@ -4931,9 +4981,14 @@ export class GameEngine {
 
   public setCivicBoardTab(tab: CivicBoardTab): void {
     if (this.civicBoardTab === tab) return;
+    if (tab === 'jobs') {
+      this.civic.ensureJobsUpToDate(this.getCurrentAbsoluteDay());
+    }
     this.civicBoardTab = tab;
     this.civicBoardSelectedIndex = 0;
-    this.playTone(tab === 'decrees' ? 523.25 : tab === 'works' ? 587.33 : 659.25, 0.05, 0.04);
+    const freq =
+      tab === 'decrees' ? 523.25 : tab === 'jobs' ? 554.37 : tab === 'works' ? 587.33 : 659.25;
+    this.playTone(freq, 0.05, 0.04);
     this.emitSnapshot(true);
   }
 
@@ -4941,6 +4996,8 @@ export class GameEngine {
     const count =
       this.civicBoardTab === 'decrees'
         ? ECONOMY_DATA.decrees.length
+        : this.civicBoardTab === 'jobs'
+        ? this.civic.getJobs().length
         : this.civicBoardTab === 'works'
         ? ECONOMY_DATA.civicWorks.length
         : VALLEY_RESTORATION_PROJECTS.length;
@@ -5531,6 +5588,87 @@ export class GameEngine {
     this.characterStats.addAttribute('faith', 1);
     this.playTone(587.33, 0.075, 0.05);
     setTimeout(() => this.playTone(783.99, 0.1, 0.05), 70);
+    this.emitSnapshot(true);
+  }
+
+  public acceptCivicJob(jobId: string): void {
+    const lang = this.i18n.getLanguage();
+    const res = this.civic.acceptJob(jobId);
+    if (!res.accepted || !res.job) {
+      this.playTone(220, 0.07, 0.04);
+      return;
+    }
+    const npcName = NPC_CATALOG[res.job.npcId]?.names[lang] ?? res.job.npcId;
+    const itemName = ITEM_CATALOG[res.job.itemId]?.names[lang] ?? res.job.itemId;
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `📋 Trabalho aceito! Entregue ${res.job.quantity}× ${itemName} para ${npcName} (+${res.job.rewardGold} Ouro).`
+        : `📋 Job accepted! Deliver ${res.job.quantity}× ${itemName} to ${npcName} (+${res.job.rewardGold} Gold).`,
+      'reward'
+    );
+    this.playTone(587.33, 0.065, 0.045);
+    setTimeout(() => this.playTone(783.99, 0.08, 0.042), 65);
+    this.emitSnapshot(true);
+  }
+
+  public deliverCivicJobForNpc(npcId: NpcId): void {
+    const lang = this.i18n.getLanguage();
+    const pending = this.civic.getAcceptedJobForNpc(npcId);
+    if (!pending) return;
+
+    const charismaMult = this.characterStats.getCharismaAffinityMultiplier();
+    const res = this.civic.deliverJobToNpc(
+      pending.id,
+      this.farming,
+      this.relationships,
+      charismaMult
+    );
+    if (!res.delivered || !res.job) {
+      if (res.reason === 'missing_items') {
+        const itemName = ITEM_CATALOG[pending.itemId]?.names[lang] ?? pending.itemId;
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `Você ainda não tem ${pending.quantity}× ${itemName} na mochila.`
+            : `You don’t have ${pending.quantity}× ${itemName} in your bag yet.`,
+          'warning'
+        );
+      }
+      this.playTone(190, 0.09, 0.05);
+      return;
+    }
+
+    const job = res.job;
+    const npcName = NPC_CATALOG[job.npcId]?.names[lang] ?? job.npcId;
+    const affinityAwarded = res.affinityAwarded ?? job.affinityBonus;
+
+    this.audio.playCoins();
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#FBBF24', '#3FE0A0', 22);
+    this.playTone(587.33, 0.075, 0.05);
+    setTimeout(() => this.playTone(880, 0.11, 0.05), 75);
+
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `💰 Trabalho entregue para ${npcName}! +${job.rewardGold} Ouro · +${affinityAwarded} ♥ Afinidade`
+        : `💰 Job delivered to ${npcName}! +${job.rewardGold} Gold · +${affinityAwarded} ♥ Affinity`,
+      'reward'
+    );
+
+    // Show personalized thank-you dialogue from the villager
+    this.dialogue.start(
+      `civic_job_thanks_${job.id}`,
+      {
+        thanks: {
+          id: 'thanks',
+          speakerId: job.npcId,
+          expression: 'happy',
+          text: job.thankYouText,
+          nextNodeId: null,
+        },
+      },
+      'thanks',
+      this.getDialogueCallbacks()
+    );
+    this.evaluateAllAchievements();
     this.emitSnapshot(true);
   }
 
@@ -6311,6 +6449,16 @@ export class GameEngine {
     this.flagQuizAffinityEarnedToday = 0;
     this.relationships.resetDailyGifts();
     this.characterStats.resetDailyLimits();
+    const jobsRefreshed = this.civic.ensureJobsUpToDate(this.getCurrentAbsoluteDay());
+    if (jobsRefreshed) {
+      const lang = this.i18n.getLanguage();
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '📋 Novos trabalhos dos moradores foram afixados no Mural de Decretos!'
+          : '📋 New villager jobs have been posted on the Town Hall Notice Board!',
+        'reward'
+      );
+    }
     this.graveyardMap.resetGraveyardNightSpawns();
     this.woodsMap.respawnWoodsForage();
     this.graveyardMap.respawnGraveyardForage();
@@ -6746,6 +6894,8 @@ export class GameEngine {
       civic: {
         completedDecreeIds: this.civic.getCompletedDecreeIds(),
         completedWorkIds: this.civic.getCompletedWorkIds(),
+        jobs: this.civic.getJobs(),
+        lastJobsRefreshDay: this.civic.getLastJobsRefreshDay(),
       },
       relationships: {
         npcs: relSnap.npcs.map((n) => ({
@@ -7150,6 +7300,9 @@ export class GameEngine {
       civicSeals: data.economy.civicSeals ?? 0,
       completedDecreeIds: data.civic?.completedDecreeIds ?? [],
       completedWorkIds: data.civic?.completedWorkIds ?? [],
+      jobs: data.civic?.jobs,
+      lastJobsRefreshDay: data.civic?.lastJobsRefreshDay,
+      currentDay: (data.time?.totalDaysElapsed ?? 0) + 1,
     });
     this.squareMap.applyCivicWorks(
       this.civic.isWorkCompleted('work_bakery_restoration'),
@@ -13513,13 +13666,13 @@ export class GameEngine {
   }
 
   public drawFlagQuizRound(): FlagQuizCountry[] {
-    const { round, nextUsedFlagIds } = drawFlagQuizCountryRound(this.usedFlagIds, 20);
+    const { round, nextUsedFlagIds } = drawFlagQuizCountryRound(this.usedFlagIds, 10);
     this.usedFlagIds = nextUsedFlagIds;
     return round;
   }
 
-  public drawCountryLocationBatch(): CountryLocationQuestion[] {
-    const { batch, nextUsedIds } = drawCountryLocationQuestionBatch(this.usedCountryLocationIds, 20);
+  public drawCountryLocationBatch(): GeographyQuestion[] {
+    const { batch, nextUsedIds } = drawGeographyQuizBatch(this.usedCountryLocationIds, 10);
     this.usedCountryLocationIds = nextUsedIds;
     return batch;
   }
@@ -13550,24 +13703,41 @@ export class GameEngine {
   public completeMatheusMinigame(
     game: 'flag_quiz' | 'country_quiz' | 'rps_game',
     wins: number,
-    _roundsPlayed: number
+    roundsPlayed: number
   ): MatheusMinigameReward {
     const lang = this.i18n.getLanguage();
+    const requiredRounds = game === 'rps_game' ? 5 : 10;
     this.relationships.markMet('matheus_henrique');
 
-    if (wins >= 10) {
+    // Quit early before completing all required rounds: no prize awarded
+    if (roundsPlayed < requiredRounds) {
+      this.playTone(440, 0.07, 0.04);
+      setTimeout(() => this.playTone(523.25, 0.09, 0.04), 75);
+      this.emitSnapshot(true);
+      return {
+        awardedCardId: null,
+        awardedCardName: null,
+        awardedLollipop: false,
+        sentToChest: false,
+        affinityBonus: 0,
+      };
+    }
+
+    const isPerfect = wins >= requiredRounds;
+    const baseAffinity = isPerfect ? 20 : 10;
+    let affinityBonus = 0;
+    if (this.flagQuizAffinityEarnedToday < 45) {
+      const scaled = Math.round(baseAffinity * this.characterStats.getCharismaAffinityMultiplier());
+      affinityBonus = Math.min(scaled, 45 - this.flagQuizAffinityEarnedToday);
+      if (affinityBonus > 0) {
+        this.flagQuizAffinityEarnedToday += affinityBonus;
+        this.relationships.addAffinity('matheus_henrique', affinityBonus);
+      }
+    }
+
+    if (isPerfect) {
       const targetCardId = MATHEUS_MINIGAME_CARD_IDS[game];
       const alreadyOwned = this.cards.isUnlocked(targetCardId);
-
-      let affinityBonus = 0;
-      if (this.flagQuizAffinityEarnedToday < 45) {
-        const scaled = Math.round(20 * this.characterStats.getCharismaAffinityMultiplier());
-        affinityBonus = Math.min(scaled, 45 - this.flagQuizAffinityEarnedToday);
-        if (affinityBonus > 0) {
-          this.flagQuizAffinityEarnedToday += affinityBonus;
-          this.relationships.addAffinity('matheus_henrique', affinityBonus);
-        }
-      }
 
       if (!alreadyOwned) {
         this.collectCardPickup(targetCardId, this.player.x, this.player.y - 24, true);
@@ -13575,8 +13745,8 @@ export class GameEngine {
         const cardName = cardDef?.names[lang] ?? `#${targetCardId}`;
         this.pushToast(
           lang === 'pt-BR'
-            ? `🃏 10 vitórias com Matheus Henrique! Carta Secreta #${targetCardId} "${cardName}" desbloqueada${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade` : ''}!`
-            : `🃏 10 wins with Matheus Henrique! Secret Card #${targetCardId} "${cardName}" unlocked${affinityBonus > 0 ? ` · +${affinityBonus} Affinity` : ''}!`,
+            ? `🃏 Perfeito (${requiredRounds}/${requiredRounds}) com Matheus Henrique! Carta Secreta #${targetCardId} "${cardName}" desbloqueada${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade` : ''}!`
+            : `🃏 Perfect (${requiredRounds}/${requiredRounds}) with Matheus Henrique! Secret Card #${targetCardId} "${cardName}" unlocked${affinityBonus > 0 ? ` · +${affinityBonus} Affinity` : ''}!`,
           'reward'
         );
         this.emitSnapshot(true);
@@ -13589,7 +13759,7 @@ export class GameEngine {
         };
       }
 
-      // Already owns this minigame's secret card -> award 1x Colorful Lollipop!
+      // Perfect match, but player already owns this minigame's secret card -> award 1x Colorful Lollipop
       const addedToBag = this.farming.addItemToInventory('pirulito', 1);
       let sentToChest = false;
       if (!addedToBag) {
@@ -13604,8 +13774,8 @@ export class GameEngine {
 
       this.pushToast(
         lang === 'pt-BR'
-          ? `🍭 10 vitórias! Você já tinha a carta e ganhou 1x Pirulito Colorido${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade` : ''}!`
-          : `🍭 10 wins! You already own the card and earned 1x Colorful Lollipop${affinityBonus > 0 ? ` · +${affinityBonus} Affinity` : ''}!`,
+          ? `🍭 Perfeito (${requiredRounds}/${requiredRounds})! Você já tinha a carta e ganhou 1x Pirulito Colorido${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade` : ''}!`
+          : `🍭 Perfect (${requiredRounds}/${requiredRounds})! You already own the card and earned 1x Colorful Lollipop${affinityBonus > 0 ? ` · +${affinityBonus} Affinity` : ''}!`,
         'reward'
       );
       this.emitSnapshot(true);
@@ -13618,16 +13788,32 @@ export class GameEngine {
       };
     }
 
-    // Gave up before 10 wins: friendly sound, no card/lollipop awarded
-    this.playTone(440, 0.07, 0.04);
-    setTimeout(() => this.playTone(523.25, 0.09, 0.04), 75);
+    // Completed all rounds with 1 or more misses/losses -> praise persistence and award 1x Colorful Lollipop
+    const addedToBag = this.farming.addItemToInventory('pirulito', 1);
+    let sentToChest = false;
+    if (!addedToBag) {
+      sentToChest = this.farming.addItemToChestOrInventory('pirulito', 1);
+    }
+    const awardedLollipop = addedToBag || sentToChest;
+
+    this.farming.spawnBurst(this.player.x, this.player.y - 24, '#F472B6', '#FBBF24', 18);
+    this.playTone(523.25, 0.07, 0.045);
+    setTimeout(() => this.playTone(659.25, 0.08, 0.045), 70);
+    setTimeout(() => this.playTone(783.99, 0.12, 0.05), 145);
+
+    this.pushToast(
+      lang === 'pt-BR'
+        ? `🍭 Valeu por jogar até o fim (${wins}/${requiredRounds})! Matheus Henrique te deu 1x Pirulito Colorido${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade` : ''}!`
+        : `🍭 Thanks for playing to the end (${wins}/${requiredRounds})! Matheus Henrique gave you 1x Colorful Lollipop${affinityBonus > 0 ? ` · +${affinityBonus} Affinity` : ''}!`,
+      'reward'
+    );
     this.emitSnapshot(true);
     return {
       awardedCardId: null,
       awardedCardName: null,
-      awardedLollipop: false,
-      sentToChest: false,
-      affinityBonus: 0,
+      awardedLollipop,
+      sentToChest,
+      affinityBonus,
     };
   }
 
@@ -16721,7 +16907,7 @@ export class GameEngine {
       this.closeCivicBoard();
       return;
     }
-    const tabs: CivicBoardTab[] = ['decrees', 'works', 'restoration'];
+    const tabs: CivicBoardTab[] = ['decrees', 'jobs', 'works', 'restoration'];
     const curTabIdx = Math.max(0, tabs.indexOf(this.civicBoardTab));
     if (jp.tabPrev || jp.hotbarPrev || jp.menuLeft) {
       this.setCivicBoardTab(tabs[(curTabIdx - 1 + tabs.length) % tabs.length]);
@@ -16743,6 +16929,9 @@ export class GameEngine {
       if (this.civicBoardTab === 'decrees') {
         const decree = ECONOMY_DATA.decrees[this.civicBoardSelectedIndex];
         if (decree) this.deliverDecree(decree.id);
+      } else if (this.civicBoardTab === 'jobs') {
+        const job = this.civic.getJobs()[this.civicBoardSelectedIndex];
+        if (job && job.status === 'available') this.acceptCivicJob(job.id);
       } else if (this.civicBoardTab === 'works') {
         const work = ECONOMY_DATA.civicWorks[this.civicBoardSelectedIndex];
         if (work) this.buildCivicWork(work.id);

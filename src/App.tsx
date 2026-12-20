@@ -306,6 +306,9 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   civicBoardSelectedIndex: 0,
   completedDecreeIds: [],
   completedWorkIds: [],
+  civicJobs: [],
+  civicJobsDaysUntilRefresh: 3,
+  civicLastJobsRefreshDay: 1,
   playerName: 'Aventureiro',
   playerAppearance: { ...DEFAULT_APPEARANCE },
   creatorFocusRow: 'name',
@@ -2560,6 +2563,7 @@ export default function App() {
                   onSelectTab={(tab) => engineRef.current?.setCivicBoardTab(tab)}
                   onSelectIndex={(idx) => engineRef.current?.selectCivicBoardIndex(idx)}
                   onDeliverDecree={(id) => engineRef.current?.deliverDecree(id)}
+                  onAcceptJob={(jobId) => engineRef.current?.acceptCivicJob(jobId)}
                   onBuildWork={(id) => engineRef.current?.buildCivicWork(id)}
                   onContributeProject={(projectId, slotId) =>
                     engineRef.current?.contributeValleyProjectSlot(projectId, slotId)
@@ -2693,7 +2697,7 @@ export default function App() {
                 />
               )}
 
-              {/* ================= MATHEUS HENRIQUE 3 MINIGAMES (FLAGS, CONTINENTS, RPS) ================= */}
+              {/* ================= MATHEUS HENRIQUE 3 MINIGAMES (FLAGS, GEOGRAPHY, RPS) ================= */}
               {snapshot.activeMinigame === 'flag_quiz' && (
                 <FlagQuizModal
                   language={snapshot.language}

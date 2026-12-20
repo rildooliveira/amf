@@ -6719,22 +6719,22 @@ const EXPANDED_NPC_DAILY_POOLS: Partial<
     {
       expression: 'happy',
       text: {
-        'pt-BR': 'Oi, {name}!! Você já tentou ganhar a minha Carta País Matheus no Quiz de Bandeiras? É só acertar 10 perguntas — e se você já tiver a carta, eu te dou um pirulito bem gostoso!',
-        en: 'Hi, {name}!! Have you tried winning my Matheus’s Country Card in the Flag Quiz? Just get 10 right—and if you already own the card, I’ll give you a yummy lollipop!',
+        'pt-BR': 'Oi, {name}!! Você já tentou ganhar a minha Carta País Matheus no Quiz de Bandeiras? São 10 perguntas: acertando 10/10 leva a carta, e terminando todas mesmo se errar alguma eu te dou um pirulito bem gostoso!',
+        en: 'Hi, {name}!! Have you tried winning my Matheus’s Country Card in the Flag Quiz? It’s 10 questions: get 10/10 for the card, and even if you miss any, finishing all 10 still earns you a yummy lollipop!',
       },
     },
     {
       expression: 'happy',
       text: {
-        'pt-BR': 'Eu também inventei o Quiz de Localização de Países com 100 países! Tipo: em qual continente fica a Costa Rica?! Quem fizer 10 acertos leva a Carta Atlas dos Continentes!',
-        en: 'I also made a 100-Country Location Quiz! Like: which continent is Costa Rica in?! Score 10 right and you win the Continents Atlas Card!',
+        'pt-BR': 'Eu também inventei o Quiz de Geografia com 10 perguntas por partida sobre continentes, mares, vizinhos e países sem mar! Quem gabaritar 10/10 leva a Carta Atlas dos Continentes — e quem terminar ganha um pirulito!',
+        en: 'I also made a Geography Quiz with 10 questions per match on continents, seas, neighbors, and landlocked countries! Score 10/10 for the Continents Atlas Card—and finishing still wins a lollipop!',
       },
     },
     {
       expression: 'happy',
       text: {
-        'pt-BR': 'E se você quiser uma brincadeira bem rapidinha, {name}, bora jogar Pedra, Papel e Tesoura! Quem vencer 10 jogadas ganha a Carta Mão Relâmpago — eu treino com o Samuel todo dia!',
-        en: 'And if you want a super quick game, {name}, let’s play Rock, Paper, Scissors! Win 10 rounds to earn the Lightning Hand Card—I practice with Samuel every day!',
+        'pt-BR': 'E se você quiser uma brincadeira bem rapidinha, {name}, bora jogar Pedra, Papel e Tesoura em 5 rodadas! Quem fizer 5/5 leva a Carta Mão Relâmpago — e se terminar as 5 rodadas ganha um pirulito!',
+        en: 'And if you want a super quick game, {name}, let’s play 5 rounds of Rock, Paper, Scissors! Win 5/5 for the Lightning Hand Card—and finishing all 5 rounds still gets you a lollipop!',
       },
     },
     {
@@ -7791,8 +7791,8 @@ export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNod
       expression: 'happy',
       text: {
         'pt-BR':
-          'Oi! Quer brincar de Quiz das Cores das Bandeiras? Se você fizer 10 acertos, eu te dou a Carta País Matheus (ou um Pirulito Colorido se você já tiver ela) — e pode desistir quando quiser!',
-        en: "Hi! Want to play the Flag Colors Quiz? Get 10 right and I'll give you Matheus's Country Card (or a Colorful Lollipop if you already own it)—and you can stop anytime!",
+          'Oi! Quer jogar o Quiz das Cores das Bandeiras? São 10 perguntas por partida! Se acertar todas (10/10), você ganha a Carta País Matheus (ou um Pirulito Colorido se já tiver ela) — e mesmo se errar alguma, terminando as 10 perguntas eu te dou um Pirulito! Pode desistir quando quiser.',
+        en: "Hi! Want to play the Flag Colors Quiz? It's 10 questions per match! Score a perfect 10/10 to win Matheus's Country Card (or a Colorful Lollipop if you already own it)—and even if you miss any, finishing all 10 questions still earns you a Lollipop! You can quit anytime.",
       },
       choices: [
         {
@@ -7829,8 +7829,8 @@ export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNod
       speakerId: 'matheus_henrique',
       expression: 'neutral',
       text: {
-        'pt-BR': 'Tudo bem! Quando quiser brincar de bandeiras, continentes ou Pedra, Papel e Tesoura, é só falar comigo!',
-        en: 'Okay! Whenever you want to play flags, continents, or Rock, Paper, Scissors, just talk to me!',
+        'pt-BR': 'Tudo bem! Quando quiser brincar de bandeiras (10 perguntas), geografia (10 perguntas) ou Pedra, Papel e Tesoura (5 rodadas), é só falar comigo!',
+        en: 'Okay! Whenever you want to play flags (10 questions), geography (10 questions), or Rock, Paper, Scissors (5 rounds), just talk to me!',
       },
       nextNodeId: null,
     },

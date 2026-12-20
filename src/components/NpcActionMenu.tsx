@@ -1,6 +1,8 @@
 import {
   Baby,
   BookOpen,
+  Briefcase,
+  Coins,
   Dumbbell,
   Flag,
   Flower2,
@@ -83,8 +85,64 @@ export function NpcActionMenu({
           </div>
         </div>
 
+        {/* Friendly pending-job reminder when player accepted a job for this NPC but still lacks items */}
+        {menu.activeJob && !menu.activeJob.ready && (() => {
+          const jobItemDef = ITEM_CATALOG[menu.activeJob.itemId];
+          const missing = Math.max(0, menu.activeJob.quantity - menu.activeJob.ownedCount);
+          return (
+            <div className="bg-[#182734] border border-[#6EC6E6]/70 px-2.5 py-1.5 flex items-center gap-2 font-pixel text-[10px] sm:text-[11px] text-[#E6F8FF]">
+              <HotbarItemIcon
+                itemId={menu.activeJob.itemId}
+                className="w-5 h-5 pixel-canvas shrink-0"
+              />
+              <span className="leading-snug">
+                {language === 'pt-BR'
+                  ? `Trabalho pendente: faltam ${missing}× ${jobItemDef?.names['pt-BR'] ?? menu.activeJob.itemId} (${menu.activeJob.ownedCount}/${menu.activeJob.quantity}) · +${menu.activeJob.rewardGold} Ouro`
+                  : `Active job: need ${missing}× more ${jobItemDef?.names.en ?? menu.activeJob.itemId} (${menu.activeJob.ownedCount}/${menu.activeJob.quantity}) · +${menu.activeJob.rewardGold} Gold`}
+              </span>
+            </div>
+          );
+        })()}
+
         {/* Action Buttons */}
-        <div className="flex flex-col gap-1.5 max-h-[210px] overflow-y-auto">
+        <div className="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto">
+          {menu.availableOptions.includes('deliver_job') && menu.activeJob && (() => {
+            const jobItemDef = ITEM_CATALOG[menu.activeJob.itemId];
+            return (
+              <button
+                type="button"
+                data-focused={menu.selectedOption === 'deliver_job'}
+                onMouseEnter={() => onSelectOption('deliver_job')}
+                onClick={() => onConfirm('deliver_job')}
+                className={`cursor-pointer w-full px-3 py-2.5 min-h-[40px] flex items-center justify-between gap-2 font-pixel text-xs sm:text-sm transition-colors ${
+                  menu.selectedOption === 'deliver_job'
+                    ? 'bg-[#173B2B] border-2 border-[#3FE0A0] text-[#E6FFF5] shadow-[inset_0_0_10px_rgba(63,224,160,0.28)]'
+                    : 'bg-[#122B20] border-2 border-[#3FE0A0]/75 text-[#B7F7DC] hover:border-[#3FE0A0]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Briefcase className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                  <HotbarItemIcon
+                    itemId={menu.activeJob.itemId}
+                    className="w-5 h-5 pixel-canvas shrink-0"
+                  />
+                  <span className="truncate font-bold">
+                    {language === 'pt-BR'
+                      ? `Entregar Trabalho: ${jobItemDef?.names['pt-BR'] ?? menu.activeJob.itemId} (×${menu.activeJob.quantity})`
+                      : `Deliver Job: ${jobItemDef?.names.en ?? menu.activeJob.itemId} (×${menu.activeJob.quantity})`}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 shrink-0">
+                  <span className="inline-flex items-center gap-0.5 text-[10px] sm:text-xs text-[#FDE68A] font-bold tabular-nums">
+                    <Coins className="w-3 h-3 text-[#FBBF24]" aria-hidden="true" />+
+                    {menu.activeJob.rewardGold}
+                  </span>
+                  <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />
+                </span>
+              </button>
+            );
+          })()}
+
           <button
             type="button"
             data-focused={menu.selectedOption === 'talk'}
@@ -331,8 +389,8 @@ export function NpcActionMenu({
                 <Globe2 className="w-3.5 h-3.5 text-[#6EC6E6]" aria-hidden="true" />
                 <span>
                   {language === 'pt-BR'
-                    ? 'Quiz de Localização (100 Países)'
-                    : 'Country Location Quiz (100)'}
+                    ? 'Quiz de Geografia (100+ Questões)'
+                    : 'Geography Quiz (100+ Qs)'}
                 </span>
               </span>
               <ControlPromptBadge isXbox={isXbox} xboxButton="A" keyboardKey="Enter" />

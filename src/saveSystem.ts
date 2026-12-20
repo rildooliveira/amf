@@ -36,6 +36,7 @@ import type { SeasonId, WeatherId } from './time';
 import type { CosmeticsState } from './cosmeticsRegistry';
 import type { FarmBlueprintId } from './data/blueprints';
 import type { ValleyProjectId } from './data/restorationProjects';
+import type { CivicJobOrder } from './game/civic';
 
 export const SAVE_STORAGE_KEY = 'amf_save_v1';
 export const SAVE_SCHEMA_VERSION = 1;
@@ -144,6 +145,8 @@ export interface SaveGameData {
   civic: {
     completedDecreeIds: DecreeId[];
     completedWorkIds: CivicWorkId[];
+    jobs?: CivicJobOrder[];
+    lastJobsRefreshDay?: number;
   };
   relationships: {
     npcs: SavedNpcRelation[];
