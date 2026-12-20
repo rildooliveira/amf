@@ -690,7 +690,7 @@ export const ASSET_MANIFEST = {
     frameWidth: 256,
     frameHeight: 256,
   },
-  drMatheusSheet: {
+  henriqueSheet: {
     path: '/assets/sprites/npcs/dr_matheus_sheet.png',
     category: 'sprites',
     frameWidth: 256,

@@ -4611,7 +4611,7 @@ export class Renderer {
       case 'henrique':
         this.drawNpcSheetSprite(
           ctx,
-          'drMatheusSheet',
+          'henriqueSheet',
           'henriqueNeutral',
           prop.x,
           prop.y,
