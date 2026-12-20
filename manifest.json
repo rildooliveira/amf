@@ -1,13 +1,14 @@
 {
-  "pack": "lote3_retratos_prioritarios_hd",
+  "pack": "lote8_retratos_final_hd",
   "size": [
     256,
     256
   ],
   "portraits": [
-    "public/assets/portraits/matheus_henrique_neutral.png",
-    "public/assets/portraits/samuel_fernandes_neutral.png",
-    "public/assets/portraits/joao_pedro_neutral.png",
-    "public/assets/portraits/marcos_neutral.png"
+    "public/assets/portraits/bia_ferraz_neutral.png",
+    "public/assets/portraits/raimundo_moreira_neutral.png",
+    "public/assets/portraits/lucia_moreira_neutral.png",
+    "public/assets/portraits/taina_moreira_neutral.png",
+    "public/assets/portraits/rildo_fernandes_neutral.png"
   ]
 }
