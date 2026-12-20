@@ -2549,12 +2549,20 @@ export default function App() {
                 />
               )}
 
-              {/* ================= MATHEUS HENRIQUE 30-COUNTRY FLAG COLORS QUIZ ================= */}
+              {/* ================= MATHEUS HENRIQUE 100-COUNTRY FLAG COLORS QUIZ ================= */}
               {snapshot.activeMinigame === 'flag_quiz' && (
                 <FlagQuizModal
                   language={snapshot.language}
                   matheusPortraitUrl={snapshot.npcPortraitUrls.matheus_henrique ?? null}
-                  onCorrectAnswer={() => engineRef.current?.recordFlagQuizCorrectAnswer()}
+                  drawRound={() => engineRef.current?.drawFlagQuizRound() ?? []}
+                  onAnswerFeedback={(ok) => engineRef.current?.playFlagQuizAnswerSound(ok)}
+                  onCompleteMatch={(correctCount, totalQuestions) =>
+                    engineRef.current?.completeFlagQuizMatch(correctCount, totalQuestions) ?? {
+                      awardedLollipop: false,
+                      sentToChest: false,
+                      affinityBonus: 0,
+                    }
+                  }
                   onClose={() => engineRef.current?.closeMinigame()}
                 />
               )}

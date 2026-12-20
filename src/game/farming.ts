@@ -219,6 +219,7 @@ export type ItemId =
   | 'food_cha_frutas_quente'
   | 'food_espetinho_fogueira'
   | 'food_prato_mineiro'
+  | 'pirulito'
   | PlushieItemId;
 
 /** Backward-compatible alias used by icons/hotbar */
@@ -2236,6 +2237,18 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
     },
     sellPrice: 165,
     energyRestore: 118,
+  },
+  pirulito: {
+    id: 'pirulito',
+    kind: 'food',
+    names: { 'pt-BR': 'Pirulito Colorido', en: 'Colorful Lollipop' },
+    descriptions: {
+      'pt-BR':
+        'Doce espiralado super colorido, prêmio especial do Quiz das Bandeiras de Matheus Henrique! Restaura +28 Energia e encanta as crianças da vila.',
+      en: 'Bright swirled candy, a special prize from Matheus Henrique’s Flag Quiz! Restores +28 Energy and delights the village kids.',
+    },
+    sellPrice: 45,
+    energyRestore: 28,
   },
 };
 

@@ -7587,8 +7587,9 @@ export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNod
       speakerId: 'matheus_henrique',
       expression: 'happy',
       text: {
-        'pt-BR': 'Oi! Quer brincar de um quiz sobre as cores das bandeiras dos países?',
-        en: 'Hi! Want to play a quiz about the colors of country flags?',
+        'pt-BR':
+          'Oi! Quer brincar de um quiz de 5 perguntas sobre as cores das bandeiras? Se acertar todas, eu te dou um pirulito!',
+        en: "Hi! Want to play a 5-question quiz about flag colors? If you get all of them right, I'll give you a lollipop!",
       },
       choices: [
         {

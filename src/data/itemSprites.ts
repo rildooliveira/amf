@@ -618,6 +618,16 @@ export const ITEM_PIXEL_ART_SVG_MAP: Partial<Record<ItemId, string>> = {
     <rect x="5" y="6" width="6" height="3" fill="#B64A2B"/>
     <rect x="6" y="4" width="2" height="2" fill="#3FE0A0"/>
   `),
+  pirulito: wrapPixelSvg(`
+    <rect x="7" y="10" width="2" height="5" fill="#EFE4CE"/>
+    <rect x="7" y="10" width="1" height="5" fill="#FFFFFF"/>
+    <circle cx="8" cy="6" r="5" fill="#2A1624"/>
+    <circle cx="8" cy="6" r="4.2" fill="#FF4D88"/>
+    <path d="M8 2.2 A3.8 3.8 0 0 1 11.8 6 A3.1 3.1 0 0 1 8.4 9.1 A2.3 2.3 0 0 1 5.6 6.6 A1.6 1.6 0 0 1 7.6 4.8 A0.9 0.9 0 0 1 8.7 5.8" fill="none" stroke="#FFE047" stroke-width="1.35" stroke-linecap="round"/>
+    <path d="M4.6 5.2 A3.5 3.5 0 0 1 8.4 2.5" fill="none" stroke="#38BDF8" stroke-width="1.15" stroke-linecap="round"/>
+    <path d="M10.8 7.8 A3.2 3.2 0 0 1 6.2 9.2" fill="none" stroke="#3FE0A0" stroke-width="1.15" stroke-linecap="round"/>
+    <circle cx="6.5" cy="4.2" r="0.8" fill="#FFFFFF"/>
+  `),
   food_caldo_abobora_nabo: wrapPixelSvg(`
     <rect x="2" y="7" width="12" height="7" fill="#2B1A10"/>
     <rect x="3" y="8" width="10" height="5" fill="#5C3B28"/>

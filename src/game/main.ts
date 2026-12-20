@@ -127,6 +127,11 @@ import {
   StoryArcNpcId,
 } from '../dialogue';
 import {
+  drawFlagQuizRound as drawFlagQuizCountryRound,
+  FLAG_QUIZ_COUNTRIES,
+  type FlagQuizCountry,
+} from '../data/flagQuizData';
+import {
   getValleyProjectById,
   isProjectFullyDelivered,
   VALLEY_RESTORATION_PROJECTS,
@@ -588,6 +593,7 @@ export class GameEngine {
   private craftCountForDex = 0;
   private danceClassRewardsToday = 0;
   private flagQuizAffinityEarnedToday = 0;
+  private usedFlagIds: string[] = [];
   private armWrestleChampionRewarded = false;
   private lastArmWrestleWon: boolean | null = null;
 
@@ -2306,6 +2312,8 @@ export class GameEngine {
       this.valdirTantrumRetreatToday = false;
       this.valdirFourHeartUnlocked = false;
       this.valdirPamphletsAccepted = 0;
+      this.usedFlagIds = [];
+      this.flagQuizAffinityEarnedToday = 0;
       this.pendingValdirTantrum = false;
       this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
       this.valdirBubbleText = null;
@@ -6699,6 +6707,7 @@ export class GameEngine {
         lastGolemFlowerDropSeason: this.mines.getLastGolemFlowerDropSeason(),
         valdirFourHeartUnlocked: this.valdirFourHeartUnlocked,
         valdirPamphletsAccepted: this.valdirPamphletsAccepted,
+        usedFlagIds: [...this.usedFlagIds],
       },
       equipment: { ...this.equipment },
       cosmetics: {
@@ -7143,6 +7152,10 @@ export class GameEngine {
     }
     this.valdirFourHeartUnlocked = Boolean(data.progression.valdirFourHeartUnlocked);
     this.valdirPamphletsAccepted = Math.max(0, data.progression.valdirPamphletsAccepted ?? 0);
+    const validFlagIds = new Set(FLAG_QUIZ_COUNTRIES.map((c) => c.id));
+    this.usedFlagIds = Array.isArray(data.progression.usedFlagIds)
+      ? Array.from(new Set(data.progression.usedFlagIds.filter((id) => validFlagIds.has(id))))
+      : [];
     this.valdirTantrumRetreatToday = false;
     this.pendingValdirTantrum = false;
     this.valdirTantrum = { active: false, phase: 'raise', cycle: 0, timer: 0 };
@@ -12570,23 +12583,68 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
-  public recordFlagQuizCorrectAnswer(): void {
+  public drawFlagQuizRound(): FlagQuizCountry[] {
+    const { round, nextUsedFlagIds } = drawFlagQuizCountryRound(this.usedFlagIds, 5);
+    this.usedFlagIds = nextUsedFlagIds;
+    return round;
+  }
+
+  public playFlagQuizAnswerSound(isCorrect: boolean): void {
+    if (isCorrect) {
+      this.playTone(659.25, 0.06, 0.045);
+      setTimeout(() => this.playTone(880, 0.08, 0.04), 60);
+    } else {
+      this.playTone(260, 0.09, 0.045);
+      setTimeout(() => this.playTone(210, 0.1, 0.04), 75);
+    }
+  }
+
+  public completeFlagQuizMatch(
+    correctCount: number,
+    totalQuestions: number
+  ): { awardedLollipop: boolean; sentToChest: boolean; affinityBonus: number } {
     const lang = this.i18n.getLanguage();
     this.relationships.markMet('matheus_henrique');
-    this.playTone(659.25, 0.06, 0.045);
-    setTimeout(() => this.playTone(880, 0.08, 0.04), 60);
-    if (this.flagQuizAffinityEarnedToday < 30) {
-      const bonus = Math.min(5, 30 - this.flagQuizAffinityEarnedToday);
-      this.flagQuizAffinityEarnedToday += bonus;
-      this.relationships.addAffinity('matheus_henrique', bonus);
+    const isPerfect = totalQuestions === 5 && correctCount === 5;
+
+    if (isPerfect) {
+      const addedToBag = this.farming.addItemToInventory('pirulito', 1);
+      let sentToChest = false;
+      if (!addedToBag) {
+        sentToChest = this.farming.addItemToChestOrInventory('pirulito', 1);
+      }
+      const awardedLollipop = addedToBag || sentToChest;
+
+      let affinityBonus = 0;
+      if (this.flagQuizAffinityEarnedToday < 40) {
+        const scaled = Math.round(20 * this.characterStats.getCharismaAffinityMultiplier());
+        affinityBonus = Math.min(scaled, 40 - this.flagQuizAffinityEarnedToday);
+        if (affinityBonus > 0) {
+          this.flagQuizAffinityEarnedToday += affinityBonus;
+          this.relationships.addAffinity('matheus_henrique', affinityBonus);
+        }
+      }
+
+      this.farming.spawnBurst(this.player.x, this.player.y - 24, '#F472B6', '#3FE0A0', 22);
+      this.playTone(587.33, 0.07, 0.05);
+      setTimeout(() => this.playTone(783.99, 0.08, 0.05), 70);
+      setTimeout(() => this.playTone(1046.5, 0.14, 0.055), 145);
+
       this.pushToast(
         lang === 'pt-BR'
-          ? `🇧🇷 +${bonus} Afinidade com Matheus Henrique!`
-          : `🌍 +${bonus} Affinity with Matheus Henrique!`,
-        'affinity'
+          ? `🍭 5/5 no Quiz das Bandeiras! Você ganhou 1x Pirulito Colorido${affinityBonus > 0 ? ` · +${affinityBonus} Afinidade com Matheus Henrique` : ''}!`
+          : `🍭 5/5 on the Flag Quiz! You won 1x Colorful Lollipop${affinityBonus > 0 ? ` · +${affinityBonus} Affinity with Matheus Henrique` : ''}!`,
+        'reward'
       );
       this.emitSnapshot(true);
+      return { awardedLollipop, sentToChest, affinityBonus };
     }
+
+    // Score < 5/5: NO lollipop awarded, friendly encouragement sound only
+    this.playTone(440, 0.07, 0.04);
+    setTimeout(() => this.playTone(523.25, 0.09, 0.04), 75);
+    this.emitSnapshot(true);
+    return { awardedLollipop: false, sentToChest: false, affinityBonus: 0 };
   }
 
   public spendGoldForMinigame(amount: number): boolean {

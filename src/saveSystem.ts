@@ -217,6 +217,8 @@ export interface SaveGameData {
     /** Irmão Valdir progression (4-heart Mystic Card secret + pamphlets accepted) */
     valdirFourHeartUnlocked?: boolean;
     valdirPamphletsAccepted?: number;
+    /** Persisted rotation of already-used country IDs for Matheus Henrique's 100-country Flag Quiz */
+    usedFlagIds?: string[];
   };
   equipment?: EquipmentLoadout;
   settings?: {
