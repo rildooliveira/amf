@@ -25,7 +25,6 @@ import {
   getBodyScaleX,
   getBodyScaleY,
   getCompletePlayerSheetKey,
-  getCustomizedActionSheet,
   getCustomizedPlayerSheet,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
@@ -10243,74 +10242,11 @@ export class Renderer {
   }
 
   /**
-   * Renders the protagonist strictly upright using true frame-by-frame 4x4 spritesheet slicing
-   * (256x256 PNG, 64x64 frames: row 0=south, 1=west, 2=east, 3=north), clean fixed ground shadow,
-   * and directional PNG tool/combat swing arcs.
+   * Renders the protagonist strictly upright using their customized 4x4 complete spritesheet
+   * (`public/assets/sprites/player/complete/player_*.png`: row 0=south, 1=west, 2=east, 3=north),
+   * keeping the exact same face, hair, skin tone, body type, and outfit during walking, idle,
+   * and every tool/weapon action across male, female, and other genders.
    */
-  /**
-   * Resolves the dedicated 4x4 action spritesheet key for the currently executing tool/weapon action
-   * according to the player's selected gender (hoe, axe, sword, watering can, scythe, fishing rod, or pickaxe).
-   */
-  private resolvePlayerActionSheetKey(player: Player): AssetKey | null {
-    if (player.actionTimer <= 0 || !player.actionTool) return null;
-    const isFemale = player.appearance.gender === 'female';
-    const tool = String(player.actionTool);
-    const activeHand = this.currentEquippedItemId ? String(this.currentEquippedItemId) : '';
-
-    // Scythe (Foice): main.ts triggers scythe swings with activeHand === 'scythe' (often via 'rusty_sword' swing arc)
-    if (
-      activeHand === 'scythe' ||
-      activeHand.includes('scythe') ||
-      tool === 'scythe' ||
-      tool.includes('scythe')
-    ) {
-      return isFemale ? 'playerFemaleScytheSheet' : 'playerMaleScytheSheet';
-    }
-
-    // Pickaxe (Picareta): keep existing dedicated action sheet
-    if (tool === 'iron_pickaxe' || tool.includes('pickaxe')) {
-      return isFemale ? 'playerFemaleActionSheet' : 'playerMaleActionSheet';
-    }
-
-    // Hoe (Enxada)
-    if (tool === 'hoe' || tool === 'iron_hoe' || tool.includes('hoe')) {
-      return isFemale ? 'playerFemaleHoeSheet' : 'playerMaleHoeSheet';
-    }
-
-    // Axe (Machado)
-    if (tool === 'axe' || tool === 'iron_axe' || tool.includes('axe')) {
-      return isFemale ? 'playerFemaleAxeSheet' : 'playerMaleAxeSheet';
-    }
-
-    // Watering Can (Regador)
-    if (tool === 'watering_can' || tool.includes('watering')) {
-      return isFemale ? 'playerFemaleWateringSheet' : 'playerMaleWateringSheet';
-    }
-
-    // Fishing Rod (Vara de Pesca)
-    if (
-      tool === 'fishing_rod' ||
-      tool.includes('fishing') ||
-      activeHand === 'fishing_rod_basic' ||
-      activeHand === 'fishing_rod_fiber'
-    ) {
-      return isFemale ? 'playerFemaleFishingSheet' : 'playerMaleFishingSheet';
-    }
-
-    // Swords (Espadas) — keep bow / staff / war-hammer on their dedicated weapon overlays
-    if (tool === 'rusty_sword' || tool.includes('sword')) {
-      const isNonSwordWeapon =
-        activeHand === 'gear_forest_bow' ||
-        activeHand === 'gear_mist_staff' ||
-        activeHand === 'gear_war_hammer';
-      if (!isNonSwordWeapon) {
-        return isFemale ? 'playerFemaleSwordSheet' : 'playerMaleSwordSheet';
-      }
-    }
-
-    return null;
-  }
-
   private drawPlayer(
     ctx: CanvasRenderingContext2D,
     player: Player,
@@ -10319,40 +10255,19 @@ export class Renderer {
   ): void {
     const isMounted = player.isMountedOnHorse && !this.currentRenderIsIndoor;
     const isSeated = player.isSeatedOnBench && !isMounted;
+    const isPerformingAction =
+      !isMounted && !isSeated && player.actionTool !== null && player.actionTimer > 0;
 
-    // Resolve dedicated 4x4 tool/weapon action spritesheet matching active action & selected gender
-    const actionSheetKey = !isMounted && !isSeated ? this.resolvePlayerActionSheetKey(player) : null;
-    let resolvedActionSheetKey: AssetKey | null = actionSheetKey;
-    let actionSheetCandidate = actionSheetKey ? this.assets.getImage(actionSheetKey) : null;
-    // Graceful fallback to generic strike sheet for hoe/axe if individual PNG hasn't been extracted yet
-    if (
-      actionSheetKey &&
-      (!actionSheetCandidate || actionSheetCandidate.naturalWidth <= 0) &&
-      (actionSheetKey === 'playerMaleHoeSheet' ||
-        actionSheetKey === 'playerFemaleHoeSheet' ||
-        actionSheetKey === 'playerMaleAxeSheet' ||
-        actionSheetKey === 'playerFemaleAxeSheet')
-    ) {
-      resolvedActionSheetKey =
-        player.appearance.gender === 'female' ? 'playerFemaleActionSheet' : 'playerMaleActionSheet';
-      actionSheetCandidate = this.assets.getImage(resolvedActionSheetKey);
-    }
-    const usingToolActionSheet = Boolean(
-      resolvedActionSheetKey &&
-        actionSheetCandidate &&
-        actionSheetCandidate.naturalWidth > 0 &&
-        actionSheetCandidate.naturalHeight > 0
-    );
-
-    // Keep feet and elliptical shadow locked to the exact walking anchor (no visual jump) when using the 4x4 action sheet
-    const lunge = usingToolActionSheet ? { x: 0, y: 0 } : player.getActionLunge();
+    // Smooth 3-phase anticipation -> impact -> return body lunge during tool / weapon actions
+    const lunge = isMounted || isSeated ? { x: 0, y: 0 } : player.getActionLunge();
     const bridgeArcY = player.isSeatedOnBench ? 0 : player.bridgeArcOffsetY ?? 0;
     const footX = Math.round(player.x + lunge.x);
     const footY = Math.round(player.y - 1 + lunge.y + bridgeArcY);
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Prefer unified 1024x1024 protagonist sheets for default male/female look while keeping full 30-variant hair customization
+    // Always prefer the player's exact 1-of-30 complete customized spritesheet so idle, walk,
+    // and every tool/weapon action look 100% consistent with CharacterCreator/Salon/Wardrobe/Shop
     const completeKey = getCompletePlayerSheetKey(player.appearance);
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
@@ -10360,22 +10275,15 @@ export class Renderer {
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
-    const useUnifiedDefault =
-      player.appearance.hairColor === 'chestnut' &&
-      ((player.appearance.gender === 'male' && player.appearance.hairStyle === 'short') ||
-        (player.appearance.gender === 'female' && player.appearance.hairStyle === 'long'));
-    const walkSheetImg = useUnifiedDefault
-      ? this.assets.getImage(fallbackGenderKey) ?? this.assets.getImage(completeKey)
-      : this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
-    const sheetImg = usingToolActionSheet ? actionSheetCandidate : walkSheetImg;
+    const sheetImg =
+      this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
 
-    const facingNorthAction =
-      player.actionTool !== null && player.actionTimer > 0 && player.actionFacing === 'north';
+    const facingNorthAction = isPerformingAction && player.actionFacing === 'north';
 
-    // When swinging north, draw loose tool behind the protagonist ONLY when not already baked into the 4x4 action sheet
-    if (facingNorthAction && !usingToolActionSheet) {
+    // When swinging north, draw the animated tool/weapon cleanly behind the protagonist
+    if (facingNorthAction) {
       this.drawPlayerActionTool(ctx, player, footX, footY, time);
-    } else if (player.facing === 'north' && !(player.actionTool && player.actionTimer > 0)) {
+    } else if (player.facing === 'north' && !isPerformingAction) {
       this.drawHeldHotbarItemIdle(ctx, player, footX, footY, time);
     }
 
@@ -10433,33 +10341,22 @@ export class Renderer {
     }
 
     if (sheetImg && sheetImg.naturalWidth > 0) {
-      const customSheet =
-        usingToolActionSheet && resolvedActionSheetKey
-          ? getCustomizedActionSheet(
-              resolvedActionSheetKey,
-              sheetImg,
-              player.appearance,
-              this.currentEquippedArmorId ?? undefined,
-              this.currentCosmetics?.equipped.traje ?? null
-            )
-          : getCustomizedPlayerSheet(
-              sheetImg,
-              player.appearance,
-              this.currentEquippedArmorId,
-              this.currentCosmetics?.equipped.traje ?? null
-            );
+      const customSheet = getCustomizedPlayerSheet(
+        sheetImg,
+        player.appearance,
+        this.currentEquippedArmorId,
+        this.currentCosmetics?.equipped.traje ?? null
+      );
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
       const bodyScaleY = getBodyScaleY(player.appearance.bodyType);
       const baseSize = this.currentRenderIsIndoor ? 74 : 58;
-      const sheetW =
-        'naturalWidth' in customSheet ? customSheet.naturalWidth || customSheet.width : customSheet.width;
-      const sheetH =
-        'naturalHeight' in customSheet ? customSheet.naturalHeight || customSheet.height : customSheet.height;
+      const sheetW = customSheet.width;
+      const sheetH = customSheet.height;
       const frameW = Math.floor(sheetW / 4);
       const frameH = Math.floor(sheetH / 4);
 
       if (!isMounted && !isSeated) {
-        // Clean fixed elliptical ground shadow flush under protagonist's feet (identical alignment for walk & tool action)
+        // Clean fixed elliptical ground shadow flush under protagonist's feet
         const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
         const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
         ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
@@ -10469,7 +10366,7 @@ export class Renderer {
       }
 
       // Map cardinal facing direction to exact 4x4 spritesheet row (0=south, 1=west, 2=east, 3=north)
-      const activeFacing = usingToolActionSheet ? player.actionFacing : player.facing;
+      const activeFacing = isPerformingAction ? player.actionFacing : player.facing;
       const row = isSeated
         ? 0
         : activeFacing === 'west'
@@ -10479,13 +10376,13 @@ export class Renderer {
         : activeFacing === 'north'
         ? 3
         : 0; // 'south'
-      // During tool action, map strike progress (0 -> 1) across the 4 frames: 0=preparo, 1=erguer, 2=impacto, 3=retorno
-      const col = usingToolActionSheet
-        ? Math.min(3, Math.floor(player.getActionProgress() * 4))
-        : isMounted || isSeated
+      const actionProg = isPerformingAction ? player.getActionProgress() : 0;
+      const col = isMounted || isSeated
         ? 0
         : player.isMoving
         ? player.animFrame % 4
+        : isPerformingAction && actionProg >= 0.22 && actionProg <= 0.62
+        ? 1
         : 0;
 
       // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
@@ -10581,29 +10478,72 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing & smooth stand-up settle from bench (locked to exact walk height during 4x4 action frames)
-        const idleBreath = !usingToolActionSheet && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
-        const stretchScaleX = 1 - idleBreath * 0.008;
-        const stretchScaleY = 1 + idleBreath * 0.015;
-        const stretchLiftY = !usingToolActionSheet && player.sitBlend > 0.02 ? Math.round(player.sitBlend * 2.5) : 0;
+        // Fluid idle breathing, smooth bench stand-up settle, and snappy squash/stretch + lean during tool/weapon use
+        const idleBreath = !isPerformingAction && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
+        let actionScaleX = 1;
+        let actionScaleY = 1;
+        let actionLeanRad = 0;
+        if (isPerformingAction) {
+          const dirSign = activeFacing === 'west' ? -1 : activeFacing === 'east' ? 1 : 0;
+          const isGentleTool = player.actionTool === 'watering_can';
+          const squashAmp = isGentleTool ? 0.025 : 0.048;
+          const stretchAmp = isGentleTool ? 0.022 : 0.052;
+          if (actionProg < 0.24) {
+            // Anticipation crouch/squash before strike
+            const t = Math.sin((actionProg / 0.24) * Math.PI * 0.5);
+            actionScaleX = 1 + squashAmp * t;
+            actionScaleY = 1 - squashAmp * t;
+            actionLeanRad = -0.05 * dirSign * t;
+          } else if (actionProg < 0.58) {
+            // Snappy strike extension & forward lean
+            const t = Math.sin(((actionProg - 0.24) / 0.34) * Math.PI);
+            actionScaleX = 1 - stretchAmp * 0.72 * t;
+            actionScaleY = 1 + stretchAmp * t;
+            actionLeanRad = (isGentleTool ? 0.045 : 0.075) * dirSign * t;
+          } else {
+            // Smooth settle back to upright stance
+            const t = Math.sin(((actionProg - 0.58) / 0.42) * Math.PI);
+            actionScaleX = 1 + 0.02 * t;
+            actionScaleY = 1 - 0.02 * t;
+          }
+        }
+        const stretchScaleX = (1 - idleBreath * 0.008) * actionScaleX;
+        const stretchScaleY = (1 + idleBreath * 0.015) * actionScaleY;
+        const stretchLiftY = !isPerformingAction && player.sitBlend > 0.02 ? Math.round(player.sitBlend * 2.5) : 0;
         const finalW = Math.round(drawW * stretchScaleX);
         const finalH = Math.round(drawH * stretchScaleY);
-        const drawX = Math.round(footX - finalW * 0.5);
-        const drawY = Math.round(footY - finalH + 3 + stretchLiftY);
 
         ctx.save();
         this.configureSpriteSmoothing(ctx, frameW, finalH);
-        ctx.drawImage(
-          customSheet,
-          col * frameW,
-          row * frameH,
-          frameW,
-          frameH,
-          drawX,
-          drawY,
-          finalW,
-          finalH
-        );
+        if (Math.abs(actionLeanRad) > 0.001) {
+          ctx.translate(footX, footY + 3 + stretchLiftY);
+          ctx.rotate(actionLeanRad);
+          ctx.drawImage(
+            customSheet,
+            col * frameW,
+            row * frameH,
+            frameW,
+            frameH,
+            Math.round(-finalW * 0.5),
+            Math.round(-finalH),
+            finalW,
+            finalH
+          );
+        } else {
+          const drawX = Math.round(footX - finalW * 0.5);
+          const drawY = Math.round(footY - finalH + 3 + stretchLiftY);
+          ctx.drawImage(
+            customSheet,
+            col * frameW,
+            row * frameH,
+            frameW,
+            frameH,
+            drawX,
+            drawY,
+            finalW,
+            finalH
+          );
+        }
         ctx.restore();
       }
     } else {
@@ -10968,7 +10908,7 @@ export class Renderer {
     }
 
     // Draw ONLY the currently selected active hotbar weapon/tool in hand (never a lingering sword from eq.weapon!)
-    if (player.facing !== 'north' && !(player.actionTool && player.actionTimer > 0)) {
+    if (player.facing !== 'north' && !isPerformingAction) {
       this.drawHeldHotbarItemIdle(ctx, player, footX, footY, time);
     }
 
@@ -10995,8 +10935,8 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Draw loose held PNG tool in front ONLY when not already rendered inside the 4x4 tool-action spritesheet
-    if (!usingToolActionSheet && !facingNorthAction && player.actionTool && player.actionTimer > 0) {
+    // Always draw animated tool/weapon sprite in hand in front when not facing north
+    if (isPerformingAction && !facingNorthAction) {
       this.drawPlayerActionTool(ctx, player, footX, footY, time);
     }
 
@@ -11025,6 +10965,7 @@ export class Renderer {
       item === 'axe' ||
       item === 'iron_pickaxe' ||
       item === 'watering_can' ||
+      item === 'scythe' ||
       item === 'fishing_rod_basic' ||
       item === 'fishing_rod_fiber'
     );
@@ -11180,6 +11121,15 @@ export class Renderer {
         : lv === 5 ? 'sepia(0.85) hue-rotate(12deg) saturate(2.2) brightness(1.12)'
         : lv >= 6 ? 'hue-rotate(100deg) saturate(2.0) brightness(1.08)'
         : 'none';
+    } else if (item === 'scythe') {
+      const lv = lvMap?.scythe ?? 1;
+      key = 'uiFoice';
+      filter =
+        lv === 2 ? 'saturate(0.35) brightness(0.94)'
+        : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+        : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+        : lv >= 6 ? 'hue-rotate(115deg) saturate(2.0) brightness(1.12)'
+        : 'none';
     } else if (item === 'fishing_rod_basic' || item === 'fishing_rod_fiber') {
       key = 'uiFishingRod';
     }
@@ -11189,7 +11139,8 @@ export class Renderer {
     if (!img || img.naturalWidth <= 0) return;
 
     const dir = player.facing;
-    const isSwingTool = item === 'hoe' || item === 'axe' || item === 'iron_pickaxe';
+    const isSwingTool =
+      item === 'hoe' || item === 'axe' || item === 'iron_pickaxe' || item === 'scythe';
     const isWaterCan = item === 'watering_can';
     const wSize = this.currentRenderIsIndoor ? (isSwingTool ? 23 : 21) : isSwingTool ? 19 : 17;
     const anchor = this.getPlayerHandAnchor(player, footX, footY, dir, 'primary');
@@ -11264,6 +11215,7 @@ export class Renderer {
     let resolvedKey: AssetKey = 'uiSword';
     let materialFilter = 'none';
     let isBowAction = false;
+    let isScytheAction = false;
     let activeWeaponId: string | null = null;
 
     if (tool === 'hoe') {
@@ -11305,46 +11257,60 @@ export class Renderer {
     } else if (tool === 'fishing_rod') {
       resolvedKey = 'uiFishingRod';
     } else if (tool === 'rusty_sword') {
-      // Strictly render ONLY the weapon currently selected in the active hotbar hand slot — NEVER draw a ghost sword!
+      // Strictly render ONLY the weapon or scythe currently selected in the active hotbar hand slot
       const eqItem = this.currentEquippedItemId;
-      if (
-        eqItem !== 'rusty_sword' &&
-        eqItem !== 'gear_forest_bow' &&
-        eqItem !== 'gear_shadow_blade' &&
-        eqItem !== 'gear_solar_sword' &&
-        eqItem !== 'gear_sword_mist' &&
-        eqItem !== 'gear_mist_staff' &&
-        eqItem !== 'gear_war_hammer' &&
-        eqItem !== 'gear_sword_iron'
-      ) {
-        return;
-      }
-      activeWeaponId = eqItem;
-      isBowAction = activeWeaponId === 'gear_forest_bow';
-      if (activeWeaponId === 'gear_forest_bow') {
-        resolvedKey = 'weaponArcoBosque';
-      } else if (activeWeaponId === 'gear_shadow_blade') {
-        resolvedKey = 'weaponAdagaSombras';
-      } else if (activeWeaponId === 'gear_solar_sword') {
-        resolvedKey = 'weaponEspadaSolarMitica';
-      } else if (activeWeaponId === 'gear_sword_mist') {
-        resolvedKey = 'gearSwordMist';
-      } else if (activeWeaponId === 'gear_mist_staff') {
-        resolvedKey = 'gearCajadoBruma';
-      } else if (activeWeaponId === 'gear_war_hammer') {
-        resolvedKey = 'gearMarteloGuerra';
-      } else if (activeWeaponId === 'gear_sword_iron') {
-        resolvedKey = 'uiSword';
+      if (eqItem === 'scythe') {
+        isScytheAction = true;
+        const lv = lvMap?.scythe ?? 1;
+        resolvedKey = 'uiFoice';
+        materialFilter =
+          lv === 2 ? 'saturate(0.35) brightness(0.94)'
+          : lv === 3 ? 'sepia(0.75) hue-rotate(-14deg) saturate(1.85)'
+          : lv === 5 ? 'sepia(0.9) hue-rotate(8deg) saturate(2.2) brightness(1.12)'
+          : lv >= 6 ? 'hue-rotate(115deg) saturate(2.0) brightness(1.12)'
+          : 'none';
       } else {
-        const swordLv = lvMap?.rusty_sword ?? 1;
-        resolvedKey = swordLv <= 1 ? 'weaponEspadaMadeira' : 'uiSword';
+        if (
+          eqItem !== 'rusty_sword' &&
+          eqItem !== 'gear_forest_bow' &&
+          eqItem !== 'gear_shadow_blade' &&
+          eqItem !== 'gear_solar_sword' &&
+          eqItem !== 'gear_sword_mist' &&
+          eqItem !== 'gear_mist_staff' &&
+          eqItem !== 'gear_war_hammer' &&
+          eqItem !== 'gear_sword_iron'
+        ) {
+          return;
+        }
+        activeWeaponId = eqItem;
+        isBowAction = activeWeaponId === 'gear_forest_bow';
+        if (activeWeaponId === 'gear_forest_bow') {
+          resolvedKey = 'weaponArcoBosque';
+        } else if (activeWeaponId === 'gear_shadow_blade') {
+          resolvedKey = 'weaponAdagaSombras';
+        } else if (activeWeaponId === 'gear_solar_sword') {
+          resolvedKey = 'weaponEspadaSolarMitica';
+        } else if (activeWeaponId === 'gear_sword_mist') {
+          resolvedKey = 'gearSwordMist';
+        } else if (activeWeaponId === 'gear_mist_staff') {
+          resolvedKey = 'gearCajadoBruma';
+        } else if (activeWeaponId === 'gear_war_hammer') {
+          resolvedKey = 'gearMarteloGuerra';
+        } else if (activeWeaponId === 'gear_sword_iron') {
+          resolvedKey = 'uiSword';
+        } else {
+          const swordLv = lvMap?.rusty_sword ?? 1;
+          resolvedKey = swordLv <= 1 ? 'weaponEspadaMadeira' : 'uiSword';
+        }
       }
     }
 
     const img =
       this.assets.getImage(resolvedKey) ??
       this.assets.getImage(
-        tool === 'hoe'
+        isScytheAction
+          ? 'uiFoice'
+          : tool === 'hoe'
           ? 'uiHoe'
           : tool === 'watering_can'
           ? 'uiWateringCan'
@@ -11363,14 +11329,17 @@ export class Renderer {
     const anchor = this.getPlayerHandAnchor(player, footX, footY, dir, 'primary');
     const isLeft = anchor.flipX === -1;
 
+    const weaponSkinId = this.currentCosmetics?.equipped.armamento_visual ?? null;
+    const weaponGlowHex = weaponSkinId ? getCosmeticById(weaponSkinId)?.weaponGlowHex : undefined;
+
     // 3-phase anticipation (0..0.24) -> impact (0.24..0.56) -> smooth return (0.56..1.0)
     const toolSize = this.currentRenderIsIndoor
       ? tool === 'rusty_sword' || tool === 'fishing_rod'
-        ? 26
+        ? 27
         : 24
       : tool === 'rusty_sword' || tool === 'fishing_rod'
       ? 23
-      : 20;
+      : 21;
 
     let angleDeg = 0;
     let handLiftY = 0;
@@ -11378,6 +11347,24 @@ export class Renderer {
 
     if (isBowAction) {
       angleDeg = -10 + 14 * Math.sin(p * Math.PI);
+    } else if (isScytheAction) {
+      // Wide sweeping scythe reaping arc
+      if (p < 0.22) {
+        const t = p / 0.22;
+        angleDeg = 8 - 84 * Math.sin(t * Math.PI * 0.5);
+        handLiftY = -2.2 * t;
+      } else if (p < 0.58) {
+        const t = (p - 0.22) / 0.36;
+        const eased = 1 - Math.pow(1 - t, 2.7);
+        angleDeg = -76 + 172 * eased;
+        handReach = Math.sin(t * Math.PI) * 3.4;
+        handLiftY = -2.2 * (1 - eased) + 1.4 * eased;
+      } else {
+        const t = (p - 0.58) / 0.42;
+        const eased = t * t * (3 - 2 * t);
+        angleDeg = 96 + (8 - 96) * eased;
+        handLiftY = 1.4 * (1 - eased);
+      }
     } else if (tool === 'rusty_sword') {
       if (p < 0.2) {
         const t = p / 0.2;
@@ -11386,7 +11373,7 @@ export class Renderer {
         const t = (p - 0.2) / 0.36;
         const eased = 1 - Math.pow(1 - t, 2.8);
         angleDeg = -68 + 148 * eased;
-        handReach = Math.sin(t * Math.PI) * 2.6;
+        handReach = Math.sin(t * Math.PI) * 2.8;
       } else {
         const t = (p - 0.56) / 0.44;
         const eased = t * t * (3 - 2 * t);
@@ -11397,22 +11384,22 @@ export class Renderer {
         // Phase 1: crisp overhead windup anticipation
         const t = p / 0.24;
         const eased = Math.sin(t * Math.PI * 0.5);
-        angleDeg = 6 - 68 * eased;
-        handLiftY = -2.6 * eased;
+        angleDeg = 6 - 72 * eased;
+        handLiftY = -2.8 * eased;
       } else if (p < 0.56) {
         // Phase 2: snappy downward strike aligning tool head onto target tile
         const t = (p - 0.24) / 0.32;
         const eased = 1 - Math.pow(1 - t, 3);
-        angleDeg = -62 + 132 * eased;
-        handLiftY = -2.6 * (1 - eased) + 1.8 * eased;
-        handReach = 2.8 * eased;
+        angleDeg = -66 + 138 * eased;
+        handLiftY = -2.8 * (1 - eased) + 1.8 * eased;
+        handReach = 3.0 * eased;
       } else {
         // Phase 3: smooth ease-in-out return to idle grip angle (+6°)
         const t = (p - 0.56) / 0.44;
         const eased = t * t * (3 - 2 * t);
-        angleDeg = 70 + (6 - 70) * eased;
+        angleDeg = 72 + (6 - 72) * eased;
         handLiftY = 1.8 * (1 - eased);
-        handReach = 2.8 * (1 - eased);
+        handReach = 3.0 * (1 - eased);
       }
     } else if (tool === 'watering_can') {
       const tiltCurve =
@@ -11421,17 +11408,25 @@ export class Renderer {
           : p < 0.72
           ? 1
           : 1 - (p - 0.72) / 0.28;
-      angleDeg = 34 * Math.sin(tiltCurve * Math.PI * 0.5);
-      handReach = 2.2 * tiltCurve;
+      angleDeg = 36 * Math.sin(tiltCurve * Math.PI * 0.5);
+      handLiftY = -1.2 * Math.sin(tiltCurve * Math.PI);
+      handReach = 2.6 * tiltCurve;
     } else if (tool === 'fishing_rod') {
       if (p < 0.28) {
-        angleDeg = -46 * Math.sin((p / 0.28) * Math.PI * 0.5);
+        const t = p / 0.28;
+        angleDeg = -48 * Math.sin(t * Math.PI * 0.5);
+        handLiftY = -2.0 * t;
       } else if (p < 0.64) {
         const t = (p - 0.28) / 0.36;
-        angleDeg = -46 + 98 * (1 - Math.pow(1 - t, 2.6));
+        const eased = 1 - Math.pow(1 - t, 2.6);
+        angleDeg = -48 + 102 * eased;
+        handReach = 2.4 * eased;
+        handLiftY = -2.0 * (1 - eased);
       } else {
         const t = (p - 0.64) / 0.36;
-        angleDeg = 52 + (6 - 52) * (t * t * (3 - 2 * t));
+        const eased = t * t * (3 - 2 * t);
+        angleDeg = 54 + (6 - 54) * eased;
+        handReach = 2.4 * (1 - eased);
       }
     }
 
@@ -11469,19 +11464,86 @@ export class Renderer {
       ctx.rotate(angle);
     }
 
-    // Subtle sword motion smear arc while slashing
+    // Luminous swing motion smear arc for swords, scythe, and heavy farm/mining tools (with cosmetic weaponGlowHex!)
     if (tool === 'rusty_sword' && !isBowAction && p > 0.16 && p < 0.78) {
-      const trailAlpha = Math.sin(((p - 0.16) / 0.62) * Math.PI) * 0.62;
-      ctx.strokeStyle =
-        activeWeaponId === 'gear_shadow_blade'
-          ? `rgba(192, 132, 252, ${trailAlpha.toFixed(2)})`
-          : activeWeaponId === 'gear_solar_sword'
-          ? `rgba(255, 226, 122, ${trailAlpha.toFixed(2)})`
-          : `rgba(255, 240, 184, ${trailAlpha.toFixed(2)})`;
-      ctx.lineWidth = activeWeaponId === 'gear_solar_sword' ? 4 : 3;
+      const trailAlpha = Math.sin(((p - 0.16) / 0.62) * Math.PI) * 0.68;
+      const useCosmeticGlow = Boolean(weaponGlowHex && !isScytheAction);
+      ctx.save();
+      if (useCosmeticGlow && weaponGlowHex) {
+        ctx.strokeStyle = weaponGlowHex;
+        ctx.globalAlpha = trailAlpha;
+      } else if (isScytheAction) {
+        ctx.strokeStyle = `rgba(146, 240, 198, ${trailAlpha.toFixed(2)})`;
+      } else if (activeWeaponId === 'gear_shadow_blade') {
+        ctx.strokeStyle = `rgba(192, 132, 252, ${trailAlpha.toFixed(2)})`;
+      } else if (activeWeaponId === 'gear_solar_sword') {
+        ctx.strokeStyle = `rgba(255, 226, 122, ${trailAlpha.toFixed(2)})`;
+      } else {
+        ctx.strokeStyle = `rgba(255, 240, 184, ${trailAlpha.toFixed(2)})`;
+      }
+      ctx.lineWidth = isScytheAction ? 3.5 : activeWeaponId === 'gear_solar_sword' ? 4.5 : 3.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(0, 0, toolSize * 0.84, -1.05, -0.15);
+      ctx.arc(0, 0, toolSize * (isScytheAction ? 0.94 : 0.86), -1.12, -0.1);
       ctx.stroke();
+
+      // Bright crisp inner glint arc when cosmetic weaponGlowHex is active
+      if (useCosmeticGlow && weaponGlowHex) {
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.globalAlpha = trailAlpha * 0.72;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, toolSize * 0.92, -0.95, -0.18);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (
+      (tool === 'axe' || tool === 'hoe' || tool === 'iron_pickaxe') &&
+      p > 0.24 &&
+      p < 0.68
+    ) {
+      const swingAlpha = Math.sin(((p - 0.24) / 0.44) * Math.PI) * 0.46;
+      ctx.save();
+      ctx.strokeStyle = weaponGlowHex
+        ? weaponGlowHex
+        : tool === 'iron_pickaxe'
+        ? `rgba(255, 244, 180, ${swingAlpha.toFixed(2)})`
+        : `rgba(239, 228, 206, ${swingAlpha.toFixed(2)})`;
+      if (weaponGlowHex) ctx.globalAlpha = swingAlpha;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, toolSize * 0.82, -1.0, -0.18);
+      ctx.stroke();
+      ctx.restore();
+    } else if (tool === 'fishing_rod' && p > 0.28 && p < 0.82) {
+      // Crisp cast arc shimmer trailing from the fishing rod tip
+      const castAlpha = Math.sin(((p - 0.28) / 0.54) * Math.PI) * 0.62;
+      ctx.save();
+      ctx.strokeStyle = `rgba(180, 232, 255, ${castAlpha.toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(toolSize * 0.66), Math.round(-toolSize * 0.68));
+      ctx.quadraticCurveTo(
+        Math.round(toolSize * 1.1),
+        Math.round(-toolSize * 0.35),
+        Math.round(toolSize * 0.95),
+        Math.round(toolSize * 0.22)
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Soft cosmetic weaponGlowHex blade aura when swinging a weapon with an active visual glow
+    if (weaponGlowHex && tool === 'rusty_sword' && !isScytheAction && p > 0.1 && p < 0.88) {
+      const glowAlpha = Math.sin(((p - 0.1) / 0.78) * Math.PI) * 0.36;
+      ctx.save();
+      ctx.fillStyle = weaponGlowHex;
+      ctx.globalAlpha = glowAlpha;
+      ctx.beginPath();
+      ctx.arc(Math.round(toolSize * 0.34), Math.round(-toolSize * 0.48), toolSize * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Draw real tool PNG anchored cleanly at handle grip
@@ -11500,19 +11562,20 @@ export class Renderer {
 
     // Crisp impact glint/dust flash right at the tool tip during peak impact window
     if (
-      (tool === 'iron_pickaxe' || tool === 'axe' || tool === 'hoe') &&
+      (tool === 'iron_pickaxe' || tool === 'axe' || tool === 'hoe' || isScytheAction) &&
       p >= 0.44 &&
       p <= 0.66
     ) {
       const sparkAlpha = Math.sin(((p - 0.44) / 0.22) * Math.PI) * 0.9;
       const tipX = Math.round(toolSize * 0.62);
       const tipY = Math.round(-toolSize * 0.62);
-      ctx.fillStyle =
-        tool === 'iron_pickaxe'
-          ? `rgba(255, 244, 180, ${sparkAlpha.toFixed(2)})`
-          : tool === 'axe'
-          ? `rgba(239, 228, 206, ${sparkAlpha.toFixed(2)})`
-          : `rgba(217, 180, 91, ${sparkAlpha.toFixed(2)})`;
+      ctx.fillStyle = isScytheAction
+        ? `rgba(146, 240, 198, ${sparkAlpha.toFixed(2)})`
+        : tool === 'iron_pickaxe'
+        ? `rgba(255, 244, 180, ${sparkAlpha.toFixed(2)})`
+        : tool === 'axe'
+        ? `rgba(239, 228, 206, ${sparkAlpha.toFixed(2)})`
+        : `rgba(217, 180, 91, ${sparkAlpha.toFixed(2)})`;
       ctx.fillRect(tipX - 3, tipY, 7, 1.5);
       ctx.fillRect(tipX, tipY - 3, 1.5, 7);
     }

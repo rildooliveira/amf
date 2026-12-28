@@ -1046,6 +1046,7 @@ export interface ModularPreviewParams {
   hairStyle: ModularHairStyleId | HairStyleId;
   hairColor: HairColorId;
   outfitId?: string | null;
+  starterOutfitColor?: StartingOutfitColorId;
   accessoryId?: string | null;
   direction?: SpriteDirection;
   /** AssetManager-compatible provider for resolving registered AssetKeys */
@@ -1054,6 +1055,8 @@ export interface ModularPreviewParams {
   getAsset?: (key: AssetKey) => DrawableAsset | null;
   /** Optional explicit fallback complete 4x4 spritesheet image */
   fallbackCompleteSheet?: HTMLImageElement | null;
+  /** Opt-in flag to compose modular PNG layers once aligned skeleton sheets are ready (defaults to false) */
+  useModularLayers?: boolean;
 }
 
 /**
@@ -1314,6 +1317,168 @@ function isDrawableReady(asset: DrawableAsset | null): asset is DrawableAsset {
   return asset.width > 0 && asset.height > 0;
 }
 
+const STARTER_OUTFIT_COLORS = new Set<string>([
+  'classic',
+  'forest',
+  'plum',
+  'slate',
+  'terracotta',
+]);
+
+function resolvePreviewAccessoryKind(accessoryId: string | null | undefined): string | null {
+  if (!accessoryId) return null;
+  if (accessoryId === 'chapeu_palha' || accessoryId === 'acc_chapeu_palha') return 'straw_hat';
+  if (accessoryId === 'chapeu_bruxo' || accessoryId === 'acc_chapeu_bruxo') return 'witch_hat';
+  if (accessoryId === 'coroa_solar' || accessoryId === 'acc_coroa_solar') return 'solar_crown';
+  if (
+    accessoryId === 'amuleto_sombras' ||
+    accessoryId === 'acc_amuleto_sombras' ||
+    accessoryId === 'aura_esmeralda' ||
+    accessoryId === 'acc_aura_esmeralda'
+  ) {
+    return 'emerald_aura';
+  }
+  if (accessoryId === 'botas_aladas' || accessoryId === 'acc_botas_aladas') return 'winged_boots';
+  if (accessoryId === 'capa_bruma' || accessoryId === 'acc_capa_bruma') return 'mist_cloak';
+  return null;
+}
+
+function drawCompletePreviewAccessoryBack(
+  ctx: CanvasRenderingContext2D,
+  accKind: string | null,
+  scaleX: number
+): void {
+  if (accKind !== 'mist_cloak') return;
+  const cx = PLAYER_PIVOT.x;
+  const halfTop = Math.round(18 * scaleX);
+  const halfBot = Math.round(25 * scaleX);
+  ctx.save();
+  ctx.fillStyle = 'rgba(42, 74, 96, 0.78)';
+  ctx.beginPath();
+  ctx.moveTo(cx - halfTop, 56);
+  ctx.lineTo(cx + halfTop, 56);
+  ctx.lineTo(cx + halfBot, 108);
+  ctx.lineTo(cx - halfBot, 108);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#D9B45B';
+  ctx.fillRect(cx - 6, 55, 12, 4);
+  ctx.restore();
+}
+
+function drawCompletePreviewAccessoryFront(
+  ctx: CanvasRenderingContext2D,
+  accKind: string | null,
+  params: ModularPreviewParams,
+  direction: SpriteDirection,
+  scaleX: number
+): void {
+  if (!accKind) return;
+  const cx = PLAYER_PIVOT.x;
+  const flipX = direction === 'left' ? -1 : 1;
+
+  if (accKind === 'straw_hat') {
+    const hatImg = resolveModularAsset('accChapeuPalha', params);
+    if (isDrawableReady(hatImg)) {
+      const size = Math.round(52 * Math.max(0.96, Math.min(1.08, scaleX)));
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(cx, 22);
+      if (flipX === -1) ctx.scale(-1, 1);
+      ctx.drawImage(hatImg, Math.round(-size / 2), Math.round(-size / 2), size, size);
+      ctx.restore();
+      return;
+    }
+    ctx.save();
+    ctx.fillStyle = '#D9B15E';
+    ctx.beginPath();
+    ctx.ellipse(cx, 28, 25, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#C69742';
+    ctx.fillRect(cx - 14, 15, 28, 13);
+    ctx.fillStyle = '#A63A32';
+    ctx.fillRect(cx - 14, 23, 28, 4);
+    ctx.restore();
+    return;
+  }
+
+  if (accKind === 'witch_hat') {
+    const hatImg = resolveModularAsset('accChapeuBruxo', params);
+    if (isDrawableReady(hatImg)) {
+      const size = Math.round(56 * Math.max(0.96, Math.min(1.08, scaleX)));
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(cx, 18);
+      if (flipX === -1) ctx.scale(-1, 1);
+      ctx.drawImage(hatImg, Math.round(-size / 2), Math.round(-size / 2), size, size);
+      ctx.restore();
+      return;
+    }
+    ctx.save();
+    ctx.fillStyle = '#2A2344';
+    ctx.beginPath();
+    ctx.ellipse(cx, 27, 25, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 14, 25);
+    ctx.lineTo(cx + 14, 25);
+    ctx.lineTo(cx + 2, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#3FE0A0';
+    ctx.fillRect(cx - 12, 21, 24, 4);
+    ctx.restore();
+    return;
+  }
+
+  if (accKind === 'solar_crown') {
+    ctx.save();
+    ctx.fillStyle = '#F2C94C';
+    ctx.fillRect(cx - 14, 18, 28, 6);
+    ctx.fillRect(cx - 14, 11, 4, 8);
+    ctx.fillRect(cx - 2, 8, 4, 11);
+    ctx.fillRect(cx + 10, 11, 4, 8);
+    ctx.fillStyle = '#3FE0A0';
+    ctx.fillRect(cx - 2, 19, 4, 4);
+    ctx.restore();
+    return;
+  }
+
+  if (accKind === 'emerald_aura') {
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, 72, 6, cx, 72, 46);
+    grad.addColorStop(0, 'rgba(63, 224, 160, 0.28)');
+    grad.addColorStop(0.65, 'rgba(63, 224, 160, 0.12)');
+    grad.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(14, 24, 100, 96);
+    if (direction !== 'up') {
+      ctx.fillStyle = '#3FE0A0';
+      ctx.beginPath();
+      ctx.arc(cx, 70, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#E8FFF5';
+      ctx.fillRect(cx - 1, 68, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(180, 255, 225, 0.9)';
+    ctx.fillRect(cx + 24, 56, 4, 4);
+    ctx.fillRect(cx - 28, 76, 3, 3);
+    ctx.restore();
+    return;
+  }
+
+  if (accKind === 'winged_boots') {
+    const spread = Math.round(14 * scaleX);
+    ctx.save();
+    ctx.fillStyle = '#FFF0B8';
+    ctx.fillRect(cx - spread - 10, 106, 9, 5);
+    ctx.fillRect(cx - spread - 7, 102, 6, 4);
+    ctx.fillRect(cx + spread + 1, 106, 9, 5);
+    ctx.fillRect(cx + spread + 1, 102, 6, 4);
+    ctx.restore();
+  }
+}
+
 function buildFallbackCompletePreview(
   params: ModularPreviewParams,
   direction: SpriteDirection
@@ -1339,12 +1504,19 @@ function buildFallbackCompletePreview(
     return null;
   }
 
+  const starterOutfitColor: StartingOutfitColorId =
+    params.starterOutfitColor ??
+    (params.outfitId && STARTER_OUTFIT_COLORS.has(params.outfitId)
+      ? (params.outfitId as StartingOutfitColorId)
+      : 'classic');
+
   const appearance: PlayerAppearance = {
     gender: params.gender,
     bodyType: normalizeBodyType(params.bodyType),
     skinTone: params.skinTone,
     hairStyle: normalizedHair,
     hairColor: params.hairColor,
+    starterOutfitColor,
     outfitId: params.outfitId ?? 'farm_default',
   };
 
@@ -1362,13 +1534,19 @@ function buildFallbackCompletePreview(
   if (!ctx) return null;
 
   ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+
   const cellW = Math.floor(sheet.width / 4) || PLAYER_FRAME_SIZE;
   const cellH = Math.floor(sheet.height / 4) || PLAYER_FRAME_SIZE;
   const row = PLAYER_DIRECTION_ROW[direction] ?? 0;
   const scaleX = getBodyScaleX(params.bodyType);
   const drawW = Math.round(PLAYER_FRAME_SIZE * scaleX);
   const drawX = Math.round(PLAYER_PIVOT.x - drawW / 2);
+  const accKind = resolvePreviewAccessoryKind(params.accessoryId);
 
+  drawCompletePreviewAccessoryBack(ctx, accKind, scaleX);
+
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(
     sheet,
     0,
@@ -1380,18 +1558,18 @@ function buildFallbackCompletePreview(
     drawW,
     PLAYER_FRAME_SIZE
   );
+
+  drawCompletePreviewAccessoryFront(ctx, accKind, params, direction, scaleX);
   return canvas;
 }
 
 /**
- * Composes a crisp 128x128 offscreen paperdoll preview canvas strictly following
- * `PLAYER_LAYER_ORDER` and `getPlayerAnchor(...)`, cached by
+ * Composes a crisp 128x128 offscreen protagonist preview canvas cached by
  * `(gender, bodyType, skinTone, hairStyle, hairColor, outfitId, accessoryId, direction)`.
  *
- * - Applies `skinTone` tint on the base body (and exposed outfit neck/hands).
- * - Applies `hairColor` tint on neutral-toned modular hair layers.
- * - Falls back safely to the 30 complete 4x4 spritesheets when modular layers are
- *   not yet loaded, without impacting gameplay rendering in `src/game/renderer.ts`.
+ * By default (`useModularLayers !== true`), uses `buildFallbackCompletePreview(...)` backed by
+ * the 30 clean 4x4 complete spritesheets (`public/assets/sprites/player/complete/`), ensuring
+ * 100% visual parity with in-game rendering, crisp pixel edges, and zero misaligned layer overlaps.
  */
 export function composeModularPreviewCanvas(
   params: ModularPreviewParams
@@ -1399,7 +1577,49 @@ export function composeModularPreviewCanvas(
   const bodyType = normalizeBodyType(params.bodyType);
   const direction: SpriteDirection = params.direction ?? 'down';
   const outfitId = params.outfitId ?? 'traje_classico_vale';
+  const starterOutfitColor = params.starterOutfitColor ?? '';
   const accessoryId = params.accessoryId ?? '';
+
+  // Default path: render strictly from the 30 clean complete spritesheets (zero misaligned modOutfit/modHair overlays)
+  if (!params.useModularLayers) {
+    const accKind = resolvePreviewAccessoryKind(accessoryId);
+    const accImgReady =
+      accKind === 'straw_hat'
+        ? isDrawableReady(resolveModularAsset('accChapeuPalha', params))
+          ? '1'
+          : '0'
+        : accKind === 'witch_hat'
+        ? isDrawableReady(resolveModularAsset('accChapeuBruxo', params))
+          ? '1'
+          : '0'
+        : '0';
+    const completeCacheKey = [
+      'complete',
+      params.gender,
+      bodyType,
+      params.skinTone,
+      normalizeHairStyle(params.hairStyle),
+      params.hairColor,
+      outfitId,
+      starterOutfitColor,
+      accessoryId,
+      direction,
+      accImgReady,
+    ].join('|');
+
+    const cachedComplete = MODULAR_PREVIEW_CACHE.get(completeCacheKey);
+    if (cachedComplete) return cachedComplete;
+
+    const completeCanvas = buildFallbackCompletePreview(params, direction);
+    if (completeCanvas) {
+      if (MODULAR_PREVIEW_CACHE.size > 128) {
+        const oldestKey = MODULAR_PREVIEW_CACHE.keys().next().value;
+        if (oldestKey) MODULAR_PREVIEW_CACHE.delete(oldestKey);
+      }
+      MODULAR_PREVIEW_CACHE.set(completeCacheKey, completeCanvas);
+    }
+    return completeCanvas;
+  }
 
   const bodyRef = getModularBodyAsset(params.gender, bodyType);
   const dedicatedOutfitRef = getModularOutfitAsset(outfitId);
@@ -1430,6 +1650,7 @@ export function composeModularPreviewCanvas(
       params.hairStyle,
       params.hairColor,
       outfitId,
+      accessoryId,
       direction,
     ].join('|');
     const cachedFallback = MODULAR_PREVIEW_CACHE.get(fallbackKey);

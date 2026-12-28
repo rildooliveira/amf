@@ -8,15 +8,11 @@ import {
   type HairColorId,
   type HairStyleId,
   type SkinToneId,
+  type StartingOutfitColorId,
 } from '../characterCreator';
 import type { Direction as SpriteDirection } from '../data/playerAnchors';
 import {
-  MODULAR_LAYER_ASSETS,
   PLAYER_FRAME_SIZE,
-  getModularAccessoryAsset,
-  getModularBodyAsset,
-  getModularHairAsset,
-  getModularOutfitAsset,
   type ModularHairStyleId,
 } from '../data/playerLayers';
 import { composeModularPreviewCanvas, getCompletePlayerSheetKey } from '../playerCustomizer';
@@ -28,6 +24,7 @@ export interface ModularPlayerPreviewProps {
   hairStyle: ModularHairStyleId | HairStyleId;
   hairColor: HairColorId;
   outfitId?: string | null;
+  starterOutfitColor?: StartingOutfitColorId;
   accessoryId?: string | null;
   direction?: SpriteDirection;
   sizeClass?: string;
@@ -40,7 +37,7 @@ const IMAGE_CACHE = new Map<AssetKey, HTMLImageElement>();
 const FAILED_KEYS = new Set<AssetKey>();
 const PENDING_LISTENERS = new Map<AssetKey, Set<() => void>>();
 
-function getCachedModularImage(key: AssetKey): HTMLImageElement | null {
+function getCachedPreviewImage(key: AssetKey): HTMLImageElement | null {
   const existing = IMAGE_CACHE.get(key);
   if (existing && existing.complete && existing.naturalWidth > 0) {
     return existing;
@@ -48,8 +45,8 @@ function getCachedModularImage(key: AssetKey): HTMLImageElement | null {
   return null;
 }
 
-function requestModularImage(key: AssetKey, onReady: () => void): () => void {
-  const ready = getCachedModularImage(key);
+function requestPreviewImage(key: AssetKey, onReady: () => void): () => void {
+  const ready = getCachedPreviewImage(key);
   if (ready) {
     return () => {};
   }
@@ -89,6 +86,17 @@ function requestModularImage(key: AssetKey, onReady: () => void): () => void {
   };
 }
 
+function getPreviewAccessoryAssetKey(accessoryId: string | null | undefined): AssetKey | null {
+  if (!accessoryId) return null;
+  if (accessoryId === 'chapeu_palha' || accessoryId === 'acc_chapeu_palha') {
+    return 'accChapeuPalha';
+  }
+  if (accessoryId === 'chapeu_bruxo' || accessoryId === 'acc_chapeu_bruxo') {
+    return 'accChapeuBruxo';
+  }
+  return null;
+}
+
 const THEME_BG_CLASS: Readonly<Record<NonNullable<ModularPlayerPreviewProps['theme']>, string>> = {
   default:
     'bg-[radial-gradient(circle_at_50%_42%,#243446_0%,#151E28_70%,#10151C_100%)] border-[#D9B45B]/55',
@@ -101,8 +109,9 @@ const THEME_BG_CLASS: Readonly<Record<NonNullable<ModularPlayerPreviewProps['the
 };
 
 /**
- * Reusable pixel-crisp 128x128 modular paperdoll preview powered by
- * `composeModularPreviewCanvas(...)` with graceful loading & complete-sheet fallback.
+ * Reusable pixel-crisp 128x128 protagonist preview powered by `composeModularPreviewCanvas(...)`
+ * using the 30 clean complete 4x4 spritesheets (`public/assets/sprites/player/complete/`),
+ * guaranteeing 100% visual parity with the in-game protagonist and zero blurring.
  */
 export function ModularPlayerPreview({
   gender,
@@ -111,6 +120,7 @@ export function ModularPlayerPreview({
   hairStyle,
   hairColor,
   outfitId = 'traje_classico_vale',
+  starterOutfitColor,
   accessoryId = null,
   direction = 'down',
   sizeClass = 'w-32 h-32 sm:w-36 sm:h-36',
@@ -123,44 +133,39 @@ export function ModularPlayerPreview({
   const [hasComposed, setHasComposed] = useState(false);
 
   const normalizedBody = normalizeBodyType(bodyType);
-  const bodyRef = getModularBodyAsset(gender, normalizedBody);
-  const outfitRef =
-    getModularOutfitAsset(outfitId) ?? MODULAR_LAYER_ASSETS.outfits.traje_classico_vale;
-  const hairRef = getModularHairAsset(hairStyle);
-  const accRef = getModularAccessoryAsset(accessoryId);
-  const fallbackKey = getCompletePlayerSheetKey({
+  const completeKey = getCompletePlayerSheetKey({
     gender,
     hairStyle: normalizeHairStyle(hairStyle),
     hairColor,
   });
+  const accAssetKey = getPreviewAccessoryAssetKey(accessoryId);
 
-  // Load all required modular layer assets + fallback complete spritesheet on demand
+  // Load the exact complete 4x4 protagonist spritesheet (and optional in-game hat sprite) on demand
   useEffect(() => {
     let active = true;
     const notify = () => {
       if (active) setLoadTick((n) => n + 1);
     };
 
-    const keys: AssetKey[] = [bodyRef.assetKey, hairRef.assetKey, fallbackKey];
-    if (outfitRef) keys.push(outfitRef.assetKey);
-    if (accRef) keys.push(accRef.assetKey);
+    const keys: AssetKey[] = [completeKey];
+    if (accAssetKey) keys.push(accAssetKey);
 
-    const cleanups = keys.map((k) => requestModularImage(k, notify));
+    const cleanups = keys.map((k) => requestPreviewImage(k, notify));
     return () => {
       active = false;
       cleanups.forEach((fn) => fn());
     };
-  }, [bodyRef.assetKey, outfitRef, hairRef.assetKey, accRef, fallbackKey]);
+  }, [completeKey, accAssetKey]);
 
-  // Compose & blit onto the visible canvas whenever appearance or loaded assets update
+  // Compose & blit pixel-crisp onto the visible 128x128 canvas whenever appearance or loaded assets update
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const getAsset = (key: AssetKey): DrawableAsset | null => getCachedModularImage(key);
-    const fallbackImg = getCachedModularImage(fallbackKey);
+    const getAsset = (key: AssetKey): DrawableAsset | null => getCachedPreviewImage(key);
+    const completeImg = getCachedPreviewImage(completeKey);
 
     const composed = composeModularPreviewCanvas({
       gender,
@@ -169,10 +174,11 @@ export function ModularPlayerPreview({
       hairStyle,
       hairColor,
       outfitId,
+      starterOutfitColor,
       accessoryId,
       direction,
       getAsset,
-      fallbackCompleteSheet: fallbackImg,
+      fallbackCompleteSheet: completeImg,
     });
 
     ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
@@ -191,9 +197,11 @@ export function ModularPlayerPreview({
     hairStyle,
     hairColor,
     outfitId,
+    starterOutfitColor,
     accessoryId,
     direction,
-    fallbackKey,
+    completeKey,
+    accAssetKey,
     loadTick,
   ]);
 
