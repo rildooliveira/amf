@@ -22,14 +22,13 @@ import {
   isInteriorMap,
 } from '../interiors';
 import {
-  RAGNAROK_PROTOTYPE_BODY_KEY,
-  RAGNAROK_PROTOTYPE_HEAD_KEY,
   composeRagnarokSheet,
   getBaseCompletePlayerSheetKey,
   getBodyScaleX,
   getBodyScaleY,
   getCustomizedPlayerSheet,
   getRagnarokAnchors,
+  getRagnarokAssetKeys,
   getTintedCitizenSheet,
   loadRagnarokAnchors,
   shouldUseRagnarokPrototype,
@@ -10272,7 +10271,7 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Ragnarok prototype (male + short + traje_classico_vale / classic) with automatic Path A fallback
+    // Ragnarok mode (male, female, other in classic outfit) with automatic Path A fallback
     const equippedCosmeticOutfitId = this.currentCosmetics?.equipped.traje ?? null;
     const effectiveRagnarokOutfitId =
       equippedCosmeticOutfitId && equippedCosmeticOutfitId !== 'traje_classico_vale'
@@ -10287,11 +10286,13 @@ export class Renderer {
       starterOutfitColor: player.appearance.starterOutfitColor,
       equippedArmorId: this.currentEquippedArmorId,
     });
+    const ragnarokAnchors = getRagnarokAnchors();
     let ragnarokSheet: HTMLCanvasElement | null = null;
     if (useRagnarokPrototype) {
       loadRagnarokAnchors();
-      const ragnarokBodyImg = this.assets.getImage(RAGNAROK_PROTOTYPE_BODY_KEY);
-      const ragnarokHeadImg = this.assets.getImage(RAGNAROK_PROTOTYPE_HEAD_KEY);
+      const { bodyKey, headKey } = getRagnarokAssetKeys(player.appearance.gender);
+      const ragnarokBodyImg = this.assets.getImage(bodyKey);
+      const ragnarokHeadImg = this.assets.getImage(headKey);
       if (
         ragnarokBodyImg &&
         ragnarokBodyImg.naturalWidth > 0 &&
@@ -10301,8 +10302,9 @@ export class Renderer {
         ragnarokSheet = composeRagnarokSheet(
           ragnarokBodyImg,
           ragnarokHeadImg,
-          getRagnarokAnchors(),
-          player.appearance.skinTone
+          ragnarokAnchors,
+          player.appearance.skinTone,
+          player.appearance.gender
         );
       }
     }
@@ -10422,37 +10424,13 @@ export class Renderer {
       const activeFacing = isPerformingAction ? player.actionFacing : player.facing;
 
       if (!isMounted && !isSeated) {
-        // Ground shadow subtly pulses & alternates foot-step contact shadows while walking
-        const baseShadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
-        const baseShadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
-        const shadowRx = baseShadowRx * (1 - strideLift * 0.09);
-        const shadowRy = baseShadowRy * (1 - strideLift * 0.08);
-        const shadowShiftX = isWalking ? Math.round(strideWave * 1.4) : 0;
+        // Stable ground shadow anchored cleanly beneath feet (zero ellipse compression or X wobble)
+        const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
+        const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
         ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
         ctx.beginPath();
-        ctx.ellipse(footX + shadowShiftX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+        ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
         ctx.fill();
-
-        if (isWalking) {
-          // Subtle alternating left/right planted-foot contact shadow cues for clear footstep readability
-          const stepAlpha = 0.22 + strideLift * 0.22;
-          ctx.fillStyle = `rgba(14, 22, 32, ${stepAlpha.toFixed(2)})`;
-          if (activeFacing === 'west' || activeFacing === 'east') {
-            const leadX = Math.round(footX + strideWave * 4.5);
-            const trailX = Math.round(footX - strideWave * 4.0);
-            ctx.beginPath();
-            ctx.ellipse(leadX, footY + 0.5, 4.4, 1.9, 0, 0, Math.PI * 2);
-            ctx.ellipse(trailX, footY + 0.2, 3.2, 1.5, 0, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            const leftFootY = footY + (strideWave > 0 ? 1.1 : -0.9);
-            const rightFootY = footY + (strideWave > 0 ? -0.9 : 1.1);
-            ctx.beginPath();
-            ctx.ellipse(footX - 4.2, leftFootY, 3.6, 1.8, 0, 0, Math.PI * 2);
-            ctx.ellipse(footX + 4.2, rightFootY, 3.6, 1.8, 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
       }
 
       // Map cardinal facing direction to exact 4x4 spritesheet row (0=south, 1=west, 2=east, 3=north)
@@ -10475,9 +10453,12 @@ export class Renderer {
         : 0;
       const col = frameIndex;
 
-      // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
-      const drawW = Math.round(baseSize * bodyScaleX * (isMounted ? 0.88 : 1));
-      const drawH = Math.round(baseSize * bodyScaleY * (isMounted ? 0.86 : 1));
+      // Apply BOTH real bodyScaleX and bodyScaleY (plus Ragnarok recommendedRenderScale 1.12), anchored at feet center
+      const ragnarokRenderScale = ragnarokSheet
+        ? (ragnarokAnchors.recommendedRenderScale ?? 1.12)
+        : 1;
+      const drawW = Math.round(baseSize * bodyScaleX * ragnarokRenderScale * (isMounted ? 0.88 : 1));
+      const drawH = Math.round(baseSize * bodyScaleY * ragnarokRenderScale * (isMounted ? 0.86 : 1));
 
       if (isMounted) {
         // Seat the protagonist snugly INSIDE the horse saddle:
@@ -10568,14 +10549,15 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing, crisp rhythmic walk bob + stride sway, bench stand-up settle, and action squash/stretch
+        // Fluid idle breathing; keep Ragnarok walk completely grounded (zero synthetic bounce/squash/sway)
         const idleBreath = !isPerformingAction && !isWalking ? Math.sin(player.idleBreathPhase) : 0;
+        const applySyntheticWalkMotion = isWalking && !ragnarokSheet;
         const walkBobAmp = (this.currentRenderIsIndoor ? 2.6 : 2.1) * (player.isSprinting ? 1.2 : 1.0);
-        const bodyWalkBobY = isWalking ? -Math.round(strideLift * walkBobAmp) : 0;
-        const walkScaleX = isWalking ? 1 - strideLift * 0.018 : 1;
-        const walkScaleY = isWalking ? 1 + strideLift * 0.022 : 1;
+        const bodyWalkBobY = applySyntheticWalkMotion ? -Math.round(strideLift * walkBobAmp) : 0;
+        const walkScaleX = applySyntheticWalkMotion ? 1 - strideLift * 0.018 : 1;
+        const walkScaleY = applySyntheticWalkMotion ? 1 + strideLift * 0.022 : 1;
         const walkSwayRad =
-          isWalking && !isPerformingAction
+          applySyntheticWalkMotion && !isPerformingAction
             ? strideWave * (player.isSprinting ? 0.036 : 0.026)
             : 0;
 

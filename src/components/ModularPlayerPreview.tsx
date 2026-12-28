@@ -13,11 +13,10 @@ import {
 import type { Direction as SpriteDirection } from '../data/playerAnchors';
 import { PLAYER_FRAME_SIZE, type ModularHairStyleId } from '../data/playerLayers';
 import {
-  RAGNAROK_PROTOTYPE_BODY_KEY,
-  RAGNAROK_PROTOTYPE_HEAD_KEY,
   composeModularPreviewCanvas,
   getBaseCompletePlayerSheetKey,
   getCompletePlayerSheetKey,
+  getRagnarokAssetKeys,
   loadRagnarokAnchors,
   shouldUseRagnarokPrototype,
 } from '../playerCustomizer';
@@ -135,6 +134,7 @@ export function ModularPlayerPreview({
     outfitId,
     starterOutfitColor,
   });
+  const ragnarokKeys = getRagnarokAssetKeys(gender);
   const completeKey = getCompletePlayerSheetKey(
     {
       gender,
@@ -156,7 +156,7 @@ export function ModularPlayerPreview({
       ? 'accChapeuBruxo'
       : null;
 
-  // Load Ragnarok prototype sheets (when matched) plus complete 4x4 spritesheet fallback
+  // Load gender-specific Ragnarok sheets (when matched) plus complete 4x4 spritesheet fallback
   useEffect(() => {
     let active = true;
     const notify = () => {
@@ -168,7 +168,7 @@ export function ModularPlayerPreview({
       keys.push(baseCompleteKey);
     }
     if (useRagnarok) {
-      keys.push(RAGNAROK_PROTOTYPE_BODY_KEY, RAGNAROK_PROTOTYPE_HEAD_KEY);
+      keys.push(ragnarokKeys.bodyKey, ragnarokKeys.headKey);
     }
     if (hatAssetKey) {
       keys.push(hatAssetKey);
@@ -182,7 +182,14 @@ export function ModularPlayerPreview({
       active = false;
       cleanups.forEach((fn) => fn());
     };
-  }, [completeKey, baseCompleteKey, hatAssetKey, useRagnarok]);
+  }, [
+    completeKey,
+    baseCompleteKey,
+    hatAssetKey,
+    useRagnarok,
+    ragnarokKeys.bodyKey,
+    ragnarokKeys.headKey,
+  ]);
 
   // Compose & blit pixel-crisp onto the visible 128x128 canvas whenever appearance or loaded assets update
   useEffect(() => {

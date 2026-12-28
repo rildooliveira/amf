@@ -486,9 +486,9 @@ export class Player {
       const walkRate = Math.max(4.5, (effectiveSpeed / PLAYER_CONFIG.WALK_SPEED) * 10.6);
       this.walkTimer += safeDt * walkRate;
 
-      // Speed-synced 4x4 spritesheet cadence (~7.5-8 FPS walking, ~10.5 FPS sprinting)
+      // Speed-synced 4x4 spritesheet cadence (~5.2 FPS walking, smooth sprinting without frantic feet)
       const speedRatio = Math.max(0.7, Math.min(1.42, effectiveSpeed / PLAYER_CONFIG.WALK_SPEED));
-      const animRate = 7.6 * speedRatio;
+      const animRate = 5.2 * speedRatio;
       this.animTime += safeDt * animRate;
       this.animFrame = ((Math.floor(this.animTime) % 4) + 4) % 4;
 

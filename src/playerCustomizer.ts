@@ -1303,9 +1303,11 @@ function drawCompletePreviewAccessoryFront(
   }
 }
 
-// ===== Ragnarok Mode Prototype Compositor (Body 4x4 512x512 + Head 4x1 512x128) =====
+// ===== Ragnarok Mode Package Compositor (Male, Female, Other: Body 4x4 512x512 + Head 4x1 512x128) =====
 
 export type RagnarokDirection = 'down' | 'left' | 'right' | 'up';
+
+export type RagnarokDirectionOffsetMap = Record<RagnarokDirection, readonly [number, number]>;
 
 export interface RagnarokAnchors {
   mode?: string;
@@ -1316,12 +1318,36 @@ export interface RagnarokAnchors {
   footPivot: readonly [number, number];
   headNeckPivot: readonly [number, number];
   bodyNeckAnchors: Record<RagnarokDirection, ReadonlyArray<readonly [number, number]>>;
-  headDirectionOffsets: Record<RagnarokDirection, readonly [number, number]>;
+  headDirectionOffsets: RagnarokDirectionOffsetMap;
+  recommendedRenderScale?: number;
+  headDirectionOffsetsByGender?: Partial<Record<GenderId, RagnarokDirectionOffsetMap>>;
+  assets?: Partial<Record<GenderId, { body: string; head: string }>>;
 }
 
 export const RAGNAROK_PROTOTYPE_BODY_KEY: AssetKey = 'ragnarokBody_classico_vale_m';
 export const RAGNAROK_PROTOTYPE_HEAD_KEY: AssetKey = 'ragnarokHead_curto_castanho_m';
 export const RAGNAROK_ANCHORS_URL = '/assets/sprites/player/ragnarok/anchors.json';
+
+export const RAGNAROK_ASSETS_BY_GENDER: Readonly<
+  Record<GenderId, { bodyKey: AssetKey; headKey: AssetKey }>
+> = {
+  male: {
+    bodyKey: 'ragnarokBody_classico_vale_m',
+    headKey: 'ragnarokHead_curto_castanho_m',
+  },
+  female: {
+    bodyKey: 'ragnarokBody_classico_vale_f',
+    headKey: 'ragnarokHead_longo_castanho_f',
+  },
+  other: {
+    bodyKey: 'ragnarokBody_classico_vale_o',
+    headKey: 'ragnarokHead_curto_castanho_o',
+  },
+};
+
+export function getRagnarokAssetKeys(gender: GenderId): { bodyKey: AssetKey; headKey: AssetKey } {
+  return RAGNAROK_ASSETS_BY_GENDER[gender] ?? RAGNAROK_ASSETS_BY_GENDER.male;
+}
 
 const RAGNAROK_DEFAULT_DIRECTIONS: readonly RagnarokDirection[] = ['down', 'left', 'right', 'up'];
 
@@ -1331,39 +1357,74 @@ export const DEFAULT_RAGNAROK_ANCHORS: RagnarokAnchors = {
   bodyGrid: [4, 4],
   headGrid: [4, 1],
   directions: ['down', 'left', 'right', 'up'],
-  footPivot: [64, 120],
-  headNeckPivot: [64, 110],
+  footPivot: [64, 124],
+  headNeckPivot: [64, 112],
   bodyNeckAnchors: {
     down: [
-      [64, 61],
-      [64, 61],
-      [64, 61],
-      [64, 61],
+      [64, 56],
+      [64, 56],
+      [64, 56],
+      [64, 56],
     ],
     left: [
-      [64, 61],
-      [64, 61],
-      [64, 61],
-      [64, 61],
+      [64, 56],
+      [64, 56],
+      [64, 56],
+      [64, 56],
     ],
     right: [
-      [64, 61],
-      [64, 61],
-      [64, 61],
-      [64, 61],
+      [64, 56],
+      [64, 56],
+      [64, 56],
+      [64, 56],
     ],
     up: [
-      [64, 61],
-      [64, 61],
-      [64, 61],
-      [64, 61],
+      [64, 56],
+      [64, 56],
+      [64, 56],
+      [64, 56],
     ],
   },
   headDirectionOffsets: {
-    down: [0, 5],
-    left: [1, 5],
-    right: [-1, 5],
-    up: [0, 5],
+    down: [0, 8],
+    left: [-4, 8],
+    right: [4, 8],
+    up: [0, 10],
+  },
+  recommendedRenderScale: 1.12,
+  headDirectionOffsetsByGender: {
+    male: {
+      down: [0, 8],
+      left: [-4, 8],
+      right: [4, 8],
+      up: [0, 10],
+    },
+    female: {
+      down: [0, 8],
+      left: [-2, 8],
+      right: [2, 8],
+      up: [0, 8],
+    },
+    other: {
+      down: [0, 8],
+      left: [-2, 8],
+      right: [2, 8],
+      up: [0, 10],
+    },
+  },
+  assets: {
+    male: {
+      body: 'body_classico_vale_m.png',
+      head: 'head_curto_castanho_m.png',
+    },
+    female: {
+      body: 'body_classico_vale_f.png',
+      head: 'head_longo_castanho_f.png',
+    },
+    other: {
+      body: 'body_classico_vale_o.png',
+      head: 'head_curto_castanho_o.png',
+    },
   },
 };
 
@@ -1401,6 +1462,14 @@ export function loadRagnarokAnchors(onLoaded?: () => void): () => void {
               ...DEFAULT_RAGNAROK_ANCHORS.headDirectionOffsets,
               ...parsed.headDirectionOffsets,
             },
+            headDirectionOffsetsByGender: {
+              ...DEFAULT_RAGNAROK_ANCHORS.headDirectionOffsetsByGender,
+              ...parsed.headDirectionOffsetsByGender,
+            },
+            assets: {
+              ...DEFAULT_RAGNAROK_ANCHORS.assets,
+              ...parsed.assets,
+            },
           };
           const nextSig = JSON.stringify(merged);
           if (nextSig !== ragnarokAnchorsSignature) {
@@ -1427,8 +1496,8 @@ export function loadRagnarokAnchors(onLoaded?: () => void): () => void {
 }
 
 /**
- * Returns `true` when the active character matches the Ragnarok mode prototype:
- * `gender === 'male'` + `hairStyle === 'short'` + `outfitId === 'traje_classico_vale'` (or `'classic'`).
+ * Returns `true` when the active character should use the Ragnarok mode package
+ * (`male`, `female`, or `other` in `traje_classico_vale` / `classic` outfit without armor override).
  */
 export function shouldUseRagnarokPrototype(params: {
   gender: GenderId;
@@ -1437,8 +1506,7 @@ export function shouldUseRagnarokPrototype(params: {
   starterOutfitColor?: StartingOutfitColorId;
   equippedArmorId?: string | null;
 }): boolean {
-  if (params.gender !== 'male') return false;
-  if (normalizeHairStyle(params.hairStyle) !== 'short') return false;
+  if (!(params.gender in RAGNAROK_ASSETS_BY_GENDER)) return false;
   if (params.equippedArmorId) return false;
 
   const rawOutfit =
@@ -1542,10 +1610,10 @@ function isRagnarokHeadSkinPixel(
   const gb = g - b;
   const rb = r - b;
 
-  // Shaded chin/neck underside right above neck pivot (no hair present on front/side views)
+  // Shaded chin/neck underside right above neck pivot (keep b >= 78 so long female/other hair tips stay untouched)
   const isUnderChinNeck =
     headCol !== 3 && localY >= headNeckPivotY - 10 && localY <= headNeckPivotY + 4;
-  if (isUnderChinNeck && r >= 156 && g >= 96 && b >= 70 && rg >= 18 && rb >= 38 && lum255 >= 118) {
+  if (isUnderChinNeck && r >= 164 && g >= 104 && b >= 78 && rg >= 18 && rb >= 38 && lum255 >= 124) {
     return true;
   }
 
@@ -1661,14 +1729,16 @@ const RAGNAROK_SHEET_CACHE = new Map<string, HTMLCanvasElement>();
  * Composes and caches a crisp 512x512 4x4 spritesheet in Ragnarok mode from a headless
  * 4x4 body sheet (`bodyImg`) and a 4x1 directional head strip (`headImg`) using `anchors`:
  * - Draws body frame `(row, col)`
- * - Aligns head frame `(0, row)` by placing `headNeckPivot` on `bodyNeckAnchors[dir][col] + headDirectionOffsets[dir]`
+ * - Aligns head frame `(0, row)` by placing `headNeckPivot` on
+ *   `bodyNeckAnchors[dir][col] + headDirectionOffsetsByGender[gender][dir]` (or `headDirectionOffsets[dir]`)
  * - Applies consistent `skinTone` (`fair`, `warm`, `olive`, `deep`) across both head and body neck/hands.
  */
 export function composeRagnarokSheet(
   bodyImg: HTMLImageElement,
   headImg: HTMLImageElement,
   anchors: RagnarokAnchors = activeRagnarokAnchors,
-  skinTone: SkinToneId = 'warm'
+  skinTone: SkinToneId = 'warm',
+  gender: GenderId = 'male'
 ): HTMLCanvasElement {
   const anchorTag =
     anchors === activeRagnarokAnchors ? ragnarokAnchorsSignature : JSON.stringify(anchors);
@@ -1676,6 +1746,7 @@ export function composeRagnarokSheet(
     bodyImg.currentSrc || bodyImg.src,
     headImg.currentSrc || headImg.src,
     skinTone,
+    gender,
     anchorTag,
   ].join('|');
 
@@ -1707,19 +1778,20 @@ export function composeRagnarokSheet(
   const headSrcFrameW = Math.floor((headImg.naturalWidth || frameW * headCols) / headCols) || frameW;
   const headSrcFrameH = headImg.naturalHeight || frameH;
   const headNeckPivotX = anchors.headNeckPivot[0] ?? 64;
-  const headNeckPivotY = anchors.headNeckPivot[1] ?? 110;
+  const headNeckPivotY = anchors.headNeckPivot[1] ?? 112;
   const directions = anchors.directions.length >= bodyRows ? anchors.directions : RAGNAROK_DEFAULT_DIRECTIONS;
+  const genderOffsets = anchors.headDirectionOffsetsByGender?.[gender] ?? anchors.headDirectionOffsets;
 
   for (let row = 0; row < bodyRows; row++) {
     const dir: RagnarokDirection = directions[row] ?? RAGNAROK_DEFAULT_DIRECTIONS[row] ?? 'down';
     const headCol = Math.min(headCols - 1, row);
     const dirAnchors = anchors.bodyNeckAnchors[dir] ?? DEFAULT_RAGNAROK_ANCHORS.bodyNeckAnchors[dir];
-    const dirOffset = anchors.headDirectionOffsets[dir] ?? [0, 0];
+    const dirOffset = genderOffsets[dir] ?? anchors.headDirectionOffsets[dir] ?? [0, 0];
 
     for (let col = 0; col < bodyCols; col++) {
       const cellX = col * frameW;
       const cellY = row * frameH;
-      const neckAnchor = dirAnchors[col] ?? dirAnchors[0] ?? [64, 61];
+      const neckAnchor = dirAnchors[col] ?? dirAnchors[0] ?? [64, 56];
       const headDrawX = cellX + Math.round(neckAnchor[0] + dirOffset[0] - headNeckPivotX);
       const headDrawY = cellY + Math.round(neckAnchor[1] + dirOffset[1] - headNeckPivotY);
 
@@ -1742,7 +1814,7 @@ export function composeRagnarokSheet(
         frameH
       );
 
-      // 2. Draw directional head aligned to bodyNeckAnchors[dir][col] + headDirectionOffsets[dir]
+      // 2. Draw directional head aligned to bodyNeckAnchors[dir][col] + headDirectionOffsetsByGender[gender][dir]
       ctx.drawImage(
         headSource,
         headCol * headSrcFrameW,
@@ -1773,7 +1845,7 @@ function buildFallbackCompletePreview(
 ): HTMLCanvasElement | null {
   const normalizedHair = normalizeHairStyle(params.hairStyle);
 
-  // Check Ragnarok mode prototype first for male + short + traje_classico_vale / classic
+  // Use Ragnarok mode mold for male, female, or other in classic outfit
   let sheet: HTMLCanvasElement | null = null;
   if (
     shouldUseRagnarokPrototype({
@@ -1783,10 +1855,17 @@ function buildFallbackCompletePreview(
       starterOutfitColor: params.starterOutfitColor,
     })
   ) {
-    const ragBodyImg = resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_BODY_KEY, params);
-    const ragHeadImg = resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_HEAD_KEY, params);
+    const { bodyKey, headKey } = getRagnarokAssetKeys(params.gender);
+    const ragBodyImg = resolveCompleteSheetImage(bodyKey, params);
+    const ragHeadImg = resolveCompleteSheetImage(headKey, params);
     if (ragBodyImg && ragHeadImg) {
-      sheet = composeRagnarokSheet(ragBodyImg, ragHeadImg, activeRagnarokAnchors, params.skinTone);
+      sheet = composeRagnarokSheet(
+        ragBodyImg,
+        ragHeadImg,
+        activeRagnarokAnchors,
+        params.skinTone,
+        params.gender
+      );
     }
   }
 
@@ -1898,10 +1977,11 @@ export function composeModularPreviewCanvas(
     outfitId: params.outfitId,
     starterOutfitColor: params.starterOutfitColor,
   });
+  const ragKeys = getRagnarokAssetKeys(params.gender);
   const ragnarokReady =
     wantsRagnarok &&
-    Boolean(resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_BODY_KEY, params)) &&
-    Boolean(resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_HEAD_KEY, params));
+    Boolean(resolveCompleteSheetImage(ragKeys.bodyKey, params)) &&
+    Boolean(resolveCompleteSheetImage(ragKeys.headKey, params));
 
   const dedicatedKey = resolveCosmeticOutfitSheetKey(outfitId, params.gender);
   const dedicatedReady = Boolean(dedicatedKey && resolveCompleteSheetImage(dedicatedKey, params));

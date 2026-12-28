@@ -575,7 +575,7 @@ export const ASSET_MANIFEST = {
   playerComplete_o_longo_loiro: { path: '/assets/sprites/player/complete/player_o_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
   playerComplete_o_longo_prata: { path: '/assets/sprites/player/complete/player_o_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
 
-  // ===== Ragnarok Mode Prototype (Body 4x4 512x512 + Head 4x1 512x128) =====
+  // ===== Ragnarok Mode Package (Male, Female, Other: Body 4x4 512x512 + Head 4x1 512x128) =====
   ragnarokBody_classico_vale_m: {
     path: '/assets/sprites/player/ragnarok/body_classico_vale_m.png',
     category: 'sprites',
@@ -584,6 +584,30 @@ export const ASSET_MANIFEST = {
   },
   ragnarokHead_curto_castanho_m: {
     path: '/assets/sprites/player/ragnarok/head_curto_castanho_m.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  ragnarokBody_classico_vale_f: {
+    path: '/assets/sprites/player/ragnarok/body_classico_vale_f.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  ragnarokHead_longo_castanho_f: {
+    path: '/assets/sprites/player/ragnarok/head_longo_castanho_f.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  ragnarokBody_classico_vale_o: {
+    path: '/assets/sprites/player/ragnarok/body_classico_vale_o.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  ragnarokHead_curto_castanho_o: {
+    path: '/assets/sprites/player/ragnarok/head_curto_castanho_o.png',
     category: 'sprites',
     frameWidth: 128,
     frameHeight: 128,
