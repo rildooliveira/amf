@@ -543,106 +543,55 @@ export const ASSET_MANIFEST = {
   },
 
 
-  // ===== Stage 3A: 30 Complete Protagonist 4x4 Spritesheets (512x512 HD, 128x128/frame) =====
-  playerComplete_m_curto_preto: { path: '/assets/sprites/player/complete/player_m_curto_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_curto_castanho: { path: '/assets/sprites/player/complete/player_m_curto_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_curto_ruivo: { path: '/assets/sprites/player/complete/player_m_curto_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_curto_loiro: { path: '/assets/sprites/player/complete/player_m_curto_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_curto_prata: { path: '/assets/sprites/player/complete/player_m_curto_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_longo_preto: { path: '/assets/sprites/player/complete/player_m_longo_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_longo_castanho: { path: '/assets/sprites/player/complete/player_m_longo_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_longo_ruivo: { path: '/assets/sprites/player/complete/player_m_longo_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_longo_loiro: { path: '/assets/sprites/player/complete/player_m_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_m_longo_prata: { path: '/assets/sprites/player/complete/player_m_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_curto_preto: { path: '/assets/sprites/player/complete/player_f_curto_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_curto_castanho: { path: '/assets/sprites/player/complete/player_f_curto_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_curto_ruivo: { path: '/assets/sprites/player/complete/player_f_curto_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_curto_loiro: { path: '/assets/sprites/player/complete/player_f_curto_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_curto_prata: { path: '/assets/sprites/player/complete/player_f_curto_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_longo_preto: { path: '/assets/sprites/player/complete/player_f_longo_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_longo_castanho: { path: '/assets/sprites/player/complete/player_f_longo_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_longo_ruivo: { path: '/assets/sprites/player/complete/player_f_longo_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_longo_loiro: { path: '/assets/sprites/player/complete/player_f_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_f_longo_prata: { path: '/assets/sprites/player/complete/player_f_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_curto_preto: { path: '/assets/sprites/player/complete/player_o_curto_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_curto_castanho: { path: '/assets/sprites/player/complete/player_o_curto_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_curto_ruivo: { path: '/assets/sprites/player/complete/player_o_curto_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_curto_loiro: { path: '/assets/sprites/player/complete/player_o_curto_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_curto_prata: { path: '/assets/sprites/player/complete/player_o_curto_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_longo_preto: { path: '/assets/sprites/player/complete/player_o_longo_preto.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_longo_castanho: { path: '/assets/sprites/player/complete/player_o_longo_castanho.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_longo_ruivo: { path: '/assets/sprites/player/complete/player_o_longo_ruivo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_longo_loiro: { path: '/assets/sprites/player/complete/player_o_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  playerComplete_o_longo_prata: { path: '/assets/sprites/player/complete/player_o_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-
-  // ===== Ragnarok Mode Package (Male, Female, Other: Body 4x4 512x512 + Head 4x1 512x128) =====
-  ragnarokBody_classico_vale_m: {
-    path: '/assets/sprites/player/ragnarok/body_classico_vale_m.png',
+  // ===== Ragnarok HD Player System (Beatriz HD Scale: 1024x1024 Body 4x4 + 1024x256 Head 4x1, 256x256/frame) =====
+  ragnarokHdBody_classico_vale_m: {
+    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_m.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
-  ragnarokHead_curto_castanho_m: {
-    path: '/assets/sprites/player/ragnarok/head_curto_castanho_m.png',
+  ragnarokHdHead_castanho_m: {
+    path: '/assets/sprites/player/ragnarok_hd/head_castanho_m.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
-  ragnarokBody_classico_vale_f: {
-    path: '/assets/sprites/player/ragnarok/body_classico_vale_f.png',
+  ragnarokHdBody_classico_vale_f: {
+    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_f.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
-  ragnarokHead_longo_castanho_f: {
-    path: '/assets/sprites/player/ragnarok/head_longo_castanho_f.png',
+  ragnarokHdHead_castanho_f: {
+    path: '/assets/sprites/player/ragnarok_hd/head_castanho_f.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
-  ragnarokBody_classico_vale_o: {
-    path: '/assets/sprites/player/ragnarok/body_classico_vale_o.png',
+  ragnarokHdBody_classico_vale_o: {
+    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_o.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
-  ragnarokHead_curto_castanho_o: {
-    path: '/assets/sprites/player/ragnarok/head_curto_castanho_o.png',
+  ragnarokHdHead_castanho_o: {
+    path: '/assets/sprites/player/ragnarok_hd/head_castanho_o.png',
     category: 'sprites',
-    frameWidth: 128,
-    frameHeight: 128,
+    frameWidth: 256,
+    frameHeight: 256,
   },
-
-  // ===== Modular Player Paperdoll Assets (25 PNGs, 128x128 RGBA, pivot 64x118) =====
-  // Bodies (9)
-  modBody_female_slim: { path: '/assets/sprites/player/modular/bodies/body_female_slim_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_female_standard: { path: '/assets/sprites/player/modular/bodies/body_female_standard_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_female_sturdy: { path: '/assets/sprites/player/modular/bodies/body_female_sturdy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_male_slim: { path: '/assets/sprites/player/modular/bodies/body_male_slim_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_male_standard: { path: '/assets/sprites/player/modular/bodies/body_male_standard_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_male_sturdy: { path: '/assets/sprites/player/modular/bodies/body_male_sturdy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_other_slim: { path: '/assets/sprites/player/modular/bodies/body_other_slim_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_other_standard: { path: '/assets/sprites/player/modular/bodies/body_other_standard_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modBody_other_sturdy: { path: '/assets/sprites/player/modular/bodies/body_other_sturdy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  // Outfits (4)
-  modOutfit_traje_classico_vale: { path: '/assets/sprites/player/modular/outfits/outfit_traje_classico_vale_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modOutfit_traje_couro_explorador: { path: '/assets/sprites/player/modular/outfits/outfit_traje_couro_explorador_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modOutfit_traje_guardiao_bruma: { path: '/assets/sprites/player/modular/outfits/outfit_traje_guardiao_bruma_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modOutfit_traje_alquimista_real: { path: '/assets/sprites/player/modular/outfits/outfit_traje_alquimista_real_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  // Hairstyles (6, neutral tones for hairColor tinting)
-  modHair_short: { path: '/assets/sprites/player/modular/hair/hair_short_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modHair_long: { path: '/assets/sprites/player/modular/hair/hair_long_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modHair_bun: { path: '/assets/sprites/player/modular/hair/hair_bun_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modHair_braid: { path: '/assets/sprites/player/modular/hair/hair_braid_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modHair_gothic_wavy: { path: '/assets/sprites/player/modular/hair/hair_gothic_wavy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modHair_spiky: { path: '/assets/sprites/player/modular/hair/hair_spiky_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  // Accessories (6)
-  modAcc_chapeu_palha: { path: '/assets/sprites/player/modular/accessories/acc_chapeu_palha.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modAcc_chapeu_bruxo: { path: '/assets/sprites/player/modular/accessories/acc_chapeu_bruxo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modAcc_coroa_solar: { path: '/assets/sprites/player/modular/accessories/acc_coroa_solar.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modAcc_amuleto_sombras: { path: '/assets/sprites/player/modular/accessories/acc_amuleto_sombras.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modAcc_botas_aladas: { path: '/assets/sprites/player/modular/accessories/acc_botas_aladas.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
-  modAcc_capa_bruma: { path: '/assets/sprites/player/modular/accessories/acc_capa_bruma.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  ragnarokHdBody_guardiao_bruma: {
+    path: '/assets/sprites/player/ragnarok_hd/body_guardiao_bruma.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_alquimista_real: {
+    path: '/assets/sprites/player/ragnarok_hd/body_alquimista_real.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
 
   // ===== Stage 3A: 4 HD Continuous River Tiles =====
   tileRioAgua: { path: '/assets/tiles/rio_agua_correnteza.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },

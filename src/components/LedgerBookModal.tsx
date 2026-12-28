@@ -30,7 +30,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
-import { getLoadedAssetUrl } from '../assetManager';
+import { ASSET_MANIFEST, getLoadedAssetUrl } from '../assetManager';
 import { getCosmeticById } from '../cosmeticsRegistry';
 import { BUILDING_UPGRADE_CATALOG } from '../data/blueprints';
 import { ECONOMY_DATA } from '../data/economy';
@@ -38,10 +38,12 @@ import { NPC_NARRATIVE_CATALOG } from '../data/npcStories';
 import { PLUSHIE_CATALOG } from '../data/plushies';
 import { OUTFIT_CATALOG, OutfitId } from '../data/shops';
 import {
+  composeRagnarokSheet,
   getBodyScaleX,
   getBodyScaleY,
-  getCompletePlayerSheetKey,
-  getCustomizedPlayerSheet,
+  getRagnarokAnchors,
+  getRagnarokAssetKeys,
+  loadRagnarokAnchors,
 } from '../playerCustomizer';
 import {
   EQUIP_SLOT_ORDER,
@@ -132,25 +134,42 @@ function WardrobePreviewCanvas({
   directionRow: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sheetKey = getCompletePlayerSheetKey(snapshot.playerAppearance);
-  const sheetUrl = getLoadedAssetUrl(sheetKey);
+  const { bodyKey, headKey, isDedicatedOutfitBody } = getRagnarokAssetKeys(
+    snapshot.playerAppearance.gender,
+    previewOutfitId
+  );
+  const bodyUrl = getLoadedAssetUrl(bodyKey) ?? ASSET_MANIFEST[bodyKey]?.path ?? null;
+  const headUrl = getLoadedAssetUrl(headKey) ?? ASSET_MANIFEST[headKey]?.path ?? null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !sheetUrl) return;
+    if (!canvas || !bodyUrl || !headUrl) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     let cancelled = false;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (cancelled) return;
-      const custom = getCustomizedPlayerSheet(
-        img,
-        snapshot.playerAppearance,
-        snapshot.equipment.armor ?? null,
-        previewOutfitId
+    let bodyLoaded = false;
+    let headLoaded = false;
+    const bodyImg = new Image();
+    const headImg = new Image();
+    bodyImg.crossOrigin = 'anonymous';
+    headImg.crossOrigin = 'anonymous';
+
+    const renderPreview = () => {
+      if (cancelled || !bodyLoaded || !headLoaded) return;
+      const custom = composeRagnarokSheet(
+        bodyImg,
+        headImg,
+        getRagnarokAnchors(),
+        snapshot.playerAppearance.skinTone,
+        snapshot.playerAppearance.gender,
+        {
+          hairColor: snapshot.playerAppearance.hairColor,
+          outfitId: previewOutfitId,
+          starterOutfitColor: snapshot.playerAppearance.starterOutfitColor,
+          equippedArmorId: snapshot.equipment.armor ?? null,
+          isDedicatedOutfitBody,
+        }
       );
       const fw = Math.floor(custom.width / 4);
       const fh = Math.floor(custom.height / 4);
@@ -374,12 +393,27 @@ function WardrobePreviewCanvas({
         ctx.fillRect(59, drawY + 36, 10, 4);
       }
     };
-    img.src = sheetUrl;
+
+    const cleanupAnchors = loadRagnarokAnchors(renderPreview);
+    bodyImg.onload = () => {
+      bodyLoaded = true;
+      renderPreview();
+    };
+    headImg.onload = () => {
+      headLoaded = true;
+      renderPreview();
+    };
+    bodyImg.src = bodyUrl;
+    headImg.src = headUrl;
+
     return () => {
       cancelled = true;
+      cleanupAnchors();
     };
   }, [
-    sheetUrl,
+    bodyUrl,
+    headUrl,
+    isDedicatedOutfitBody,
     snapshot.playerAppearance,
     snapshot.equipment,
     previewOutfitId,

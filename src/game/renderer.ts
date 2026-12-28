@@ -11,7 +11,7 @@ import {
   ITEM_PNG_ASSET_MAP,
   WORLD_DROP_EXTRA_PNG_MAP,
 } from '../data/itemSprites';
-import { CosmeticsState, getCosmeticById, resolveCosmeticOutfitSheetKey } from '../cosmeticsRegistry';
+import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
 import { MUSEUM_DONATIONS_CATALOG } from '../data/museum';
 import { getPlushieDef, PlushieItemId } from '../data/plushies';
 import type { EquipmentLoadout } from '../equipment';
@@ -23,7 +23,6 @@ import {
 } from '../interiors';
 import {
   composeRagnarokSheet,
-  getBaseCompletePlayerSheetKey,
   getBodyScaleX,
   getBodyScaleY,
   getCustomizedPlayerSheet,
@@ -31,7 +30,6 @@ import {
   getRagnarokAssetKeys,
   getTintedCitizenSheet,
   loadRagnarokAnchors,
-  shouldUseRagnarokPrototype,
 } from '../playerCustomizer';
 import { CharacterAgeGroup, NPC_CATALOG } from '../relationships';
 import { TimeSnapshot } from '../time';
@@ -10247,10 +10245,9 @@ export class Renderer {
   }
 
   /**
-   * Renders the protagonist strictly upright using their customized 4x4 complete spritesheet
-   * (`public/assets/sprites/player/complete/player_*.png`: row 0=south, 1=west, 2=east, 3=north),
-   * keeping the exact same face, hair, skin tone, body type, and outfit during walking, idle,
-   * and every tool/weapon action across male, female, and other genders.
+   * Renders the protagonist strictly upright using the 2-layer `ragnarok_hd` spritesheet
+   * (`public/assets/sprites/player/ragnarok_hd/`: 1024x1024 body + 1024x256 directional head,
+   * 256x256 frames, row 0=south, 1=west, 2=east, 3=north), matching NPC scale (58 outdoor / 74 indoor).
    */
   private drawPlayer(
     ctx: CanvasRenderingContext2D,
@@ -10271,67 +10268,64 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Ragnarok mode (male, female, other in classic outfit) with automatic Path A fallback
+    // Ragnarok HD (2 layers: 1024x1024 body + 1024x256 directional head, 256x256 frames)
     const equippedCosmeticOutfitId = this.currentCosmetics?.equipped.traje ?? null;
-    const effectiveRagnarokOutfitId =
+    const effectiveOutfitId =
       equippedCosmeticOutfitId && equippedCosmeticOutfitId !== 'traje_classico_vale'
         ? equippedCosmeticOutfitId
         : player.appearance.outfitId && player.appearance.outfitId !== 'farm_default'
         ? player.appearance.outfitId
         : (player.appearance.starterOutfitColor ?? equippedCosmeticOutfitId ?? 'classic');
-    const useRagnarokPrototype = shouldUseRagnarokPrototype({
-      gender: player.appearance.gender,
-      hairStyle: player.appearance.hairStyle,
-      outfitId: effectiveRagnarokOutfitId,
-      starterOutfitColor: player.appearance.starterOutfitColor,
-      equippedArmorId: this.currentEquippedArmorId,
-    });
+
     const ragnarokAnchors = getRagnarokAnchors();
+    loadRagnarokAnchors();
+    const baseRagnarokKeys = getRagnarokAssetKeys(player.appearance.gender);
+    const outfitRagnarokKeys = getRagnarokAssetKeys(
+      player.appearance.gender,
+      equippedCosmeticOutfitId ?? player.appearance.outfitId
+    );
+    const dedicatedBodyImg = outfitRagnarokKeys.isDedicatedOutfitBody
+      ? this.assets.getImage(outfitRagnarokKeys.bodyKey)
+      : null;
+    const usingDedicatedOutfitBody = Boolean(
+      dedicatedBodyImg && dedicatedBodyImg.naturalWidth > 0
+    );
+    const ragnarokBodyImg =
+      (usingDedicatedOutfitBody ? dedicatedBodyImg : null) ??
+      this.assets.getImage(baseRagnarokKeys.bodyKey);
+    const ragnarokHeadImg = this.assets.getImage(baseRagnarokKeys.headKey);
+
     let ragnarokSheet: HTMLCanvasElement | null = null;
-    if (useRagnarokPrototype) {
-      loadRagnarokAnchors();
-      const { bodyKey, headKey } = getRagnarokAssetKeys(player.appearance.gender);
-      const ragnarokBodyImg = this.assets.getImage(bodyKey);
-      const ragnarokHeadImg = this.assets.getImage(headKey);
-      if (
-        ragnarokBodyImg &&
-        ragnarokBodyImg.naturalWidth > 0 &&
-        ragnarokHeadImg &&
-        ragnarokHeadImg.naturalWidth > 0
-      ) {
-        ragnarokSheet = composeRagnarokSheet(
-          ragnarokBodyImg,
-          ragnarokHeadImg,
-          ragnarokAnchors,
-          player.appearance.skinTone,
-          player.appearance.gender
-        );
-      }
+    if (
+      ragnarokBodyImg &&
+      ragnarokBodyImg.naturalWidth > 0 &&
+      ragnarokHeadImg &&
+      ragnarokHeadImg.naturalWidth > 0
+    ) {
+      ragnarokSheet = composeRagnarokSheet(
+        ragnarokBodyImg,
+        ragnarokHeadImg,
+        ragnarokAnchors,
+        player.appearance.skinTone,
+        player.appearance.gender,
+        {
+          hairColor: player.appearance.hairColor,
+          outfitId: effectiveOutfitId,
+          starterOutfitColor: player.appearance.starterOutfitColor,
+          equippedArmorId: this.currentEquippedArmorId,
+          isDedicatedOutfitBody: usingDedicatedOutfitBody,
+        }
+      );
     }
 
-    // Path A fallback: prefer a dedicated complete 4x4 store/paid outfit spritesheet (`outfitSheetKey`)
-    // when equipped & loaded, falling back to the 30 base complete 4x4 protagonist spritesheets.
-    const dedicatedOutfitSheetKey = resolveCosmeticOutfitSheetKey(
-      equippedCosmeticOutfitId ?? player.appearance.outfitId,
-      player.appearance.gender
-    );
-    const dedicatedOutfitImg = dedicatedOutfitSheetKey
-      ? this.assets.getImage(dedicatedOutfitSheetKey)
-      : null;
-    const usingDedicatedOutfitSheet = Boolean(
-      dedicatedOutfitImg && dedicatedOutfitImg.naturalWidth > 0
-    );
-    const baseCompleteKey = getBaseCompletePlayerSheetKey(player.appearance);
+    // Emergency fallback while HD layers finish loading
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
         ? 'playerFemaleSheet'
         : player.appearance.gender === 'other'
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
-    const sheetImg =
-      (usingDedicatedOutfitSheet ? dedicatedOutfitImg : null) ??
-      this.assets.getImage(baseCompleteKey) ??
-      this.assets.getImage(fallbackGenderKey);
+    const sheetImg = ragnarokSheet ? null : this.assets.getImage(fallbackGenderKey);
 
     const facingNorthAction = isPerformingAction && player.actionFacing === 'north';
 
@@ -10403,7 +10397,7 @@ export class Renderer {
             player.appearance,
             this.currentEquippedArmorId,
             equippedCosmeticOutfitId,
-            usingDedicatedOutfitSheet
+            false
           )
         : null);
 
@@ -10417,10 +10411,6 @@ export class Renderer {
       const frameH = Math.floor(sheetH / 4);
 
       const isWalking = !isMounted && !isSeated && player.isMoving;
-      // Continuous 4-frame stride cycle (0=contact, 1=left stride, 2=passing, 3=right stride) at ~7.5-8 FPS
-      const stridePhase = isWalking ? player.animTime * (Math.PI * 0.5) : 0;
-      const strideWave = isWalking ? Math.sin(stridePhase) : 0;
-      const strideLift = isWalking ? Math.abs(strideWave) : 0;
       const activeFacing = isPerformingAction ? player.actionFacing : player.facing;
 
       if (!isMounted && !isSeated) {
@@ -10453,10 +10443,10 @@ export class Renderer {
         : 0;
       const col = frameIndex;
 
-      // Apply BOTH real bodyScaleX and bodyScaleY (plus Ragnarok recommendedRenderScale 1.12), anchored at feet center
+      // Exact NPC scale (58 outdoor / 74 indoor) with recommendedRenderScale 1.0 from ragnarok_hd/anchors.json
       const ragnarokRenderScale = ragnarokSheet
-        ? (ragnarokAnchors.recommendedRenderScale ?? 1.12)
-        : 1;
+        ? (ragnarokAnchors.recommendedRenderScale ?? 1.0)
+        : 1.0;
       const drawW = Math.round(baseSize * bodyScaleX * ragnarokRenderScale * (isMounted ? 0.88 : 1));
       const drawH = Math.round(baseSize * bodyScaleY * ragnarokRenderScale * (isMounted ? 0.86 : 1));
 
@@ -10549,17 +10539,12 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing; keep Ragnarok walk completely grounded (zero synthetic bounce/squash/sway)
+        // Fluid idle breathing; keep walk completely grounded (zero synthetic bounce, squash, or sway)
         const idleBreath = !isPerformingAction && !isWalking ? Math.sin(player.idleBreathPhase) : 0;
-        const applySyntheticWalkMotion = isWalking && !ragnarokSheet;
-        const walkBobAmp = (this.currentRenderIsIndoor ? 2.6 : 2.1) * (player.isSprinting ? 1.2 : 1.0);
-        const bodyWalkBobY = applySyntheticWalkMotion ? -Math.round(strideLift * walkBobAmp) : 0;
-        const walkScaleX = applySyntheticWalkMotion ? 1 - strideLift * 0.018 : 1;
-        const walkScaleY = applySyntheticWalkMotion ? 1 + strideLift * 0.022 : 1;
-        const walkSwayRad =
-          applySyntheticWalkMotion && !isPerformingAction
-            ? strideWave * (player.isSprinting ? 0.036 : 0.026)
-            : 0;
+        const bodyWalkBobY = 0;
+        const walkScaleX = 1;
+        const walkScaleY = 1;
+        const walkSwayRad = 0;
 
         let actionScaleX = 1;
         let actionScaleY = 1;

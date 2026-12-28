@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ASSET_MANIFEST, getLoadedAssetUrl, type AssetKey, type DrawableAsset } from '../assetManager';
 import {
   normalizeBodyType,
-  normalizeHairStyle,
   type BodyTypeId,
   type GenderId,
   type HairColorId,
@@ -14,11 +13,8 @@ import type { Direction as SpriteDirection } from '../data/playerAnchors';
 import { PLAYER_FRAME_SIZE, type ModularHairStyleId } from '../data/playerLayers';
 import {
   composeModularPreviewCanvas,
-  getBaseCompletePlayerSheetKey,
-  getCompletePlayerSheetKey,
   getRagnarokAssetKeys,
   loadRagnarokAnchors,
-  shouldUseRagnarokPrototype,
 } from '../playerCustomizer';
 
 export interface ModularPlayerPreviewProps {
@@ -103,8 +99,8 @@ const THEME_BG_CLASS: Readonly<Record<NonNullable<ModularPlayerPreviewProps['the
 
 /**
  * Reusable pixel-crisp 128x128 protagonist preview powered by `composeModularPreviewCanvas(...)`
- * using Path A complete 4x4 (512x512 RGBA) spritesheets from `public/assets/sprites/player/complete/`
- * (including any dedicated `outfitSheetKey` mapped in `cosmeticsRegistry.ts`) with strict
+ * using the 2-layer `ragnarok_hd` compositor (1024x1024 body + 1024x256 directional head,
+ * including dedicated store outfit bodies mapped in `cosmeticsRegistry.ts`) with strict
  * nearest-neighbor pixel rendering (`imageSmoothingEnabled = false` + `image-rendering: pixelated`).
  */
 export function ModularPlayerPreview({
@@ -127,28 +123,8 @@ export function ModularPlayerPreview({
   const [hasComposed, setHasComposed] = useState(false);
 
   const normalizedBody = normalizeBodyType(bodyType);
-  const normalizedHair = normalizeHairStyle(hairStyle);
-  const useRagnarok = shouldUseRagnarokPrototype({
-    gender,
-    hairStyle: normalizedHair,
-    outfitId,
-    starterOutfitColor,
-  });
-  const ragnarokKeys = getRagnarokAssetKeys(gender);
-  const completeKey = getCompletePlayerSheetKey(
-    {
-      gender,
-      hairStyle: normalizedHair,
-      hairColor,
-      outfitId,
-    },
-    outfitId
-  );
-  const baseCompleteKey = getBaseCompletePlayerSheetKey({
-    gender,
-    hairStyle: normalizedHair,
-    hairColor,
-  });
+  const baseRagnarokKeys = getRagnarokAssetKeys(gender);
+  const outfitRagnarokKeys = getRagnarokAssetKeys(gender, outfitId);
   const hatAssetKey: AssetKey | null =
     accessoryId === 'chapeu_palha' || accessoryId === 'acc_chapeu_palha'
       ? 'accChapeuPalha'
@@ -156,39 +132,32 @@ export function ModularPlayerPreview({
       ? 'accChapeuBruxo'
       : null;
 
-  // Load gender-specific Ragnarok sheets (when matched) plus complete 4x4 spritesheet fallback
+  // Load ragnarok_hd body + head sheets (plus dedicated store outfit body if equipped) and anchors
   useEffect(() => {
     let active = true;
     const notify = () => {
       if (active) setLoadTick((n) => n + 1);
     };
 
-    const keys: AssetKey[] = [completeKey];
-    if (baseCompleteKey !== completeKey) {
-      keys.push(baseCompleteKey);
-    }
-    if (useRagnarok) {
-      keys.push(ragnarokKeys.bodyKey, ragnarokKeys.headKey);
+    const keys: AssetKey[] = [outfitRagnarokKeys.bodyKey, outfitRagnarokKeys.headKey];
+    if (baseRagnarokKeys.bodyKey !== outfitRagnarokKeys.bodyKey) {
+      keys.push(baseRagnarokKeys.bodyKey);
     }
     if (hatAssetKey) {
       keys.push(hatAssetKey);
     }
 
     const cleanups = keys.map((k) => requestPreviewImage(k, notify));
-    if (useRagnarok) {
-      cleanups.push(loadRagnarokAnchors(notify));
-    }
+    cleanups.push(loadRagnarokAnchors(notify));
     return () => {
       active = false;
       cleanups.forEach((fn) => fn());
     };
   }, [
-    completeKey,
-    baseCompleteKey,
+    outfitRagnarokKeys.bodyKey,
+    outfitRagnarokKeys.headKey,
+    baseRagnarokKeys.bodyKey,
     hatAssetKey,
-    useRagnarok,
-    ragnarokKeys.bodyKey,
-    ragnarokKeys.headKey,
   ]);
 
   // Compose & blit pixel-crisp onto the visible 128x128 canvas whenever appearance or loaded assets update
@@ -199,7 +168,6 @@ export function ModularPlayerPreview({
     if (!ctx) return;
 
     const getAsset = (key: AssetKey): DrawableAsset | null => getCachedPreviewImage(key);
-    const completeImg = getCachedPreviewImage(completeKey) ?? getCachedPreviewImage(baseCompleteKey);
 
     const composed = composeModularPreviewCanvas({
       gender,
@@ -212,7 +180,6 @@ export function ModularPlayerPreview({
       accessoryId,
       direction,
       getAsset,
-      fallbackCompleteSheet: completeImg,
     });
 
     ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
@@ -234,8 +201,9 @@ export function ModularPlayerPreview({
     starterOutfitColor,
     accessoryId,
     direction,
-    completeKey,
-    baseCompleteKey,
+    outfitRagnarokKeys.bodyKey,
+    outfitRagnarokKeys.headKey,
+    baseRagnarokKeys.bodyKey,
     hatAssetKey,
     loadTick,
   ]);

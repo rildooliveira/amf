@@ -26,8 +26,8 @@ export interface CosmeticItemDef {
   /** Optional real HD PNG asset key for wardrobe card & character overlay */
   iconAssetKey?: AssetKey;
   /**
-   * Optional dedicated complete 4x4 (512x512 RGBA) spritesheet AssetKey in
-   * `public/assets/sprites/player/complete/` for store/paid outfits (single sheet or per-gender map).
+   * Optional dedicated Ragnarok HD 4x4 (1024x1024 RGBA) body spritesheet AssetKey in
+   * `public/assets/sprites/player/ragnarok_hd/` for store/paid outfits (single sheet or per-gender map).
    */
   outfitSheetKey?: AssetKey | Partial<Record<GenderId, AssetKey>>;
   /** Optional outfit tunic palette RGB (null = preserve native classic forest green) */
@@ -254,6 +254,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     defaultUnlocked: false,
     swatchHex: '#2FA687',
     iconAssetKey: 'outfitArmaduraCristal',
+    outfitSheetKey: 'ragnarokHdBody_guardiao_bruma',
     outfitTintRgb: { r: 44, g: 162, b: 132 },
   },
   {
@@ -269,6 +270,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     defaultUnlocked: false,
     swatchHex: '#D9A74A',
     iconAssetKey: 'outfitTrajeRealGala',
+    outfitSheetKey: 'ragnarokHdBody_alquimista_real',
     outfitTintRgb: { r: 212, g: 162, b: 74 },
   },
 
