@@ -11,14 +11,12 @@ import {
   type StartingOutfitColorId,
 } from '../characterCreator';
 import type { Direction as SpriteDirection } from '../data/playerAnchors';
+import { PLAYER_FRAME_SIZE, type ModularHairStyleId } from '../data/playerLayers';
 import {
-  PLAYER_FRAME_SIZE,
-  getModularAccessoryAsset,
-  getModularBodyAsset,
-  getModularHairAsset,
-  type ModularHairStyleId,
-} from '../data/playerLayers';
-import { composeModularPreviewCanvas, getCompletePlayerSheetKey } from '../playerCustomizer';
+  composeModularPreviewCanvas,
+  getBaseCompletePlayerSheetKey,
+  getCompletePlayerSheetKey,
+} from '../playerCustomizer';
 
 export interface ModularPlayerPreviewProps {
   gender: GenderId;
@@ -102,8 +100,9 @@ const THEME_BG_CLASS: Readonly<Record<NonNullable<ModularPlayerPreviewProps['the
 
 /**
  * Reusable pixel-crisp 128x128 protagonist preview powered by `composeModularPreviewCanvas(...)`
- * using the modular v2 layers (`modBody_*` + `modHair_*` + `modAcc_*`) with automatic fallback
- * to the 30 complete 4x4 spritesheets and strict nearest-neighbor pixel rendering.
+ * using Path A complete 4x4 (512x512 RGBA) spritesheets from `public/assets/sprites/player/complete/`
+ * (including any dedicated `outfitSheetKey` mapped in `cosmeticsRegistry.ts`) with strict
+ * nearest-neighbor pixel rendering (`imageSmoothingEnabled = false` + `image-rendering: pixelated`).
  */
 export function ModularPlayerPreview({
   gender,
@@ -125,31 +124,49 @@ export function ModularPlayerPreview({
   const [hasComposed, setHasComposed] = useState(false);
 
   const normalizedBody = normalizeBodyType(bodyType);
-  const bodyRef = getModularBodyAsset(gender, normalizedBody);
-  const hairRef = getModularHairAsset(hairStyle);
-  const accRef = getModularAccessoryAsset(accessoryId);
-  const fallbackKey = getCompletePlayerSheetKey({
+  const normalizedHair = normalizeHairStyle(hairStyle);
+  const completeKey = getCompletePlayerSheetKey(
+    {
+      gender,
+      hairStyle: normalizedHair,
+      hairColor,
+      outfitId,
+    },
+    outfitId
+  );
+  const baseCompleteKey = getBaseCompletePlayerSheetKey({
     gender,
-    hairStyle: normalizeHairStyle(hairStyle),
+    hairStyle: normalizedHair,
     hairColor,
   });
+  const hatAssetKey: AssetKey | null =
+    accessoryId === 'chapeu_palha' || accessoryId === 'acc_chapeu_palha'
+      ? 'accChapeuPalha'
+      : accessoryId === 'chapeu_bruxo' || accessoryId === 'acc_chapeu_bruxo'
+      ? 'accChapeuBruxo'
+      : null;
 
-  // Load modular v2 body, pure hair, optional accessory, and safe complete-sheet fallback
+  // Load only the resolved complete 4x4 spritesheet (and base fallback when using a dedicated outfit sheet)
   useEffect(() => {
     let active = true;
     const notify = () => {
       if (active) setLoadTick((n) => n + 1);
     };
 
-    const keys: AssetKey[] = [bodyRef.assetKey, hairRef.assetKey, fallbackKey];
-    if (accRef) keys.push(accRef.assetKey);
+    const keys: AssetKey[] = [completeKey];
+    if (baseCompleteKey !== completeKey) {
+      keys.push(baseCompleteKey);
+    }
+    if (hatAssetKey) {
+      keys.push(hatAssetKey);
+    }
 
     const cleanups = keys.map((k) => requestPreviewImage(k, notify));
     return () => {
       active = false;
       cleanups.forEach((fn) => fn());
     };
-  }, [bodyRef.assetKey, hairRef.assetKey, accRef, fallbackKey]);
+  }, [completeKey, baseCompleteKey, hatAssetKey]);
 
   // Compose & blit pixel-crisp onto the visible 128x128 canvas whenever appearance or loaded assets update
   useEffect(() => {
@@ -159,7 +176,7 @@ export function ModularPlayerPreview({
     if (!ctx) return;
 
     const getAsset = (key: AssetKey): DrawableAsset | null => getCachedPreviewImage(key);
-    const fallbackImg = getCachedPreviewImage(fallbackKey);
+    const completeImg = getCachedPreviewImage(completeKey) ?? getCachedPreviewImage(baseCompleteKey);
 
     const composed = composeModularPreviewCanvas({
       gender,
@@ -172,7 +189,7 @@ export function ModularPlayerPreview({
       accessoryId,
       direction,
       getAsset,
-      fallbackCompleteSheet: fallbackImg,
+      fallbackCompleteSheet: completeImg,
     });
 
     ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
@@ -194,10 +211,9 @@ export function ModularPlayerPreview({
     starterOutfitColor,
     accessoryId,
     direction,
-    bodyRef.assetKey,
-    hairRef.assetKey,
-    accRef,
-    fallbackKey,
+    completeKey,
+    baseCompleteKey,
+    hatAssetKey,
     loadTick,
   ]);
 
