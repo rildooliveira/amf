@@ -1,4 +1,5 @@
 import type { AssetKey } from './assetManager';
+import type { GenderId } from './characterCreator';
 import type { Language } from './game/config';
 import { hasEntitlement } from './game/entitlements';
 
@@ -24,6 +25,11 @@ export interface CosmeticItemDef {
   swatchHex: string;
   /** Optional real HD PNG asset key for wardrobe card & character overlay */
   iconAssetKey?: AssetKey;
+  /**
+   * Optional dedicated complete 4x4 (512x512 RGBA) spritesheet AssetKey in
+   * `public/assets/sprites/player/complete/` for store/paid outfits (single sheet or per-gender map).
+   */
+  outfitSheetKey?: AssetKey | Partial<Record<GenderId, AssetKey>>;
   /** Optional outfit tunic palette RGB (null = preserve native classic forest green) */
   outfitTintRgb?: CosmeticRgb | null;
   /** Optional weapon swing/blade visual accent color */
@@ -544,6 +550,29 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
 export function getCosmeticById(id: string | null | undefined): CosmeticItemDef | null {
   if (!id) return null;
   return COSMETICS_CATALOG.find((c) => c.id === id) ?? null;
+}
+
+/**
+ * Resolves an optional dedicated complete 4x4 (512x512) outfit spritesheet AssetKey
+ * configured via `CosmeticItemDef.outfitSheetKey`, supporting both a single sheet key
+ * and a per-gender sheet map (`male` / `female` / `other`).
+ */
+export function resolveCosmeticOutfitSheetKey(
+  outfitId: string | null | undefined,
+  gender: GenderId = 'male'
+): AssetKey | null {
+  const item = getCosmeticById(outfitId);
+  if (!item?.outfitSheetKey) return null;
+  if (typeof item.outfitSheetKey === 'string') {
+    return item.outfitSheetKey;
+  }
+  return (
+    item.outfitSheetKey[gender] ??
+    item.outfitSheetKey.male ??
+    item.outfitSheetKey.female ??
+    item.outfitSheetKey.other ??
+    null
+  );
 }
 
 export function getCosmeticsByCategory(category: CosmeticCategory): CosmeticItemDef[] {

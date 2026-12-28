@@ -12,20 +12,14 @@ import {
 } from './characterCreator';
 import {
   PLAYER_DIRECTION_ROW,
-  getPlayerAnchor,
   type Direction as SpriteDirection,
 } from './data/playerAnchors';
 import {
   PLAYER_FRAME_SIZE,
-  PLAYER_LAYER_ORDER,
   PLAYER_PIVOT,
-  getModularAccessoryAsset,
-  getModularBodyAsset,
-  getModularHairAsset,
-  type ModularAccessoryId,
   type ModularHairStyleId,
-  type PlayerLayerAssetRef,
 } from './data/playerLayers';
+import { resolveCosmeticOutfitSheetKey } from './cosmeticsRegistry';
 
 interface Rgb {
   r: number;
@@ -230,17 +224,37 @@ function isGreenTunicPixel(
 }
 
 /**
- * Resolves the exact AssetKey for the 30 complete 4x4 protagonist spritesheets:
+ * Resolves the exact base AssetKey for the 30 complete 4x4 protagonist spritesheets:
  * `/assets/sprites/player/complete/player_${genero}_${tamanho}_${cor}.png`
- * Zero separate head/wig overlays!
  */
-export function getCompletePlayerSheetKey(
+export function getBaseCompletePlayerSheetKey(
   appearance: Pick<PlayerAppearance, 'gender' | 'hairStyle' | 'hairColor'>
 ): AssetKey {
   const g = GENDER_CODE[appearance.gender] ?? 'm';
   const len = HAIR_LENGTH_CODE[normalizeHairStyle(appearance.hairStyle)] ?? 'curto';
   const col = HAIR_COLOR_CODE[appearance.hairColor] ?? 'castanho';
   return `playerComplete_${g}_${len}_${col}` as AssetKey;
+}
+
+/**
+ * Resolves the active complete 4x4 protagonist spritesheet AssetKey (Path A):
+ * prefers a dedicated `outfitSheetKey` registered in `COSMETICS_CATALOG` for paid/store outfits,
+ * falling back cleanly to the 30 base complete 4x4 spritesheets.
+ */
+export function getCompletePlayerSheetKey(
+  appearance: Pick<PlayerAppearance, 'gender' | 'hairStyle' | 'hairColor'> & {
+    outfitId?: string | null;
+  },
+  cosmeticOutfitId?: string | null
+): AssetKey {
+  const dedicatedKey = resolveCosmeticOutfitSheetKey(
+    cosmeticOutfitId ?? appearance.outfitId,
+    appearance.gender
+  );
+  if (dedicatedKey) {
+    return dedicatedKey;
+  }
+  return getBaseCompletePlayerSheetKey(appearance);
 }
 
 export function getCompletePlayerSheetUrl(
@@ -280,7 +294,8 @@ export function buildCustomizedPlayerSheet(
   completeSheetImg: HTMLImageElement,
   config: PlayerAppearance,
   equippedArmorId: string | null = null,
-  cosmeticOutfitId: string | null = null
+  cosmeticOutfitId: string | null = null,
+  isDedicatedOutfitSheet = false
 ): HTMLCanvasElement {
   const w = completeSheetImg.naturalWidth || 512;
   const h = completeSheetImg.naturalHeight || 512;
@@ -305,11 +320,15 @@ export function buildCustomizedPlayerSheet(
     ? config.outfitId
     : (config.starterOutfitColor ?? 'classic');
   const wearingMetallicArmor = Boolean(
-    (!hasCosmeticOverride && armorStyle?.metallic) ||
-      cosmeticOutfitId === 'traje_armadura_cristal_bruma' ||
-      cosmeticOutfitId === 'traje_real_gala'
+    !isDedicatedOutfitSheet &&
+      ((!hasCosmeticOverride && armorStyle?.metallic) ||
+        cosmeticOutfitId === 'traje_armadura_cristal_bruma' ||
+        cosmeticOutfitId === 'traje_real_gala')
   );
-  const outfitTint: Rgb | null = hasCosmeticOverride
+  // Dedicated complete 4x4 store/paid outfit sheets already contain their bespoke artwork & colors
+  const outfitTint: Rgb | null = isDedicatedOutfitSheet
+    ? null
+    : hasCosmeticOverride
     ? OUTFIT_TINTS[outfitKey] ?? null
     : armorStyle
     ? armorStyle.rgb
@@ -385,7 +404,8 @@ export function getCustomizedPlayerSheet(
   completeSheetImg: HTMLImageElement,
   config: PlayerAppearance,
   equippedArmorId: string | null = null,
-  cosmeticOutfitId: string | null = null
+  cosmeticOutfitId: string | null = null,
+  isDedicatedOutfitSheet = false
 ): HTMLCanvasElement {
   const key = [
     completeSheetImg.currentSrc || completeSheetImg.src,
@@ -394,6 +414,7 @@ export function getCustomizedPlayerSheet(
     config.outfitId || 'farm_default',
     equippedArmorId || 'no_armor',
     cosmeticOutfitId || 'traje_classico_vale',
+    isDedicatedOutfitSheet ? 'dedicated' : 'tinted',
   ].join('|');
 
   const cached = CUSTOM_SHEET_CACHE.get(key);
@@ -408,7 +429,8 @@ export function getCustomizedPlayerSheet(
     completeSheetImg,
     config,
     equippedArmorId,
-    cosmeticOutfitId
+    cosmeticOutfitId,
+    isDedicatedOutfitSheet
   );
   CUSTOM_SHEET_CACHE.set(key, built);
   return built;
@@ -1049,7 +1071,7 @@ export function getCustomizedActionSheet(
   return canvas;
 }
 
-// ===== Modular Paperdoll Preview Compositor (Phase 1 / 25 Modular 128x128 PNGs) =====
+// ===== Complete 4x4 Spritesheet Preview Compositor (Path A) =====
 
 export interface ModularAssetProvider {
   getImage?: (key: AssetKey) => HTMLImageElement | null;
@@ -1070,336 +1092,13 @@ export interface ModularPreviewParams {
   assetManager?: ModularAssetProvider | null;
   /** Direct callback resolver for loaded AssetKeys (overrides assetManager if provided) */
   getAsset?: (key: AssetKey) => DrawableAsset | null;
-  /** Optional explicit fallback complete 4x4 spritesheet image */
+  /** Optional explicit complete 4x4 spritesheet image */
   fallbackCompleteSheet?: HTMLImageElement | null;
-  /** Use modular v2 layers (`modBody_*`, `modHair_*`, `modAcc_*`) by default; set false to force complete sheet */
+  /** Retained for backwards compatibility (Path A always uses complete 4x4 spritesheets) */
   useModularLayers?: boolean;
 }
 
-/**
- * Full 5-color luminance-preserving ramps for neutral grayscale modular hair layers
- * (`public/assets/sprites/player/modular/hair/hair_*_idle.png`).
- */
-const MODULAR_HAIR_RAMPS: Readonly<Record<HairColorId, HairRamp>> = {
-  ebony: {
-    dark: { r: 22, g: 24, b: 32 },
-    base: { r: 44, g: 49, b: 60 },
-    highlight: { r: 88, g: 96, b: 116 },
-  },
-  chestnut: {
-    dark: { r: 62, g: 36, b: 22 },
-    base: { r: 118, g: 72, b: 44 },
-    highlight: { r: 174, g: 118, b: 78 },
-  },
-  auburn: {
-    dark: { r: 96, g: 34, b: 18 },
-    base: { r: 178, g: 68, b: 34 },
-    highlight: { r: 232, g: 122, b: 68 },
-  },
-  golden: {
-    dark: { r: 142, g: 98, b: 38 },
-    base: { r: 218, g: 172, b: 82 },
-    highlight: { r: 252, g: 226, b: 144 },
-  },
-  silver: {
-    dark: { r: 102, g: 110, b: 126 },
-    base: { r: 186, g: 196, b: 214 },
-    highlight: { r: 242, g: 246, b: 252 },
-  },
-};
-
-interface ModularAccessoryPlacement {
-  size: number;
-  offsetX: number;
-  offsetY: number;
-  /** Lock vertical placement to feet pivot (e.g. winged boots) */
-  groundLocked?: boolean;
-}
-
-/**
- * Per-accessory draw dimensions & anchor-relative offsets inside the 128x128 frame,
- * calibrated against `PLAYER_ANCHORS` (`standard/down`: head 64x34, back 64x68, hand 84x78).
- */
-const MODULAR_ACCESSORY_PLACEMENT: Readonly<Record<ModularAccessoryId, ModularAccessoryPlacement>> = {
-  chapeu_palha: { size: 52, offsetX: 0, offsetY: -16 },
-  chapeu_bruxo: { size: 54, offsetX: 1, offsetY: -20 },
-  coroa_solar: { size: 32, offsetX: 0, offsetY: -19 },
-  capa_bruma: { size: 64, offsetX: 0, offsetY: 2 },
-  amuleto_sombras: { size: 18, offsetX: -20, offsetY: -20 },
-  botas_aladas: { size: 40, offsetX: 0, offsetY: 36, groundLocked: true },
-};
-
-/** Default classic valley-green tunic tint for neutral slate-grey v2 modular base garments */
-const MODULAR_CLASSIC_GARMENT_TINT: Rgb = { r: 74, g: 132, b: 84 };
-
 const MODULAR_PREVIEW_CACHE = new Map<string, HTMLCanvasElement>();
-
-function isModularBodySkinPixel(
-  r: number,
-  g: number,
-  b: number,
-  normY: number
-): boolean {
-  const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
-  // Protect crisp dark outlines & pupils
-  if (lum255 < 45) return false;
-
-  // Protect white eye sclera strictly inside the vertical eye band (0.24..0.34)
-  const inEyeBand = normY >= 0.24 && normY <= 0.34;
-  if (inEyeBand && r > 230 && g > 230 && b > 230 && Math.abs(r - b) < 14) return false;
-
-  // Outside the eye band (bald crown/forehead, nose, cheeks, chin), allow bright/warm facial
-  // highlights even when near-white or low R-B so olive/deep skin never gets a pale band
-  const inFaceOutsideEyes =
-    (normY >= 0.11 && normY < 0.24) || (normY > 0.34 && normY <= 0.44);
-  if (
-    inFaceOutsideEyes &&
-    lum255 >= 170 &&
-    lum255 < 252 &&
-    g <= r + 4 &&
-    b <= r + 4
-  ) {
-    return true;
-  }
-
-  // Protect slate-grey base garment, green tunic, blue clothing, and ground shadow
-  if (g > r - 2 || b > g + 3) return false;
-
-  const rg = r - g;
-  const gb = g - b;
-  const rb = r - b;
-  if (rb < 10) return false;
-
-  // Protect dark leather boots below knees while allowing bright exposed legs/knees
-  if (normY > 0.78 && lum255 < 152) return false;
-  if (normY > 0.86) return false;
-
-  const isBrightSkin =
-    r >= 188 &&
-    g >= 136 &&
-    b >= 92 &&
-    rg >= 4 &&
-    gb >= 0 &&
-    rb >= 10 &&
-    rb <= 120 &&
-    rg <= gb * 3.2 + 24;
-
-  const isMidSkin =
-    r >= 118 &&
-    g >= 70 &&
-    b >= 44 &&
-    rg >= 7 &&
-    gb >= 0 &&
-    rb >= 14 &&
-    rb <= 120 &&
-    lum255 >= 84;
-
-  return isBrightSkin || isMidSkin;
-}
-
-/**
- * Detects the neutral slate-grey tank top & shorts on the v2 bald modular body bases
- * (`normY` 0.36..0.72), strictly excluding skin, dark outlines, brown boots, and ground shadow.
- */
-function isModularNeutralGarmentPixel(
-  r: number,
-  g: number,
-  b: number,
-  normY: number,
-  lum255: number
-): boolean {
-  if (normY < 0.36 || normY > 0.72) return false;
-  if (lum255 < 46 || lum255 > 186) return false;
-  // Cool/neutral slate grey: B >= R - 4, gentle chroma spread, never warm peach skin (R >> B)
-  if (r > b + 8) return false;
-  if (b - r > 38) return false;
-  if (Math.abs(g - r) > 24) return false;
-  return true;
-}
-
-/**
- * Resolves the RGB tint applied to the neutral base garment of modular v2 body sprites
- * from `outfitId` / `starterOutfitColor` (`OUTFIT_TINTS`), defaulting classic valley attire to forest-meadow green.
- */
-function resolveModularBaseGarmentTint(
-  outfitId: string | null | undefined,
-  starterOutfitColor?: StartingOutfitColorId
-): { rgb: Rgb; metallic?: boolean } | null {
-  const key =
-    outfitId && outfitId !== 'farm_default'
-      ? outfitId
-      : starterOutfitColor ?? 'classic';
-
-  if (key === 'classic' || key === 'traje_classico_vale') {
-    return { rgb: MODULAR_CLASSIC_GARMENT_TINT };
-  }
-
-  const mapped =
-    OUTFIT_TINTS[key] ??
-    (starterOutfitColor ? OUTFIT_TINTS[starterOutfitColor] : null) ??
-    null;
-
-  if (!mapped) {
-    return { rgb: MODULAR_CLASSIC_GARMENT_TINT };
-  }
-
-  const metallic =
-    key === 'traje_armadura_cristal_bruma' ||
-    key === 'traje_real_gala' ||
-    key === 'traje_alquimista_real' ||
-    key === 'atelier_gala';
-
-  return { rgb: mapped, metallic };
-}
-
-/**
- * Tints warm skin pixels AND optional neutral base-garment pixels on a 128x128 modular v2 body layer
- * to the chosen `skinTone` and outfit color, preserving crisp dark outlines, eye whites, and boots.
- */
-function createSkinTintedModularLayer(
-  source: DrawableAsset,
-  skinTone: SkinToneId,
-  isOutfitLayer: boolean,
-  outfitTint: Rgb | null = null,
-  metallicGarment = false
-): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = PLAYER_FRAME_SIZE;
-  canvas.height = PLAYER_FRAME_SIZE;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return canvas;
-
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-
-  const skinTarget = SKIN_TARGETS[skinTone] ?? null;
-  if (!skinTarget && !outfitTint) return canvas;
-
-  try {
-    const imgData = ctx.getImageData(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-    const data = imgData.data;
-
-    for (let py = 0; py < PLAYER_FRAME_SIZE; py++) {
-      const normY = py / PLAYER_FRAME_SIZE;
-
-      for (let px = 0; px < PLAYER_FRAME_SIZE; px++) {
-        const idx = (py * PLAYER_FRAME_SIZE + px) * 4;
-        if (data[idx + 3] < 24) continue;
-
-        const r = data[idx];
-        const g = data[idx + 1];
-        const b = data[idx + 2];
-        const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (lum255 < 34) continue;
-
-        const inOutfitSkinBand = !isOutfitLayer || (normY >= 0.28 && normY <= 0.72);
-        const isSkin =
-          inOutfitSkinBand &&
-          isModularBodySkinPixel(r, g, b, normY) &&
-          (!isOutfitLayer || (lum255 >= 138 && b >= 78));
-
-        if (skinTarget && isSkin) {
-          const lum = lum255 / 255;
-          const normalized = Math.max(0.28, Math.min(1.24, lum / 0.78));
-          const relLum =
-            skinTone === 'deep'
-              ? Math.pow(normalized, 0.84)
-              : Math.pow(normalized, 0.92);
-          data[idx] = clampByte(skinTarget.r * relLum);
-          data[idx + 1] = clampByte(skinTarget.g * relLum);
-          data[idx + 2] = clampByte(skinTarget.b * relLum);
-          continue;
-        }
-
-        if (!isOutfitLayer && outfitTint && !isSkin && isModularNeutralGarmentPixel(r, g, b, normY, lum255)) {
-          const lum = lum255 / 255;
-          // Preserve subtle fabric shading folds on the neutral slate-grey garment (~0.38 mid-luminance)
-          const rel = Math.max(0.45, Math.min(1.42, Math.pow(lum / 0.38, 0.92)));
-          const shine = metallicGarment && lum > 0.44 ? 22 : 0;
-          data[idx] = clampByte(outfitTint.r * rel + shine);
-          data[idx + 1] = clampByte(outfitTint.g * rel + shine);
-          data[idx + 2] = clampByte(outfitTint.b * rel + shine);
-          continue;
-        }
-
-        if (isOutfitLayer && outfitTint && !isSkin && isGreenTunicPixel(r, g, b, normY, lum255)) {
-          const lum = lum255 / 255;
-          const rel = Math.max(0.32, Math.min(1.48, Math.pow(lum / 0.44, 0.94)));
-          data[idx] = clampByte(outfitTint.r * rel);
-          data[idx + 1] = clampByte(outfitTint.g * rel);
-          data[idx + 2] = clampByte(outfitTint.b * rel);
-        }
-      }
-    }
-
-    ctx.putImageData(imgData, 0, 0);
-  } catch {
-    // Keep untinted layer safely if pixel readback is blocked
-  }
-
-  return canvas;
-}
-
-/**
- * Tints a neutral-toned 128x128 modular hair layer (`hair_*_idle.png`) into any `HairColorId`,
- * keeping outlines crisp and preserving full shading and specular highlights.
- */
-function createColorTintedModularHair(
-  source: DrawableAsset,
-  hairColor: HairColorId
-): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = PLAYER_FRAME_SIZE;
-  canvas.height = PLAYER_FRAME_SIZE;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return canvas;
-
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-
-  const ramp = MODULAR_HAIR_RAMPS[hairColor] ?? MODULAR_HAIR_RAMPS.chestnut;
-
-  try {
-    const imgData = ctx.getImageData(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-    const data = imgData.data;
-
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 3] < 24) continue;
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
-
-      // Preserve crisp darkened outlines on neutral hair sprites (minLum ~ 55)
-      if (lum255 <= 70) {
-        const outlineScale = Math.max(0.45, lum255 / 72);
-        data[i] = clampByte(ramp.dark.r * outlineScale);
-        data[i + 1] = clampByte(ramp.dark.g * outlineScale);
-        data[i + 2] = clampByte(ramp.dark.b * outlineScale);
-        continue;
-      }
-
-      const t = Math.max(0, Math.min(1, (lum255 - 70) / 176));
-      if (t <= 0.5) {
-        const k = t * 2;
-        data[i] = lerpByte(ramp.dark.r, ramp.base.r, k);
-        data[i + 1] = lerpByte(ramp.dark.g, ramp.base.g, k);
-        data[i + 2] = lerpByte(ramp.dark.b, ramp.base.b, k);
-      } else {
-        const k = (t - 0.5) * 2;
-        data[i] = lerpByte(ramp.base.r, ramp.highlight.r, k);
-        data[i + 1] = lerpByte(ramp.base.g, ramp.highlight.g, k);
-        data[i + 2] = lerpByte(ramp.base.b, ramp.highlight.b, k);
-      }
-    }
-
-    ctx.putImageData(imgData, 0, 0);
-  } catch {
-    // Keep neutral hair safely if pixel readback is blocked
-  }
-
-  return canvas;
-}
 
 function resolveModularAsset(
   key: AssetKey,
@@ -1410,6 +1109,26 @@ function resolveModularAsset(
   }
   if (params.assetManager) {
     return params.assetManager.get?.(key) ?? params.assetManager.getImage?.(key) ?? null;
+  }
+  return null;
+}
+
+function resolveCompleteSheetImage(
+  key: AssetKey,
+  params: ModularPreviewParams
+): HTMLImageElement | null {
+  const fromManager = params.assetManager?.getImage?.(key) ?? null;
+  if (fromManager && fromManager.complete && fromManager.naturalWidth > 0) {
+    return fromManager;
+  }
+  const resolved = resolveModularAsset(key, params);
+  if (
+    typeof HTMLImageElement !== 'undefined' &&
+    resolved instanceof HTMLImageElement &&
+    resolved.complete &&
+    resolved.naturalWidth > 0
+  ) {
+    return resolved;
   }
   return null;
 }
@@ -1589,23 +1308,25 @@ function buildFallbackCompletePreview(
   direction: SpriteDirection
 ): HTMLCanvasElement | null {
   const normalizedHair = normalizeHairStyle(params.hairStyle);
-  const completeKey = getCompletePlayerSheetKey({
+  const dedicatedKey = resolveCosmeticOutfitSheetKey(params.outfitId, params.gender);
+  const baseCompleteKey = getBaseCompletePlayerSheetKey({
     gender: params.gender,
     hairStyle: normalizedHair,
     hairColor: params.hairColor,
   });
 
-  const fallbackImg =
-    params.fallbackCompleteSheet ??
-    params.assetManager?.getImage?.(completeKey) ??
-    (() => {
-      const resolved = resolveModularAsset(completeKey, params);
-      return typeof HTMLImageElement !== 'undefined' && resolved instanceof HTMLImageElement
-        ? resolved
-        : null;
-    })();
+  const dedicatedImg = dedicatedKey ? resolveCompleteSheetImage(dedicatedKey, params) : null;
+  const usingDedicatedOutfitSheet = Boolean(dedicatedImg);
+  const completeImg =
+    dedicatedImg ??
+    (params.fallbackCompleteSheet &&
+    params.fallbackCompleteSheet.complete &&
+    params.fallbackCompleteSheet.naturalWidth > 0
+      ? params.fallbackCompleteSheet
+      : null) ??
+    resolveCompleteSheetImage(baseCompleteKey, params);
 
-  if (!fallbackImg || !fallbackImg.complete || fallbackImg.naturalWidth <= 0) {
+  if (!completeImg || !completeImg.complete || completeImg.naturalWidth <= 0) {
     return null;
   }
 
@@ -1626,10 +1347,11 @@ function buildFallbackCompletePreview(
   };
 
   const sheet = getCustomizedPlayerSheet(
-    fallbackImg,
+    completeImg,
     appearance,
     null,
-    params.outfitId ?? null
+    params.outfitId ?? null,
+    usingDedicatedOutfitSheet
   );
 
   const canvas = document.createElement('canvas');
@@ -1670,208 +1392,67 @@ function buildFallbackCompletePreview(
 
 /**
  * Composes a crisp 128x128 offscreen protagonist preview canvas cached by
- * `(gender, bodyType, skinTone, hairStyle, hairColor, outfitId, accessoryId, direction)`.
+ * `(resolvedSheet, gender, bodyType, skinTone, hairStyle, hairColor, outfitId, accessoryId, direction)`.
  *
- * Uses the modular v2 assets by default:
- * - Bald young-adult `modBody_*` base tinted with `skinTone` (skin only) and `outfitId`/`starterOutfitColor`
- *   on the neutral base garment (keeping misaligned `modOutfit_*` PNGs disabled until body-fitted sheets arrive).
- * - Pure `modHair_*` (6 hairstyles, zero ghost face outline) tinted with `hairColor` only.
- * - Clean `modAcc_*` accessories aligned via `PLAYER_ANCHORS` with safe fallback to the 30 complete spritesheets.
+ * Path A (Single Complete 4x4 Spritesheet):
+ * Always renders directly from the resolved complete 4x4 (512x512 RGBA) spritesheet in
+ * `public/assets/sprites/player/complete/` (supporting dedicated `outfitSheetKey` entries in
+ * `src/cosmeticsRegistry.ts` for paid/store outfits) — never stacking loose `modBody_*`,
+ * `modHair_*`, `modOutfit_*`, or `modAcc_*` layers on top.
  */
 export function composeModularPreviewCanvas(
   params: ModularPreviewParams
 ): HTMLCanvasElement | null {
   const bodyType = normalizeBodyType(params.bodyType);
+  const normalizedHair = normalizeHairStyle(params.hairStyle);
   const direction: SpriteDirection = params.direction ?? 'down';
   const outfitId = params.outfitId ?? 'traje_classico_vale';
   const starterOutfitColor = params.starterOutfitColor ?? '';
   const accessoryId = params.accessoryId ?? '';
 
-  // Allow explicit opt-out to the 30 complete spritesheets when `useModularLayers === false`
-  if (params.useModularLayers === false) {
-    const accKind = resolvePreviewAccessoryKind(accessoryId);
-    const accImgReady =
-      accKind === 'straw_hat'
-        ? isDrawableReady(resolveModularAsset('accChapeuPalha', params))
-          ? '1'
-          : '0'
-        : accKind === 'witch_hat'
-        ? isDrawableReady(resolveModularAsset('accChapeuBruxo', params))
-          ? '1'
-          : '0'
-        : '0';
-    const completeCacheKey = [
-      'complete',
-      params.gender,
-      bodyType,
-      params.skinTone,
-      normalizeHairStyle(params.hairStyle),
-      params.hairColor,
-      outfitId,
-      starterOutfitColor,
-      accessoryId,
-      direction,
-      accImgReady,
-    ].join('|');
+  const dedicatedKey = resolveCosmeticOutfitSheetKey(outfitId, params.gender);
+  const dedicatedReady = Boolean(dedicatedKey && resolveCompleteSheetImage(dedicatedKey, params));
+  const resolvedSheetTag = dedicatedReady && dedicatedKey ? dedicatedKey : 'base';
 
-    const cachedComplete = MODULAR_PREVIEW_CACHE.get(completeCacheKey);
-    if (cachedComplete) return cachedComplete;
+  const accKind = resolvePreviewAccessoryKind(accessoryId);
+  const accImgReady =
+    accKind === 'straw_hat'
+      ? isDrawableReady(resolveModularAsset('accChapeuPalha', params))
+        ? '1'
+        : '0'
+      : accKind === 'witch_hat'
+      ? isDrawableReady(resolveModularAsset('accChapeuBruxo', params))
+        ? '1'
+        : '0'
+      : '0';
 
-    const completeCanvas = buildFallbackCompletePreview(params, direction);
-    if (completeCanvas) {
-      if (MODULAR_PREVIEW_CACHE.size > 128) {
-        const oldestKey = MODULAR_PREVIEW_CACHE.keys().next().value;
-        if (oldestKey) MODULAR_PREVIEW_CACHE.delete(oldestKey);
-      }
-      MODULAR_PREVIEW_CACHE.set(completeCacheKey, completeCanvas);
-    }
-    return completeCanvas;
-  }
-
-  // Modular v2 pipeline: bald modBody_* + pure modHair_* + aligned modAcc_* (modOutfit_* intentionally disabled)
-  const bodyRef = getModularBodyAsset(params.gender, bodyType);
-  const hairRef = getModularHairAsset(params.hairStyle);
-  const accRef = getModularAccessoryAsset(accessoryId);
-
-  const bodyImg = resolveModularAsset(bodyRef.assetKey, params);
-  const hairImg = resolveModularAsset(hairRef.assetKey, params);
-  const accImg = accRef ? resolveModularAsset(accRef.assetKey, params) : null;
-
-  const hasBody = isDrawableReady(bodyImg);
-  const hasHair = isDrawableReady(hairImg);
-  const hasAcc = isDrawableReady(accImg);
-
-  // Safe fallback to the 30 complete spritesheets while modular v2 body/hair are loading
-  if (!hasBody) {
-    const fallbackKey = [
-      'fallback',
-      params.gender,
-      bodyType,
-      params.skinTone,
-      params.hairStyle,
-      params.hairColor,
-      outfitId,
-      starterOutfitColor,
-      accessoryId,
-      direction,
-    ].join('|');
-    const cachedFallback = MODULAR_PREVIEW_CACHE.get(fallbackKey);
-    if (cachedFallback) return cachedFallback;
-
-    const fallbackCanvas = buildFallbackCompletePreview(params, direction);
-    if (fallbackCanvas) {
-      if (MODULAR_PREVIEW_CACHE.size > 128) {
-        const oldestKey = MODULAR_PREVIEW_CACHE.keys().next().value;
-        if (oldestKey) MODULAR_PREVIEW_CACHE.delete(oldestKey);
-      }
-      MODULAR_PREVIEW_CACHE.set(fallbackKey, fallbackCanvas);
-    }
-    return fallbackCanvas;
-  }
-
-  // Readiness bitmask prevents partially-loaded frames from poisoning the full-quality cache
-  const readiness = `${hasBody ? 1 : 0}${hasHair ? 1 : 0}${hasAcc ? 1 : 0}`;
-  const cacheKey = [
-    'modv2',
+  const completeCacheKey = [
+    'completeA',
+    resolvedSheetTag,
     params.gender,
     bodyType,
     params.skinTone,
-    params.hairStyle,
+    normalizedHair,
     params.hairColor,
     outfitId,
     starterOutfitColor,
     accessoryId,
     direction,
-    readiness,
+    accImgReady,
   ].join('|');
 
-  const cached = MODULAR_PREVIEW_CACHE.get(cacheKey);
-  if (cached) return cached;
+  const cachedComplete = MODULAR_PREVIEW_CACHE.get(completeCacheKey);
+  if (cachedComplete) return cachedComplete;
 
-  const canvas = document.createElement('canvas');
-  canvas.width = PLAYER_FRAME_SIZE;
-  canvas.height = PLAYER_FRAME_SIZE;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-
-  const garmentStyle = resolveModularBaseGarmentTint(outfitId, params.starterOutfitColor);
-  const activeLayers: Array<{
-    ref: PlayerLayerAssetRef;
-    image: DrawableAsset;
-    kind: 'body' | 'hair' | 'accessory';
-  }> = [];
-
-  if (hasBody) {
-    activeLayers.push({ ref: bodyRef, image: bodyImg, kind: 'body' });
-  }
-  if (hasHair) {
-    activeLayers.push({ ref: hairRef, image: hairImg, kind: 'hair' });
-  }
-  if (hasAcc && accRef) {
-    activeLayers.push({ ref: accRef, image: accImg, kind: 'accessory' });
-  }
-
-  for (const layerId of PLAYER_LAYER_ORDER) {
-    for (const entry of activeLayers) {
-      if (entry.ref.layer !== layerId) continue;
-      ctx.imageSmoothingEnabled = false;
-
-      if (entry.kind === 'body') {
-        const needsTint = (entry.ref.tintable && params.skinTone !== 'warm') || Boolean(garmentStyle);
-        const source = needsTint
-          ? createSkinTintedModularLayer(
-              entry.image,
-              params.skinTone,
-              false,
-              garmentStyle?.rgb ?? null,
-              Boolean(garmentStyle?.metallic)
-            )
-          : entry.image;
-        ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-        continue;
-      }
-
-      if (entry.kind === 'hair') {
-        const source = entry.ref.tintable
-          ? createColorTintedModularHair(entry.image, params.hairColor)
-          : entry.image;
-        const slot = entry.ref.anchorSlot ?? 'head';
-        const baseAnchor = getPlayerAnchor('standard', 'down', slot);
-        const targetAnchor = getPlayerAnchor(bodyType, direction, slot);
-        const dx = targetAnchor.x - baseAnchor.x;
-        const dy = targetAnchor.y - baseAnchor.y;
-        ctx.drawImage(source, dx, dy, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-        continue;
-      }
-
-      if (entry.kind === 'accessory') {
-        const slot = entry.ref.anchorSlot ?? 'head';
-        const anchor = getPlayerAnchor(bodyType, direction, slot);
-        const placement =
-          MODULAR_ACCESSORY_PLACEMENT[entry.ref.id as ModularAccessoryId] ?? {
-            size: 42,
-            offsetX: 0,
-            offsetY: 0,
-          };
-        const baseAnchor = getPlayerAnchor('standard', 'down', slot);
-        const drawX = Math.round(anchor.x + placement.offsetX - placement.size / 2);
-        const drawY = placement.groundLocked
-          ? Math.round(baseAnchor.y + placement.offsetY - placement.size / 2)
-          : Math.round(anchor.y + placement.offsetY - placement.size / 2);
-        ctx.drawImage(entry.image, drawX, drawY, placement.size, placement.size);
-      }
+  const completeCanvas = buildFallbackCompletePreview(params, direction);
+  if (completeCanvas) {
+    if (MODULAR_PREVIEW_CACHE.size > 128) {
+      const oldestKey = MODULAR_PREVIEW_CACHE.keys().next().value;
+      if (oldestKey) MODULAR_PREVIEW_CACHE.delete(oldestKey);
     }
+    MODULAR_PREVIEW_CACHE.set(completeCacheKey, completeCanvas);
   }
-
-  if (MODULAR_PREVIEW_CACHE.size > 128) {
-    const oldestKey = MODULAR_PREVIEW_CACHE.keys().next().value;
-    if (oldestKey) MODULAR_PREVIEW_CACHE.delete(oldestKey);
-  }
-  MODULAR_PREVIEW_CACHE.set(cacheKey, canvas);
-  return canvas;
+  return completeCanvas;
 }
 
 /**

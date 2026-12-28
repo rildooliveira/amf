@@ -11,7 +11,7 @@ import {
   ITEM_PNG_ASSET_MAP,
   WORLD_DROP_EXTRA_PNG_MAP,
 } from '../data/itemSprites';
-import { CosmeticsState, getCosmeticById } from '../cosmeticsRegistry';
+import { CosmeticsState, getCosmeticById, resolveCosmeticOutfitSheetKey } from '../cosmeticsRegistry';
 import { MUSEUM_DONATIONS_CATALOG } from '../data/museum';
 import { getPlushieDef, PlushieItemId } from '../data/plushies';
 import type { EquipmentLoadout } from '../equipment';
@@ -22,9 +22,9 @@ import {
   isInteriorMap,
 } from '../interiors';
 import {
+  getBaseCompletePlayerSheetKey,
   getBodyScaleX,
   getBodyScaleY,
-  getCompletePlayerSheetKey,
   getCustomizedPlayerSheet,
   getTintedCitizenSheet,
 } from '../playerCustomizer';
@@ -10266,9 +10266,20 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Always prefer the player's exact 1-of-30 complete customized spritesheet so idle, walk,
-    // and every tool/weapon action look 100% consistent with CharacterCreator/Salon/Wardrobe/Shop
-    const completeKey = getCompletePlayerSheetKey(player.appearance);
+    // Path A: prefer a dedicated complete 4x4 store/paid outfit spritesheet (`outfitSheetKey`)
+    // when equipped & loaded, falling back to the 30 base complete 4x4 protagonist spritesheets.
+    const equippedCosmeticOutfitId = this.currentCosmetics?.equipped.traje ?? null;
+    const dedicatedOutfitSheetKey = resolveCosmeticOutfitSheetKey(
+      equippedCosmeticOutfitId ?? player.appearance.outfitId,
+      player.appearance.gender
+    );
+    const dedicatedOutfitImg = dedicatedOutfitSheetKey
+      ? this.assets.getImage(dedicatedOutfitSheetKey)
+      : null;
+    const usingDedicatedOutfitSheet = Boolean(
+      dedicatedOutfitImg && dedicatedOutfitImg.naturalWidth > 0
+    );
+    const baseCompleteKey = getBaseCompletePlayerSheetKey(player.appearance);
     const fallbackGenderKey: AssetKey =
       player.appearance.gender === 'female'
         ? 'playerFemaleSheet'
@@ -10276,7 +10287,9 @@ export class Renderer {
         ? 'playerOtherSheet'
         : 'playerMaleSheet';
     const sheetImg =
-      this.assets.getImage(completeKey) ?? this.assets.getImage(fallbackGenderKey);
+      (usingDedicatedOutfitSheet ? dedicatedOutfitImg : null) ??
+      this.assets.getImage(baseCompleteKey) ??
+      this.assets.getImage(fallbackGenderKey);
 
     const facingNorthAction = isPerformingAction && player.actionFacing === 'north';
 
@@ -10345,7 +10358,8 @@ export class Renderer {
         sheetImg,
         player.appearance,
         this.currentEquippedArmorId,
-        this.currentCosmetics?.equipped.traje ?? null
+        equippedCosmeticOutfitId,
+        usingDedicatedOutfitSheet
       );
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
       const bodyScaleY = getBodyScaleY(player.appearance.bodyType);
