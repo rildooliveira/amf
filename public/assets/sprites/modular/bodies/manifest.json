@@ -1,0 +1,21 @@
+{
+  "pivot": [
+    64,
+    118
+  ],
+  "frameSize": [
+    128,
+    128
+  ],
+  "files": [
+    "public/assets/sprites/player/modular/bodies/body_male_slim_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_male_standard_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_male_sturdy_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_female_slim_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_female_standard_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_female_sturdy_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_other_slim_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_other_standard_idle.png",
+    "public/assets/sprites/player/modular/bodies/body_other_sturdy_idle.png"
+  ]
+}
