@@ -486,11 +486,11 @@ export class Player {
       const walkRate = Math.max(4.5, (effectiveSpeed / PLAYER_CONFIG.WALK_SPEED) * 10.6);
       this.walkTimer += safeDt * walkRate;
 
-      // Speed-synced 4x4 spritesheet cadence (~8 FPS walking, ~11 FPS sprinting)
-      const speedRatio = Math.max(0.45, Math.min(1.5, effectiveSpeed / PLAYER_CONFIG.WALK_SPEED));
-      const animRate = 8 * speedRatio;
+      // Speed-synced 4x4 spritesheet cadence (~7.5-8 FPS walking, ~10.5 FPS sprinting)
+      const speedRatio = Math.max(0.7, Math.min(1.42, effectiveSpeed / PLAYER_CONFIG.WALK_SPEED));
+      const animRate = 7.6 * speedRatio;
       this.animTime += safeDt * animRate;
-      this.animFrame = Math.floor(this.animTime) % 4;
+      this.animFrame = ((Math.floor(this.animTime) % 4) + 4) % 4;
 
       // Spawn discrete footstep dust particles while sprinting
       const stepCount = Math.floor(this.walkTimer / Math.PI);

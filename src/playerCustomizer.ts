@@ -16,14 +16,12 @@ import {
   type Direction as SpriteDirection,
 } from './data/playerAnchors';
 import {
-  MODULAR_LAYER_ASSETS,
   PLAYER_FRAME_SIZE,
   PLAYER_LAYER_ORDER,
   PLAYER_PIVOT,
   getModularAccessoryAsset,
   getModularBodyAsset,
   getModularHairAsset,
-  getModularOutfitAsset,
   type ModularAccessoryId,
   type ModularHairStyleId,
   type PlayerLayerAssetRef,
@@ -99,7 +97,7 @@ function clampByte(v: number): number {
 /**
  * Broad yet precise skin-pixel detector covering bright forehead/nose-bridge/eyelid/cheek
  * highlights as well as midtone and shadowed neck/jaw/hand pixels, while strictly protecting:
- *  (a) Pure desaturated eye sclera whites (R > 235 && G > 235 && B > 235 && |R - B| < 12)
+ *  (a) Pure desaturated eye sclera whites ONLY within the vertical eye band (`normY` 0.24..0.34)
  *  (b) Dark outlines & pupils (luminance < 45)
  *  (c) Green/blue/brown clothing, boots, and golden/auburn/silver/black hair hues
  */
@@ -113,21 +111,23 @@ function isWarmSkinPixel(
 ): boolean {
   const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
 
-  // (a) Protect pure desaturated white eye sclera
-  if (r > 235 && g > 235 && b > 235 && Math.abs(r - b) < 12) return false;
   // (b) Protect crisp dark outlines, eyelashes & pupils
   if (lum255 < 45) return false;
 
-  // (c) Protect green/teal/blue clothing and cool silver/grey pixels
-  if (g > r - 2) return false;
-  if (b > g + 3) return false;
+  // On the back-facing row (row 3 = north/costas), the head is covered by hair;
+  // only allow exposed nape/ears (normY 0.40..0.52) and hands (normY 0.55..0.74)
+  if (frameRow === 3 && normY < 0.39) {
+    return false;
+  }
+
+  const inEyeBand = frameRow !== 3 && normY >= 0.24 && normY <= 0.34;
+
+  // (a) Protect desaturated white eye sclera strictly inside the vertical eye band (0.24..0.34)
+  if (inEyeBand && r > 230 && g > 230 && b > 230 && Math.abs(r - b) < 14) return false;
 
   const rg = r - g;
   const gb = g - b;
   const rb = r - b;
-
-  // Must have genuine warm peach/skin redness (excludes neutral grays/whites & cool silver hair)
-  if (rb < 10) return false;
 
   // Protect golden/blonde hair (strong yellow bias where G-B greatly exceeds R-G)
   if (hairColor === 'golden' && gb > rg * 1.45 + 16 && rg < 28 && rb > 50) {
@@ -138,13 +138,30 @@ function isWarmSkinPixel(
     return false;
   }
 
-  // On the back-facing row (row 3 = north/costas), the head is covered by hair;
-  // only allow exposed nape/ears (normY 0.40..0.52) and hands (normY 0.55..0.74)
-  if (frameRow === 3 && normY < 0.39) {
-    return false;
+  // Outside the eye band (forehead, nose bridge, cheeks, chin), allow warm/bright skin highlights
+  // even when near-white or low R-B, preventing a pale horizontal highlight strip on olive/deep skin
+  const inFaceOutsideEyes =
+    frameRow !== 3 &&
+    ((normY >= 0.14 && normY < 0.24) || (normY > 0.34 && normY <= 0.44));
+  if (
+    inFaceOutsideEyes &&
+    lum255 >= 170 &&
+    lum255 < 252 &&
+    g <= r + 4 &&
+    b <= r + 4 &&
+    !(hairColor === 'silver' && (b > r || b > g + 2))
+  ) {
+    return true;
   }
 
-  // Upper face / forehead / nose bridge / eyelids / bright cheek highlights (soft pinkish-peach)
+  // (c) Protect green/teal/blue clothing and cool silver/grey pixels
+  if (g > r - 2) return false;
+  if (b > g + 3) return false;
+
+  // Must have genuine warm peach/skin redness outside forehead/face highlights
+  if (rb < 10) return false;
+
+  // Upper face / eyelids / bright cheek highlights (soft pinkish-peach)
   const isBrightSkinHighlight =
     r >= 190 &&
     g >= 140 &&
@@ -325,7 +342,7 @@ export function buildCustomizedPlayerSheet(
 
         const skinMatch =
           lum255 >= 45 &&
-          normY >= 0.16 &&
+          normY >= 0.14 &&
           normY <= 0.78 &&
           isWarmSkinPixel(r, g, b, config.hairColor, normY, frameRow);
 
@@ -1055,7 +1072,7 @@ export interface ModularPreviewParams {
   getAsset?: (key: AssetKey) => DrawableAsset | null;
   /** Optional explicit fallback complete 4x4 spritesheet image */
   fallbackCompleteSheet?: HTMLImageElement | null;
-  /** Opt-in flag to compose modular PNG layers once aligned skeleton sheets are ready (defaults to false) */
+  /** Use modular v2 layers (`modBody_*`, `modHair_*`, `modAcc_*`) by default; set false to force complete sheet */
   useModularLayers?: boolean;
 }
 
@@ -1104,13 +1121,16 @@ interface ModularAccessoryPlacement {
  * calibrated against `PLAYER_ANCHORS` (`standard/down`: head 64x34, back 64x68, hand 84x78).
  */
 const MODULAR_ACCESSORY_PLACEMENT: Readonly<Record<ModularAccessoryId, ModularAccessoryPlacement>> = {
-  chapeu_palha: { size: 46, offsetX: 0, offsetY: -17 },
-  chapeu_bruxo: { size: 48, offsetX: 1, offsetY: -21 },
-  coroa_solar: { size: 30, offsetX: 0, offsetY: -18 },
-  capa_bruma: { size: 62, offsetX: 0, offsetY: 2 },
+  chapeu_palha: { size: 52, offsetX: 0, offsetY: -16 },
+  chapeu_bruxo: { size: 54, offsetX: 1, offsetY: -20 },
+  coroa_solar: { size: 32, offsetX: 0, offsetY: -19 },
+  capa_bruma: { size: 64, offsetX: 0, offsetY: 2 },
   amuleto_sombras: { size: 18, offsetX: -20, offsetY: -20 },
-  botas_aladas: { size: 38, offsetX: 0, offsetY: 34, groundLocked: true },
+  botas_aladas: { size: 40, offsetX: 0, offsetY: 36, groundLocked: true },
 };
+
+/** Default classic valley-green tunic tint for neutral slate-grey v2 modular base garments */
+const MODULAR_CLASSIC_GARMENT_TINT: Rgb = { r: 74, g: 132, b: 84 };
 
 const MODULAR_PREVIEW_CACHE = new Map<string, HTMLCanvasElement>();
 
@@ -1121,9 +1141,27 @@ function isModularBodySkinPixel(
   normY: number
 ): boolean {
   const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
-  // Protect pure white eye sclera & crisp dark outlines/pupils
-  if (r > 235 && g > 235 && b > 235 && Math.abs(r - b) < 12) return false;
+  // Protect crisp dark outlines & pupils
   if (lum255 < 45) return false;
+
+  // Protect white eye sclera strictly inside the vertical eye band (0.24..0.34)
+  const inEyeBand = normY >= 0.24 && normY <= 0.34;
+  if (inEyeBand && r > 230 && g > 230 && b > 230 && Math.abs(r - b) < 14) return false;
+
+  // Outside the eye band (bald crown/forehead, nose, cheeks, chin), allow bright/warm facial
+  // highlights even when near-white or low R-B so olive/deep skin never gets a pale band
+  const inFaceOutsideEyes =
+    (normY >= 0.11 && normY < 0.24) || (normY > 0.34 && normY <= 0.44);
+  if (
+    inFaceOutsideEyes &&
+    lum255 >= 170 &&
+    lum255 < 252 &&
+    g <= r + 4 &&
+    b <= r + 4
+  ) {
+    return true;
+  }
+
   // Protect slate-grey base garment, green tunic, blue clothing, and ground shadow
   if (g > r - 2 || b > g + 3) return false;
 
@@ -1160,14 +1198,70 @@ function isModularBodySkinPixel(
 }
 
 /**
- * Tints warm skin pixels on a 128x128 modular body or outfit layer to the chosen `skinTone`,
- * preserving dark outlines, eye whites, clothing, and boots.
+ * Detects the neutral slate-grey tank top & shorts on the v2 bald modular body bases
+ * (`normY` 0.36..0.72), strictly excluding skin, dark outlines, brown boots, and ground shadow.
+ */
+function isModularNeutralGarmentPixel(
+  r: number,
+  g: number,
+  b: number,
+  normY: number,
+  lum255: number
+): boolean {
+  if (normY < 0.36 || normY > 0.72) return false;
+  if (lum255 < 46 || lum255 > 186) return false;
+  // Cool/neutral slate grey: B >= R - 4, gentle chroma spread, never warm peach skin (R >> B)
+  if (r > b + 8) return false;
+  if (b - r > 38) return false;
+  if (Math.abs(g - r) > 24) return false;
+  return true;
+}
+
+/**
+ * Resolves the RGB tint applied to the neutral base garment of modular v2 body sprites
+ * from `outfitId` / `starterOutfitColor` (`OUTFIT_TINTS`), defaulting classic valley attire to forest-meadow green.
+ */
+function resolveModularBaseGarmentTint(
+  outfitId: string | null | undefined,
+  starterOutfitColor?: StartingOutfitColorId
+): { rgb: Rgb; metallic?: boolean } | null {
+  const key =
+    outfitId && outfitId !== 'farm_default'
+      ? outfitId
+      : starterOutfitColor ?? 'classic';
+
+  if (key === 'classic' || key === 'traje_classico_vale') {
+    return { rgb: MODULAR_CLASSIC_GARMENT_TINT };
+  }
+
+  const mapped =
+    OUTFIT_TINTS[key] ??
+    (starterOutfitColor ? OUTFIT_TINTS[starterOutfitColor] : null) ??
+    null;
+
+  if (!mapped) {
+    return { rgb: MODULAR_CLASSIC_GARMENT_TINT };
+  }
+
+  const metallic =
+    key === 'traje_armadura_cristal_bruma' ||
+    key === 'traje_real_gala' ||
+    key === 'traje_alquimista_real' ||
+    key === 'atelier_gala';
+
+  return { rgb: mapped, metallic };
+}
+
+/**
+ * Tints warm skin pixels AND optional neutral base-garment pixels on a 128x128 modular v2 body layer
+ * to the chosen `skinTone` and outfit color, preserving crisp dark outlines, eye whites, and boots.
  */
 function createSkinTintedModularLayer(
   source: DrawableAsset,
   skinTone: SkinToneId,
   isOutfitLayer: boolean,
-  outfitTint: Rgb | null = null
+  outfitTint: Rgb | null = null,
+  metallicGarment = false
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = PLAYER_FRAME_SIZE;
@@ -1214,6 +1308,17 @@ function createSkinTintedModularLayer(
           data[idx] = clampByte(skinTarget.r * relLum);
           data[idx + 1] = clampByte(skinTarget.g * relLum);
           data[idx + 2] = clampByte(skinTarget.b * relLum);
+          continue;
+        }
+
+        if (!isOutfitLayer && outfitTint && !isSkin && isModularNeutralGarmentPixel(r, g, b, normY, lum255)) {
+          const lum = lum255 / 255;
+          // Preserve subtle fabric shading folds on the neutral slate-grey garment (~0.38 mid-luminance)
+          const rel = Math.max(0.45, Math.min(1.42, Math.pow(lum / 0.38, 0.92)));
+          const shine = metallicGarment && lum > 0.44 ? 22 : 0;
+          data[idx] = clampByte(outfitTint.r * rel + shine);
+          data[idx + 1] = clampByte(outfitTint.g * rel + shine);
+          data[idx + 2] = clampByte(outfitTint.b * rel + shine);
           continue;
         }
 
@@ -1567,9 +1672,11 @@ function buildFallbackCompletePreview(
  * Composes a crisp 128x128 offscreen protagonist preview canvas cached by
  * `(gender, bodyType, skinTone, hairStyle, hairColor, outfitId, accessoryId, direction)`.
  *
- * By default (`useModularLayers !== true`), uses `buildFallbackCompletePreview(...)` backed by
- * the 30 clean 4x4 complete spritesheets (`public/assets/sprites/player/complete/`), ensuring
- * 100% visual parity with in-game rendering, crisp pixel edges, and zero misaligned layer overlaps.
+ * Uses the modular v2 assets by default:
+ * - Bald young-adult `modBody_*` base tinted with `skinTone` (skin only) and `outfitId`/`starterOutfitColor`
+ *   on the neutral base garment (keeping misaligned `modOutfit_*` PNGs disabled until body-fitted sheets arrive).
+ * - Pure `modHair_*` (6 hairstyles, zero ghost face outline) tinted with `hairColor` only.
+ * - Clean `modAcc_*` accessories aligned via `PLAYER_ANCHORS` with safe fallback to the 30 complete spritesheets.
  */
 export function composeModularPreviewCanvas(
   params: ModularPreviewParams
@@ -1580,8 +1687,8 @@ export function composeModularPreviewCanvas(
   const starterOutfitColor = params.starterOutfitColor ?? '';
   const accessoryId = params.accessoryId ?? '';
 
-  // Default path: render strictly from the 30 clean complete spritesheets (zero misaligned modOutfit/modHair overlays)
-  if (!params.useModularLayers) {
+  // Allow explicit opt-out to the 30 complete spritesheets when `useModularLayers === false`
+  if (params.useModularLayers === false) {
     const accKind = resolvePreviewAccessoryKind(accessoryId);
     const accImgReady =
       accKind === 'straw_hat'
@@ -1621,26 +1728,20 @@ export function composeModularPreviewCanvas(
     return completeCanvas;
   }
 
+  // Modular v2 pipeline: bald modBody_* + pure modHair_* + aligned modAcc_* (modOutfit_* intentionally disabled)
   const bodyRef = getModularBodyAsset(params.gender, bodyType);
-  const dedicatedOutfitRef = getModularOutfitAsset(outfitId);
-  const outfitRef = dedicatedOutfitRef ?? MODULAR_LAYER_ASSETS.outfits.traje_classico_vale;
-  const fallbackOutfitTint: Rgb | null = dedicatedOutfitRef
-    ? null
-    : OUTFIT_TINTS[outfitId] ?? null;
   const hairRef = getModularHairAsset(params.hairStyle);
   const accRef = getModularAccessoryAsset(accessoryId);
 
   const bodyImg = resolveModularAsset(bodyRef.assetKey, params);
-  const outfitImg = outfitRef ? resolveModularAsset(outfitRef.assetKey, params) : null;
   const hairImg = resolveModularAsset(hairRef.assetKey, params);
   const accImg = accRef ? resolveModularAsset(accRef.assetKey, params) : null;
 
   const hasBody = isDrawableReady(bodyImg);
-  const hasOutfit = isDrawableReady(outfitImg);
   const hasHair = isDrawableReady(hairImg);
   const hasAcc = isDrawableReady(accImg);
 
-  // Safe fallback to the 30 complete spritesheets if modular body is not yet loaded
+  // Safe fallback to the 30 complete spritesheets while modular v2 body/hair are loading
   if (!hasBody) {
     const fallbackKey = [
       'fallback',
@@ -1650,6 +1751,7 @@ export function composeModularPreviewCanvas(
       params.hairStyle,
       params.hairColor,
       outfitId,
+      starterOutfitColor,
       accessoryId,
       direction,
     ].join('|');
@@ -1668,14 +1770,16 @@ export function composeModularPreviewCanvas(
   }
 
   // Readiness bitmask prevents partially-loaded frames from poisoning the full-quality cache
-  const readiness = `${hasBody ? 1 : 0}${hasOutfit ? 1 : 0}${hasHair ? 1 : 0}${hasAcc ? 1 : 0}`;
+  const readiness = `${hasBody ? 1 : 0}${hasHair ? 1 : 0}${hasAcc ? 1 : 0}`;
   const cacheKey = [
+    'modv2',
     params.gender,
     bodyType,
     params.skinTone,
     params.hairStyle,
     params.hairColor,
     outfitId,
+    starterOutfitColor,
     accessoryId,
     direction,
     readiness,
@@ -1693,17 +1797,15 @@ export function composeModularPreviewCanvas(
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
 
+  const garmentStyle = resolveModularBaseGarmentTint(outfitId, params.starterOutfitColor);
   const activeLayers: Array<{
     ref: PlayerLayerAssetRef;
     image: DrawableAsset;
-    kind: 'body' | 'outfit' | 'hair' | 'accessory';
+    kind: 'body' | 'hair' | 'accessory';
   }> = [];
 
   if (hasBody) {
     activeLayers.push({ ref: bodyRef, image: bodyImg, kind: 'body' });
-  }
-  if (hasOutfit && outfitRef) {
-    activeLayers.push({ ref: outfitRef, image: outfitImg, kind: 'outfit' });
   }
   if (hasHair) {
     activeLayers.push({ ref: hairRef, image: hairImg, kind: 'hair' });
@@ -1715,21 +1817,19 @@ export function composeModularPreviewCanvas(
   for (const layerId of PLAYER_LAYER_ORDER) {
     for (const entry of activeLayers) {
       if (entry.ref.layer !== layerId) continue;
+      ctx.imageSmoothingEnabled = false;
 
       if (entry.kind === 'body') {
-        const source =
-          entry.ref.tintable && params.skinTone !== 'warm'
-            ? createSkinTintedModularLayer(entry.image, params.skinTone, false)
-            : entry.image;
-        ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
-        continue;
-      }
-
-      if (entry.kind === 'outfit') {
-        const source =
-          params.skinTone !== 'warm' || fallbackOutfitTint
-            ? createSkinTintedModularLayer(entry.image, params.skinTone, true, fallbackOutfitTint)
-            : entry.image;
+        const needsTint = (entry.ref.tintable && params.skinTone !== 'warm') || Boolean(garmentStyle);
+        const source = needsTint
+          ? createSkinTintedModularLayer(
+              entry.image,
+              params.skinTone,
+              false,
+              garmentStyle?.rgb ?? null,
+              Boolean(garmentStyle?.metallic)
+            )
+          : entry.image;
         ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
         continue;
       }
