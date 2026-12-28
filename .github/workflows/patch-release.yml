@@ -18,13 +18,15 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Instalar dependências
         run: npm install --legacy-peer-deps
 
       - name: Aplicar versão
-        run: npm version "${{ inputs.version }}" --no-git-tag-version --allow-same-version
+        env:
+          PATCH_VERSION: ${{ inputs.version }}
+        run: npm version "$PATCH_VERSION" --no-git-tag-version --allow-same-version
 
       - name: Compilar Web e gerar Patch
         run: |
@@ -34,9 +36,16 @@ jobs:
       - name: Publicar Patch em amf-releases
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          PATCH_VERSION: ${{ inputs.version }}
         run: |
-          TAG="v${{ inputs.version }}"
-          gh release delete "$TAG" --repo rildooliveira/amf-releases --yes 2>/dev/null || true
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Erro: secret RELEASES_TOKEN não configurado."
+            exit 1
+          fi
+          TAG="v${PATCH_VERSION}"
+          if gh release view "$TAG" --repo rildooliveira/amf-releases >/dev/null 2>&1; then
+            gh release delete "$TAG" --repo rildooliveira/amf-releases --cleanup-tag --yes
+          fi
           FILES=()
           [ -f release/patch-manifest.json ] && FILES+=(release/patch-manifest.json)
           [ -f release/game-code.zip ] && FILES+=(release/game-code.zip)
@@ -48,5 +57,5 @@ jobs:
           gh release create "$TAG" "${FILES[@]}" \
             --repo rildooliveira/amf-releases \
             --target main \
-            --title "${{ inputs.version }} (Patch)" \
-            --notes "Patch incremental leve v${{ inputs.version }}"
+            --title "${PATCH_VERSION} (Patch)" \
+            --notes "Patch incremental leve v${PATCH_VERSION}"
