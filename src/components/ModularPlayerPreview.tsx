@@ -13,6 +13,9 @@ import {
 import type { Direction as SpriteDirection } from '../data/playerAnchors';
 import {
   PLAYER_FRAME_SIZE,
+  getModularAccessoryAsset,
+  getModularBodyAsset,
+  getModularHairAsset,
   type ModularHairStyleId,
 } from '../data/playerLayers';
 import { composeModularPreviewCanvas, getCompletePlayerSheetKey } from '../playerCustomizer';
@@ -86,17 +89,6 @@ function requestPreviewImage(key: AssetKey, onReady: () => void): () => void {
   };
 }
 
-function getPreviewAccessoryAssetKey(accessoryId: string | null | undefined): AssetKey | null {
-  if (!accessoryId) return null;
-  if (accessoryId === 'chapeu_palha' || accessoryId === 'acc_chapeu_palha') {
-    return 'accChapeuPalha';
-  }
-  if (accessoryId === 'chapeu_bruxo' || accessoryId === 'acc_chapeu_bruxo') {
-    return 'accChapeuBruxo';
-  }
-  return null;
-}
-
 const THEME_BG_CLASS: Readonly<Record<NonNullable<ModularPlayerPreviewProps['theme']>, string>> = {
   default:
     'bg-[radial-gradient(circle_at_50%_42%,#243446_0%,#151E28_70%,#10151C_100%)] border-[#D9B45B]/55',
@@ -110,8 +102,8 @@ const THEME_BG_CLASS: Readonly<Record<NonNullable<ModularPlayerPreviewProps['the
 
 /**
  * Reusable pixel-crisp 128x128 protagonist preview powered by `composeModularPreviewCanvas(...)`
- * using the 30 clean complete 4x4 spritesheets (`public/assets/sprites/player/complete/`),
- * guaranteeing 100% visual parity with the in-game protagonist and zero blurring.
+ * using the modular v2 layers (`modBody_*` + `modHair_*` + `modAcc_*`) with automatic fallback
+ * to the 30 complete 4x4 spritesheets and strict nearest-neighbor pixel rendering.
  */
 export function ModularPlayerPreview({
   gender,
@@ -133,29 +125,31 @@ export function ModularPlayerPreview({
   const [hasComposed, setHasComposed] = useState(false);
 
   const normalizedBody = normalizeBodyType(bodyType);
-  const completeKey = getCompletePlayerSheetKey({
+  const bodyRef = getModularBodyAsset(gender, normalizedBody);
+  const hairRef = getModularHairAsset(hairStyle);
+  const accRef = getModularAccessoryAsset(accessoryId);
+  const fallbackKey = getCompletePlayerSheetKey({
     gender,
     hairStyle: normalizeHairStyle(hairStyle),
     hairColor,
   });
-  const accAssetKey = getPreviewAccessoryAssetKey(accessoryId);
 
-  // Load the exact complete 4x4 protagonist spritesheet (and optional in-game hat sprite) on demand
+  // Load modular v2 body, pure hair, optional accessory, and safe complete-sheet fallback
   useEffect(() => {
     let active = true;
     const notify = () => {
       if (active) setLoadTick((n) => n + 1);
     };
 
-    const keys: AssetKey[] = [completeKey];
-    if (accAssetKey) keys.push(accAssetKey);
+    const keys: AssetKey[] = [bodyRef.assetKey, hairRef.assetKey, fallbackKey];
+    if (accRef) keys.push(accRef.assetKey);
 
     const cleanups = keys.map((k) => requestPreviewImage(k, notify));
     return () => {
       active = false;
       cleanups.forEach((fn) => fn());
     };
-  }, [completeKey, accAssetKey]);
+  }, [bodyRef.assetKey, hairRef.assetKey, accRef, fallbackKey]);
 
   // Compose & blit pixel-crisp onto the visible 128x128 canvas whenever appearance or loaded assets update
   useEffect(() => {
@@ -165,7 +159,7 @@ export function ModularPlayerPreview({
     if (!ctx) return;
 
     const getAsset = (key: AssetKey): DrawableAsset | null => getCachedPreviewImage(key);
-    const completeImg = getCachedPreviewImage(completeKey);
+    const fallbackImg = getCachedPreviewImage(fallbackKey);
 
     const composed = composeModularPreviewCanvas({
       gender,
@@ -178,7 +172,7 @@ export function ModularPlayerPreview({
       accessoryId,
       direction,
       getAsset,
-      fallbackCompleteSheet: completeImg,
+      fallbackCompleteSheet: fallbackImg,
     });
 
     ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
@@ -200,8 +194,10 @@ export function ModularPlayerPreview({
     starterOutfitColor,
     accessoryId,
     direction,
-    completeKey,
-    accAssetKey,
+    bodyRef.assetKey,
+    hairRef.assetKey,
+    accRef,
+    fallbackKey,
     loadTick,
   ]);
 

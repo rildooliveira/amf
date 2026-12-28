@@ -10355,18 +10355,48 @@ export class Renderer {
       const frameW = Math.floor(sheetW / 4);
       const frameH = Math.floor(sheetH / 4);
 
+      const isWalking = !isMounted && !isSeated && player.isMoving;
+      // Continuous 4-frame stride cycle (0=contact, 1=left stride, 2=passing, 3=right stride) at ~7.5-8 FPS
+      const stridePhase = isWalking ? player.animTime * (Math.PI * 0.5) : 0;
+      const strideWave = isWalking ? Math.sin(stridePhase) : 0;
+      const strideLift = isWalking ? Math.abs(strideWave) : 0;
+      const activeFacing = isPerformingAction ? player.actionFacing : player.facing;
+
       if (!isMounted && !isSeated) {
-        // Clean fixed elliptical ground shadow flush under protagonist's feet
-        const shadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
-        const shadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
-        ctx.fillStyle = 'rgba(20, 30, 42, 0.48)';
+        // Ground shadow subtly pulses & alternates foot-step contact shadows while walking
+        const baseShadowRx = (this.currentRenderIsIndoor ? 15 : 12.5) * bodyScaleX;
+        const baseShadowRy = this.currentRenderIsIndoor ? 4.8 : 4.2;
+        const shadowRx = baseShadowRx * (1 - strideLift * 0.09);
+        const shadowRy = baseShadowRy * (1 - strideLift * 0.08);
+        const shadowShiftX = isWalking ? Math.round(strideWave * 1.4) : 0;
+        ctx.fillStyle = 'rgba(20, 30, 42, 0.46)';
         ctx.beginPath();
-        ctx.ellipse(footX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+        ctx.ellipse(footX + shadowShiftX, footY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        if (isWalking) {
+          // Subtle alternating left/right planted-foot contact shadow cues for clear footstep readability
+          const stepAlpha = 0.22 + strideLift * 0.22;
+          ctx.fillStyle = `rgba(14, 22, 32, ${stepAlpha.toFixed(2)})`;
+          if (activeFacing === 'west' || activeFacing === 'east') {
+            const leadX = Math.round(footX + strideWave * 4.5);
+            const trailX = Math.round(footX - strideWave * 4.0);
+            ctx.beginPath();
+            ctx.ellipse(leadX, footY + 0.5, 4.4, 1.9, 0, 0, Math.PI * 2);
+            ctx.ellipse(trailX, footY + 0.2, 3.2, 1.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const leftFootY = footY + (strideWave > 0 ? 1.1 : -0.9);
+            const rightFootY = footY + (strideWave > 0 ? -0.9 : 1.1);
+            ctx.beginPath();
+            ctx.ellipse(footX - 4.2, leftFootY, 3.6, 1.8, 0, 0, Math.PI * 2);
+            ctx.ellipse(footX + 4.2, rightFootY, 3.6, 1.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
 
       // Map cardinal facing direction to exact 4x4 spritesheet row (0=south, 1=west, 2=east, 3=north)
-      const activeFacing = isPerformingAction ? player.actionFacing : player.facing;
       const row = isSeated
         ? 0
         : activeFacing === 'west'
@@ -10377,13 +10407,14 @@ export class Renderer {
         ? 3
         : 0; // 'south'
       const actionProg = isPerformingAction ? player.getActionProgress() : 0;
-      const col = isMounted || isSeated
+      const frameIndex = isMounted || isSeated
         ? 0
-        : player.isMoving
-        ? player.animFrame % 4
+        : isWalking
+        ? ((Math.floor(player.animTime) % 4) + 4) % 4
         : isPerformingAction && actionProg >= 0.22 && actionProg <= 0.62
         ? 1
         : 0;
+      const col = frameIndex;
 
       // Apply BOTH real bodyScaleX and bodyScaleY directly to drawImage, anchored at feet center
       const drawW = Math.round(baseSize * bodyScaleX * (isMounted ? 0.88 : 1));
@@ -10478,8 +10509,17 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing, smooth bench stand-up settle, and snappy squash/stretch + lean during tool/weapon use
-        const idleBreath = !isPerformingAction && !player.isMoving ? Math.sin(player.idleBreathPhase) : 0;
+        // Fluid idle breathing, crisp rhythmic walk bob + stride sway, bench stand-up settle, and action squash/stretch
+        const idleBreath = !isPerformingAction && !isWalking ? Math.sin(player.idleBreathPhase) : 0;
+        const walkBobAmp = (this.currentRenderIsIndoor ? 2.6 : 2.1) * (player.isSprinting ? 1.2 : 1.0);
+        const bodyWalkBobY = isWalking ? -Math.round(strideLift * walkBobAmp) : 0;
+        const walkScaleX = isWalking ? 1 - strideLift * 0.018 : 1;
+        const walkScaleY = isWalking ? 1 + strideLift * 0.022 : 1;
+        const walkSwayRad =
+          isWalking && !isPerformingAction
+            ? strideWave * (player.isSprinting ? 0.036 : 0.026)
+            : 0;
+
         let actionScaleX = 1;
         let actionScaleY = 1;
         let actionLeanRad = 0;
@@ -10507,17 +10547,18 @@ export class Renderer {
             actionScaleY = 1 - 0.02 * t;
           }
         }
-        const stretchScaleX = (1 - idleBreath * 0.008) * actionScaleX;
-        const stretchScaleY = (1 + idleBreath * 0.015) * actionScaleY;
+        const stretchScaleX = (1 - idleBreath * 0.008) * walkScaleX * actionScaleX;
+        const stretchScaleY = (1 + idleBreath * 0.015) * walkScaleY * actionScaleY;
         const stretchLiftY = !isPerformingAction && player.sitBlend > 0.02 ? Math.round(player.sitBlend * 2.5) : 0;
         const finalW = Math.round(drawW * stretchScaleX);
         const finalH = Math.round(drawH * stretchScaleY);
+        const totalTiltRad = isPerformingAction ? actionLeanRad : walkSwayRad;
 
         ctx.save();
         this.configureSpriteSmoothing(ctx, frameW, finalH);
-        if (Math.abs(actionLeanRad) > 0.001) {
-          ctx.translate(footX, footY + 3 + stretchLiftY);
-          ctx.rotate(actionLeanRad);
+        if (Math.abs(totalTiltRad) > 0.001) {
+          ctx.translate(footX, footY + 3 + stretchLiftY + bodyWalkBobY);
+          ctx.rotate(totalTiltRad);
           ctx.drawImage(
             customSheet,
             col * frameW,
@@ -10531,7 +10572,7 @@ export class Renderer {
           );
         } else {
           const drawX = Math.round(footX - finalW * 0.5);
-          const drawY = Math.round(footY - finalH + 3 + stretchLiftY);
+          const drawY = Math.round(footY - finalH + 3 + stretchLiftY + bodyWalkBobY);
           ctx.drawImage(
             customSheet,
             col * frameW,
@@ -10593,9 +10634,10 @@ export class Renderer {
     // Render equipped wearable cosmetic accessory (Straw Hat, Witch Hat, Winged Boots, Emerald Amulet, Mist Cloak, Emerald Aura, Solar Crown)
     const accId = this.currentCosmetics?.equipped.acessorio ?? null;
     const accDef = accId ? getCosmeticById(accId) : null;
+    const walkBobAmpAcc = (this.currentRenderIsIndoor ? 2.6 : 2.1) * (player.isSprinting ? 1.2 : 1.0);
     const walkBobY =
       !isMounted && !player.isSeatedOnBench && player.isMoving
-        ? -Math.round(Math.abs(Math.sin(player.animTime * 10.5)) * 1.6)
+        ? -Math.round(Math.abs(Math.sin(player.animTime * (Math.PI * 0.5))) * walkBobAmpAcc)
         : 0;
     const headOffsetY = isMounted
       ? footY - 62 + gallopBob
