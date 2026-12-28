@@ -575,6 +575,37 @@ export const ASSET_MANIFEST = {
   playerComplete_o_longo_loiro: { path: '/assets/sprites/player/complete/player_o_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
   playerComplete_o_longo_prata: { path: '/assets/sprites/player/complete/player_o_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
 
+  // ===== Modular Player Paperdoll Assets (25 PNGs, 128x128 RGBA, pivot 64x118) =====
+  // Bodies (9)
+  modBody_female_slim: { path: '/assets/sprites/player/modular/bodies/body_female_slim_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_female_standard: { path: '/assets/sprites/player/modular/bodies/body_female_standard_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_female_sturdy: { path: '/assets/sprites/player/modular/bodies/body_female_sturdy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_male_slim: { path: '/assets/sprites/player/modular/bodies/body_male_slim_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_male_standard: { path: '/assets/sprites/player/modular/bodies/body_male_standard_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_male_sturdy: { path: '/assets/sprites/player/modular/bodies/body_male_sturdy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_other_slim: { path: '/assets/sprites/player/modular/bodies/body_other_slim_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_other_standard: { path: '/assets/sprites/player/modular/bodies/body_other_standard_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modBody_other_sturdy: { path: '/assets/sprites/player/modular/bodies/body_other_sturdy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  // Outfits (4)
+  modOutfit_traje_classico_vale: { path: '/assets/sprites/player/modular/outfits/outfit_traje_classico_vale_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modOutfit_traje_couro_explorador: { path: '/assets/sprites/player/modular/outfits/outfit_traje_couro_explorador_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modOutfit_traje_guardiao_bruma: { path: '/assets/sprites/player/modular/outfits/outfit_traje_guardiao_bruma_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modOutfit_traje_alquimista_real: { path: '/assets/sprites/player/modular/outfits/outfit_traje_alquimista_real_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  // Hairstyles (6, neutral tones for hairColor tinting)
+  modHair_short: { path: '/assets/sprites/player/modular/hair/hair_short_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modHair_long: { path: '/assets/sprites/player/modular/hair/hair_long_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modHair_bun: { path: '/assets/sprites/player/modular/hair/hair_bun_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modHair_braid: { path: '/assets/sprites/player/modular/hair/hair_braid_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modHair_gothic_wavy: { path: '/assets/sprites/player/modular/hair/hair_gothic_wavy_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modHair_spiky: { path: '/assets/sprites/player/modular/hair/hair_spiky_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  // Accessories (6)
+  modAcc_chapeu_palha: { path: '/assets/sprites/player/modular/accessories/acc_chapeu_palha.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modAcc_chapeu_bruxo: { path: '/assets/sprites/player/modular/accessories/acc_chapeu_bruxo.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modAcc_coroa_solar: { path: '/assets/sprites/player/modular/accessories/acc_coroa_solar.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modAcc_amuleto_sombras: { path: '/assets/sprites/player/modular/accessories/acc_amuleto_sombras.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modAcc_botas_aladas: { path: '/assets/sprites/player/modular/accessories/acc_botas_aladas.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+  modAcc_capa_bruma: { path: '/assets/sprites/player/modular/accessories/acc_capa_bruma.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
+
   // ===== Stage 3A: 4 HD Continuous River Tiles =====
   tileRioAgua: { path: '/assets/tiles/rio_agua_correnteza.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },
   tileRioMargemEsq: { path: '/assets/tiles/rio_margem_esquerda.png', category: 'tiles', frameWidth: 128, frameHeight: 128 },

@@ -1,4 +1,4 @@
-import type { AssetKey } from './assetManager';
+import type { AssetKey, DrawableAsset } from './assetManager';
 import {
   normalizeBodyType,
   normalizeHairStyle,
@@ -10,6 +10,24 @@ import {
   type SkinToneId,
   type StartingOutfitColorId,
 } from './characterCreator';
+import {
+  PLAYER_DIRECTION_ROW,
+  getPlayerAnchor,
+  type Direction as SpriteDirection,
+} from './data/playerAnchors';
+import {
+  MODULAR_LAYER_ASSETS,
+  PLAYER_FRAME_SIZE,
+  PLAYER_LAYER_ORDER,
+  PLAYER_PIVOT,
+  getModularAccessoryAsset,
+  getModularBodyAsset,
+  getModularHairAsset,
+  getModularOutfitAsset,
+  type ModularAccessoryId,
+  type ModularHairStyleId,
+  type PlayerLayerAssetRef,
+} from './data/playerLayers';
 
 interface Rgb {
   r: number;
@@ -1013,4 +1031,517 @@ export function getCustomizedActionSheet(
   ACTION_SHEET_CACHE.set(cacheKey, canvas);
   return canvas;
 }
+
+// ===== Modular Paperdoll Preview Compositor (Phase 1 / 25 Modular 128x128 PNGs) =====
+
+export interface ModularAssetProvider {
+  getImage?: (key: AssetKey) => HTMLImageElement | null;
+  get?: (key: AssetKey) => DrawableAsset | null;
+}
+
+export interface ModularPreviewParams {
+  gender: GenderId;
+  bodyType: BodyTypeId;
+  skinTone: SkinToneId;
+  hairStyle: ModularHairStyleId | HairStyleId;
+  hairColor: HairColorId;
+  outfitId?: string | null;
+  accessoryId?: string | null;
+  direction?: SpriteDirection;
+  /** AssetManager-compatible provider for resolving registered AssetKeys */
+  assetManager?: ModularAssetProvider | null;
+  /** Direct callback resolver for loaded AssetKeys (overrides assetManager if provided) */
+  getAsset?: (key: AssetKey) => DrawableAsset | null;
+  /** Optional explicit fallback complete 4x4 spritesheet image */
+  fallbackCompleteSheet?: HTMLImageElement | null;
+}
+
+/**
+ * Full 5-color luminance-preserving ramps for neutral grayscale modular hair layers
+ * (`public/assets/sprites/player/modular/hair/hair_*_idle.png`).
+ */
+const MODULAR_HAIR_RAMPS: Readonly<Record<HairColorId, HairRamp>> = {
+  ebony: {
+    dark: { r: 22, g: 24, b: 32 },
+    base: { r: 44, g: 49, b: 60 },
+    highlight: { r: 88, g: 96, b: 116 },
+  },
+  chestnut: {
+    dark: { r: 62, g: 36, b: 22 },
+    base: { r: 118, g: 72, b: 44 },
+    highlight: { r: 174, g: 118, b: 78 },
+  },
+  auburn: {
+    dark: { r: 96, g: 34, b: 18 },
+    base: { r: 178, g: 68, b: 34 },
+    highlight: { r: 232, g: 122, b: 68 },
+  },
+  golden: {
+    dark: { r: 142, g: 98, b: 38 },
+    base: { r: 218, g: 172, b: 82 },
+    highlight: { r: 252, g: 226, b: 144 },
+  },
+  silver: {
+    dark: { r: 102, g: 110, b: 126 },
+    base: { r: 186, g: 196, b: 214 },
+    highlight: { r: 242, g: 246, b: 252 },
+  },
+};
+
+interface ModularAccessoryPlacement {
+  size: number;
+  offsetX: number;
+  offsetY: number;
+  /** Lock vertical placement to feet pivot (e.g. winged boots) */
+  groundLocked?: boolean;
+}
+
+/**
+ * Per-accessory draw dimensions & anchor-relative offsets inside the 128x128 frame,
+ * calibrated against `PLAYER_ANCHORS` (`standard/down`: head 64x34, back 64x68, hand 84x78).
+ */
+const MODULAR_ACCESSORY_PLACEMENT: Readonly<Record<ModularAccessoryId, ModularAccessoryPlacement>> = {
+  chapeu_palha: { size: 46, offsetX: 0, offsetY: -17 },
+  chapeu_bruxo: { size: 48, offsetX: 1, offsetY: -21 },
+  coroa_solar: { size: 30, offsetX: 0, offsetY: -18 },
+  capa_bruma: { size: 62, offsetX: 0, offsetY: 2 },
+  amuleto_sombras: { size: 18, offsetX: -20, offsetY: -20 },
+  botas_aladas: { size: 38, offsetX: 0, offsetY: 34, groundLocked: true },
+};
+
+const MODULAR_PREVIEW_CACHE = new Map<string, HTMLCanvasElement>();
+
+function isModularBodySkinPixel(
+  r: number,
+  g: number,
+  b: number,
+  normY: number
+): boolean {
+  const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+  // Protect pure white eye sclera & crisp dark outlines/pupils
+  if (r > 235 && g > 235 && b > 235 && Math.abs(r - b) < 12) return false;
+  if (lum255 < 45) return false;
+  // Protect slate-grey base garment, green tunic, blue clothing, and ground shadow
+  if (g > r - 2 || b > g + 3) return false;
+
+  const rg = r - g;
+  const gb = g - b;
+  const rb = r - b;
+  if (rb < 10) return false;
+
+  // Protect dark leather boots below knees while allowing bright exposed legs/knees
+  if (normY > 0.78 && lum255 < 152) return false;
+  if (normY > 0.86) return false;
+
+  const isBrightSkin =
+    r >= 188 &&
+    g >= 136 &&
+    b >= 92 &&
+    rg >= 4 &&
+    gb >= 0 &&
+    rb >= 10 &&
+    rb <= 120 &&
+    rg <= gb * 3.2 + 24;
+
+  const isMidSkin =
+    r >= 118 &&
+    g >= 70 &&
+    b >= 44 &&
+    rg >= 7 &&
+    gb >= 0 &&
+    rb >= 14 &&
+    rb <= 120 &&
+    lum255 >= 84;
+
+  return isBrightSkin || isMidSkin;
+}
+
+/**
+ * Tints warm skin pixels on a 128x128 modular body or outfit layer to the chosen `skinTone`,
+ * preserving dark outlines, eye whites, clothing, and boots.
+ */
+function createSkinTintedModularLayer(
+  source: DrawableAsset,
+  skinTone: SkinToneId,
+  isOutfitLayer: boolean
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = PLAYER_FRAME_SIZE;
+  canvas.height = PLAYER_FRAME_SIZE;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+
+  const skinTarget = SKIN_TARGETS[skinTone] ?? null;
+  if (!skinTarget) return canvas;
+
+  try {
+    const imgData = ctx.getImageData(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+    const data = imgData.data;
+
+    for (let py = 0; py < PLAYER_FRAME_SIZE; py++) {
+      const normY = py / PLAYER_FRAME_SIZE;
+      // On outfit layers, only neck (0.28..0.44) and exposed wrists/hands (0.50..0.72) contain skin
+      if (isOutfitLayer && (normY < 0.28 || normY > 0.72)) continue;
+
+      for (let px = 0; px < PLAYER_FRAME_SIZE; px++) {
+        const idx = (py * PLAYER_FRAME_SIZE + px) * 4;
+        if (data[idx + 3] < 24) continue;
+
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        if (!isModularBodySkinPixel(r, g, b, normY)) continue;
+        // On outfits, protect darker brown leather belts/gloves/wood accents
+        if (isOutfitLayer && (lum255 < 138 || b < 78)) continue;
+
+        const lum = lum255 / 255;
+        const normalized = Math.max(0.28, Math.min(1.24, lum / 0.78));
+        const relLum =
+          skinTone === 'deep'
+            ? Math.pow(normalized, 0.84)
+            : Math.pow(normalized, 0.92);
+        data[idx] = clampByte(skinTarget.r * relLum);
+        data[idx + 1] = clampByte(skinTarget.g * relLum);
+        data[idx + 2] = clampByte(skinTarget.b * relLum);
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    // Keep untinted layer safely if pixel readback is blocked
+  }
+
+  return canvas;
+}
+
+/**
+ * Tints a neutral-toned 128x128 modular hair layer (`hair_*_idle.png`) into any `HairColorId`,
+ * keeping outlines crisp and preserving full shading and specular highlights.
+ */
+function createColorTintedModularHair(
+  source: DrawableAsset,
+  hairColor: HairColorId
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = PLAYER_FRAME_SIZE;
+  canvas.height = PLAYER_FRAME_SIZE;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+
+  const ramp = MODULAR_HAIR_RAMPS[hairColor] ?? MODULAR_HAIR_RAMPS.chestnut;
+
+  try {
+    const imgData = ctx.getImageData(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+    const data = imgData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 24) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      // Preserve crisp darkened outlines on neutral hair sprites (minLum ~ 55)
+      if (lum255 <= 70) {
+        const outlineScale = Math.max(0.45, lum255 / 72);
+        data[i] = clampByte(ramp.dark.r * outlineScale);
+        data[i + 1] = clampByte(ramp.dark.g * outlineScale);
+        data[i + 2] = clampByte(ramp.dark.b * outlineScale);
+        continue;
+      }
+
+      const t = Math.max(0, Math.min(1, (lum255 - 70) / 176));
+      if (t <= 0.5) {
+        const k = t * 2;
+        data[i] = lerpByte(ramp.dark.r, ramp.base.r, k);
+        data[i + 1] = lerpByte(ramp.dark.g, ramp.base.g, k);
+        data[i + 2] = lerpByte(ramp.dark.b, ramp.base.b, k);
+      } else {
+        const k = (t - 0.5) * 2;
+        data[i] = lerpByte(ramp.base.r, ramp.highlight.r, k);
+        data[i + 1] = lerpByte(ramp.base.g, ramp.highlight.g, k);
+        data[i + 2] = lerpByte(ramp.base.b, ramp.highlight.b, k);
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    // Keep neutral hair safely if pixel readback is blocked
+  }
+
+  return canvas;
+}
+
+function resolveModularAsset(
+  key: AssetKey,
+  params: ModularPreviewParams
+): DrawableAsset | null {
+  if (params.getAsset) {
+    return params.getAsset(key);
+  }
+  if (params.assetManager) {
+    return params.assetManager.get?.(key) ?? params.assetManager.getImage?.(key) ?? null;
+  }
+  return null;
+}
+
+function isDrawableReady(asset: DrawableAsset | null): asset is DrawableAsset {
+  if (!asset) return false;
+  if (typeof HTMLImageElement !== 'undefined' && asset instanceof HTMLImageElement) {
+    return asset.complete && asset.naturalWidth > 0 && asset.naturalHeight > 0;
+  }
+  return asset.width > 0 && asset.height > 0;
+}
+
+function buildFallbackCompletePreview(
+  params: ModularPreviewParams,
+  direction: SpriteDirection
+): HTMLCanvasElement | null {
+  const normalizedHair = normalizeHairStyle(params.hairStyle);
+  const completeKey = getCompletePlayerSheetKey({
+    gender: params.gender,
+    hairStyle: normalizedHair,
+    hairColor: params.hairColor,
+  });
+
+  const fallbackImg =
+    params.fallbackCompleteSheet ??
+    params.assetManager?.getImage?.(completeKey) ??
+    (() => {
+      const resolved = resolveModularAsset(completeKey, params);
+      return typeof HTMLImageElement !== 'undefined' && resolved instanceof HTMLImageElement
+        ? resolved
+        : null;
+    })();
+
+  if (!fallbackImg || !fallbackImg.complete || fallbackImg.naturalWidth <= 0) {
+    return null;
+  }
+
+  const appearance: PlayerAppearance = {
+    gender: params.gender,
+    bodyType: normalizeBodyType(params.bodyType),
+    skinTone: params.skinTone,
+    hairStyle: normalizedHair,
+    hairColor: params.hairColor,
+    outfitId: params.outfitId ?? 'farm_default',
+  };
+
+  const sheet = getCustomizedPlayerSheet(
+    fallbackImg,
+    appearance,
+    null,
+    params.outfitId ?? null
+  );
+
+  const canvas = document.createElement('canvas');
+  canvas.width = PLAYER_FRAME_SIZE;
+  canvas.height = PLAYER_FRAME_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.imageSmoothingEnabled = false;
+  const cellW = Math.floor(sheet.width / 4) || PLAYER_FRAME_SIZE;
+  const cellH = Math.floor(sheet.height / 4) || PLAYER_FRAME_SIZE;
+  const row = PLAYER_DIRECTION_ROW[direction] ?? 0;
+  const scaleX = getBodyScaleX(params.bodyType);
+  const drawW = Math.round(PLAYER_FRAME_SIZE * scaleX);
+  const drawX = Math.round(PLAYER_PIVOT.x - drawW / 2);
+
+  ctx.drawImage(
+    sheet,
+    0,
+    row * cellH,
+    cellW,
+    cellH,
+    drawX,
+    0,
+    drawW,
+    PLAYER_FRAME_SIZE
+  );
+  return canvas;
+}
+
+/**
+ * Composes a crisp 128x128 offscreen paperdoll preview canvas strictly following
+ * `PLAYER_LAYER_ORDER` and `getPlayerAnchor(...)`, cached by
+ * `(gender, bodyType, skinTone, hairStyle, hairColor, outfitId, accessoryId, direction)`.
+ *
+ * - Applies `skinTone` tint on the base body (and exposed outfit neck/hands).
+ * - Applies `hairColor` tint on neutral-toned modular hair layers.
+ * - Falls back safely to the 30 complete 4x4 spritesheets when modular layers are
+ *   not yet loaded, without impacting gameplay rendering in `src/game/renderer.ts`.
+ */
+export function composeModularPreviewCanvas(
+  params: ModularPreviewParams
+): HTMLCanvasElement | null {
+  const bodyType = normalizeBodyType(params.bodyType);
+  const direction: SpriteDirection = params.direction ?? 'down';
+  const outfitId = params.outfitId ?? 'traje_classico_vale';
+  const accessoryId = params.accessoryId ?? '';
+
+  const bodyRef = getModularBodyAsset(params.gender, bodyType);
+  const outfitRef =
+    getModularOutfitAsset(outfitId) ?? MODULAR_LAYER_ASSETS.outfits.traje_classico_vale;
+  const hairRef = getModularHairAsset(params.hairStyle);
+  const accRef = getModularAccessoryAsset(accessoryId);
+
+  const bodyImg = resolveModularAsset(bodyRef.assetKey, params);
+  const outfitImg = outfitRef ? resolveModularAsset(outfitRef.assetKey, params) : null;
+  const hairImg = resolveModularAsset(hairRef.assetKey, params);
+  const accImg = accRef ? resolveModularAsset(accRef.assetKey, params) : null;
+
+  const hasBody = isDrawableReady(bodyImg);
+  const hasOutfit = isDrawableReady(outfitImg);
+  const hasHair = isDrawableReady(hairImg);
+  const hasAcc = isDrawableReady(accImg);
+
+  // Safe fallback to the 30 complete spritesheets if modular body is not yet loaded
+  if (!hasBody) {
+    const fallbackKey = [
+      'fallback',
+      params.gender,
+      bodyType,
+      params.skinTone,
+      params.hairStyle,
+      params.hairColor,
+      outfitId,
+      direction,
+    ].join('|');
+    const cachedFallback = MODULAR_PREVIEW_CACHE.get(fallbackKey);
+    if (cachedFallback) return cachedFallback;
+
+    const fallbackCanvas = buildFallbackCompletePreview(params, direction);
+    if (fallbackCanvas) {
+      if (MODULAR_PREVIEW_CACHE.size > 128) {
+        const oldestKey = MODULAR_PREVIEW_CACHE.keys().next().value;
+        if (oldestKey) MODULAR_PREVIEW_CACHE.delete(oldestKey);
+      }
+      MODULAR_PREVIEW_CACHE.set(fallbackKey, fallbackCanvas);
+    }
+    return fallbackCanvas;
+  }
+
+  // Readiness bitmask prevents partially-loaded frames from poisoning the full-quality cache
+  const readiness = `${hasBody ? 1 : 0}${hasOutfit ? 1 : 0}${hasHair ? 1 : 0}${hasAcc ? 1 : 0}`;
+  const cacheKey = [
+    params.gender,
+    bodyType,
+    params.skinTone,
+    params.hairStyle,
+    params.hairColor,
+    outfitId,
+    accessoryId,
+    direction,
+    readiness,
+  ].join('|');
+
+  const cached = MODULAR_PREVIEW_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = PLAYER_FRAME_SIZE;
+  canvas.height = PLAYER_FRAME_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+
+  const activeLayers: Array<{
+    ref: PlayerLayerAssetRef;
+    image: DrawableAsset;
+    kind: 'body' | 'outfit' | 'hair' | 'accessory';
+  }> = [];
+
+  if (hasBody) {
+    activeLayers.push({ ref: bodyRef, image: bodyImg, kind: 'body' });
+  }
+  if (hasOutfit && outfitRef) {
+    activeLayers.push({ ref: outfitRef, image: outfitImg, kind: 'outfit' });
+  }
+  if (hasHair) {
+    activeLayers.push({ ref: hairRef, image: hairImg, kind: 'hair' });
+  }
+  if (hasAcc && accRef) {
+    activeLayers.push({ ref: accRef, image: accImg, kind: 'accessory' });
+  }
+
+  for (const layerId of PLAYER_LAYER_ORDER) {
+    for (const entry of activeLayers) {
+      if (entry.ref.layer !== layerId) continue;
+
+      if (entry.kind === 'body') {
+        const source =
+          entry.ref.tintable && params.skinTone !== 'warm'
+            ? createSkinTintedModularLayer(entry.image, params.skinTone, false)
+            : entry.image;
+        ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+        continue;
+      }
+
+      if (entry.kind === 'outfit') {
+        const source =
+          params.skinTone !== 'warm'
+            ? createSkinTintedModularLayer(entry.image, params.skinTone, true)
+            : entry.image;
+        ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+        continue;
+      }
+
+      if (entry.kind === 'hair') {
+        const source = entry.ref.tintable
+          ? createColorTintedModularHair(entry.image, params.hairColor)
+          : entry.image;
+        const slot = entry.ref.anchorSlot ?? 'head';
+        const baseAnchor = getPlayerAnchor('standard', 'down', slot);
+        const targetAnchor = getPlayerAnchor(bodyType, direction, slot);
+        const dx = targetAnchor.x - baseAnchor.x;
+        const dy = targetAnchor.y - baseAnchor.y;
+        ctx.drawImage(source, dx, dy, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
+        continue;
+      }
+
+      if (entry.kind === 'accessory') {
+        const slot = entry.ref.anchorSlot ?? 'head';
+        const anchor = getPlayerAnchor(bodyType, direction, slot);
+        const placement =
+          MODULAR_ACCESSORY_PLACEMENT[entry.ref.id as ModularAccessoryId] ?? {
+            size: 42,
+            offsetX: 0,
+            offsetY: 0,
+          };
+        const baseAnchor = getPlayerAnchor('standard', 'down', slot);
+        const drawX = Math.round(anchor.x + placement.offsetX - placement.size / 2);
+        const drawY = placement.groundLocked
+          ? Math.round(baseAnchor.y + placement.offsetY - placement.size / 2)
+          : Math.round(anchor.y + placement.offsetY - placement.size / 2);
+        ctx.drawImage(entry.image, drawX, drawY, placement.size, placement.size);
+      }
+    }
+  }
+
+  if (MODULAR_PREVIEW_CACHE.size > 128) {
+    const oldestKey = MODULAR_PREVIEW_CACHE.keys().next().value;
+    if (oldestKey) MODULAR_PREVIEW_CACHE.delete(oldestKey);
+  }
+  MODULAR_PREVIEW_CACHE.set(cacheKey, canvas);
+  return canvas;
+}
+
+/**
+ * Clears the offscreen cache used by `composeModularPreviewCanvas`.
+ */
+export function clearModularPreviewCache(): void {
+  MODULAR_PREVIEW_CACHE.clear();
+}
+
 
