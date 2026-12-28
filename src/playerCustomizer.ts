@@ -1163,7 +1163,8 @@ function isModularBodySkinPixel(
 function createSkinTintedModularLayer(
   source: DrawableAsset,
   skinTone: SkinToneId,
-  isOutfitLayer: boolean
+  isOutfitLayer: boolean,
+  outfitTint: Rgb | null = null
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = PLAYER_FRAME_SIZE;
@@ -1175,7 +1176,7 @@ function createSkinTintedModularLayer(
   ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
 
   const skinTarget = SKIN_TARGETS[skinTone] ?? null;
-  if (!skinTarget) return canvas;
+  if (!skinTarget && !outfitTint) return canvas;
 
   try {
     const imgData = ctx.getImageData(0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
@@ -1183,8 +1184,6 @@ function createSkinTintedModularLayer(
 
     for (let py = 0; py < PLAYER_FRAME_SIZE; py++) {
       const normY = py / PLAYER_FRAME_SIZE;
-      // On outfit layers, only neck (0.28..0.44) and exposed wrists/hands (0.50..0.72) contain skin
-      if (isOutfitLayer && (normY < 0.28 || normY > 0.72)) continue;
 
       for (let px = 0; px < PLAYER_FRAME_SIZE; px++) {
         const idx = (py * PLAYER_FRAME_SIZE + px) * 4;
@@ -1194,20 +1193,34 @@ function createSkinTintedModularLayer(
         const g = data[idx + 1];
         const b = data[idx + 2];
         const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum255 < 34) continue;
 
-        if (!isModularBodySkinPixel(r, g, b, normY)) continue;
-        // On outfits, protect darker brown leather belts/gloves/wood accents
-        if (isOutfitLayer && (lum255 < 138 || b < 78)) continue;
+        const inOutfitSkinBand = !isOutfitLayer || (normY >= 0.28 && normY <= 0.72);
+        const isSkin =
+          inOutfitSkinBand &&
+          isModularBodySkinPixel(r, g, b, normY) &&
+          (!isOutfitLayer || (lum255 >= 138 && b >= 78));
 
-        const lum = lum255 / 255;
-        const normalized = Math.max(0.28, Math.min(1.24, lum / 0.78));
-        const relLum =
-          skinTone === 'deep'
-            ? Math.pow(normalized, 0.84)
-            : Math.pow(normalized, 0.92);
-        data[idx] = clampByte(skinTarget.r * relLum);
-        data[idx + 1] = clampByte(skinTarget.g * relLum);
-        data[idx + 2] = clampByte(skinTarget.b * relLum);
+        if (skinTarget && isSkin) {
+          const lum = lum255 / 255;
+          const normalized = Math.max(0.28, Math.min(1.24, lum / 0.78));
+          const relLum =
+            skinTone === 'deep'
+              ? Math.pow(normalized, 0.84)
+              : Math.pow(normalized, 0.92);
+          data[idx] = clampByte(skinTarget.r * relLum);
+          data[idx + 1] = clampByte(skinTarget.g * relLum);
+          data[idx + 2] = clampByte(skinTarget.b * relLum);
+          continue;
+        }
+
+        if (isOutfitLayer && outfitTint && !isSkin && isGreenTunicPixel(r, g, b, normY, lum255)) {
+          const lum = lum255 / 255;
+          const rel = Math.max(0.32, Math.min(1.48, Math.pow(lum / 0.44, 0.94)));
+          data[idx] = clampByte(outfitTint.r * rel);
+          data[idx + 1] = clampByte(outfitTint.g * rel);
+          data[idx + 2] = clampByte(outfitTint.b * rel);
+        }
       }
     }
 
@@ -1389,8 +1402,11 @@ export function composeModularPreviewCanvas(
   const accessoryId = params.accessoryId ?? '';
 
   const bodyRef = getModularBodyAsset(params.gender, bodyType);
-  const outfitRef =
-    getModularOutfitAsset(outfitId) ?? MODULAR_LAYER_ASSETS.outfits.traje_classico_vale;
+  const dedicatedOutfitRef = getModularOutfitAsset(outfitId);
+  const outfitRef = dedicatedOutfitRef ?? MODULAR_LAYER_ASSETS.outfits.traje_classico_vale;
+  const fallbackOutfitTint: Rgb | null = dedicatedOutfitRef
+    ? null
+    : OUTFIT_TINTS[outfitId] ?? null;
   const hairRef = getModularHairAsset(params.hairStyle);
   const accRef = getModularAccessoryAsset(accessoryId);
 
@@ -1490,8 +1506,8 @@ export function composeModularPreviewCanvas(
 
       if (entry.kind === 'outfit') {
         const source =
-          params.skinTone !== 'warm'
-            ? createSkinTintedModularLayer(entry.image, params.skinTone, true)
+          params.skinTone !== 'warm' || fallbackOutfitTint
+            ? createSkinTintedModularLayer(entry.image, params.skinTone, true, fallbackOutfitTint)
             : entry.image;
         ctx.drawImage(source, 0, 0, PLAYER_FRAME_SIZE, PLAYER_FRAME_SIZE);
         continue;

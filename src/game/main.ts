@@ -50,8 +50,10 @@ import {
   CosmeticsState,
   createDefaultCosmeticsState,
   getCosmeticById,
+  isCosmeticUnlocked,
   normalizeCosmeticsState,
 } from '../cosmeticsRegistry';
+import type { ModularHairStyleId } from '../data/playerLayers';
 import {
   BUILDING_UPGRADE_CATALOG,
   FARM_BLUEPRINTS_CATALOG,
@@ -7958,7 +7960,7 @@ export class GameEngine {
     if (cosmeticId !== null) {
       const def = getCosmeticById(cosmeticId);
       if (!def || def.category !== category) return;
-      if (!this.cosmetics.unlockedIds.includes(cosmeticId)) return;
+      if (!isCosmeticUnlocked(def, this.cosmetics.unlockedIds)) return;
     }
     this.cosmetics = {
       unlockedIds: [...this.cosmetics.unlockedIds],
@@ -7987,17 +7989,51 @@ export class GameEngine {
     const def = getCosmeticById(cosmeticId);
     const lang = this.i18n.getLanguage();
     if (!def) return;
-    if (this.cosmetics.unlockedIds.includes(cosmeticId)) {
+    if (isCosmeticUnlocked(def, this.cosmetics.unlockedIds)) {
       this.equipCosmetic(def.category, cosmeticId);
       return;
     }
+    if (def.origin === 'loja_especial') {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Este item pertence à Loja Especial e é desbloqueado na sua conta.'
+          : 'This item belongs to the Special Store and is unlocked on your account.',
+        'warning'
+      );
+      this.playTone(220, 0.08, 0.045);
+      return;
+    }
+    if (typeof def.unlockGold !== 'number' || def.unlockGold <= 0) {
+      this.pushToast(
+        lang === 'pt-BR'
+          ? 'Este cosmético é desbloqueado por conquistas ou eventos do vale.'
+          : 'This cosmetic is unlocked via valley milestones or events.',
+        'warning'
+      );
+      this.playTone(220, 0.08, 0.045);
+      return;
+    }
+    if (this.farming.gold < def.unlockGold) {
+      this.pushToast(this.i18n.t('shopNotEnoughGold'), 'warning');
+      this.playTone(190, 0.1, 0.055);
+      return;
+    }
+    this.farming.gold -= def.unlockGold;
+    this.cosmetics = {
+      unlockedIds: [...this.cosmetics.unlockedIds, cosmeticId],
+      equipped: {
+        ...this.cosmetics.equipped,
+        [def.category]: cosmeticId,
+      },
+    };
+    this.audio.playCoins();
     this.pushToast(
       lang === 'pt-BR'
-        ? 'Roupas e itens novos são adquiridos apenas nas lojas da vila (Alfaiataria, Ateliê, Forja ou Mercador das Sombras).'
-        : 'New outfits and items are purchased only at town shops (Tailor, Atelier, Forge, or Shadow Merchant).',
-      'warning'
+        ? `Cosmético adquirido e equipado: ${def.names['pt-BR']}!`
+        : `Cosmetic purchased & equipped: ${def.names.en}!`,
+      'reward'
     );
-    this.playTone(220, 0.08, 0.045);
+    this.emitSnapshot(true);
   }
 
   private isNearHouseWardrobe(): boolean {
@@ -13371,7 +13407,8 @@ export class GameEngine {
   public confirmSalonHaircut(
     hairStyle: HairStyleId,
     hairColor: HairColorId,
-    bodyType?: BodyTypeId
+    bodyType?: BodyTypeId,
+    modularHairStyle?: ModularHairStyleId
   ): void {
     const lang = this.i18n.getLanguage();
     if (this.farming.gold < SALON_HAIRCUT_COST) {
@@ -13383,6 +13420,7 @@ export class GameEngine {
     this.player.setAppearance({
       ...this.player.appearance,
       hairStyle,
+      modularHairStyle: modularHairStyle ?? hairStyle,
       hairColor,
       bodyType: bodyType ?? this.player.appearance.bodyType,
     });

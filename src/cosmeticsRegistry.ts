@@ -1,5 +1,6 @@
 import type { AssetKey } from './assetManager';
 import type { Language } from './game/config';
+import { hasEntitlement } from './game/entitlements';
 
 export type CosmeticCategory = 'traje' | 'armamento_visual' | 'acessorio' | 'decoracao';
 export type CosmeticRarity = 'comum' | 'raro' | 'epico' | 'mitico';
@@ -562,6 +563,17 @@ export function createDefaultCosmeticsState(): CosmeticsState {
   };
 }
 
+export function isCosmeticUnlocked(
+  item: CosmeticItemDef,
+  saveUnlockedIds: readonly string[]
+): boolean {
+  if (item.defaultUnlocked) return true;
+  if (item.origin === 'loja_especial') {
+    return hasEntitlement(item.id);
+  }
+  return saveUnlockedIds.includes(item.id);
+}
+
 export function normalizeCosmeticsState(raw?: Partial<CosmeticsState> | null): CosmeticsState {
   const def = createDefaultCosmeticsState();
   if (!raw) return def;
@@ -575,7 +587,13 @@ export function normalizeCosmeticsState(raw?: Partial<CosmeticsState> | null): C
   if (raw.equipped) {
     for (const cat of COSMETIC_CATEGORIES) {
       const candidate = raw.equipped[cat];
-      if (candidate && unlocked.has(candidate)) {
+      if (!candidate) continue;
+      const itemDef = getCosmeticById(candidate);
+      if (
+        itemDef &&
+        (unlocked.has(candidate) ||
+          (itemDef.origin === 'loja_especial' && hasEntitlement(candidate)))
+      ) {
         equipped[cat] = candidate;
       }
     }

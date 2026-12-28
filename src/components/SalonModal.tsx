@@ -5,55 +5,60 @@ import {
   BODY_TYPE_OPTIONS,
   BodyTypeId,
   HAIR_COLOR_PALETTES,
-  HAIR_STYLE_LABELS,
-  HAIR_STYLE_OPTIONS,
   HairColorId,
   HairStyleId,
   normalizeBodyType,
   normalizeHairStyle,
   PlayerAppearance,
 } from '../characterCreator';
-import { Direction, Language } from '../game/config';
 import {
-  getBodyScaleX,
-  getBodyScaleY,
-  getCompletePlayerSheetUrl,
-  getCustomizedPlayerSheet,
-} from '../playerCustomizer';
+  MODULAR_LAYER_ASSETS,
+  type ModularHairStyleId,
+} from '../data/playerLayers';
+import { Language } from '../game/config';
+import { ModularPlayerPreview } from './ModularPlayerPreview';
 
 export const SALON_HAIRCUT_COST = 50;
 export const SALON_REFRESH_BUFF_COST = 40;
 
+export const SALON_MODULAR_HAIRSTYLES: readonly ModularHairStyleId[] = [
+  'short',
+  'long',
+  'bun',
+  'braid',
+  'gothic_wavy',
+  'spiky',
+];
+
 interface SalonModalProps {
   appearance: PlayerAppearance;
   equippedArmorId: string | null;
+  equippedCosmeticOutfitId?: string | null;
+  equippedCosmeticAccessoryId?: string | null;
   gold: number;
   language: Language;
   context?: 'atelier' | 'samira';
   salonCharismaBuffActive?: boolean;
   onClose: () => void;
-  onConfirm: (hairStyle: HairStyleId, hairColor: HairColorId, bodyType?: BodyTypeId) => void;
+  onConfirm: (
+    hairStyle: HairStyleId,
+    hairColor: HairColorId,
+    bodyType?: BodyTypeId,
+    modularHairStyle?: ModularHairStyleId
+  ) => void;
   onRefreshLook?: () => void;
 }
 
-const DIR_ROW: Record<Direction, number> = {
-  south: 0,
-  west: 1,
-  east: 2,
-  north: 3,
-};
-
-const FACING_ORDER: readonly Direction[] = ['south', 'west', 'east', 'north'];
-
 /**
  * Cozy-Gothic Hair & Visual Styling Modal.
+ * Connects all 6 modular hairstyles (`short`, `long`, `bun`, `braid`, `gothic_wavy`, `spiky`),
+ * 5 hair colors, and 3 body silhouettes with a live `ModularPlayerPreview`.
  * Shared by Valentin's Golden Mirror ("atelier") and Samira's Emerald Velvet Chairs ("samira").
- * Supports full Gamepad (D-Pad/LS + [A]/[X]/[B]) + Keyboard + Mouse controls.
- * At Samira's Salon, also offers "Visual Renovado (40g)" granting +5 Charisma until end of day!
  */
 export function SalonModal({
   appearance,
-  equippedArmorId,
+  equippedCosmeticOutfitId = null,
+  equippedCosmeticAccessoryId = null,
   gold,
   language,
   context = 'atelier',
@@ -63,114 +68,35 @@ export function SalonModal({
   onRefreshLook,
 }: SalonModalProps) {
   const isSamira = context === 'samira';
+  const initialModularStyle: ModularHairStyleId =
+    appearance.modularHairStyle ?? normalizeHairStyle(appearance.hairStyle);
   const [selectedBody, setSelectedBody] = useState<BodyTypeId>(normalizeBodyType(appearance.bodyType));
-  const [selectedStyle, setSelectedStyle] = useState<HairStyleId>(normalizeHairStyle(appearance.hairStyle));
+  const [selectedStyle, setSelectedStyle] = useState<ModularHairStyleId>(initialModularStyle);
   const [selectedColor, setSelectedColor] = useState<HairColorId>(appearance.hairColor);
-  const [facing, setFacing] = useState<Direction>('south');
   // Focus row for Gamepad / Keyboard navigation: 0 = Style, 1 = Color, 2 = Body Type
   const [focusRow, setFocusRow] = useState<0 | 1 | 2>(0);
-  const previewRef = useRef<HTMLCanvasElement | null>(null);
-  const completeCacheRef = useRef<Record<string, HTMLImageElement>>({});
-  const [readyTick, setReadyTick] = useState(0);
 
   const canAffordHair = gold >= SALON_HAIRCUT_COST;
   const hasChanged =
-    selectedStyle !== normalizeHairStyle(appearance.hairStyle) ||
+    selectedStyle !== initialModularStyle ||
     selectedColor !== appearance.hairColor ||
     selectedBody !== normalizeBodyType(appearance.bodyType);
   const canAffordRefresh = gold >= SALON_REFRESH_BUFF_COST && !salonCharismaBuffActive;
 
-  const activeSheetUrl = getCompletePlayerSheetUrl({
-    gender: appearance.gender,
-    hairStyle: selectedStyle,
-    hairColor: selectedColor,
-  });
+  const previewOutfitId =
+    equippedCosmeticOutfitId && equippedCosmeticOutfitId !== 'traje_classico_vale'
+      ? equippedCosmeticOutfitId
+      : appearance.outfitId && appearance.outfitId !== 'farm_default'
+      ? appearance.outfitId
+      : appearance.starterOutfitColor ?? 'traje_classico_vale';
 
-  useEffect(() => {
-    let mounted = true;
-    // Preload all 10 hair length x color complete sheets for the player's current gender
-    for (const style of HAIR_STYLE_OPTIONS) {
-      for (const pal of HAIR_COLOR_PALETTES) {
-        const url = getCompletePlayerSheetUrl({
-          gender: appearance.gender,
-          hairStyle: style,
-          hairColor: pal.id,
-        });
-        if (completeCacheRef.current[url]) continue;
-        const img = new Image();
-        img.onload = () => {
-          if (!mounted) return;
-          completeCacheRef.current[url] = img;
-          setReadyTick((n) => n + 1);
-        };
-        img.src = url;
-      }
-    }
-    return () => {
-      mounted = false;
-    };
-  }, [appearance.gender]);
+  const previewAccessoryId =
+    equippedCosmeticAccessoryId && equippedCosmeticAccessoryId !== 'acessorio_nenhum'
+      ? equippedCosmeticAccessoryId
+      : null;
 
-  // Live animated mirror preview using ONE complete 512x512 4x4 spritesheet
-  useEffect(() => {
-    const canvas = previewRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const previewAppearance: PlayerAppearance = {
-      ...appearance,
-      bodyType: selectedBody,
-      hairStyle: selectedStyle,
-      hairColor: selectedColor,
-    };
-    const completeSheet = completeCacheRef.current[activeSheetUrl] ?? null;
-    const customSheet =
-      completeSheet && completeSheet.complete && completeSheet.naturalWidth >= 256
-        ? getCustomizedPlayerSheet(completeSheet, previewAppearance, equippedArmorId)
-        : null;
-    const scaleX = getBodyScaleX(selectedBody);
-    const scaleY = getBodyScaleY(selectedBody);
-
-    let rafId = 0;
-    const startTs = performance.now();
-    const render = (now: number) => {
-      const elapsed = (now - startTs) / 1000;
-      const frame = Math.floor(elapsed * 5) % 4;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.imageSmoothingEnabled = false;
-
-      ctx.fillStyle = isSamira ? '#152B25' : '#1E2936';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = '#D9B45B';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
-
-      if (customSheet) {
-        const fw = Math.floor(customSheet.width / 4);
-        const fh = Math.floor(customSheet.height / 4);
-        const drawW = Math.round(136 * scaleX);
-        const drawH = Math.round(136 * scaleY);
-        const dx = Math.round(canvas.width / 2 - drawW / 2);
-        const dy = Math.round(canvas.height - 14 - drawH);
-        ctx.drawImage(
-          customSheet,
-          frame * fw,
-          DIR_ROW[facing] * fh,
-          fw,
-          fh,
-          dx,
-          dy,
-          drawW,
-          drawH,
-        );
-      }
-      rafId = requestAnimationFrame(render);
-    };
-
-    rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
-  }, [appearance, activeSheetUrl, selectedBody, selectedStyle, selectedColor, facing, equippedArmorId, readyTick, isSamira]);
+  const styleLabel = (id: ModularHairStyleId): string =>
+    MODULAR_LAYER_ASSETS.hair[id]?.label?.[language] ?? id;
 
   // Keyboard & Gamepad navigation
   const stateRef = useRef({
@@ -198,10 +124,10 @@ export function SalonModal({
     const stepHorizontal = (delta: -1 | 1) => {
       const s = stateRef.current;
       if (s.focusRow === 0) {
-        const idx = HAIR_STYLE_OPTIONS.indexOf(s.selectedStyle);
+        const idx = SALON_MODULAR_HAIRSTYLES.indexOf(s.selectedStyle);
         const next =
-          (idx + delta + HAIR_STYLE_OPTIONS.length) % HAIR_STYLE_OPTIONS.length;
-        setSelectedStyle(HAIR_STYLE_OPTIONS[next]);
+          (idx + delta + SALON_MODULAR_HAIRSTYLES.length) % SALON_MODULAR_HAIRSTYLES.length;
+        setSelectedStyle(SALON_MODULAR_HAIRSTYLES[next]);
       } else if (s.focusRow === 1) {
         const idx = HAIR_COLOR_PALETTES.findIndex((p) => p.id === s.selectedColor);
         const next =
@@ -244,7 +170,12 @@ export function SalonModal({
         e.preventDefault();
         const s = stateRef.current;
         if (s.canAffordHair && s.hasChanged) {
-          onConfirm(s.selectedStyle, s.selectedColor, s.selectedBody);
+          onConfirm(
+            normalizeHairStyle(s.selectedStyle),
+            s.selectedColor,
+            s.selectedBody,
+            s.selectedStyle
+          );
         } else if (s.isSamira && s.canAffordRefresh && onRefreshLook) {
           onRefreshLook();
         }
@@ -302,7 +233,12 @@ export function SalonModal({
         } else if (aNow && !prevA) {
           const s = stateRef.current;
           if (s.canAffordHair && s.hasChanged) {
-            onConfirm(s.selectedStyle, s.selectedColor, s.selectedBody);
+            onConfirm(
+              normalizeHairStyle(s.selectedStyle),
+              s.selectedColor,
+              s.selectedBody,
+              s.selectedStyle
+            );
           } else if (s.isSamira && s.canAffordRefresh && onRefreshLook) {
             onRefreshLook();
           }
@@ -349,7 +285,7 @@ export function SalonModal({
         className="pointer-events-none fixed inset-0 bg-[#1B2A38]/76"
         aria-hidden="true"
       />
-      <section className="relative z-10 parchment-frame w-full max-w-[580px] p-3.5 flex flex-col gap-3">
+      <section className="relative z-10 parchment-frame w-full max-w-[620px] p-3.5 flex flex-col gap-3">
         <div className="flex items-center justify-between border-b border-[#4A3528] pb-2">
           <div className="flex items-center gap-2">
             <Scissors className="w-4 h-4 text-[#D9B45B]" aria-hidden="true" />
@@ -366,11 +302,11 @@ export function SalonModal({
               <p className="font-pixel text-[10px] text-[#EFE4CE]/70">
                 {isSamira
                   ? language === 'pt-BR'
-                    ? 'Com Samira · Novo corte (50g) ou Visual Renovado +5 Carisma (40g)'
-                    : 'With Samira · Haircut & color (50g) or Refreshed Look +5 Charisma (40g)'
+                    ? 'Com Samira · 6 penteados modulares (50g) ou Visual Renovado +5 Carisma (40g)'
+                    : 'With Samira · 6 modular hairstyles (50g) or Refreshed Look +5 Charisma (40g)'
                   : language === 'pt-BR'
-                  ? 'Ateliê Pincel & Seda · Transformação instantânea (50 Moedas)'
-                  : 'Brush & Silk Atelier · Instant styling (50 Gold)'}
+                  ? 'Ateliê Pincel & Seda · 6 penteados & cores instantâneos (50 Moedas)'
+                  : 'Brush & Silk Atelier · 6 hairstyles & colors instant styling (50 Gold)'}
               </p>
             </div>
           </div>
@@ -384,41 +320,30 @@ export function SalonModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-[156px_1fr] gap-3 items-center">
-          {/* Live Mirror Preview */}
+        <div className="grid grid-cols-1 sm:grid-cols-[172px_1fr] gap-3 items-center">
+          {/* Live Modular Mirror Preview */}
           <div className="flex flex-col items-center gap-1.5 bg-[#1D1816] border border-[#4A3528] p-2">
-            <canvas
-              ref={previewRef}
-              width={144}
-              height={144}
-              className="pixel-canvas w-32 h-32 block"
+            <ModularPlayerPreview
+              gender={appearance.gender}
+              bodyType={selectedBody}
+              skinTone={appearance.skinTone}
+              hairStyle={selectedStyle}
+              hairColor={selectedColor}
+              outfitId={previewOutfitId}
+              accessoryId={previewAccessoryId}
+              theme={isSamira ? 'salon' : 'default'}
+              sizeClass="w-36 h-36"
+              ariaLabel={styleLabel(selectedStyle)}
             />
-            <div className="grid grid-cols-4 gap-1 w-full">
-              {(
-                [
-                  { id: 'south', pt: 'Fr', en: 'F' },
-                  { id: 'west', pt: 'Esq', en: 'L' },
-                  { id: 'east', pt: 'Dir', en: 'R' },
-                  { id: 'north', pt: 'Cos', en: 'B' },
-                ] as const
-              ).map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setFacing(d.id)}
-                  className={`cursor-pointer py-0.5 font-pixel text-[9px] border ${
-                    facing === d.id
-                      ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
-                      : 'bg-[#241E1C] text-[#EFE4CE]/75 border-[#4A3528]'
-                  }`}
-                >
-                  {language === 'pt-BR' ? d.pt : d.en}
-                </button>
-              ))}
+            <div className="w-full text-center font-pixel text-[9px] text-[#D9B45B] truncate">
+              {styleLabel(selectedStyle)}
+            </div>
+            <div className="w-full text-center font-pixel text-[9px] text-[#EFE4CE]/65 truncate">
+              {BODY_TYPE_LABELS[selectedBody][language]}
             </div>
           </div>
 
-          {/* Style + Color Selectors + Samira Glow Service */}
+          {/* Style + Color + Body Selectors + Samira Glow Service */}
           <div className="flex flex-col gap-2">
             <div
               className={`bg-[#1D1816] border p-2 flex flex-col gap-1.5 ${
@@ -426,10 +351,10 @@ export function SalonModal({
               }`}
             >
               <span className="font-pixel text-[11px] text-[#D9B45B]">
-                {language === 'pt-BR' ? 'Tamanho do Cabelo' : 'Hair Length'}
+                {language === 'pt-BR' ? 'Penteado (6 Estilos)' : 'Hairstyle (6 Styles)'}
               </span>
-              <div className="grid grid-cols-2 gap-1">
-                {HAIR_STYLE_OPTIONS.map((style) => (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                {SALON_MODULAR_HAIRSTYLES.map((style) => (
                   <button
                     key={style}
                     type="button"
@@ -437,13 +362,13 @@ export function SalonModal({
                       setFocusRow(0);
                       setSelectedStyle(style);
                     }}
-                    className={`cursor-pointer py-1 px-1 font-pixel text-[10px] border transition-colors ${
+                    className={`cursor-pointer py-1 px-1.5 font-pixel text-[9px] sm:text-[10px] border transition-colors truncate ${
                       selectedStyle === style
                         ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
                         : 'bg-[#241E1C] text-[#EFE4CE]/80 border-[#4A3528] hover:border-[#D9B45B]/70'
                     }`}
                   >
-                    {HAIR_STYLE_LABELS[style][language]}
+                    {styleLabel(style)}
                   </button>
                 ))}
               </div>
@@ -548,8 +473,6 @@ export function SalonModal({
                     ? language === 'pt-BR'
                       ? 'Ativo ✓'
                       : 'Active ✓'
-                    : language === 'pt-BR'
-                    ? `[X] ${SALON_REFRESH_BUFF_COST}g`
                     : `[X] ${SALON_REFRESH_BUFF_COST}g`}
                 </button>
               </div>
@@ -565,7 +488,14 @@ export function SalonModal({
               <button
                 type="button"
                 disabled={!canAffordHair || !hasChanged}
-                onClick={() => onConfirm(selectedStyle, selectedColor, selectedBody)}
+                onClick={() =>
+                  onConfirm(
+                    normalizeHairStyle(selectedStyle),
+                    selectedColor,
+                    selectedBody,
+                    selectedStyle
+                  )
+                }
                 className={`px-3 py-1.5 font-gothic font-bold text-xs flex items-center gap-1.5 border transition-colors ${
                   canAffordHair && hasChanged
                     ? 'parchment-cta cursor-pointer'

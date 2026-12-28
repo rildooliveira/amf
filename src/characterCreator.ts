@@ -1,3 +1,4 @@
+import type { ModularHairStyleId } from './data/playerLayers';
 import type { Direction, Language } from './game/config';
 
 export type GenderId = 'male' | 'female' | 'other';
@@ -22,6 +23,8 @@ export interface PlayerAppearance {
   bodyType: BodyTypeId;
   skinTone: SkinToneId;
   hairStyle: HairStyleId;
+  /** Optional extended modular hairstyle (short, long, bun, braid, gothic_wavy, spiky) */
+  modularHairStyle?: ModularHairStyleId;
   hairColor: HairColorId;
   /** Starting outfit color swatch selectable in Character Creator */
   starterOutfitColor?: StartingOutfitColorId;
@@ -125,7 +128,9 @@ export const HAIR_STYLE_LABELS: Record<HairStyleId, Record<Language, string>> = 
 };
 
 export function normalizeHairStyle(style: unknown): HairStyleId {
-  if (style === 'long' || style === 'bun') return 'long';
+  if (style === 'long' || style === 'braid' || style === 'gothic_wavy' || style === 'bun') {
+    return 'long';
+  }
   return 'short';
 }
 

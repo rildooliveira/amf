@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Delete,
   Keyboard,
-  RotateCcw,
   Sparkles,
   User,
 } from 'lucide-react';
@@ -28,20 +27,15 @@ import {
   STARTING_OUTFIT_COLORS,
   StartingOutfitColorId,
 } from '../characterCreator';
-import { Direction, Language } from '../game/config';
+import { Language } from '../game/config';
 import { TranslationDictionary } from '../game/i18n';
 import {
   MAX_PLAYER_NAME_LENGTH,
   resolveDisplayName,
   VIRTUAL_KEYBOARD_ROWS,
 } from '../pronouns';
-import {
-  getBodyScaleX,
-  getBodyScaleY,
-  getCompletePlayerSheetUrl,
-  getCustomizedPlayerSheet,
-} from '../playerCustomizer';
 import { ControlPromptBadge } from './ControlPrompts';
+import { ModularPlayerPreview } from './ModularPlayerPreview';
 
 interface CharacterCreatorModalProps {
   playerName: string;
@@ -64,19 +58,10 @@ interface CharacterCreatorModalProps {
   onConfirm: () => void;
 }
 
-const PREVIEW_DIRECTIONS: readonly Direction[] = ['south', 'west', 'east', 'north'];
-
-const PREVIEW_DIR_ROW: Record<Direction, number> = {
-  south: 0,
-  west: 1,
-  east: 2,
-  north: 3,
-};
-
 /**
  * Cozy-Gothic Character Creator displayed between Title Screen and Scene 01.
  * Includes customizable Character Name (direct PC keyboard typing + 100% Xbox-navigable
- * Virtual Keyboard), Gender/Body/Skin/Hair customization, and live 3x customized 4x4 spritesheet preview.
+ * Virtual Keyboard), Gender/Body/Skin/Hair customization, and live ModularPlayerPreview.
  * Strictly respects the 90% Title-Safe Area with zero inline styles.
  */
 export function CharacterCreatorModal({
@@ -99,129 +84,7 @@ export function CharacterCreatorModal({
   onSetField,
   onConfirm,
 }: CharacterCreatorModalProps) {
-  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const completeSheetCacheRef = useRef<Record<string, HTMLImageElement>>({});
-  const [sheetReadyTick, setSheetReadyTick] = useState(0);
-  const [selectedDirIdx, setSelectedDirIdx] = useState(0);
-  const [autoRotate, setAutoRotate] = useState(true);
-
-  const activeSheetUrl = getCompletePlayerSheetUrl(appearance);
-
-  // Load the exact complete 4x4 protagonist spritesheet on demand & cache all viewed combinations
-  useEffect(() => {
-    let mounted = true;
-    const ensureLoaded = (url: string) => {
-      if (completeSheetCacheRef.current[url]) return;
-      const img = new Image();
-      img.onload = () => {
-        if (!mounted) return;
-        completeSheetCacheRef.current[url] = img;
-        setSheetReadyTick((n) => n + 1);
-      };
-      img.src = url;
-    };
-
-    // Preload default starter sheet and active sheet immediately so the HD sprite appears cleanly
-    ensureLoaded('/assets/sprites/player/complete/player_m_curto_castanho.png');
-    ensureLoaded(activeSheetUrl);
-    // Warm the 5 hair colors for the currently chosen gender & length for instant clicks
-    for (const pal of HAIR_COLOR_PALETTES) {
-      ensureLoaded(
-        getCompletePlayerSheetUrl({
-          gender: appearance.gender,
-          hairStyle: appearance.hairStyle,
-          hairColor: pal.id,
-        })
-      );
-    }
-    return () => {
-      mounted = false;
-    };
-  }, [activeSheetUrl, appearance.gender, appearance.hairStyle]);
-
-  // Live 3x animated pixel-art preview using ONE complete 512x512 4x4 spritesheet
-  useEffect(() => {
-    const canvas = previewCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const normBody = normalizeBodyType(appearance.bodyType);
-    const completeImg = completeSheetCacheRef.current[activeSheetUrl] ?? null;
-    const customSheet =
-      completeImg && completeImg.complete && completeImg.naturalWidth >= 256
-        ? getCustomizedPlayerSheet(completeImg, appearance, null)
-        : null;
-    const bodyScaleX = getBodyScaleX(normBody);
-    const bodyScaleY = getBodyScaleY(normBody);
-
-    let rafId = 0;
-    const startTs = performance.now();
-
-    const renderFrame = (now: number) => {
-      const elapsed = (now - startTs) / 1000;
-      const dirIdx = autoRotate
-        ? ((Math.floor(elapsed / 2.2) + selectedDirIdx) % 4 + 4) % 4
-        : ((selectedDirIdx % 4) + 4) % 4;
-      const facing = PREVIEW_DIRECTIONS[dirIdx];
-      const animFrame = Math.floor(elapsed * 6.5) % 4;
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.imageSmoothingEnabled = false;
-
-      // Subtle Cozy-Gothic stone pedestal & crisp elliptical ground shadow scaled with body type
-      ctx.fillStyle = '#2A2320';
-      ctx.fillRect(36, 166, 120, 18);
-      ctx.fillStyle = '#363D4A';
-      ctx.fillRect(42, 162, 108, 12);
-      ctx.fillStyle = '#D9B45B';
-      ctx.fillRect(42, 162, 108, 2);
-
-      ctx.fillStyle = 'rgba(20, 30, 42, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(96, 166, Math.round(34 * bodyScaleX), 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (customSheet) {
-        const row = PREVIEW_DIR_ROW[facing];
-        const frameW = Math.floor(customSheet.width / 4);
-        const frameH = Math.floor(customSheet.height / 4);
-        const drawW = Math.round(192 * bodyScaleX);
-        const drawH = Math.round(192 * bodyScaleY);
-        const drawX = Math.round(96 - drawW * 0.5);
-        const drawY = Math.round(178 - drawH);
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(
-          customSheet,
-          animFrame * frameW,
-          row * frameH,
-          frameW,
-          frameH,
-          drawX,
-          drawY,
-          drawW,
-          drawH
-        );
-      } else {
-        // Subtle golden loading aura on the pedestal while the HD spritesheet finishes loading
-        const shimmer = 0.25 + 0.2 * Math.sin(elapsed * 4.5);
-        const aura = ctx.createRadialGradient(96, 152, 6, 96, 152, 46);
-        aura.addColorStop(0, `rgba(217, 180, 91, ${shimmer.toFixed(2)})`);
-        aura.addColorStop(0.55, `rgba(63, 224, 160, ${(shimmer * 0.45).toFixed(2)})`);
-        aura.addColorStop(1, 'rgba(217, 180, 91, 0)');
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.ellipse(96, 156, 46, 22, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      rafId = requestAnimationFrame(renderFrame);
-    };
-
-    rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
-  }, [appearance, activeSheetUrl, selectedDirIdx, autoRotate, sheetReadyTick]);
 
   const genderLabel = (id: GenderId): string => {
     if (id === 'male') return t.genderMale;
@@ -732,7 +595,7 @@ export function CharacterCreatorModal({
                         aria-pressed={normalizeHairStyle(appearance.hairStyle) === styleId}
                         onClick={() => {
                           onFocusRow('hairStyle');
-                          onSetField({ hairStyle: styleId });
+                          onSetField({ hairStyle: styleId, modularHairStyle: styleId });
                         }}
                         className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] transition-colors truncate ${
                           normalizeHairStyle(appearance.hairStyle) === styleId
@@ -744,6 +607,11 @@ export function CharacterCreatorModal({
                       </button>
                     ))}
                   </div>
+                  <p className="font-ui text-[9px] text-[#EFE4CE]/60 leading-tight">
+                    {language === 'pt-BR'
+                      ? 'Mais penteados (Coque, Trança, Gótico e Repicado) disponíveis no Salão da vila.'
+                      : 'More hairstyles (Bun, Braid, Gothic Wavy & Spiky) available at the village Salon.'}
+                  </p>
                 </div>
 
                 {/* 6. Hair Color */}
@@ -817,85 +685,36 @@ export function CharacterCreatorModal({
             )}
           </div>
 
-          {/* Right Column: Live 3x Rotating Sprite Preview + Nameplate + Confirm CTA */}
+          {/* Right Column: Live Modular Paperdoll Preview + Nameplate + Confirm CTA */}
           <div className="bg-[#1D1816] border border-[#4A3528] p-2.5 flex flex-col items-center justify-between gap-2">
             <div className="w-full text-center">
               <div className="font-gothic font-bold text-[#D9B45B] text-xs sm:text-sm truncate">
                 {previewDisplayName}
               </div>
               <p className="font-pixel text-[9px] sm:text-[10px] text-[#EFE4CE]/65">
-                {genderLabel(appearance.gender)} · {t.creatorPreviewTitle}
+                {genderLabel(appearance.gender)} · {bodyLabel(appearance.bodyType)}
               </p>
             </div>
 
-            <div className="relative flex flex-col items-center justify-center bg-[#151E28] border border-[#D9B45B]/55 px-3 py-1.5 shadow-[inset_0_0_18px_rgba(27,42,56,0.95)] w-full">
-              <canvas
-                ref={previewCanvasRef}
-                width={192}
-                height={192}
-                className="pixel-canvas block w-32 h-32 sm:w-36 sm:h-36"
+            <div className="relative flex flex-col items-center justify-center gap-2 w-full flex-1">
+              <ModularPlayerPreview
+                gender={appearance.gender}
+                bodyType={normalizeBodyType(appearance.bodyType)}
+                skinTone={appearance.skinTone}
+                hairStyle={appearance.modularHairStyle ?? normalizeHairStyle(appearance.hairStyle)}
+                hairColor={appearance.hairColor}
+                outfitId={appearance.starterOutfitColor ?? 'traje_classico_vale'}
+                theme="default"
+                sizeClass="w-36 h-36 sm:w-44 sm:h-44"
+                ariaLabel={`${previewDisplayName} · ${t.creatorPreviewTitle}`}
               />
-              <div className="mt-1 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAutoRotate(false);
-                    setSelectedDirIdx((v) => (v + 3) % 4);
-                  }}
-                  className="cursor-pointer p-1 bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#D9B45B] hover:text-[#D9B45B]"
-                  aria-label="Rotate left"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAutoRotate((v) => !v)}
-                  className={`cursor-pointer px-1.5 py-0.5 font-pixel text-[9px] inline-flex items-center gap-1 border transition-colors ${
-                    autoRotate
-                      ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
-                      : 'bg-[#241E1C] text-[#EFE4CE]/80 border-[#4A3528] hover:border-[#D9B45B]'
-                  }`}
-                >
-                  <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
-                  <span>{language === 'pt-BR' ? 'Girar' : 'Spin'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAutoRotate(false);
-                    setSelectedDirIdx((v) => (v + 1) % 4);
-                  }}
-                  className="cursor-pointer p-1 bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#D9B45B] hover:text-[#D9B45B]"
-                  aria-label="Rotate right"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="mt-1 grid grid-cols-4 gap-1 w-full">
-                {(
-                  [
-                    { idx: 0, pt: 'Frente', en: 'Front' },
-                    { idx: 1, pt: 'Esq.', en: 'Left' },
-                    { idx: 2, pt: 'Dir.', en: 'Right' },
-                    { idx: 3, pt: 'Costas', en: 'Back' },
-                  ] as const
-                ).map((d) => (
-                  <button
-                    key={d.idx}
-                    type="button"
-                    onClick={() => {
-                      setAutoRotate(false);
-                      setSelectedDirIdx(d.idx);
-                    }}
-                    className={`cursor-pointer py-0.5 font-pixel text-[9px] border transition-colors ${
-                      !autoRotate && selectedDirIdx === d.idx
-                        ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
-                        : 'bg-[#241E1C] text-[#EFE4CE]/75 border-[#4A3528] hover:border-[#D9B45B]/65'
-                    }`}
-                  >
-                    {language === 'pt-BR' ? d.pt : d.en}
-                  </button>
-                ))}
+              <div className="w-full grid grid-cols-2 gap-1 text-center font-pixel text-[9px] text-[#EFE4CE]/75">
+                <div className="bg-[#151210] border border-[#4A3528]/80 px-1.5 py-0.5 truncate">
+                  {skinLabel(appearance.skinTone)}
+                </div>
+                <div className="bg-[#151210] border border-[#4A3528]/80 px-1.5 py-0.5 truncate">
+                  {hairStyleLabel(normalizeHairStyle(appearance.hairStyle))} · {hairColorLabel(appearance.hairColor)}
+                </div>
               </div>
             </div>
 

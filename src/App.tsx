@@ -2530,6 +2530,8 @@ export default function App() {
                   onRepairTool={(toolId) => engineRef.current?.repairTool(toolId)}
                   onRepairAllTools={() => engineRef.current?.repairAllTools()}
                   onRepairUniversalItem={(itemId) => engineRef.current?.repairUniversalItem(itemId)}
+                  onEquipCosmetic={(cat, id) => engineRef.current?.equipCosmetic(cat, id)}
+                  onBuyCosmeticWithGold={(id) => engineRef.current?.unlockCosmeticWithGold(id)}
                 />
               )}
 
@@ -2646,13 +2648,15 @@ export default function App() {
                 <SalonModal
                   appearance={snapshot.playerAppearance}
                   equippedArmorId={snapshot.equipment.armor}
+                  equippedCosmeticOutfitId={snapshot.cosmetics.equipped.traje}
+                  equippedCosmeticAccessoryId={snapshot.cosmetics.equipped.acessorio}
                   gold={snapshot.gold}
                   language={snapshot.language}
                   context={snapshot.salonContext}
                   salonCharismaBuffActive={snapshot.salonCharismaBuffActive}
                   onClose={() => engineRef.current?.closeSalon()}
-                  onConfirm={(style, color, bodyType) =>
-                    engineRef.current?.confirmSalonHaircut(style, color, bodyType)
+                  onConfirm={(style, color, bodyType, modularHairStyle) =>
+                    engineRef.current?.confirmSalonHaircut(style, color, bodyType, modularHairStyle)
                   }
                   onRefreshLook={() => engineRef.current?.confirmSalonRefresh()}
                 />

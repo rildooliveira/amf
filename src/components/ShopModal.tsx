@@ -1,9 +1,12 @@
+import { useEffect, useState } from 'react';
 import {
-  Backpack,
   Check,
   Coins,
+  Crown,
+  Eye,
   Hammer,
   Home,
+  RotateCcw,
   Shirt,
   ShoppingBag,
   Sparkles,
@@ -12,6 +15,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { getLoadedAssetUrl } from '../assetManager';
+import { normalizeBodyType, normalizeHairStyle } from '../characterCreator';
+import {
+  COSMETIC_CATEGORY_LABELS,
+  COSMETIC_RARITY_META,
+  COSMETICS_CATALOG,
+  CosmeticCategory,
+  CosmeticItemDef,
+  isCosmeticUnlocked,
+} from '../cosmeticsRegistry';
 import {
   FURNITURE_CATALOG,
   OUTFIT_CATALOG,
@@ -24,6 +37,12 @@ import {
   ShopTab,
   UpgradableToolId,
 } from '../game/config';
+import {
+  ENTITLEMENT_LABELS,
+  grantEntitlementForDev,
+  hasEntitlement,
+  subscribeEntitlements,
+} from '../game/entitlements';
 import {
   CROP_CATALOG,
   isSellableGoodsKind,
@@ -49,9 +68,44 @@ import { TranslationDictionary } from '../game/i18n';
 import { NPC_CATALOG } from '../relationships';
 import { ControlPromptBadge } from './ControlPrompts';
 import { HotbarItemIcon } from './HotbarIcons';
+import { ModularPlayerPreview } from './ModularPlayerPreview';
 import { PortraitView } from './PortraitView';
 
 const UPGRADABLE_TOOLS: readonly UpgradableToolId[] = ALL_UPGRADABLE_TOOL_IDS;
+
+const COSMETIC_SHOWCASE_SHOP_IDS = new Set([
+  'tailor',
+  'atelier',
+  'forge',
+  'witch',
+  'sewer',
+  'general',
+]);
+
+const WEARABLE_GEAR_TRYON_MAP: Readonly<
+  Record<string, { outfitId?: string; accessoryId?: string }>
+> = {
+  gear_straw_hat: { accessoryId: 'acessorio_chapeu_palha' },
+  gear_witch_hat: { accessoryId: 'acessorio_chapeu_bruxo' },
+  gear_winged_boots: { accessoryId: 'acessorio_botas_aladas' },
+  gear_shadow_emerald_amulet: { accessoryId: 'acessorio_amuleto_esmeralda_sombras' },
+  gear_leather_tunic: { outfitId: 'traje_couro_explorador' },
+  gear_gothic_coat: { outfitId: 'traje_casaco_nobre_gotico' },
+  gear_crystal_armor: { outfitId: 'traje_armadura_cristal_bruma' },
+  gear_royal_gala: { outfitId: 'traje_real_gala' },
+};
+
+function getOfferTryOnPatch(
+  offer: ShopOfferEntry
+): { outfitId?: string; accessoryId?: string } | null {
+  if (offer.kind === 'outfit' && offer.outfitId) {
+    return { outfitId: offer.outfitId };
+  }
+  if (offer.kind === 'item' && offer.itemId) {
+    return WEARABLE_GEAR_TRYON_MAP[offer.itemId] ?? null;
+  }
+  return null;
+}
 
 interface ShopModalProps {
   snapshot: GameSnapshot;
@@ -65,6 +119,8 @@ interface ShopModalProps {
   onRepairTool?: (toolId: UpgradableToolId) => void;
   onRepairAllTools?: () => void;
   onRepairUniversalItem?: (itemId: ItemId) => void;
+  onEquipCosmetic?: (category: CosmeticCategory, cosmeticId: string | null) => void;
+  onBuyCosmeticWithGold?: (cosmeticId: string) => void;
 }
 
 function OutfitSwatchIcon({
@@ -111,12 +167,74 @@ export function ShopModal({
   onRepairTool,
   onRepairAllTools,
   onRepairUniversalItem,
+  onEquipCosmetic,
+  onBuyCosmeticWithGold,
 }: ShopModalProps) {
   const isXbox = snapshot.activeInput === 'gamepad';
   const lang = snapshot.language;
   const shopDef = SHOPS_CATALOG[snapshot.activeShopId];
   const isForge = snapshot.activeShopId === 'forge';
+  const supportsCosmeticsShowcase = COSMETIC_SHOWCASE_SHOP_IDS.has(snapshot.activeShopId);
   const keeperDef = NPC_CATALOG[shopDef.keeperNpcId];
+
+  const [cosmeticsTabActive, setCosmeticsTabActive] = useState(false);
+  const [cosmeticFilter, setCosmeticFilter] = useState<'all' | 'loja_especial' | 'traje' | 'acessorio'>('all');
+  const [selectedCosmeticId, setSelectedCosmeticId] = useState<string>('traje_guardiao_bruma');
+  const [tryOnOutfitId, setTryOnOutfitId] = useState<string | null>(null);
+  const [tryOnAccessoryId, setTryOnAccessoryId] = useState<string | null>(null);
+  const [buyTabTryOnOfferId, setBuyTabTryOnOfferId] = useState<string | null>(null);
+  const [entitlementTick, setEntitlementTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeEntitlements(() => {
+      setEntitlementTick((n) => n + 1);
+    });
+  }, []);
+
+  useEffect(() => {
+    setCosmeticsTabActive(false);
+    setTryOnOutfitId(null);
+    setTryOnAccessoryId(null);
+    setBuyTabTryOnOfferId(null);
+  }, [snapshot.activeShopId]);
+
+  const basePlayerOutfitId =
+    snapshot.cosmetics.equipped.traje &&
+    snapshot.cosmetics.equipped.traje !== 'traje_classico_vale'
+      ? snapshot.cosmetics.equipped.traje
+      : snapshot.playerAppearance.outfitId &&
+        snapshot.playerAppearance.outfitId !== 'farm_default'
+      ? snapshot.playerAppearance.outfitId
+      : snapshot.playerAppearance.starterOutfitColor ?? 'traje_classico_vale';
+
+  const basePlayerAccessoryId =
+    snapshot.cosmetics.equipped.acessorio &&
+    snapshot.cosmetics.equipped.acessorio !== 'acessorio_nenhum'
+      ? snapshot.cosmetics.equipped.acessorio
+      : null;
+
+  const showcaseCosmetics: CosmeticItemDef[] = COSMETICS_CATALOG.filter((item) => {
+    if (cosmeticFilter === 'loja_especial') return item.origin === 'loja_especial';
+    if (cosmeticFilter === 'traje') return item.category === 'traje';
+    if (cosmeticFilter === 'acessorio') return item.category === 'acessorio';
+    return item.category === 'traje' || item.category === 'acessorio';
+  });
+
+  const focusedCosmetic =
+    showcaseCosmetics.find((c) => c.id === selectedCosmeticId) ?? showcaseCosmetics[0] ?? null;
+
+  const handleTryOnCosmetic = (item: CosmeticItemDef) => {
+    setSelectedCosmeticId(item.id);
+    if (item.category === 'traje') {
+      setTryOnOutfitId(item.id);
+    } else if (item.category === 'acessorio') {
+      setTryOnAccessoryId(item.id === 'acessorio_nenhum' ? null : item.id);
+    }
+  };
+
+  const hasCosmeticTryOn = tryOnOutfitId !== null || tryOnAccessoryId !== null;
+  const isDevMode = Boolean((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV);
+  void entitlementTick;
 
   const sellableSlots = snapshot.inventorySlots.filter(
     (slot) => slot.id !== null && isSellableGoodsKind(slot.kind) && (slot.quantity ?? 0) > 0
@@ -450,10 +568,13 @@ export function ShopModal({
             <button
               type="button"
               role="tab"
-              aria-selected={snapshot.shopTab === 'buy'}
-              onClick={() => onSelectTab('buy')}
+              aria-selected={!cosmeticsTabActive && snapshot.shopTab === 'buy'}
+              onClick={() => {
+                setCosmeticsTabActive(false);
+                onSelectTab('buy');
+              }}
               className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                snapshot.shopTab === 'buy'
+                !cosmeticsTabActive && snapshot.shopTab === 'buy'
                   ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
                   : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
               }`}
@@ -462,15 +583,35 @@ export function ShopModal({
               <span>{t.shopTabBuy}</span>
             </button>
 
+            {supportsCosmeticsShowcase && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cosmeticsTabActive}
+                onClick={() => setCosmeticsTabActive(true)}
+                className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  cosmeticsTabActive
+                    ? 'bg-[#2B1D3B] border-2 border-[#C48BFF] text-[#E5C9FF]'
+                    : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/80 hover:border-[#C48BFF]/70'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#C48BFF]" aria-hidden="true" />
+                <span>{lang === 'pt-BR' ? 'Vitrine Cosmética' : 'Cosmetics'}</span>
+              </button>
+            )}
+
             {shopDef.supportsSellTab && (
               <>
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={snapshot.shopTab === 'sell'}
-                  onClick={() => onSelectTab('sell')}
+                  aria-selected={!cosmeticsTabActive && snapshot.shopTab === 'sell'}
+                  onClick={() => {
+                    setCosmeticsTabActive(false);
+                    onSelectTab('sell');
+                  }}
                   className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                    snapshot.shopTab === 'sell'
+                    !cosmeticsTabActive && snapshot.shopTab === 'sell'
                       ? 'bg-[#352B25] border-2 border-[#D9B45B] text-[#D9B45B]'
                       : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
                   }`}
@@ -486,10 +627,13 @@ export function ShopModal({
                     <button
                       type="button"
                       role="tab"
-                      aria-selected={snapshot.shopTab === 'upgrades'}
-                      onClick={() => onSelectTab('upgrades')}
+                      aria-selected={!cosmeticsTabActive && snapshot.shopTab === 'upgrades'}
+                      onClick={() => {
+                        setCosmeticsTabActive(false);
+                        onSelectTab('upgrades');
+                      }}
                       className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                        snapshot.shopTab === 'upgrades'
+                        !cosmeticsTabActive && snapshot.shopTab === 'upgrades'
                           ? 'bg-[#352B25] border-2 border-[#3FE0A0] text-[#3FE0A0]'
                           : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#3FE0A0]/60'
                       }`}
@@ -501,10 +645,13 @@ export function ShopModal({
                     <button
                       type="button"
                       role="tab"
-                      aria-selected={snapshot.shopTab === 'repair'}
-                      onClick={() => onSelectTab('repair')}
+                      aria-selected={!cosmeticsTabActive && snapshot.shopTab === 'repair'}
+                      onClick={() => {
+                        setCosmeticsTabActive(false);
+                        onSelectTab('repair');
+                      }}
                       className={`cursor-pointer px-2.5 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                        snapshot.shopTab === 'repair'
+                        !cosmeticsTabActive && snapshot.shopTab === 'repair'
                           ? 'bg-[#352B25] border-2 border-[#E8A849] text-[#E8A849]'
                           : 'bg-[#1D1816] border border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#E8A849]/60'
                       }`}
@@ -541,7 +688,354 @@ export function ShopModal({
         </div>
 
         {/* Main Content Grid */}
-        {snapshot.shopTab === 'buy' ? (
+        {cosmeticsTabActive && supportsCosmeticsShowcase ? (
+          /* ================= COSMETICS SHOWCASE & LIVE TRY-ON (JOGO vs LOJA ESPECIAL) ================= */
+          <div className="flex flex-col gap-2 min-h-0 flex-1 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1D1816] border border-[#4A3528] px-2.5 py-1.5">
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    { id: 'all', pt: 'Todos', en: 'All' },
+                    { id: 'loja_especial', pt: 'Loja Especial', en: 'Special Store' },
+                    { id: 'traje', pt: 'Trajes', en: 'Outfits' },
+                    { id: 'acessorio', pt: 'Acessórios', en: 'Accessories' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setCosmeticFilter(f.id)}
+                    className={`cursor-pointer px-2 py-0.5 font-pixel text-[10px] border transition-colors ${
+                      cosmeticFilter === f.id
+                        ? f.id === 'loja_especial'
+                          ? 'bg-[#2B1D3B] border-[#C48BFF] text-[#E5C9FF] font-bold'
+                          : 'bg-[#352B25] border-[#D9B45B] text-[#D9B45B] font-bold'
+                        : 'bg-[#241E1C] border-[#4A3528] text-[#EFE4CE]/75 hover:border-[#D9B45B]/60'
+                    }`}
+                  >
+                    {lang === 'pt-BR' ? f.pt : f.en}
+                  </button>
+                ))}
+              </div>
+              <span className="font-ui text-[10px] text-[#EFE4CE]/70">
+                {lang === 'pt-BR'
+                  ? 'Clique em "Experimentar" para testar no seu personagem real.'
+                  : 'Click "Try On" to preview on your real character.'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
+              {/* Cosmetics List */}
+              <div className="flex flex-col gap-1.5">
+                {showcaseCosmetics.map((item) => {
+                  const isSpecial = item.origin === 'loja_especial';
+                  const owned = isSpecial
+                    ? hasEntitlement(item.id)
+                    : isCosmeticUnlocked(item, snapshot.cosmetics.unlockedIds);
+                  const equipped = snapshot.cosmetics.equipped[item.category] === item.id;
+                  const isFocused = focusedCosmetic?.id === item.id;
+                  const isTrying =
+                    (item.category === 'traje' && tryOnOutfitId === item.id) ||
+                    (item.category === 'acessorio' && tryOnAccessoryId === item.id);
+                  const rarityMeta = COSMETIC_RARITY_META[item.rarity];
+                  const iconUrl = item.iconAssetKey ? getLoadedAssetUrl(item.iconAssetKey) : null;
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => setSelectedCosmeticId(item.id)}
+                      className={`cursor-pointer w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                        isFocused
+                          ? isSpecial
+                            ? 'bg-[#2A1E36] border-2 border-[#C48BFF] shadow-[inset_0_0_10px_rgba(196,139,255,0.22)]'
+                            : 'bg-[#382E28] border-2 border-[#D9B45B] shadow-[inset_0_0_10px_rgba(217,180,91,0.28)]'
+                          : 'bg-[#2B2320] border border-[#4A3528] hover:border-[#D9B45B]/65'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div
+                          className="w-9 h-9 shrink-0 bg-[#1D1816] border flex items-center justify-center"
+                          style={{ borderColor: rarityMeta.border }}
+                        >
+                          {iconUrl ? (
+                            <img src={iconUrl} alt="" className="w-7 h-7 object-contain" aria-hidden="true" />
+                          ) : (
+                            <span
+                              className="w-5 h-5 rounded-full border border-[#EFE4CE]/45"
+                              style={{ backgroundColor: item.swatchHex }}
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-gothic font-bold text-[#EFE4CE] text-xs sm:text-sm leading-tight truncate">
+                            {item.names[lang]}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                            <span
+                              className={`inline-flex items-center gap-1 font-pixel text-[9px] px-1.5 py-0.5 border ${
+                                isSpecial
+                                  ? 'bg-[#2B1D3B] border-[#C48BFF]/75 text-[#E5C9FF]'
+                                  : 'bg-[#252017] border-[#D9B45B]/65 text-[#D9B45B]'
+                              }`}
+                            >
+                              {isSpecial ? (
+                                <Crown className="w-2.5 h-2.5" aria-hidden="true" />
+                              ) : (
+                                <Coins className="w-2.5 h-2.5" aria-hidden="true" />
+                              )}
+                              <span>
+                                {isSpecial
+                                  ? lang === 'pt-BR'
+                                    ? 'Loja Especial'
+                                    : 'Special Store'
+                                  : lang === 'pt-BR'
+                                  ? 'Ouro do Jogo'
+                                  : 'In-Game Gold'}
+                              </span>
+                            </span>
+                            {owned && (
+                              <span className="inline-flex items-center gap-0.5 font-pixel text-[9px] text-[#3FE0A0]">
+                                <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                                {equipped
+                                  ? lang === 'pt-BR'
+                                    ? 'Equipado'
+                                    : 'Equipped'
+                                  : lang === 'pt-BR'
+                                  ? 'Desbloqueado'
+                                  : 'Owned'}
+                              </span>
+                            )}
+                            {!owned && !isSpecial && typeof item.unlockGold === 'number' && (
+                              <span className="font-pixel text-[9px] text-[#D9B45B] tabular-nums">
+                                {item.unlockGold} {t.goldLabel}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleTryOnCosmetic(item);
+                        }}
+                        className={`cursor-pointer shrink-0 px-2 py-1 font-pixel text-[10px] border inline-flex items-center gap-1 transition-colors ${
+                          isTrying
+                            ? 'bg-[#3FE0A0] text-[#14221C] border-[#3FE0A0] font-bold'
+                            : 'bg-[#1D1816] text-[#EFE4CE] border-[#D9B45B]/60 hover:border-[#D9B45B] hover:text-[#D9B45B]'
+                        }`}
+                      >
+                        <Eye className="w-3 h-3" aria-hidden="true" />
+                        <span>{lang === 'pt-BR' ? 'Experimentar' : 'Try On'}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Right Column: Live ModularPlayerPreview + Details + Entitlements / Purchase */}
+              <div className="bg-[#1D1816] border border-[#4A3528] p-3 flex flex-col justify-between gap-2.5">
+                {focusedCosmetic && (() => {
+                  const isSpecial = focusedCosmetic.origin === 'loja_especial';
+                  const owned = isSpecial
+                    ? hasEntitlement(focusedCosmetic.id)
+                    : isCosmeticUnlocked(focusedCosmetic, snapshot.cosmetics.unlockedIds);
+                  const equipped =
+                    snapshot.cosmetics.equipped[focusedCosmetic.category] === focusedCosmetic.id;
+                  const rarityMeta = COSMETIC_RARITY_META[focusedCosmetic.rarity];
+
+                  return (
+                    <>
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="w-full flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 font-pixel text-[10px] px-2 py-0.5 border ${
+                              isSpecial
+                                ? 'bg-[#2B1D3B] border-[#C48BFF] text-[#E5C9FF]'
+                                : 'bg-[#252017] border-[#D9B45B] text-[#D9B45B]'
+                            }`}
+                          >
+                            {isSpecial ? (
+                              <Crown className="w-3 h-3" aria-hidden="true" />
+                            ) : (
+                              <Coins className="w-3 h-3" aria-hidden="true" />
+                            )}
+                            <span>
+                              {isSpecial
+                                ? ENTITLEMENT_LABELS.storeName[lang]
+                                : lang === 'pt-BR'
+                                ? 'Ouro do Jogo'
+                                : 'In-Game Gold'}
+                            </span>
+                          </span>
+                          <span className="font-pixel text-[10px]" style={{ color: rarityMeta.color }}>
+                            {COSMETIC_CATEGORY_LABELS[focusedCosmetic.category][lang]} ·{' '}
+                            {rarityMeta.labels[lang]}
+                          </span>
+                        </div>
+
+                        <ModularPlayerPreview
+                          gender={snapshot.playerAppearance.gender}
+                          bodyType={normalizeBodyType(snapshot.playerAppearance.bodyType)}
+                          skinTone={snapshot.playerAppearance.skinTone}
+                          hairStyle={
+                            snapshot.playerAppearance.modularHairStyle ??
+                            normalizeHairStyle(snapshot.playerAppearance.hairStyle)
+                          }
+                          hairColor={snapshot.playerAppearance.hairColor}
+                          outfitId={tryOnOutfitId ?? basePlayerOutfitId}
+                          accessoryId={
+                            tryOnAccessoryId !== null ? tryOnAccessoryId : basePlayerAccessoryId
+                          }
+                          theme="shop"
+                          sizeClass="w-36 h-36"
+                          ariaLabel={focusedCosmetic.names[lang]}
+                        />
+
+                        <div className="w-full flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleTryOnCosmetic(focusedCosmetic)}
+                            className="cursor-pointer px-2.5 py-1 bg-[#241E1C] border border-[#D9B45B]/75 hover:bg-[#352B25] font-pixel text-[10px] text-[#D9B45B] inline-flex items-center gap-1"
+                          >
+                            <Eye className="w-3 h-3" aria-hidden="true" />
+                            <span>{lang === 'pt-BR' ? 'Experimentar' : 'Try On'}</span>
+                          </button>
+                          {hasCosmeticTryOn && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTryOnOutfitId(null);
+                                setTryOnAccessoryId(null);
+                              }}
+                              className="cursor-pointer px-2 py-1 bg-[#1D1816] border border-[#4A3528] hover:border-[#EFE4CE]/60 font-pixel text-[10px] text-[#EFE4CE]/80 inline-flex items-center gap-1"
+                            >
+                              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                              <span>{lang === 'pt-BR' ? 'Meu Visual' : 'My Look'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="w-full text-center">
+                          <h3 className="font-gothic font-bold text-[#EFE4CE] text-sm sm:text-base leading-snug">
+                            {focusedCosmetic.names[lang]}
+                          </h3>
+                          <p className="font-ui text-xs text-[#EFE4CE]/80 leading-relaxed mt-1">
+                            {focusedCosmetic.descriptions[lang]}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        {isSpecial ? (
+                          owned ? (
+                            <>
+                              <div className="text-center font-pixel text-[10px] text-[#3FE0A0]">
+                                ✓ {ENTITLEMENT_LABELS.unlocked[lang]}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={equipped}
+                                onClick={() =>
+                                  onEquipCosmetic?.(focusedCosmetic.category, focusedCosmetic.id)
+                                }
+                                className={`w-full py-2 px-3 min-h-[38px] font-pixel text-xs flex items-center justify-center gap-1.5 ${
+                                  equipped
+                                    ? 'bg-[#241E1C] border border-[#4A3528] text-[#3FE0A0] cursor-default'
+                                    : 'parchment-cta cursor-pointer'
+                                }`}
+                              >
+                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>
+                                  {equipped
+                                    ? lang === 'pt-BR'
+                                      ? 'Equipado'
+                                      : 'Equipped'
+                                    : lang === 'pt-BR'
+                                    ? 'Equipar Agora (Grátis)'
+                                    : 'Equip Now (Free)'}
+                                </span>
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <div className="bg-[#231830] border border-[#C48BFF]/60 px-2.5 py-2 text-center font-pixel text-[10px] text-[#E5C9FF]">
+                                {ENTITLEMENT_LABELS.locked[lang]}
+                              </div>
+                              {isDevMode && (
+                                <button
+                                  type="button"
+                                  onClick={() => grantEntitlementForDev(focusedCosmetic.id)}
+                                  className="cursor-pointer w-full py-1.5 px-2.5 bg-[#2B1D3B] border border-[#C48BFF] hover:bg-[#3A2750] font-pixel text-[10px] text-[#F2E4FF] flex items-center justify-center gap-1.5"
+                                >
+                                  <Crown className="w-3 h-3 text-[#F2C94C]" aria-hidden="true" />
+                                  <span>
+                                    {lang === 'pt-BR'
+                                      ? '[DEV] Desbloquear p/ Teste'
+                                      : '[DEV] Grant Entitlement (Dev)'}
+                                  </span>
+                                </button>
+                              )}
+                            </>
+                          )
+                        ) : owned ? (
+                          <button
+                            type="button"
+                            disabled={equipped}
+                            onClick={() =>
+                              onEquipCosmetic?.(focusedCosmetic.category, focusedCosmetic.id)
+                            }
+                            className={`w-full py-2 px-3 min-h-[38px] font-pixel text-xs flex items-center justify-center gap-1.5 ${
+                              equipped
+                                ? 'bg-[#241E1C] border border-[#4A3528] text-[#3FE0A0] cursor-default'
+                                : 'parchment-cta cursor-pointer'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              {equipped
+                                ? lang === 'pt-BR'
+                                  ? 'Equipado'
+                                  : 'Equipped'
+                                : lang === 'pt-BR'
+                                ? 'Equipar Agora'
+                                : 'Equip Now'}
+                            </span>
+                          </button>
+                        ) : typeof focusedCosmetic.unlockGold === 'number' ? (
+                          <button
+                            type="button"
+                            disabled={snapshot.gold < focusedCosmetic.unlockGold}
+                            onClick={() => onBuyCosmeticWithGold?.(focusedCosmetic.id)}
+                            className={`w-full py-2 px-3 min-h-[38px] font-pixel text-xs flex items-center justify-center gap-1.5 ${
+                              snapshot.gold >= focusedCosmetic.unlockGold
+                                ? 'parchment-cta cursor-pointer'
+                                : 'bg-[#241E1C] border border-[#4A3528] text-[#EFE4CE]/45 cursor-not-allowed'
+                            }`}
+                          >
+                            <Coins className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span className="font-num tabular-nums">
+                              {lang === 'pt-BR'
+                                ? `Comprar (${focusedCosmetic.unlockGold} ${t.goldLabel})`
+                                : `Buy (${focusedCosmetic.unlockGold} ${t.goldLabel})`}
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="bg-[#241E1C] border border-[#4A3528] px-2.5 py-2 text-center font-pixel text-[10px] text-[#EFE4CE]/70">
+                            {lang === 'pt-BR'
+                              ? 'Desbloqueado por conquistas no vale'
+                              : 'Unlocked via valley achievements'}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        ) : snapshot.shopTab === 'buy' ? (
           <div className="grid grid-cols-1 md:grid-cols-[1.35fr_1fr] gap-3 items-stretch min-h-0 flex-1 overflow-y-auto">
             {/* Buy Catalog List */}
             <div className="flex flex-col gap-1.5">
@@ -651,6 +1145,63 @@ export function ShopModal({
                     <p className="font-ui text-xs text-[#EFE4CE]/85 leading-relaxed">
                       {focusedMeta.description}
                     </p>
+
+                    {(() => {
+                      const tryOnPatch = getOfferTryOnPatch(focusedOffer);
+                      if (!tryOnPatch) return null;
+                      const isTryingThisOffer = buyTabTryOnOfferId === focusedOffer.offerId;
+                      return (
+                        <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col items-center gap-2">
+                          <div className="w-full flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 font-pixel text-[9px] px-1.5 py-0.5 bg-[#252017] border border-[#D9B45B]/65 text-[#D9B45B]">
+                              <Coins className="w-2.5 h-2.5" aria-hidden="true" />
+                              <span>{lang === 'pt-BR' ? 'Ouro do Jogo' : 'In-Game Gold'}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBuyTabTryOnOfferId(
+                                  isTryingThisOffer ? null : focusedOffer.offerId
+                                )
+                              }
+                              className={`cursor-pointer px-2 py-0.5 font-pixel text-[10px] border inline-flex items-center gap-1 transition-colors ${
+                                isTryingThisOffer
+                                  ? 'bg-[#3FE0A0] text-[#14221C] border-[#3FE0A0] font-bold'
+                                  : 'bg-[#241E1C] text-[#D9B45B] border-[#D9B45B]/75 hover:bg-[#352B25]'
+                              }`}
+                            >
+                              <Eye className="w-3 h-3" aria-hidden="true" />
+                              <span>
+                                {isTryingThisOffer
+                                  ? lang === 'pt-BR'
+                                    ? 'Ocultar Prévia'
+                                    : 'Hide Preview'
+                                  : lang === 'pt-BR'
+                                  ? 'Experimentar'
+                                  : 'Try On'}
+                              </span>
+                            </button>
+                          </div>
+                          {isTryingThisOffer && (
+                            <ModularPlayerPreview
+                              gender={snapshot.playerAppearance.gender}
+                              bodyType={normalizeBodyType(snapshot.playerAppearance.bodyType)}
+                              skinTone={snapshot.playerAppearance.skinTone}
+                              hairStyle={
+                                snapshot.playerAppearance.modularHairStyle ??
+                                normalizeHairStyle(snapshot.playerAppearance.hairStyle)
+                              }
+                              hairColor={snapshot.playerAppearance.hairColor}
+                              outfitId={tryOnPatch.outfitId ?? basePlayerOutfitId}
+                              accessoryId={tryOnPatch.accessoryId ?? basePlayerAccessoryId}
+                              theme="shop"
+                              sizeClass="w-32 h-32"
+                              ariaLabel={focusedMeta.title}
+                            />
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {focusedItemDef?.cropId && (
                       <div className="pt-2 border-t border-[#4A3528]/80 flex flex-col gap-1 font-pixel text-[11px]">
