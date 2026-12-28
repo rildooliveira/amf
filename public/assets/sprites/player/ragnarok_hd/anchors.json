@@ -1,0 +1,110 @@
+{
+  "mode": "ragnarok_hd",
+  "referenceNpc": "beatriz_sheet.png",
+  "frameSize": [
+    256,
+    256
+  ],
+  "bodyGrid": [
+    4,
+    4
+  ],
+  "headGrid": [
+    4,
+    1
+  ],
+  "directions": [
+    "down",
+    "left",
+    "right",
+    "up"
+  ],
+  "footPivot": [
+    128,
+    244
+  ],
+  "headNeckPivot": [
+    128,
+    224
+  ],
+  "bodyNeckAnchor": [
+    128,
+    100
+  ],
+  "recommendedRenderScale": 1.0,
+  "walkAnimRate": 5.2,
+  "headDirectionOffsetsByGender": {
+    "male": {
+      "down": [
+        0,
+        20
+      ],
+      "left": [
+        -4,
+        20
+      ],
+      "right": [
+        4,
+        20
+      ],
+      "up": [
+        0,
+        20
+      ]
+    },
+    "female": {
+      "down": [
+        0,
+        20
+      ],
+      "left": [
+        -4,
+        20
+      ],
+      "right": [
+        4,
+        20
+      ],
+      "up": [
+        0,
+        20
+      ]
+    },
+    "other": {
+      "down": [
+        0,
+        20
+      ],
+      "left": [
+        -4,
+        20
+      ],
+      "right": [
+        4,
+        20
+      ],
+      "up": [
+        0,
+        20
+      ]
+    }
+  },
+  "assets": {
+    "male": {
+      "body": "body_classico_vale_m.png",
+      "head": "head_castanho_m.png"
+    },
+    "female": {
+      "body": "body_classico_vale_f.png",
+      "head": "head_castanho_f.png"
+    },
+    "other": {
+      "body": "body_classico_vale_o.png",
+      "head": "head_castanho_o.png"
+    }
+  },
+  "shopOutfits": {
+    "traje_guardiao_bruma": "body_guardiao_bruma.png",
+    "traje_alquimista_real": "body_alquimista_real.png"
+  }
+}
