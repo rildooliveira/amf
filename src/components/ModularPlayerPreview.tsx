@@ -13,9 +13,13 @@ import {
 import type { Direction as SpriteDirection } from '../data/playerAnchors';
 import { PLAYER_FRAME_SIZE, type ModularHairStyleId } from '../data/playerLayers';
 import {
+  RAGNAROK_PROTOTYPE_BODY_KEY,
+  RAGNAROK_PROTOTYPE_HEAD_KEY,
   composeModularPreviewCanvas,
   getBaseCompletePlayerSheetKey,
   getCompletePlayerSheetKey,
+  loadRagnarokAnchors,
+  shouldUseRagnarokPrototype,
 } from '../playerCustomizer';
 
 export interface ModularPlayerPreviewProps {
@@ -125,6 +129,12 @@ export function ModularPlayerPreview({
 
   const normalizedBody = normalizeBodyType(bodyType);
   const normalizedHair = normalizeHairStyle(hairStyle);
+  const useRagnarok = shouldUseRagnarokPrototype({
+    gender,
+    hairStyle: normalizedHair,
+    outfitId,
+    starterOutfitColor,
+  });
   const completeKey = getCompletePlayerSheetKey(
     {
       gender,
@@ -146,7 +156,7 @@ export function ModularPlayerPreview({
       ? 'accChapeuBruxo'
       : null;
 
-  // Load only the resolved complete 4x4 spritesheet (and base fallback when using a dedicated outfit sheet)
+  // Load Ragnarok prototype sheets (when matched) plus complete 4x4 spritesheet fallback
   useEffect(() => {
     let active = true;
     const notify = () => {
@@ -157,16 +167,22 @@ export function ModularPlayerPreview({
     if (baseCompleteKey !== completeKey) {
       keys.push(baseCompleteKey);
     }
+    if (useRagnarok) {
+      keys.push(RAGNAROK_PROTOTYPE_BODY_KEY, RAGNAROK_PROTOTYPE_HEAD_KEY);
+    }
     if (hatAssetKey) {
       keys.push(hatAssetKey);
     }
 
     const cleanups = keys.map((k) => requestPreviewImage(k, notify));
+    if (useRagnarok) {
+      cleanups.push(loadRagnarokAnchors(notify));
+    }
     return () => {
       active = false;
       cleanups.forEach((fn) => fn());
     };
-  }, [completeKey, baseCompleteKey, hatAssetKey]);
+  }, [completeKey, baseCompleteKey, hatAssetKey, useRagnarok]);
 
   // Compose & blit pixel-crisp onto the visible 128x128 canvas whenever appearance or loaded assets update
   useEffect(() => {

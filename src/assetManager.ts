@@ -575,6 +575,20 @@ export const ASSET_MANIFEST = {
   playerComplete_o_longo_loiro: { path: '/assets/sprites/player/complete/player_o_longo_loiro.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
   playerComplete_o_longo_prata: { path: '/assets/sprites/player/complete/player_o_longo_prata.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },
 
+  // ===== Ragnarok Mode Prototype (Body 4x4 512x512 + Head 4x1 512x128) =====
+  ragnarokBody_classico_vale_m: {
+    path: '/assets/sprites/player/ragnarok/body_classico_vale_m.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+  ragnarokHead_curto_castanho_m: {
+    path: '/assets/sprites/player/ragnarok/head_curto_castanho_m.png',
+    category: 'sprites',
+    frameWidth: 128,
+    frameHeight: 128,
+  },
+
   // ===== Modular Player Paperdoll Assets (25 PNGs, 128x128 RGBA, pivot 64x118) =====
   // Bodies (9)
   modBody_female_slim: { path: '/assets/sprites/player/modular/bodies/body_female_slim_idle.png', category: 'sprites', frameWidth: 128, frameHeight: 128 },

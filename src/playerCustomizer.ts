@@ -1303,56 +1303,540 @@ function drawCompletePreviewAccessoryFront(
   }
 }
 
+// ===== Ragnarok Mode Prototype Compositor (Body 4x4 512x512 + Head 4x1 512x128) =====
+
+export type RagnarokDirection = 'down' | 'left' | 'right' | 'up';
+
+export interface RagnarokAnchors {
+  mode?: string;
+  frameSize: readonly [number, number];
+  bodyGrid: readonly [number, number];
+  headGrid: readonly [number, number];
+  directions: readonly RagnarokDirection[];
+  footPivot: readonly [number, number];
+  headNeckPivot: readonly [number, number];
+  bodyNeckAnchors: Record<RagnarokDirection, ReadonlyArray<readonly [number, number]>>;
+  headDirectionOffsets: Record<RagnarokDirection, readonly [number, number]>;
+}
+
+export const RAGNAROK_PROTOTYPE_BODY_KEY: AssetKey = 'ragnarokBody_classico_vale_m';
+export const RAGNAROK_PROTOTYPE_HEAD_KEY: AssetKey = 'ragnarokHead_curto_castanho_m';
+export const RAGNAROK_ANCHORS_URL = '/assets/sprites/player/ragnarok/anchors.json';
+
+const RAGNAROK_DEFAULT_DIRECTIONS: readonly RagnarokDirection[] = ['down', 'left', 'right', 'up'];
+
+export const DEFAULT_RAGNAROK_ANCHORS: RagnarokAnchors = {
+  mode: 'ragnarok',
+  frameSize: [128, 128],
+  bodyGrid: [4, 4],
+  headGrid: [4, 1],
+  directions: ['down', 'left', 'right', 'up'],
+  footPivot: [64, 120],
+  headNeckPivot: [64, 110],
+  bodyNeckAnchors: {
+    down: [
+      [64, 61],
+      [64, 61],
+      [64, 61],
+      [64, 61],
+    ],
+    left: [
+      [64, 61],
+      [64, 61],
+      [64, 61],
+      [64, 61],
+    ],
+    right: [
+      [64, 61],
+      [64, 61],
+      [64, 61],
+      [64, 61],
+    ],
+    up: [
+      [64, 61],
+      [64, 61],
+      [64, 61],
+      [64, 61],
+    ],
+  },
+  headDirectionOffsets: {
+    down: [0, 5],
+    left: [1, 5],
+    right: [-1, 5],
+    up: [0, 5],
+  },
+};
+
+let activeRagnarokAnchors: RagnarokAnchors = DEFAULT_RAGNAROK_ANCHORS;
+let ragnarokAnchorsSignature = JSON.stringify(DEFAULT_RAGNAROK_ANCHORS);
+let ragnarokAnchorsLoadState: 'idle' | 'loading' | 'loaded' = 'idle';
+const ragnarokAnchorsListeners = new Set<() => void>();
+
+export function getRagnarokAnchors(): RagnarokAnchors {
+  return activeRagnarokAnchors;
+}
+
+/**
+ * Loads `/assets/sprites/player/ragnarok/anchors.json` once in the browser so anchor tweaks
+ * take effect live while keeping `DEFAULT_RAGNAROK_ANCHORS` available synchronously on frame 0.
+ */
+export function loadRagnarokAnchors(onLoaded?: () => void): () => void {
+  if (onLoaded && ragnarokAnchorsLoadState !== 'loaded') {
+    ragnarokAnchorsListeners.add(onLoaded);
+  }
+  if (ragnarokAnchorsLoadState === 'idle' && typeof fetch === 'function') {
+    ragnarokAnchorsLoadState = 'loading';
+    fetch(RAGNAROK_ANCHORS_URL)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((parsed: Partial<RagnarokAnchors> | null) => {
+        if (parsed && parsed.headNeckPivot && parsed.bodyNeckAnchors && parsed.headDirectionOffsets) {
+          const merged: RagnarokAnchors = {
+            ...DEFAULT_RAGNAROK_ANCHORS,
+            ...parsed,
+            bodyNeckAnchors: {
+              ...DEFAULT_RAGNAROK_ANCHORS.bodyNeckAnchors,
+              ...parsed.bodyNeckAnchors,
+            },
+            headDirectionOffsets: {
+              ...DEFAULT_RAGNAROK_ANCHORS.headDirectionOffsets,
+              ...parsed.headDirectionOffsets,
+            },
+          };
+          const nextSig = JSON.stringify(merged);
+          if (nextSig !== ragnarokAnchorsSignature) {
+            activeRagnarokAnchors = merged;
+            ragnarokAnchorsSignature = nextSig;
+            RAGNAROK_SHEET_CACHE.clear();
+            MODULAR_PREVIEW_CACHE.clear();
+          }
+        }
+      })
+      .catch(() => {
+        // Keep DEFAULT_RAGNAROK_ANCHORS safely on fetch failure
+      })
+      .finally(() => {
+        ragnarokAnchorsLoadState = 'loaded';
+        const cbs = Array.from(ragnarokAnchorsListeners);
+        ragnarokAnchorsListeners.clear();
+        cbs.forEach((cb) => cb());
+      });
+  }
+  return () => {
+    if (onLoaded) ragnarokAnchorsListeners.delete(onLoaded);
+  };
+}
+
+/**
+ * Returns `true` when the active character matches the Ragnarok mode prototype:
+ * `gender === 'male'` + `hairStyle === 'short'` + `outfitId === 'traje_classico_vale'` (or `'classic'`).
+ */
+export function shouldUseRagnarokPrototype(params: {
+  gender: GenderId;
+  hairStyle: ModularHairStyleId | HairStyleId;
+  outfitId?: string | null;
+  starterOutfitColor?: StartingOutfitColorId;
+  equippedArmorId?: string | null;
+}): boolean {
+  if (params.gender !== 'male') return false;
+  if (normalizeHairStyle(params.hairStyle) !== 'short') return false;
+  if (params.equippedArmorId) return false;
+
+  const rawOutfit =
+    params.outfitId && params.outfitId !== 'farm_default'
+      ? params.outfitId
+      : params.starterOutfitColor ?? 'classic';
+
+  return rawOutfit === 'traje_classico_vale' || rawOutfit === 'classic';
+}
+
+function applyRagnarokSkinColor(
+  data: Uint8ClampedArray,
+  idx: number,
+  lum255: number,
+  skinTarget: Rgb,
+  skinTone: SkinToneId
+): void {
+  const lum = lum255 / 255;
+  const normalized = Math.max(0.28, Math.min(1.24, lum / 0.78));
+  const relLum =
+    skinTone === 'deep'
+      ? Math.pow(normalized, 0.84)
+      : Math.pow(normalized, 0.92);
+  data[idx] = clampByte(skinTarget.r * relLum);
+  data[idx + 1] = clampByte(skinTarget.g * relLum);
+  data[idx + 2] = clampByte(skinTarget.b * relLum);
+}
+
+/**
+ * Detects exposed neck, forearm, and hand skin pixels on `body_classico_vale_m.png` (4x4 512x512),
+ * protecting dark outlines, olive tunic, leather belt, golden buckle, trousers, and boots.
+ */
+function isRagnarokBodySkinPixel(
+  r: number,
+  g: number,
+  b: number,
+  lum255: number,
+  normY: number
+): boolean {
+  // Exposed neck sits around normY 0.40..0.52; forearms & hands sit around normY 0.56..0.76
+  if (normY < 0.36 || normY > 0.78) return false;
+  if (lum255 < 126) return false;
+  if (g > r - 4 || b > g + 2) return false;
+
+  const rg = r - g;
+  const gb = g - b;
+  const rb = r - b;
+  // Exclude yellow-gold belt buckle where G-B greatly exceeds R-G with low blue
+  if (gb > rg * 1.35 + 14 && b < 82) return false;
+
+  return r >= 168 && g >= 106 && b >= 76 && rg >= 10 && gb >= 2 && rb >= 22 && rb <= 126;
+}
+
+/**
+ * Detects face, forehead, ear, chin, and neck skin pixels on `head_curto_castanho_m.png` (4x1 512x128),
+ * strictly protecting crisp dark outlines/pupils, chestnut hair, and eye sclera whites.
+ */
+function isRagnarokHeadSkinPixel(
+  r: number,
+  g: number,
+  b: number,
+  lum255: number,
+  localY: number,
+  headCol: number,
+  headNeckPivotY: number
+): boolean {
+  // Protect crisp dark outlines, eyebrows, and pupils
+  if (lum255 < 48) return false;
+
+  // On back-facing view (col 3 = 'up'), only nape & lower ears have exposed skin
+  if (headCol === 3 && localY < headNeckPivotY - 22) {
+    return false;
+  }
+
+  // Protect eye sclera whites strictly within the eye band relative to headNeckPivotY (~88..98)
+  const inEyeBand =
+    headCol !== 3 && localY >= headNeckPivotY - 22 && localY <= headNeckPivotY - 12;
+  if (inEyeBand && r >= 232 && g >= 224 && b >= 204 && r - b <= 42) {
+    return false;
+  }
+
+  // Outside the eye band, allow bright warm forehead/cheek/chin highlights so deep/olive never leave pale bands
+  const inFaceOutsideEyes =
+    headCol !== 3 &&
+    ((localY >= headNeckPivotY - 34 && localY < headNeckPivotY - 22) ||
+      (localY > headNeckPivotY - 12 && localY <= headNeckPivotY + 4));
+  if (
+    inFaceOutsideEyes &&
+    lum255 >= 176 &&
+    lum255 < 252 &&
+    g <= r + 4 &&
+    b <= r + 4 &&
+    b < 218
+  ) {
+    return true;
+  }
+
+  // Protect chestnut hair (lower luminance / low blue channel) and cool hues
+  if (g > r - 4 || b > g + 2) return false;
+  const rg = r - g;
+  const gb = g - b;
+  const rb = r - b;
+
+  // Shaded chin/neck underside right above neck pivot (no hair present on front/side views)
+  const isUnderChinNeck =
+    headCol !== 3 && localY >= headNeckPivotY - 10 && localY <= headNeckPivotY + 4;
+  if (isUnderChinNeck && r >= 156 && g >= 96 && b >= 70 && rg >= 18 && rb >= 38 && lum255 >= 118) {
+    return true;
+  }
+
+  return (
+    lum255 >= 128 &&
+    r >= 170 &&
+    g >= 108 &&
+    b >= 78 &&
+    rg >= 10 &&
+    gb >= 2 &&
+    rb >= 22 &&
+    rb <= 126
+  );
+}
+
+function createSkinTintedRagnarokBody(
+  bodyImg: HTMLImageElement,
+  skinTone: SkinToneId,
+  bodyRows: number
+): HTMLImageElement | HTMLCanvasElement {
+  const skinTarget = SKIN_TARGETS[skinTone] ?? null;
+  if (!skinTarget) return bodyImg;
+
+  const w = bodyImg.naturalWidth || 512;
+  const h = bodyImg.naturalHeight || 512;
+  const frameH = Math.max(1, Math.floor(h / Math.max(1, bodyRows)));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return bodyImg;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bodyImg, 0, 0, w, h);
+
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let py = 0; py < h; py++) {
+      const normY = (py % frameH) / frameH;
+      for (let px = 0; px < w; px++) {
+        const idx = (py * w + px) * 4;
+        if (data[idx + 3] < 24) continue;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (isRagnarokBodySkinPixel(r, g, b, lum255, normY)) {
+          applyRagnarokSkinColor(data, idx, lum255, skinTarget, skinTone);
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    return bodyImg;
+  }
+
+  return canvas;
+}
+
+function createSkinTintedRagnarokHead(
+  headImg: HTMLImageElement,
+  anchors: RagnarokAnchors,
+  skinTone: SkinToneId
+): HTMLImageElement | HTMLCanvasElement {
+  const skinTarget = SKIN_TARGETS[skinTone] ?? null;
+  if (!skinTarget) return headImg;
+
+  const w = headImg.naturalWidth || 512;
+  const h = headImg.naturalHeight || 128;
+  const headCols = Math.max(1, anchors.headGrid[0] || 4);
+  const frameW = Math.max(1, Math.floor(w / headCols));
+  const headNeckPivotY = anchors.headNeckPivot[1] ?? 110;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return headImg;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(headImg, 0, 0, w, h);
+
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const idx = (py * w + px) * 4;
+        if (data[idx + 3] < 24) continue;
+        const headCol = Math.min(headCols - 1, Math.floor(px / frameW));
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const lum255 = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (isRagnarokHeadSkinPixel(r, g, b, lum255, py, headCol, headNeckPivotY)) {
+          applyRagnarokSkinColor(data, idx, lum255, skinTarget, skinTone);
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    return headImg;
+  }
+
+  return canvas;
+}
+
+const RAGNAROK_SHEET_CACHE = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Composes and caches a crisp 512x512 4x4 spritesheet in Ragnarok mode from a headless
+ * 4x4 body sheet (`bodyImg`) and a 4x1 directional head strip (`headImg`) using `anchors`:
+ * - Draws body frame `(row, col)`
+ * - Aligns head frame `(0, row)` by placing `headNeckPivot` on `bodyNeckAnchors[dir][col] + headDirectionOffsets[dir]`
+ * - Applies consistent `skinTone` (`fair`, `warm`, `olive`, `deep`) across both head and body neck/hands.
+ */
+export function composeRagnarokSheet(
+  bodyImg: HTMLImageElement,
+  headImg: HTMLImageElement,
+  anchors: RagnarokAnchors = activeRagnarokAnchors,
+  skinTone: SkinToneId = 'warm'
+): HTMLCanvasElement {
+  const anchorTag =
+    anchors === activeRagnarokAnchors ? ragnarokAnchorsSignature : JSON.stringify(anchors);
+  const cacheKey = [
+    bodyImg.currentSrc || bodyImg.src,
+    headImg.currentSrc || headImg.src,
+    skinTone,
+    anchorTag,
+  ].join('|');
+
+  const cached = RAGNAROK_SHEET_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const frameW = anchors.frameSize[0] || PLAYER_FRAME_SIZE;
+  const frameH = anchors.frameSize[1] || PLAYER_FRAME_SIZE;
+  const bodyCols = anchors.bodyGrid[0] || 4;
+  const bodyRows = anchors.bodyGrid[1] || 4;
+  const headCols = anchors.headGrid[0] || 4;
+
+  const outW = bodyCols * frameW;
+  const outH = bodyRows * frameH;
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, outW, outH);
+
+  const bodySource = createSkinTintedRagnarokBody(bodyImg, skinTone, bodyRows);
+  const headSource = createSkinTintedRagnarokHead(headImg, anchors, skinTone);
+
+  const bodySrcFrameW = Math.floor((bodyImg.naturalWidth || outW) / bodyCols) || frameW;
+  const bodySrcFrameH = Math.floor((bodyImg.naturalHeight || outH) / bodyRows) || frameH;
+  const headSrcFrameW = Math.floor((headImg.naturalWidth || frameW * headCols) / headCols) || frameW;
+  const headSrcFrameH = headImg.naturalHeight || frameH;
+  const headNeckPivotX = anchors.headNeckPivot[0] ?? 64;
+  const headNeckPivotY = anchors.headNeckPivot[1] ?? 110;
+  const directions = anchors.directions.length >= bodyRows ? anchors.directions : RAGNAROK_DEFAULT_DIRECTIONS;
+
+  for (let row = 0; row < bodyRows; row++) {
+    const dir: RagnarokDirection = directions[row] ?? RAGNAROK_DEFAULT_DIRECTIONS[row] ?? 'down';
+    const headCol = Math.min(headCols - 1, row);
+    const dirAnchors = anchors.bodyNeckAnchors[dir] ?? DEFAULT_RAGNAROK_ANCHORS.bodyNeckAnchors[dir];
+    const dirOffset = anchors.headDirectionOffsets[dir] ?? [0, 0];
+
+    for (let col = 0; col < bodyCols; col++) {
+      const cellX = col * frameW;
+      const cellY = row * frameH;
+      const neckAnchor = dirAnchors[col] ?? dirAnchors[0] ?? [64, 61];
+      const headDrawX = cellX + Math.round(neckAnchor[0] + dirOffset[0] - headNeckPivotX);
+      const headDrawY = cellY + Math.round(neckAnchor[1] + dirOffset[1] - headNeckPivotY);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cellX, cellY, frameW, frameH);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+
+      // 1. Draw body frame (row, col)
+      ctx.drawImage(
+        bodySource,
+        col * bodySrcFrameW,
+        row * bodySrcFrameH,
+        bodySrcFrameW,
+        bodySrcFrameH,
+        cellX,
+        cellY,
+        frameW,
+        frameH
+      );
+
+      // 2. Draw directional head aligned to bodyNeckAnchors[dir][col] + headDirectionOffsets[dir]
+      ctx.drawImage(
+        headSource,
+        headCol * headSrcFrameW,
+        0,
+        headSrcFrameW,
+        headSrcFrameH,
+        headDrawX,
+        headDrawY,
+        frameW,
+        frameH
+      );
+
+      ctx.restore();
+    }
+  }
+
+  if (RAGNAROK_SHEET_CACHE.size > 64) {
+    const oldestKey = RAGNAROK_SHEET_CACHE.keys().next().value;
+    if (oldestKey) RAGNAROK_SHEET_CACHE.delete(oldestKey);
+  }
+  RAGNAROK_SHEET_CACHE.set(cacheKey, canvas);
+  return canvas;
+}
+
 function buildFallbackCompletePreview(
   params: ModularPreviewParams,
   direction: SpriteDirection
 ): HTMLCanvasElement | null {
   const normalizedHair = normalizeHairStyle(params.hairStyle);
-  const dedicatedKey = resolveCosmeticOutfitSheetKey(params.outfitId, params.gender);
-  const baseCompleteKey = getBaseCompletePlayerSheetKey({
-    gender: params.gender,
-    hairStyle: normalizedHair,
-    hairColor: params.hairColor,
-  });
 
-  const dedicatedImg = dedicatedKey ? resolveCompleteSheetImage(dedicatedKey, params) : null;
-  const usingDedicatedOutfitSheet = Boolean(dedicatedImg);
-  const completeImg =
-    dedicatedImg ??
-    (params.fallbackCompleteSheet &&
-    params.fallbackCompleteSheet.complete &&
-    params.fallbackCompleteSheet.naturalWidth > 0
-      ? params.fallbackCompleteSheet
-      : null) ??
-    resolveCompleteSheetImage(baseCompleteKey, params);
-
-  if (!completeImg || !completeImg.complete || completeImg.naturalWidth <= 0) {
-    return null;
+  // Check Ragnarok mode prototype first for male + short + traje_classico_vale / classic
+  let sheet: HTMLCanvasElement | null = null;
+  if (
+    shouldUseRagnarokPrototype({
+      gender: params.gender,
+      hairStyle: normalizedHair,
+      outfitId: params.outfitId,
+      starterOutfitColor: params.starterOutfitColor,
+    })
+  ) {
+    const ragBodyImg = resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_BODY_KEY, params);
+    const ragHeadImg = resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_HEAD_KEY, params);
+    if (ragBodyImg && ragHeadImg) {
+      sheet = composeRagnarokSheet(ragBodyImg, ragHeadImg, activeRagnarokAnchors, params.skinTone);
+    }
   }
 
-  const starterOutfitColor: StartingOutfitColorId =
-    params.starterOutfitColor ??
-    (params.outfitId && STARTER_OUTFIT_COLORS.has(params.outfitId)
-      ? (params.outfitId as StartingOutfitColorId)
-      : 'classic');
+  if (!sheet) {
+    const dedicatedKey = resolveCosmeticOutfitSheetKey(params.outfitId, params.gender);
+    const baseCompleteKey = getBaseCompletePlayerSheetKey({
+      gender: params.gender,
+      hairStyle: normalizedHair,
+      hairColor: params.hairColor,
+    });
 
-  const appearance: PlayerAppearance = {
-    gender: params.gender,
-    bodyType: normalizeBodyType(params.bodyType),
-    skinTone: params.skinTone,
-    hairStyle: normalizedHair,
-    hairColor: params.hairColor,
-    starterOutfitColor,
-    outfitId: params.outfitId ?? 'farm_default',
-  };
+    const dedicatedImg = dedicatedKey ? resolveCompleteSheetImage(dedicatedKey, params) : null;
+    const usingDedicatedOutfitSheet = Boolean(dedicatedImg);
+    const completeImg =
+      dedicatedImg ??
+      (params.fallbackCompleteSheet &&
+      params.fallbackCompleteSheet.complete &&
+      params.fallbackCompleteSheet.naturalWidth > 0
+        ? params.fallbackCompleteSheet
+        : null) ??
+      resolveCompleteSheetImage(baseCompleteKey, params);
 
-  const sheet = getCustomizedPlayerSheet(
-    completeImg,
-    appearance,
-    null,
-    params.outfitId ?? null,
-    usingDedicatedOutfitSheet
-  );
+    if (!completeImg || !completeImg.complete || completeImg.naturalWidth <= 0) {
+      return null;
+    }
+
+    const starterOutfitColor: StartingOutfitColorId =
+      params.starterOutfitColor ??
+      (params.outfitId && STARTER_OUTFIT_COLORS.has(params.outfitId)
+        ? (params.outfitId as StartingOutfitColorId)
+        : 'classic');
+
+    const appearance: PlayerAppearance = {
+      gender: params.gender,
+      bodyType: normalizeBodyType(params.bodyType),
+      skinTone: params.skinTone,
+      hairStyle: normalizedHair,
+      hairColor: params.hairColor,
+      starterOutfitColor,
+      outfitId: params.outfitId ?? 'farm_default',
+    };
+
+    sheet = getCustomizedPlayerSheet(
+      completeImg,
+      appearance,
+      null,
+      params.outfitId ?? null,
+      usingDedicatedOutfitSheet
+    );
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = PLAYER_FRAME_SIZE;
@@ -1394,11 +1878,9 @@ function buildFallbackCompletePreview(
  * Composes a crisp 128x128 offscreen protagonist preview canvas cached by
  * `(resolvedSheet, gender, bodyType, skinTone, hairStyle, hairColor, outfitId, accessoryId, direction)`.
  *
- * Path A (Single Complete 4x4 Spritesheet):
- * Always renders directly from the resolved complete 4x4 (512x512 RGBA) spritesheet in
- * `public/assets/sprites/player/complete/` (supporting dedicated `outfitSheetKey` entries in
- * `src/cosmeticsRegistry.ts` for paid/store outfits) — never stacking loose `modBody_*`,
- * `modHair_*`, `modOutfit_*`, or `modAcc_*` layers on top.
+ * Uses the Ragnarok prototype (`composeRagnarokSheet`) automatically when
+ * `gender === 'male'` + `hairStyle === 'short'` + `outfitId === 'traje_classico_vale'` (or `'classic'`),
+ * and falls back cleanly to the Path A complete 4x4 spritesheets for all other combinations.
  */
 export function composeModularPreviewCanvas(
   params: ModularPreviewParams
@@ -1410,9 +1892,24 @@ export function composeModularPreviewCanvas(
   const starterOutfitColor = params.starterOutfitColor ?? '';
   const accessoryId = params.accessoryId ?? '';
 
+  const wantsRagnarok = shouldUseRagnarokPrototype({
+    gender: params.gender,
+    hairStyle: normalizedHair,
+    outfitId: params.outfitId,
+    starterOutfitColor: params.starterOutfitColor,
+  });
+  const ragnarokReady =
+    wantsRagnarok &&
+    Boolean(resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_BODY_KEY, params)) &&
+    Boolean(resolveCompleteSheetImage(RAGNAROK_PROTOTYPE_HEAD_KEY, params));
+
   const dedicatedKey = resolveCosmeticOutfitSheetKey(outfitId, params.gender);
   const dedicatedReady = Boolean(dedicatedKey && resolveCompleteSheetImage(dedicatedKey, params));
-  const resolvedSheetTag = dedicatedReady && dedicatedKey ? dedicatedKey : 'base';
+  const resolvedSheetTag = ragnarokReady
+    ? `ragnarok:${ragnarokAnchorsSignature.length}`
+    : dedicatedReady && dedicatedKey
+    ? dedicatedKey
+    : 'base';
 
   const accKind = resolvePreviewAccessoryKind(accessoryId);
   const accImgReady =
@@ -1456,10 +1953,11 @@ export function composeModularPreviewCanvas(
 }
 
 /**
- * Clears the offscreen cache used by `composeModularPreviewCanvas`.
+ * Clears the offscreen cache used by `composeModularPreviewCanvas` and `composeRagnarokSheet`.
  */
 export function clearModularPreviewCache(): void {
   MODULAR_PREVIEW_CACHE.clear();
+  RAGNAROK_SHEET_CACHE.clear();
 }
 
 

@@ -22,11 +22,17 @@ import {
   isInteriorMap,
 } from '../interiors';
 import {
+  RAGNAROK_PROTOTYPE_BODY_KEY,
+  RAGNAROK_PROTOTYPE_HEAD_KEY,
+  composeRagnarokSheet,
   getBaseCompletePlayerSheetKey,
   getBodyScaleX,
   getBodyScaleY,
   getCustomizedPlayerSheet,
+  getRagnarokAnchors,
   getTintedCitizenSheet,
+  loadRagnarokAnchors,
+  shouldUseRagnarokPrototype,
 } from '../playerCustomizer';
 import { CharacterAgeGroup, NPC_CATALOG } from '../relationships';
 import { TimeSnapshot } from '../time';
@@ -10266,9 +10272,43 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Path A: prefer a dedicated complete 4x4 store/paid outfit spritesheet (`outfitSheetKey`)
-    // when equipped & loaded, falling back to the 30 base complete 4x4 protagonist spritesheets.
+    // Ragnarok prototype (male + short + traje_classico_vale / classic) with automatic Path A fallback
     const equippedCosmeticOutfitId = this.currentCosmetics?.equipped.traje ?? null;
+    const effectiveRagnarokOutfitId =
+      equippedCosmeticOutfitId && equippedCosmeticOutfitId !== 'traje_classico_vale'
+        ? equippedCosmeticOutfitId
+        : player.appearance.outfitId && player.appearance.outfitId !== 'farm_default'
+        ? player.appearance.outfitId
+        : (player.appearance.starterOutfitColor ?? equippedCosmeticOutfitId ?? 'classic');
+    const useRagnarokPrototype = shouldUseRagnarokPrototype({
+      gender: player.appearance.gender,
+      hairStyle: player.appearance.hairStyle,
+      outfitId: effectiveRagnarokOutfitId,
+      starterOutfitColor: player.appearance.starterOutfitColor,
+      equippedArmorId: this.currentEquippedArmorId,
+    });
+    let ragnarokSheet: HTMLCanvasElement | null = null;
+    if (useRagnarokPrototype) {
+      loadRagnarokAnchors();
+      const ragnarokBodyImg = this.assets.getImage(RAGNAROK_PROTOTYPE_BODY_KEY);
+      const ragnarokHeadImg = this.assets.getImage(RAGNAROK_PROTOTYPE_HEAD_KEY);
+      if (
+        ragnarokBodyImg &&
+        ragnarokBodyImg.naturalWidth > 0 &&
+        ragnarokHeadImg &&
+        ragnarokHeadImg.naturalWidth > 0
+      ) {
+        ragnarokSheet = composeRagnarokSheet(
+          ragnarokBodyImg,
+          ragnarokHeadImg,
+          getRagnarokAnchors(),
+          player.appearance.skinTone
+        );
+      }
+    }
+
+    // Path A fallback: prefer a dedicated complete 4x4 store/paid outfit spritesheet (`outfitSheetKey`)
+    // when equipped & loaded, falling back to the 30 base complete 4x4 protagonist spritesheets.
     const dedicatedOutfitSheetKey = resolveCosmeticOutfitSheetKey(
       equippedCosmeticOutfitId ?? player.appearance.outfitId,
       player.appearance.gender
@@ -10353,14 +10393,19 @@ export class Renderer {
       }
     }
 
-    if (sheetImg && sheetImg.naturalWidth > 0) {
-      const customSheet = getCustomizedPlayerSheet(
-        sheetImg,
-        player.appearance,
-        this.currentEquippedArmorId,
-        equippedCosmeticOutfitId,
-        usingDedicatedOutfitSheet
-      );
+    const customSheet =
+      ragnarokSheet ??
+      (sheetImg && sheetImg.naturalWidth > 0
+        ? getCustomizedPlayerSheet(
+            sheetImg,
+            player.appearance,
+            this.currentEquippedArmorId,
+            equippedCosmeticOutfitId,
+            usingDedicatedOutfitSheet
+          )
+        : null);
+
+    if (customSheet) {
       const bodyScaleX = getBodyScaleX(player.appearance.bodyType);
       const bodyScaleY = getBodyScaleY(player.appearance.bodyType);
       const baseSize = this.currentRenderIsIndoor ? 74 : 58;
