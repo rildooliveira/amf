@@ -304,6 +304,7 @@ export interface MineEnemyEntity {
   isMoving: boolean;
   lastStompStep: number;
   stunTimer: number;
+  stunImmunityTimer?: number;
   telegraphTimer?: number;
   defense?: number; // 0..0.5 damage reduction fraction
   shockwaveCooldown?: number;
@@ -1384,6 +1385,7 @@ export class MinesSystem {
           isMoving: false,
           lastStompStep: 0,
           stunTimer: 0,
+          stunImmunityTimer: 0,
           defense: spec.defense,
           shockwaveCooldown: spec.shockwaveCooldown,
           shockwaveChargeTimer: 0,
@@ -1742,8 +1744,8 @@ export class MinesSystem {
     equipmentAttackBonus = 0
   ): SwordSwingOutcome | null {
     if (!this.floorState || this.swingCooldown > 0) return null;
-    this.swingCooldown = 0.56;
-    this.swingCooldownMax = 0.56;
+    this.swingCooldown = 1.15;
+    this.swingCooldownMax = 1.15;
 
     const range = 60;
     const offset = {
@@ -1779,16 +1781,18 @@ export class MinesSystem {
         e.invulnTimer = MINE_CONFIG.ENEMY_INVULN_DURATION;
         e.telegraphTimer = 0;
         e.shockwaveChargeTimer = 0;
-        e.stunTimer = Math.max(
-          e.stunTimer,
-          e.isBoss
-            ? 0.55
-            : e.kind === 'golem' || e.kind === 'skeleton' || e.kind === 'obsidian_knight' || e.kind === 'iron_beetle'
-            ? 1.5
-            : 0.9
-        );
+        if ((e.stunImmunityTimer ?? 0) <= 0) {
+          e.stunTimer = Math.max(
+            e.stunTimer,
+            e.isBoss
+              ? 0.55
+              : e.kind === 'golem' || e.kind === 'skeleton' || e.kind === 'obsidian_knight' || e.kind === 'iron_beetle'
+              ? 1.5
+              : 0.9
+          );
+          stunnedCount += 1;
+        }
         hitCount += 1;
-        stunnedCount += 1;
         if (isCrit) critCount += 1;
 
         const kbMult = e.isBoss ? 0.25 : e.kind === 'golem' && e.isElite ? 0.45 : 1;
@@ -2422,7 +2426,9 @@ export class MinesSystem {
           if (d <= b.radius + (e.isBoss ? 24 : 14)) {
             e.hp -= this.applyEnemyDefense(e, 75, 0.35);
             e.hitFlash = 0.28;
-            e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.35 : 0.8);
+            if ((e.stunImmunityTimer ?? 0) <= 0) {
+              e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.35 : 0.8);
+            }
             e.shockwaveChargeTimer = 0;
             const kbMult = e.isBoss ? 0.28 : 1;
             const mag = Math.max(1, d);
@@ -2533,7 +2539,15 @@ export class MinesSystem {
     for (const e of this.floorState.enemies) {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.invulnTimer > 0) e.invulnTimer = Math.max(0, e.invulnTimer - dt);
-      if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
+      if ((e.stunImmunityTimer ?? 0) > 0) {
+        e.stunImmunityTimer = Math.max(0, (e.stunImmunityTimer ?? 0) - dt);
+      }
+      if (e.stunTimer > 0) {
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+        if (e.stunTimer <= 0) {
+          e.stunImmunityTimer = 2.0;
+        }
+      }
 
       const hopRate =
         e.kind === 'bat' || e.kind === 'cave_spider'

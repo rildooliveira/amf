@@ -2987,7 +2987,7 @@ export class FarmingSystem {
     const activeTiles =
       toolId === 'watering_can' ? eligible.slice(0, this.wateringCanWater) : eligible;
 
-    this.energy = Math.max(0, this.energy - totalCost);
+    this.energy = Math.max(0, Math.min(this.maxEnergy, this.energy - totalCost));
     if (toolId === 'watering_can') {
       this.wateringCanWater = Math.max(0, this.wateringCanWater - activeTiles.length);
     }
@@ -3232,13 +3232,15 @@ export class FarmingSystem {
   }
 
   public restoreFullEnergy(bonus = 0): void {
-    this.energy = this.maxEnergy + Math.max(0, bonus);
+    // Strictly cap energy at this.maxEnergy (discard any excess bonus above the real cap)
+    void bonus;
+    this.energy = this.maxEnergy;
   }
 
   public addMaxEnergy(bonus: number): void {
     if (bonus <= 0) return;
     this.maxEnergy += bonus;
-    this.energy = Math.min(this.maxEnergy + 15, this.energy + bonus);
+    this.energy = Math.min(this.maxEnergy, this.energy + bonus);
   }
 
   /**
@@ -3828,7 +3830,7 @@ export class FarmingSystem {
         if (this.energy <= 0 || this.energy < weedCost) {
           return { performed: false, kind: 'none', outOfEnergy: true, col, row };
         }
-        this.energy = Math.max(0, this.energy - weedCost);
+        this.energy = Math.max(0, Math.min(this.maxEnergy, this.energy - weedCost));
         this.removeWeedAt(col, row);
         return { performed: true, kind: 'weed', outOfEnergy: false, col, row };
       }
@@ -3852,7 +3854,7 @@ export class FarmingSystem {
         if (this.energy <= 0 || this.energy < tillCost) {
           return { performed: false, kind: 'none', outOfEnergy: true, col, row };
         }
-        this.energy = Math.max(0, this.energy - tillCost);
+        this.energy = Math.max(0, Math.min(this.maxEnergy, this.energy - tillCost));
         tile.tilled = true;
         tile.watered = false;
         this.spawnBurst(cx, cy, '#4A3528', '#604534', 8);
@@ -3874,7 +3876,7 @@ export class FarmingSystem {
         if (this.energy <= 0 || this.energy < waterCost) {
           return { performed: false, kind: 'none', outOfEnergy: true, col, row };
         }
-        this.energy = Math.max(0, this.energy - waterCost);
+        this.energy = Math.max(0, Math.min(this.maxEnergy, this.energy - waterCost));
         this.wateringCanWater = Math.max(0, this.wateringCanWater - 1);
         tile.watered = true;
         this.spawnBurst(cx, cy - 2, '#6EC6E6', '#A6FFE0', 9);
@@ -4017,7 +4019,7 @@ export class FarmingSystem {
     if (this.energy <= 0 || this.energy < cost) {
       return { uprooted: false, outOfEnergy: true };
     }
-    this.energy = Math.max(0, this.energy - cost);
+    this.energy = Math.max(0, Math.min(this.maxEnergy, this.energy - cost));
     const removedCropId = tile.crop.cropId;
     tile.crop = null;
     tile.tilled = false;

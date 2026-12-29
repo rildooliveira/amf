@@ -2484,7 +2484,11 @@ export class Renderer {
     }
     if (map.worldArrows.length > 0) {
       for (const arrow of map.worldArrows) {
-        this.drawForestArrow(ctx, arrow.x, arrow.y, arrow.vx, arrow.vy, time);
+        if (arrow.kind === 'mist_bolt') {
+          this.drawMistProjectile(ctx, { ...arrow, kind: 'mist_bolt' }, time);
+        } else {
+          this.drawForestArrow(ctx, arrow.x, arrow.y, arrow.vx, arrow.vy, time);
+        }
       }
     }
 

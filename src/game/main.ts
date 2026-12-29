@@ -945,8 +945,10 @@ export class GameEngine {
         this.handleDialogueCustomAction(actionId);
       },
       onReward: (reward) => {
+        const hadCopyBefore = this.hasOwnedCopyOfItem(reward.itemId);
         const added = this.farming.addItemToInventory(reward.itemId, reward.quantity);
         if (added) {
+          this.ensureFreshDurabilityForNewItem(reward.itemId, hadCopyBefore);
           const lang = this.i18n.getLanguage();
           const itemName = ITEM_CATALOG[reward.itemId].names[lang];
           this.pushToast(`+${reward.quantity} ${itemName}`, 'reward');
@@ -3170,9 +3172,7 @@ export class GameEngine {
 
   public doMariaCardHint(): void {
     const currentSeason = this.timeManager.getSnapshot().season;
-    const missing =
-      this.cards.getRandomUndiscoveredCard(undefined, currentSeason) ??
-      this.cards.getRandomUndiscoveredCard();
+    const missing = this.cards.getRandomUndiscoveredCard(undefined, currentSeason);
     const nodes = buildMariaCardHintDialogue(missing ? missing.hint : null);
     this.dialogue.start(
       'maria_card_hint',
@@ -3600,13 +3600,14 @@ export class GameEngine {
         this.civic.civicSeals += quest.rewardSeals;
       }
       if (quest.rewardItemId) {
-        this.farming.addItemToChestOrInventory(quest.rewardItemId, 1);
+        const hadCopyBefore = this.hasOwnedCopyOfItem(quest.rewardItemId);
+        if (this.farming.addItemToChestOrInventory(quest.rewardItemId, 1)) {
+          this.ensureFreshDurabilityForNewItem(quest.rewardItemId, hadCopyBefore);
+        }
       }
       this.characterStats.addAttribute('charisma', 2);
       const curSeason = this.timeManager.getSnapshot().season;
-      const questBonusCard =
-        this.cards.getRandomUndiscoveredCard(undefined, curSeason) ??
-        this.cards.getRandomUndiscoveredCard();
+      const questBonusCard = this.cards.getRandomUndiscoveredCard(undefined, curSeason);
       if (questBonusCard) {
         this.cards.unlockCard(questBonusCard.id);
       }
@@ -3805,6 +3806,47 @@ export class GameEngine {
         ? Math.max(0, Math.min(max, this.gearDurability[itemId]))
         : max;
     return { current: cur, max };
+  }
+
+  private countOwnedCopiesOfItem(itemId: ItemId): number {
+    let total = 0;
+    for (const s of this.farming.inventory) {
+      if (s.id === itemId) total += s.quantity ?? 1;
+    }
+    for (const s of this.farming.chest) {
+      if (s.id === itemId) total += s.quantity ?? 1;
+    }
+    if (this.equipment.weapon === itemId) total += 1;
+    if (this.equipment.helmet === itemId) total += 1;
+    if (this.equipment.armor === itemId) total += 1;
+    if (this.equipment.boots === itemId) total += 1;
+    if (this.equipment.amulet === itemId) total += 1;
+    return total;
+  }
+
+  private hasOwnedCopyOfItem(itemId: ItemId): boolean {
+    return this.countOwnedCopiesOfItem(itemId) > 0;
+  }
+
+  private cleanupRemovedDurableItem(itemId: ItemId): void {
+    if (!isDurableItem(itemId)) return;
+    if (this.hasOwnedCopyOfItem(itemId)) return;
+    if (UPGRADABLE_TOOL_SET.has(itemId)) {
+      const tid = itemId as UpgradableToolId;
+      this.toolDurability[tid] = getToolMaxDurability(this.toolLevels[tid]);
+    } else {
+      delete this.gearDurability[itemId];
+    }
+  }
+
+  private ensureFreshDurabilityForNewItem(itemId: ItemId, hadCopyBefore: boolean): void {
+    if (!isDurableItem(itemId) || hadCopyBefore) return;
+    if (UPGRADABLE_TOOL_SET.has(itemId)) {
+      const tid = itemId as UpgradableToolId;
+      this.toolDurability[tid] = getToolMaxDurability(this.toolLevels[tid]);
+    } else {
+      this.gearDurability[itemId] = getItemMaxDurability(itemId, 1);
+    }
   }
 
   private isUniversalItemBroken(itemId: ItemId): boolean {
@@ -4095,6 +4137,7 @@ export class GameEngine {
   public discardInventorySlot(index: number): void {
     const res = this.farming.discardInventorySlot(index);
     if (!res) return;
+    this.cleanupRemovedDurableItem(res.id);
     const lang = this.i18n.getLanguage();
     const label = ITEM_CATALOG[res.id]?.names[lang] ?? res.id;
     this.pushToast(
@@ -4108,6 +4151,13 @@ export class GameEngine {
   }
 
   public clearBackpackKeepingHotbar(): void {
+    const removedCandidates = new Set<ItemId>();
+    for (let i = HOTBAR_SIZE; i < this.farming.inventory.length; i++) {
+      const slot = this.farming.inventory[i];
+      if (slot.id && slot.kind !== 'tool' && isDurableItem(slot.id)) {
+        removedCandidates.add(slot.id);
+      }
+    }
     const cleared = this.farming.clearBackpackKeepingHotbar();
     const lang = this.i18n.getLanguage();
     if (cleared <= 0) {
@@ -4118,6 +4168,9 @@ export class GameEngine {
         'affinity'
       );
       return;
+    }
+    for (const id of removedCandidates) {
+      this.cleanupRemovedDurableItem(id);
     }
     this.pushToast(
       lang === 'pt-BR'
@@ -4146,6 +4199,7 @@ export class GameEngine {
       (this.completedValleyProjects.has('mist_seal_lighthouse') ? 1.2 : 1);
     const res = this.farming.shipFromInventorySlot(slotIndex, quantity, bonusMult);
     if (!res) return;
+    this.cleanupRemovedDurableItem(res.itemId);
     this.audio.playCoins();
     this.emitSnapshot(true);
   }
@@ -4201,11 +4255,13 @@ export class GameEngine {
         return;
       }
     }
+    const hadCopyBefore = this.hasOwnedCopyOfItem(recipe.outputItemId);
     if (!this.farming.addItemToInventory(recipe.outputItemId, 1)) {
       this.pushToast(this.i18n.t('inventoryFullToast'), 'warning');
       this.playTone(190, 0.09, 0.05);
       return;
     }
+    this.ensureFreshDurabilityForNewItem(recipe.outputItemId, hadCopyBefore);
     for (const ing of recipe.ingredients) {
       this.farming.consumeItemsById(ing.itemId, ing.quantity);
     }
@@ -4636,8 +4692,10 @@ export class GameEngine {
         return;
       }
 
+      const hadCopyBefore = this.hasOwnedCopyOfItem(offer.itemId);
       const res = this.farming.buyShopItem(offer.itemId, finalPrice);
       if (res.bought) {
+        this.ensureFreshDurabilityForNewItem(offer.itemId, hadCopyBefore);
         const gearToCosmeticMap: Partial<Record<ItemId, string>> = {
           gear_gothic_coat: 'traje_casaco_nobre_gotico',
           gear_crystal_armor: 'traje_armadura_cristal_bruma',
@@ -4692,6 +4750,9 @@ export class GameEngine {
       hasFisher
     );
     if (res.soldCount <= 0) return;
+    if (res.itemId) {
+      this.cleanupRemovedDurableItem(res.itemId);
+    }
 
     // Dark path material bonus: +15% sell price at the Shadow Market when morality is dark (+15 or more)
     let totalGoldEarned = res.goldEarned;
@@ -4810,6 +4871,10 @@ export class GameEngine {
       return;
     }
     if (!res.collected || !res.itemId) return;
+    this.ensureFreshDurabilityForNewItem(
+      res.itemId,
+      this.countOwnedCopiesOfItem(res.itemId) > (res.quantity ?? 1)
+    );
 
     const lang = this.i18n.getLanguage();
     const itemName = ITEM_CATALOG[res.itemId].names[lang];
@@ -9027,7 +9092,12 @@ export class GameEngine {
 
     // Forest Bow (Arco do Bosque): fires emerald arrows in facing direction ONLY when actually selected in hand!
     if (activeWeapon === 'gear_forest_bow' && !isInteriorMap(this.currentMap)) {
+      if (this.isUniversalItemBroken(activeWeapon)) {
+        this.notifyBrokenUniversalItem(activeWeapon);
+        return true;
+      }
       if (this.attackCooldown > 0) return true;
+      this.consumeUniversalDurability(activeWeapon, 1);
       this.attackCooldownMax = 0.55;
       this.attackCooldown = 0.55;
       const bonuses = this.getEquipmentBonuses();
@@ -9044,6 +9114,39 @@ export class GameEngine {
       this.farming.spawnBurst(this.player.x, this.player.y - 10, '#3FE0A0', '#B8FFE5', 6);
       this.playTone(540, 0.045, 0.04);
       setTimeout(() => this.playTone(760, 0.055, 0.03), 35);
+      this.emitSnapshot(true);
+      return true;
+    }
+
+    // Mist Staff (Cajado da Bruma): fires glowing emerald arcane bolt on ANY external map!
+    if (activeWeapon === 'gear_mist_staff' && !isInteriorMap(this.currentMap)) {
+      if (this.isUniversalItemBroken(activeWeapon)) {
+        this.notifyBrokenUniversalItem(activeWeapon);
+        return true;
+      }
+      if (this.attackCooldown > 0) return true;
+      this.consumeUniversalDurability(activeWeapon, 1);
+      this.attackCooldownMax = 0.45;
+      this.attackCooldown = 0.45;
+      const bonuses = this.getEquipmentBonuses();
+      const wisdom = this.characterStats.attributes.wisdom;
+      const hasFighterProf = this.characterStats.hasProfession('combat_fighter');
+      const dmgFoodMult = 1 + this.getFoodBuffPct('damage') / 100;
+      const boltDamage = Math.round(
+        (16 + wisdom * 4.5 + Math.max(0, bonuses.attack) * 0.85) *
+          (hasFighterProf ? 1.15 : 1) *
+          dmgFoodMult
+      );
+      this.map.spawnWorldMistBolt(
+        this.player.x,
+        this.player.y,
+        this.player.facing,
+        boltDamage
+      );
+      this.player.triggerAction('rusty_sword');
+      this.farming.spawnBurst(this.player.x, this.player.y - 10, '#3FE0A0', '#A6FFE0', 7);
+      this.playTone(783.99, 0.06, 0.045);
+      setTimeout(() => this.playTone(1046.5, 0.07, 0.035), 40);
       this.emitSnapshot(true);
       return true;
     }
@@ -9187,10 +9290,13 @@ export class GameEngine {
     }
     if (this.attackCooldown > 0) return true;
 
+    const isHammer = activeWeapon === 'gear_war_hammer';
     const isDagger = activeWeapon === 'gear_shadow_blade';
     const isSolar = activeWeapon === 'gear_solar_sword';
     const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
-    this.attackCooldownMax = isHeavyTool
+    this.attackCooldownMax = isHammer
+      ? 1.15
+      : isHeavyTool
       ? 0.6
       : isDagger
       ? 0.32
@@ -9586,7 +9692,6 @@ export class GameEngine {
         const curSeason = this.timeManager.getSnapshot().season;
         const seasonalCard =
           LEGEND_CARDS_CATALOG.find((c) => c.season === curSeason && !this.cards.isUnlocked(c.id)) ??
-          LEGEND_CARDS_CATALOG.find((c) => !this.cards.isUnlocked(c.id)) ??
           null;
         const nextLockedCardId = seasonalCard ? seasonalCard.id : null;
         if (nextLockedCardId !== null) {
@@ -9719,7 +9824,15 @@ export class GameEngine {
     const isDagger = activeWeapon === 'gear_shadow_blade';
     const isSolar = activeWeapon === 'gear_solar_sword';
     const isStarterWoodSword = activeWeapon === 'rusty_sword' && this.toolLevels.rusty_sword <= 1;
-    const swingCd = isDagger ? 0.32 : isSolar ? 0.44 : isStarterWoodSword ? 0.48 : 0.45;
+    const swingCd = isHammer
+      ? 1.15
+      : isDagger
+      ? 0.32
+      : isSolar
+      ? 0.44
+      : isStarterWoodSword
+      ? 0.48
+      : 0.45;
     const bonusCrit = isDagger ? 0.35 : isSolar ? 0.2 : 0;
     const slashStyle: 'sword' | 'dagger' | 'solar' = isDagger ? 'dagger' : isSolar ? 'solar' : 'sword';
     const extraSolarAttack = isSolar ? 18 : 0;
@@ -11902,18 +12015,12 @@ export class GameEngine {
         this.tryCollectItem('stone', 2, rx, ry, '#EFE4CE');
         if (rock.oreKind === 'marble') {
           this.tryCollectItem('marble_block', 1, rx, ry - 14, '#F5EFE0');
-          if (this.currentMap === 'quarry' && Math.random() < 0.35) {
-            this.tryCollectItem('obsidiana', 1, rx, ry - 28, '#C48BFF');
-          }
           this.grantSkillXp('mining', 20);
         } else if (rock.oreKind === 'coal') {
           this.tryCollectItem('coal', 2, rx, ry - 14, '#B8B5BA');
           this.grantSkillXp('mining', 12);
         } else if (rock.oreKind === 'gold') {
           this.tryCollectItem('gold_ore', 1, rx, ry - 14, '#F5CC58');
-          if (this.currentMap === 'quarry' && Math.random() < 0.25) {
-            this.tryCollectItem('obsidiana', 1, rx, ry - 28, '#C48BFF');
-          }
           this.grantSkillXp('mining', 18);
         } else if (rock.oreKind === 'iron') {
           this.tryCollectItem('iron_ore', 1, rx, ry - 14, '#C8D4E6');
@@ -13132,7 +13239,11 @@ export class GameEngine {
         const lang = this.i18n.getLanguage();
         this.farming.gold += nearCatacombChest.rewardGold;
         this.farming.dailyGoldEarned += nearCatacombChest.rewardGold;
+        const hadCopyBefore = this.hasOwnedCopyOfItem(nearCatacombChest.rewardItemId);
         const added = this.farming.addItemToChestOrInventory(nearCatacombChest.rewardItemId, 1);
+        if (added) {
+          this.ensureFreshDurabilityForNewItem(nearCatacombChest.rewardItemId, hadCopyBefore);
+        }
         const itemLabel = ITEM_CATALOG[nearCatacombChest.rewardItemId]?.names[lang] ?? '';
         this.farming.spawnBurst(nearCatacombChest.x, nearCatacombChest.y - 10, '#D9B45B', '#3FE0A0', 18);
         this.audio.playCoins();
@@ -15220,10 +15331,11 @@ export class GameEngine {
                 dropText = ` · +1 ${ITEM_CATALOG[dropId].names[lang]}`;
               }
             }
+            const killIcon = hit.kind === 'mist_bolt' ? '✨' : '🏹';
             this.pushToast(
               lang === 'pt-BR'
-                ? `🏹 ${h.names['pt-BR']} abatido! +${goldGain} Ouro${dropText}`
-                : `🏹 ${h.names.en} felled! +${goldGain} Gold${dropText}`,
+                ? `${killIcon} ${h.names['pt-BR']} abatido! +${goldGain} Ouro${dropText}`
+                : `${killIcon} ${h.names.en} felled! +${goldGain} Gold${dropText}`,
               'reward'
             );
             this.audio.playCoins();

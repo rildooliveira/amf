@@ -319,6 +319,7 @@ export interface WorldArrowEntity {
   vy: number;
   damage: number;
   life: number;
+  kind?: 'forest_arrow' | 'mist_bolt';
 }
 
 export interface WorldProp {
@@ -714,7 +715,12 @@ export interface HostileCreatureEntity {
   fadingOut?: boolean;
   /** Lateral steering memory so swamp alligators smoothly round corners instead of jittering */
   steerSign?: 1 | -1;
+  steerAxis?: 'x' | 'y';
   steerTimer?: number;
+  stuckAnchorX?: number;
+  stuckAnchorY?: number;
+  stuckTimer?: number;
+  retreatTimer?: number;
 }
 
 const ANIMAL_SHEET_KEYS: Partial<Record<AnimalSpecies, AssetKey>> = {
@@ -9337,13 +9343,15 @@ export class GameMap {
           if (h.steerTimer && h.steerTimer > 0) {
             h.steerTimer = Math.max(0, h.steerTimer - safeDt);
           }
+          if (h.retreatTimer && h.retreatTimer > 0) {
+            h.retreatTimer = Math.max(0, h.retreatTimer - safeDt);
+          }
 
           if (isFloating) {
             h.x = Math.max(minBoundX, Math.min(maxBoundX, h.x + dirX * step));
             h.y = Math.max(minBoundY, Math.min(maxBoundY, h.y + dirY * step));
           } else {
-            // Grounded pursuit (Swamp Alligators): try direct axis-separated step first,
-            // then apply smooth lateral detour steering around corners so they never jitter in place!
+            // Grounded pursuit (Swamp Alligators): locked corner-detour steering + smooth retreat if wedged > 1.0s
             const tryMove = (dxStep: number, dyStep: number): number => {
               const startX = h.x;
               const startY = h.y;
@@ -9358,27 +9366,79 @@ export class GameMap {
               return Math.hypot(h.x - startX, h.y - startY);
             };
 
-            const directMoved = tryMove(dirX * step, dirY * step);
-            if (directMoved < step * 0.45) {
-              // Primary path blocked by a wall/corner: slide along free perpendicular axis with hysteresis
-              const primaryXBlocked =
-                Math.abs(dirX) >= Math.abs(dirY) ||
-                this.collidesWithWorld(h.x + Math.sign(dirX || 1) * 8, h.y, 10, 12);
-              const probeDist = 14;
-              const canMoveAxis = (axis: 'x' | 'y', sign: 1 | -1): boolean => {
-                const px = axis === 'x' ? h.x + sign * probeDist : h.x;
-                const py = axis === 'y' ? h.y + sign * probeDist : h.y;
-                if (px < minBoundX || px > maxBoundX || py < minBoundY || py > maxBoundY) {
-                  return false;
+            const probeDist = 14;
+            const canMoveAxis = (axis: 'x' | 'y', sign: 1 | -1): boolean => {
+              const px = axis === 'x' ? h.x + sign * probeDist : h.x;
+              const py = axis === 'y' ? h.y + sign * probeDist : h.y;
+              if (px < minBoundX || px > maxBoundX || py < minBoundY || py > maxBoundY) {
+                return false;
+              }
+              return !this.collidesWithWorld(px, py, 10, 12);
+            };
+
+            if ((h.retreatTimer ?? 0) > 0) {
+              // Smoothly back away toward pond/spawn center instead of jittering in a corner
+              const toHomeX = h.homeX - h.x;
+              const toHomeY = h.homeY - h.y;
+              const homeDist = Math.hypot(toHomeX, toHomeY);
+              if (homeDist > 6) {
+                const retreatStep = h.speed * safeDt;
+                tryMove((toHomeX / homeDist) * retreatStep, (toHomeY / homeDist) * retreatStep);
+              } else {
+                h.retreatTimer = 0;
+              }
+            } else if ((h.steerTimer ?? 0) > 0 && h.steerAxis && h.steerSign) {
+              // Respect the 0.65s locked axis & sign while clear so the alligator never flips back and forth
+              const lockedAxis = h.steerAxis;
+              const lockedSign = h.steerSign;
+              const oppSign: 1 | -1 = lockedSign === 1 ? -1 : 1;
+              if (canMoveAxis(lockedAxis, lockedSign)) {
+                if (lockedAxis === 'y') tryMove(0, lockedSign * step);
+                else tryMove(lockedSign * step, 0);
+              } else if (canMoveAxis(lockedAxis, oppSign)) {
+                // Only switch direction when current side is blocked; keep lock for 0.65s
+                h.steerSign = oppSign;
+                h.steerTimer = 0.65;
+                if (lockedAxis === 'y') tryMove(0, oppSign * step);
+                else tryMove(oppSign * step, 0);
+              } else {
+                // Both sides on locked axis blocked: try perpendicular axis toward open space or home
+                const perpAxis: 'x' | 'y' = lockedAxis === 'y' ? 'x' : 'y';
+                const homePref: 1 | -1 =
+                  perpAxis === 'x'
+                    ? h.homeX >= h.x
+                      ? 1
+                      : -1
+                    : h.homeY >= h.y
+                    ? 1
+                    : -1;
+                const homeOpp: 1 | -1 = homePref === 1 ? -1 : 1;
+                if (canMoveAxis(perpAxis, homePref)) {
+                  h.steerAxis = perpAxis;
+                  h.steerSign = homePref;
+                  h.steerTimer = 0.65;
+                  if (perpAxis === 'y') tryMove(0, homePref * step);
+                  else tryMove(homePref * step, 0);
+                } else if (canMoveAxis(perpAxis, homeOpp)) {
+                  h.steerAxis = perpAxis;
+                  h.steerSign = homeOpp;
+                  h.steerTimer = 0.65;
+                  if (perpAxis === 'y') tryMove(0, homeOpp * step);
+                  else tryMove(homeOpp * step, 0);
+                } else {
+                  h.steerTimer = 0;
+                  h.steerAxis = undefined;
+                  h.steerSign = undefined;
                 }
-                return !this.collidesWithWorld(px, py, 10, 12);
-              };
-
-              const slideAxis: 'x' | 'y' = primaryXBlocked ? 'y' : 'x';
-              const altAxis: 'x' | 'y' = slideAxis === 'y' ? 'x' : 'y';
-
-              let chosenSign: 1 | -1 = h.steerSign ?? (slideAxis === 'y' ? (toPlayerY >= 0 ? 1 : -1) : (toPlayerX >= 0 ? 1 : -1));
-              if (!h.steerTimer || h.steerTimer <= 0 || !canMoveAxis(slideAxis, chosenSign)) {
+              }
+            } else {
+              const directMoved = tryMove(dirX * step, dirY * step);
+              if (directMoved < step * 0.45) {
+                const primaryXBlocked =
+                  Math.abs(dirX) >= Math.abs(dirY) ||
+                  this.collidesWithWorld(h.x + Math.sign(dirX || 1) * 8, h.y, 10, 12);
+                const slideAxis: 'x' | 'y' = primaryXBlocked ? 'y' : 'x';
+                const altAxis: 'x' | 'y' = slideAxis === 'y' ? 'x' : 'y';
                 const pref: 1 | -1 =
                   slideAxis === 'y'
                     ? toPlayerY >= 0
@@ -9388,38 +9448,69 @@ export class GameMap {
                     ? 1
                     : -1;
                 const opp: 1 | -1 = pref === 1 ? -1 : 1;
+
+                let chosenSign: 1 | -1 | null = null;
                 if (canMoveAxis(slideAxis, pref)) {
                   chosenSign = pref;
                 } else if (canMoveAxis(slideAxis, opp)) {
                   chosenSign = opp;
                 }
-                h.steerSign = chosenSign;
-                h.steerTimer = 0.75;
-              }
 
-              const slideStep = Math.max(0.5, step - directMoved);
-              const slideMoved =
-                slideAxis === 'y'
-                  ? tryMove(0, chosenSign * slideStep)
-                  : tryMove(chosenSign * slideStep, 0);
-
-              // If inside an L-corner where primary slide axis is also blocked, nudge along altAxis
-              if (slideMoved < slideStep * 0.25) {
-                const altSign: 1 | -1 =
-                  altAxis === 'x'
-                    ? canMoveAxis('x', 1)
+                const slideStep = Math.max(0.5, step - directMoved);
+                if (chosenSign !== null) {
+                  h.steerAxis = slideAxis;
+                  h.steerSign = chosenSign;
+                  h.steerTimer = 0.65;
+                  if (slideAxis === 'y') tryMove(0, chosenSign * slideStep);
+                  else tryMove(chosenSign * slideStep, 0);
+                } else {
+                  // Both sides of slideAxis blocked: pivot onto altAxis toward open side
+                  const altPref: 1 | -1 =
+                    altAxis === 'x'
+                      ? h.homeX >= h.x
+                        ? 1
+                        : -1
+                      : h.homeY >= h.y
                       ? 1
-                      : -1
-                    : canMoveAxis('y', 1)
-                    ? 1
-                    : -1;
-                if (altAxis === 'x') tryMove(altSign * slideStep, 0);
-                else tryMove(0, altSign * slideStep);
-                h.steerSign = (chosenSign === 1 ? -1 : 1) as 1 | -1;
-                h.steerTimer = 0.65;
+                      : -1;
+                  const altOpp: 1 | -1 = altPref === 1 ? -1 : 1;
+                  const altSign: 1 | -1 = canMoveAxis(altAxis, altPref)
+                    ? altPref
+                    : canMoveAxis(altAxis, altOpp)
+                    ? altOpp
+                    : altPref;
+                  h.steerAxis = altAxis;
+                  h.steerSign = altSign;
+                  h.steerTimer = 0.65;
+                  if (altAxis === 'x') tryMove(altSign * slideStep, 0);
+                  else tryMove(0, altSign * slideStep);
+                }
+              } else {
+                h.steerSign = undefined;
+                h.steerAxis = undefined;
               }
-            } else if ((h.steerTimer ?? 0) <= 0) {
-              h.steerSign = undefined;
+            }
+
+            // Detect corner-trapped stagnation within a 4px radius for > 1.0s and retreat smoothly to pond/spawn center
+            if (h.stuckAnchorX === undefined || h.stuckAnchorY === undefined) {
+              h.stuckAnchorX = h.x;
+              h.stuckAnchorY = h.y;
+              h.stuckTimer = 0;
+            } else if (Math.hypot(h.x - h.stuckAnchorX, h.y - h.stuckAnchorY) <= 4) {
+              h.stuckTimer = (h.stuckTimer ?? 0) + safeDt;
+              if (h.stuckTimer > 1.0) {
+                h.retreatTimer = 0.85;
+                h.stuckTimer = 0;
+                h.stuckAnchorX = h.x;
+                h.stuckAnchorY = h.y;
+                h.steerTimer = 0;
+                h.steerAxis = undefined;
+                h.steerSign = undefined;
+              }
+            } else {
+              h.stuckAnchorX = h.x;
+              h.stuckAnchorY = h.y;
+              h.stuckTimer = 0;
             }
           }
 
@@ -9544,13 +9635,49 @@ export class GameMap {
       vy,
       damage,
       life: 1.25,
+      kind: 'forest_arrow',
+    });
+  }
+
+  public spawnWorldMistBolt(
+    px: number,
+    py: number,
+    facing: 'north' | 'south' | 'east' | 'west',
+    damage: number
+  ): void {
+    const speed = 260;
+    const vx = facing === 'east' ? speed : facing === 'west' ? -speed : 0;
+    const vy = facing === 'south' ? speed : facing === 'north' ? -speed : 0;
+    this.worldArrows.push({
+      id: this.nextWorldArrowId++,
+      x: px + (vx !== 0 ? Math.sign(vx) * 14 : 0),
+      y: py - 6 + (vy !== 0 ? Math.sign(vy) * 14 : 0),
+      vx,
+      vy,
+      damage,
+      life: 1.4,
+      kind: 'mist_bolt',
     });
   }
 
   public updateWorldArrows(
     dt: number
-  ): Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number; x: number; y: number }> {
-    const hits: Array<{ hostile: HostileCreatureEntity; defeated: boolean; damage: number; x: number; y: number }> = [];
+  ): Array<{
+    hostile: HostileCreatureEntity;
+    defeated: boolean;
+    damage: number;
+    x: number;
+    y: number;
+    kind: 'forest_arrow' | 'mist_bolt';
+  }> {
+    const hits: Array<{
+      hostile: HostileCreatureEntity;
+      defeated: boolean;
+      damage: number;
+      x: number;
+      y: number;
+      kind: 'forest_arrow' | 'mist_bolt';
+    }> = [];
     for (let i = this.worldArrows.length - 1; i >= 0; i--) {
       const a = this.worldArrows[i];
       a.x += a.vx * dt;
@@ -9560,12 +9687,14 @@ export class GameMap {
         this.worldArrows.splice(i, 1);
         continue;
       }
+      const projKind = a.kind ?? 'forest_arrow';
       let hitHostile = false;
       for (const h of this.hostiles) {
         if (h.defeated || h.invulnTimer > 0) continue;
         if (Math.hypot(h.x - a.x, h.y - 10 - a.y) <= 26) {
-          // Forest Bow deals +30% bonus damage vs Specters & Swamp Alligators!
-          const bonusMult = h.kind === 'espectro' || h.kind === 'jacare' ? 1.3 : 1;
+          // Forest Bow deals +30% bonus damage vs Specters & Swamp Alligators; Mist Staff scales with Wisdom
+          const bonusMult =
+            projKind === 'forest_arrow' && (h.kind === 'espectro' || h.kind === 'jacare') ? 1.3 : 1;
           const finalDmg = Math.round(a.damage * bonusMult);
           h.hp = Math.max(0, h.hp - finalDmg);
           h.hitFlashTimer = 0.24;
@@ -9573,11 +9702,11 @@ export class GameMap {
           h.telegraphTimer = 0;
           h.alertTimer = 1.6;
           const mag = Math.max(1, Math.hypot(a.vx, a.vy));
-          h.vx = (a.vx / mag) * 155;
-          h.vy = (a.vy / mag) * 155;
+          h.vx = (a.vx / mag) * (projKind === 'mist_bolt' ? 140 : 155);
+          h.vy = (a.vy / mag) * (projKind === 'mist_bolt' ? 140 : 155);
           const defeated = h.hp <= 0;
           if (defeated) h.defeated = true;
-          hits.push({ hostile: h, defeated, damage: finalDmg, x: h.x, y: h.y });
+          hits.push({ hostile: h, defeated, damage: finalDmg, x: h.x, y: h.y, kind: projKind });
           hitHostile = true;
           break;
         }
