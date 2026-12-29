@@ -105,6 +105,86 @@
   },
   "shopOutfits": {
     "traje_guardiao_bruma": "body_guardiao_bruma.png",
-    "traje_alquimista_real": "body_alquimista_real.png"
+    "traje_alquimista_real": "body_alquimista_real.png",
+    "traje_ardosia_nevoa": "body_ardosia_nevoa.png",
+    "traje_terracota_colheita": "body_terracota_colheita.png",
+    "traje_couro_explorador": "body_couro_explorador.png",
+    "traje_curador_museu": "body_curador_museu.png",
+    "traje_ameixa_noturna": "body_ameixa_noturna.png",
+    "traje_casaco_nobre_gotico": "body_casaco_nobre_gotico.png",
+    "traje_armadura_cristal_bruma": "body_armadura_cristal_bruma.png",
+    "traje_real_gala": "body_real_gala.png"
+  },
+  "accessories": {
+    "acessorio_chapeu_palha": {
+      "file": "acc_chapeu_palha.png",
+      "layer": "front"
+    },
+    "acessorio_chapeu_bruxo": {
+      "file": "acc_chapeu_bruxo.png",
+      "layer": "front"
+    },
+    "acessorio_coroa_solar": {
+      "file": "acc_coroa_solar.png",
+      "layer": "front"
+    },
+    "acessorio_capa_nevoa": {
+      "file": "acc_capa_nevoa.png",
+      "layer": "back_except_down_clasp"
+    }
+  },
+  "extraHeads": {
+    "braid": "head_tranca.png",
+    "bun": "head_coque.png",
+    "spiky": "head_espetado.png",
+    "curly": "head_cacheado.png"
+  },
+  "runBodies": {
+    "male": "body_classico_vale_m_run.png",
+    "female": "body_classico_vale_f_run.png",
+    "other": "body_classico_vale_o_run.png"
+  },
+  "toolsSheet": {
+    "file": "tools_held_sheet.png",
+    "grid": [
+      4,
+      2
+    ],
+    "cellSize": [
+      256,
+      256
+    ],
+    "order": [
+      "hoe",
+      "watering_can",
+      "iron_pickaxe",
+      "axe",
+      "fishing_rod",
+      "gear_solar_sword",
+      "gear_war_hammer",
+      "gear_mist_staff"
+    ],
+    "gripPivotNormalized": [
+      0.16,
+      0.84
+    ]
+  },
+  "handAnchors": {
+    "down": [
+      156,
+      178
+    ],
+    "left": [
+      104,
+      172
+    ],
+    "right": [
+      152,
+      172
+    ],
+    "up": [
+      156,
+      170
+    ]
   }
 }
