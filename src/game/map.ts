@@ -848,6 +848,9 @@ export class GameMap {
   public salonMirrorZone: ZonePoint | null = null;
   public jukeboxZone: ZonePoint | null = null;
   public greenhouseFountainZone: ZonePoint | null = null;
+  public barnAlistairHatchZone: ZonePoint | null = null;
+  public barnMistBenchZone: ZonePoint | null = null;
+  public barnStableRestZone: ZonePoint | null = null;
   public coopZone: ZonePoint | null = null;
   public barnLivestockZone: ZonePoint | null = null;
   public cryptZone: ZonePoint | null = null;
@@ -991,6 +994,8 @@ export class GameMap {
       this.buildTavernInterior();
     } else if (mapId === 'interior_greenhouse') {
       this.buildGreenhouseInterior();
+    } else if (mapId === 'interior_barn') {
+      this.buildBarnInterior();
     } else if (mapId === 'interior_atelier') {
       this.buildAtelierInterior();
     } else if (mapId === 'interior_salon') {
@@ -1129,12 +1134,16 @@ export class GameMap {
       { x: 0, y: this.height, w: this.width, h: 16 }
     );
 
-    // 5. Ancient Barn (Celeiro Antigo — strictly farm barn, separated from Alistair's Crypt)
+    // 5. Ancient Barn (Celeiro Antigo — enterable farm barn with emerald mist lore & Alistair's sealed hatch)
     const barnX = 2 * T;
     const barnY = 3 * T;
     const barnW = 5 * T;
     const barnH = 4 * T;
-    this.barnHatchZone = null;
+    this.barnHatchZone = {
+      x: barnX + barnW * 0.5,
+      y: barnY + barnH + 8,
+      radius: 58,
+    };
     this.props.push({
       id: 'ancient-barn',
       kind: 'barn',
@@ -4516,6 +4525,46 @@ export class GameMap {
     this.lights.push(
       { x: 220, y: 160, radius: 145, color: 'rune', intensity: 0.24, flickerSpeed: 1.5, phase: 0.3 },
       { x: 420, y: 160, radius: 145, color: 'rune', intensity: 0.24, flickerSpeed: 1.7, phase: 1.2 }
+    );
+  }
+
+  /**
+   * 13b) Celeiro Antigo de Alistair (public/assets/interiors/interior_barn_nv2.jpg)
+   * Cozy-gothic barn interior with emerald mist beams, Alistair's runic chest/hatch,
+   * mist-seed compost bench, and warm hay stalls.
+   */
+  private buildBarnInterior(): void {
+    this.setupInteriorShell('interior_barn', { left: 44, right: 596, top: 96, bottom: 332 });
+
+    this.colliders.push(
+      // Upper-center hay trough, bales & grain sacks
+      { x: 226, y: 42, w: 188, h: 62 },
+      // Upper-left fenced hay stall
+      { x: 44, y: 42, w: 152, h: 98 },
+      // Upper-right fenced hay stall
+      { x: 444, y: 42, w: 152, h: 98 },
+      // Lower-left fenced hay stalls & barrel corner
+      { x: 44, y: 182, w: 154, h: 144 },
+      // Lower-right fenced hay stalls & milk can corner
+      { x: 442, y: 182, w: 154, h: 144 }
+    );
+
+    // 1) Alistair's Sealed Hatch & Storage Chest (Lore from Cards #001 & #011 + Chest access)
+    this.barnAlistairHatchZone = { x: 254, y: 122, radius: 52 };
+    // 2) Emerald-Mist Seed & Compost Bench (daily mist compost/seed study)
+    this.barnMistBenchZone = { x: 386, y: 122, radius: 52 };
+    // 3) Cozy Hay Stalls & Rest / Livestock corner
+    this.barnStableRestZone = { x: 154, y: 162, radius: 54 };
+
+    this.lights.push(
+      // Warm hanging barn lanterns
+      { x: 224, y: 124, radius: 95, color: 'lamp', intensity: 0.34, flickerSpeed: 2.3, phase: 0.2 },
+      { x: 416, y: 124, radius: 95, color: 'lamp', intensity: 0.34, flickerSpeed: 2.5, phase: 1.4 },
+      { x: 224, y: 204, radius: 90, color: 'lamp', intensity: 0.30, flickerSpeed: 2.1, phase: 0.9 },
+      { x: 416, y: 204, radius: 90, color: 'lamp', intensity: 0.30, flickerSpeed: 2.4, phase: 2.1 },
+      // Subtle emerald mist glow from Alistair's runic hatch and bottom door threshold
+      { x: 254, y: 118, radius: 85, color: 'rune', intensity: 0.26, flickerSpeed: 1.6, phase: 0.6 },
+      { x: 320, y: 318, radius: 92, color: 'rune', intensity: 0.22, flickerSpeed: 1.4, phase: 1.9 }
     );
   }
 

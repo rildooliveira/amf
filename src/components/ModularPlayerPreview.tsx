@@ -13,13 +13,15 @@ import type { Direction as SpriteDirection } from '../data/playerAnchors';
 import { PLAYER_FRAME_SIZE, type ModularHairStyleId } from '../data/playerLayers';
 import {
   composeModularPreviewCanvas,
+  getRagnarokAccessoryAsset,
   getRagnarokAssetKeys,
   loadRagnarokAnchors,
+  RAGNAROK_ASSETS_BY_GENDER,
 } from '../playerCustomizer';
 
 export interface ModularPlayerPreviewProps {
   gender: GenderId;
-  bodyType: BodyTypeId;
+  bodyType?: BodyTypeId;
   skinTone: SkinToneId;
   hairStyle: ModularHairStyleId | HairStyleId;
   hairColor: HairColorId;
@@ -99,13 +101,12 @@ const THEME_BG_CLASS: Readonly<Record<NonNullable<ModularPlayerPreviewProps['the
 
 /**
  * Reusable pixel-crisp 128x128 protagonist preview powered by `composeModularPreviewCanvas(...)`
- * using the 2-layer `ragnarok_hd` compositor (1024x1024 body + 1024x256 directional head,
- * including dedicated store outfit bodies mapped in `cosmeticsRegistry.ts`) with strict
- * nearest-neighbor pixel rendering (`imageSmoothingEnabled = false` + `image-rendering: pixelated`).
+ * using the `ragnarok_hd` v4 multi-layer compositor (1024x1024 body + 1024x256 directional head/hair
+ * + 1024x256 directional cloak & head accessories) with nearest-neighbor pixel rendering.
  */
 export function ModularPlayerPreview({
   gender,
-  bodyType,
+  bodyType = 'standard',
   skinTone,
   hairStyle,
   hairColor,
@@ -123,31 +124,38 @@ export function ModularPlayerPreview({
   const [hasComposed, setHasComposed] = useState(false);
 
   const normalizedBody = normalizeBodyType(bodyType);
-  const baseRagnarokKeys = getRagnarokAssetKeys(gender);
-  const outfitRagnarokKeys = getRagnarokAssetKeys(gender, outfitId);
-  const hatAssetKey: AssetKey | null =
-    accessoryId === 'chapeu_palha' || accessoryId === 'acc_chapeu_palha'
+  const baseRagnarokKeys = getRagnarokAssetKeys(gender, null, { hairStyle });
+  const outfitRagnarokKeys = getRagnarokAssetKeys(gender, outfitId, { hairStyle });
+  const fallbackHeadKey = RAGNAROK_ASSETS_BY_GENDER[gender].headKey;
+  const hdAccessory = getRagnarokAccessoryAsset(accessoryId);
+  const legacyHatAssetKey: AssetKey | null =
+    !hdAccessory &&
+    (accessoryId === 'chapeu_palha' || accessoryId === 'acc_chapeu_palha')
       ? 'accChapeuPalha'
-      : accessoryId === 'chapeu_bruxo' || accessoryId === 'acc_chapeu_bruxo'
+      : !hdAccessory &&
+        (accessoryId === 'chapeu_bruxo' || accessoryId === 'acc_chapeu_bruxo')
       ? 'accChapeuBruxo'
       : null;
+  const accessoryKeyToLoad: AssetKey | null = hdAccessory?.assetKey ?? legacyHatAssetKey;
 
-  // Load ragnarok_hd body + head sheets (plus dedicated store outfit body if equipped) and anchors
+  // Load ragnarok_hd body + head/hairstyle + directional accessory sheets and anchors
   useEffect(() => {
     let active = true;
     const notify = () => {
       if (active) setLoadTick((n) => n + 1);
     };
 
-    const keys: AssetKey[] = [outfitRagnarokKeys.bodyKey, outfitRagnarokKeys.headKey];
-    if (baseRagnarokKeys.bodyKey !== outfitRagnarokKeys.bodyKey) {
-      keys.push(baseRagnarokKeys.bodyKey);
-    }
-    if (hatAssetKey) {
-      keys.push(hatAssetKey);
+    const keys = new Set<AssetKey>([
+      outfitRagnarokKeys.bodyKey,
+      outfitRagnarokKeys.headKey,
+      baseRagnarokKeys.bodyKey,
+      fallbackHeadKey,
+    ]);
+    if (accessoryKeyToLoad) {
+      keys.add(accessoryKeyToLoad);
     }
 
-    const cleanups = keys.map((k) => requestPreviewImage(k, notify));
+    const cleanups = Array.from(keys).map((k) => requestPreviewImage(k, notify));
     cleanups.push(loadRagnarokAnchors(notify));
     return () => {
       active = false;
@@ -157,7 +165,8 @@ export function ModularPlayerPreview({
     outfitRagnarokKeys.bodyKey,
     outfitRagnarokKeys.headKey,
     baseRagnarokKeys.bodyKey,
-    hatAssetKey,
+    fallbackHeadKey,
+    accessoryKeyToLoad,
   ]);
 
   // Compose & blit pixel-crisp onto the visible 128x128 canvas whenever appearance or loaded assets update
@@ -204,7 +213,8 @@ export function ModularPlayerPreview({
     outfitRagnarokKeys.bodyKey,
     outfitRagnarokKeys.headKey,
     baseRagnarokKeys.bodyKey,
-    hatAssetKey,
+    fallbackHeadKey,
+    accessoryKeyToLoad,
     loadTick,
   ]);
 

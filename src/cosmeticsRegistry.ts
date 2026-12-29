@@ -133,6 +133,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     origin: 'jogo',
     defaultUnlocked: true,
     swatchHex: '#4B7199',
+    outfitSheetKey: 'ragnarokHdBody_ardosia_nevoa',
     outfitTintRgb: { r: 72, g: 108, b: 148 },
   },
   {
@@ -147,6 +148,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     origin: 'jogo',
     defaultUnlocked: false,
     swatchHex: '#923444',
+    outfitSheetKey: 'ragnarokHdBody_curador_museu',
     outfitTintRgb: { r: 148, g: 52, b: 68 },
   },
   {
@@ -161,6 +163,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     origin: 'jogo',
     defaultUnlocked: true,
     swatchHex: '#B85A42',
+    outfitSheetKey: 'ragnarokHdBody_terracota_colheita',
     outfitTintRgb: { r: 184, g: 88, b: 62 },
   },
   {
@@ -175,6 +178,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     origin: 'jogo',
     defaultUnlocked: false,
     swatchHex: '#84467C',
+    outfitSheetKey: 'ragnarokHdBody_ameixa_noturna',
     outfitTintRgb: { r: 132, g: 64, b: 120 },
     unlockGold: 350,
   },
@@ -191,6 +195,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     defaultUnlocked: true,
     swatchHex: '#8C5B38',
     iconAssetKey: 'outfitTunicaCouro',
+    outfitSheetKey: 'ragnarokHdBody_couro_explorador',
     outfitTintRgb: { r: 146, g: 94, b: 56 },
   },
   {
@@ -206,6 +211,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     defaultUnlocked: false,
     swatchHex: '#6E2538',
     iconAssetKey: 'outfitCasacoNobre',
+    outfitSheetKey: 'ragnarokHdBody_casaco_nobre_gotico',
     outfitTintRgb: { r: 118, g: 38, b: 58 },
     unlockGold: 420,
   },
@@ -222,6 +228,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     defaultUnlocked: false,
     swatchHex: '#2FA687',
     iconAssetKey: 'outfitArmaduraCristal',
+    outfitSheetKey: 'ragnarokHdBody_armadura_cristal_bruma',
     outfitTintRgb: { r: 46, g: 168, b: 142 },
     unlockGold: 780,
   },
@@ -238,6 +245,7 @@ export const COSMETICS_CATALOG: readonly CosmeticItemDef[] = [
     defaultUnlocked: false,
     swatchHex: '#2B4C8C',
     iconAssetKey: 'outfitTrajeRealGala',
+    outfitSheetKey: 'ragnarokHdBody_real_gala',
     outfitTintRgb: { r: 48, g: 82, b: 152 },
     unlockGold: 950,
   },

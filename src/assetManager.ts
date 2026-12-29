@@ -543,15 +543,10 @@ export const ASSET_MANIFEST = {
   },
 
 
-  // ===== Ragnarok HD Player System (Beatriz HD Scale: 1024x1024 Body 4x4 + 1024x256 Head 4x1, 256x256/frame) =====
+  // ===== Ragnarok HD v4 Player System (Beatriz HD Scale: 1024x1024 Body 4x4, 1024x256 Head/Acc 4x1, 1024x512 Tools 4x2; 256x256/frame) =====
+  // 3 Base Walk Bodies
   ragnarokHdBody_classico_vale_m: {
     path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_m.png',
-    category: 'sprites',
-    frameWidth: 256,
-    frameHeight: 256,
-  },
-  ragnarokHdHead_castanho_m: {
-    path: '/assets/sprites/player/ragnarok_hd/head_castanho_m.png',
     category: 'sprites',
     frameWidth: 256,
     frameHeight: 256,
@@ -562,14 +557,101 @@ export const ASSET_MANIFEST = {
     frameWidth: 256,
     frameHeight: 256,
   },
-  ragnarokHdHead_castanho_f: {
-    path: '/assets/sprites/player/ragnarok_hd/head_castanho_f.png',
+  ragnarokHdBody_classico_vale_o: {
+    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_o.png',
     category: 'sprites',
     frameWidth: 256,
     frameHeight: 256,
   },
-  ragnarokHdBody_classico_vale_o: {
-    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_o.png',
+  // 3 Base Run Bodies (Sprint)
+  ragnarokHdBody_classico_vale_m_run: {
+    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_m_run.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_classico_vale_f_run: {
+    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_f_run.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_classico_vale_o_run: {
+    path: '/assets/sprites/player/ragnarok_hd/body_classico_vale_o_run.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // 10 Store & Game Outfit Bodies
+  ragnarokHdBody_guardiao_bruma: {
+    path: '/assets/sprites/player/ragnarok_hd/body_guardiao_bruma.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_alquimista_real: {
+    path: '/assets/sprites/player/ragnarok_hd/body_alquimista_real.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_ardosia_nevoa: {
+    path: '/assets/sprites/player/ragnarok_hd/body_ardosia_nevoa.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_terracota_colheita: {
+    path: '/assets/sprites/player/ragnarok_hd/body_terracota_colheita.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_couro_explorador: {
+    path: '/assets/sprites/player/ragnarok_hd/body_couro_explorador.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_curador_museu: {
+    path: '/assets/sprites/player/ragnarok_hd/body_curador_museu.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_ameixa_noturna: {
+    path: '/assets/sprites/player/ragnarok_hd/body_ameixa_noturna.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_casaco_nobre_gotico: {
+    path: '/assets/sprites/player/ragnarok_hd/body_casaco_nobre_gotico.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_armadura_cristal_bruma: {
+    path: '/assets/sprites/player/ragnarok_hd/body_armadura_cristal_bruma.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdBody_real_gala: {
+    path: '/assets/sprites/player/ragnarok_hd/body_real_gala.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // 3 Base Heads
+  ragnarokHdHead_castanho_m: {
+    path: '/assets/sprites/player/ragnarok_hd/head_castanho_m.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdHead_castanho_f: {
+    path: '/assets/sprites/player/ragnarok_hd/head_castanho_f.png',
     category: 'sprites',
     frameWidth: 256,
     frameHeight: 256,
@@ -580,14 +662,59 @@ export const ASSET_MANIFEST = {
     frameWidth: 256,
     frameHeight: 256,
   },
-  ragnarokHdBody_guardiao_bruma: {
-    path: '/assets/sprites/player/ragnarok_hd/body_guardiao_bruma.png',
+  // 4 Extra Hairstyle Heads (Salon / Hairstyles)
+  ragnarokHdHead_tranca: {
+    path: '/assets/sprites/player/ragnarok_hd/head_tranca.png',
     category: 'sprites',
     frameWidth: 256,
     frameHeight: 256,
   },
-  ragnarokHdBody_alquimista_real: {
-    path: '/assets/sprites/player/ragnarok_hd/body_alquimista_real.png',
+  ragnarokHdHead_coque: {
+    path: '/assets/sprites/player/ragnarok_hd/head_coque.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdHead_espetado: {
+    path: '/assets/sprites/player/ragnarok_hd/head_espetado.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdHead_cacheado: {
+    path: '/assets/sprites/player/ragnarok_hd/head_cacheado.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // 4 Directional Accessories (4x1 1024x256)
+  ragnarokHdAcc_chapeu_palha: {
+    path: '/assets/sprites/player/ragnarok_hd/acc_chapeu_palha.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdAcc_chapeu_bruxo: {
+    path: '/assets/sprites/player/ragnarok_hd/acc_chapeu_bruxo.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdAcc_coroa_solar: {
+    path: '/assets/sprites/player/ragnarok_hd/acc_coroa_solar.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  ragnarokHdAcc_capa_nevoa: {
+    path: '/assets/sprites/player/ragnarok_hd/acc_capa_nevoa.png',
+    category: 'sprites',
+    frameWidth: 256,
+    frameHeight: 256,
+  },
+  // 1 Held Tools & Weapons Sheet (4x2 1024x512, 256x256/cell)
+  ragnarokHdTools_held_sheet: {
+    path: '/assets/sprites/player/ragnarok_hd/tools_held_sheet.png',
     category: 'sprites',
     frameWidth: 256,
     frameHeight: 256,

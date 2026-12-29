@@ -377,13 +377,13 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     ageGroup: 'adult',
     names: { 'pt-BR': 'Beatriz Agulha-Dourada', en: 'Beatriz Golden-Needle' },
     roles: {
-      'pt-BR': 'Estilista · Loja de Roupas & Alfaiataria',
-      en: 'Tailor · Golden-Needle Tailor Shop',
+      'pt-BR': 'Estilista · Alfaiataria · Irmã Gêmea de Mônica',
+      en: 'Tailor · Tailor Shop · Mônica’s Identical Twin',
     },
     bio: {
       'pt-BR':
-        'Costureira visionária que combina elegância gótica com tecidos práticos para a fazenda. Tem paixão por compota de morango e erva-doce.',
-      en: 'Visionary seamstress blending gothic elegance with sturdy farm fabrics. Passionate about strawberry jam and aromatic ash-fennel.',
+        'Costureira visionária e irmã gêmea idêntica de Mônica Vasconcelos. Em dias de bom humor, as duas adoram trocar de casaco e de papel por Cinzaverde só para testar o olhar atento dos vizinhos.',
+      en: 'Visionary seamstress and identical twin sister to Mônica Vasconcelos. Whenever mischief strikes, the two love swapping coats and personas around Cinzaverde just to see who notices.',
     },
   },
   sofia: {
@@ -703,13 +703,13 @@ export const NPC_CATALOG: Record<NpcId, NpcProfileDefinition> = {
     ageGroup: 'adult',
     names: { 'pt-BR': 'Mônica Vasconcelos', en: 'Mônica Vasconcelos' },
     roles: {
-      'pt-BR': 'Colecionadora de Antiguidades · Família Vasconcelos',
-      en: 'Antiques Collector · Vasconcelos Family',
+      'pt-BR': 'Colecionadora de Antiguidades · Irmã Gêmea de Beatriz',
+      en: 'Antiques Collector · Beatriz’s Identical Twin',
     },
     bio: {
       'pt-BR':
-        'Esposa de Vitor e mãe de Isabela e João Pedro. Cataloga relíquias e porcelanas antigas de Cinzaverde, sonhando em ver o Museu da vila repleto de peças restauradas.',
-      en: 'Wife of Vitor and mother of Isabela and João Pedro. Catalogs vintage Cinzaverde relics and porcelain, dreaming of seeing the town Museum overflowing with restored treasures.',
+        'Esposa de Vitor, mãe de Isabela e João Pedro, e irmã gêmea idêntica da alfaiate Beatriz Agulha-Dourada. Entre porcelanas e relíquias do Museu, diverte-se trocando de lugar com Beatriz para confundir recém-chegados.',
+      en: 'Wife of Vitor, mother of Isabela and João Pedro, and identical twin sister to tailor Beatriz Goldneedle. Between cataloging Museum relics, she delights in trading places with Beatriz to baffle newcomers.',
     },
   },
   isabela_vasconcelos: {

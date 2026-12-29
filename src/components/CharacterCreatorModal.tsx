@@ -8,18 +8,11 @@ import {
   User,
 } from 'lucide-react';
 import {
-  BODY_TYPE_LABELS,
-  BODY_TYPE_OPTIONS,
-  BodyTypeId,
   CreatorRowId,
   GENDER_OPTIONS,
   GenderId,
   HAIR_COLOR_PALETTES,
-  HAIR_STYLE_LABELS,
-  HAIR_STYLE_OPTIONS,
   HairColorId,
-  HairStyleId,
-  normalizeBodyType,
   normalizeHairStyle,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
@@ -27,6 +20,10 @@ import {
   STARTING_OUTFIT_COLORS,
   StartingOutfitColorId,
 } from '../characterCreator';
+import {
+  MODULAR_LAYER_ASSETS,
+  type ModularHairStyleId,
+} from '../data/playerLayers';
 import { Language } from '../game/config';
 import { TranslationDictionary } from '../game/i18n';
 import {
@@ -92,10 +89,13 @@ export function CharacterCreatorModal({
     return t.genderOther;
   };
 
-  const bodyLabel = (id: BodyTypeId): string => {
-    const norm = normalizeBodyType(id);
-    return BODY_TYPE_LABELS[norm]?.[language] ?? norm;
-  };
+  const CREATOR_HAIRSTYLES: readonly ModularHairStyleId[] = [
+    'short',
+    'braid',
+    'bun',
+    'spiky',
+    'curly',
+  ];
 
   const outfitColorLabel = (id: StartingOutfitColorId): string => {
     const pal = STARTING_OUTFIT_COLORS.find((p) => p.id === id);
@@ -107,8 +107,19 @@ export function CharacterCreatorModal({
     return pal ? pal.labels[language] : id;
   };
 
-  const hairStyleLabel = (id: HairStyleId): string => {
-    return HAIR_STYLE_LABELS[id]?.[language] ?? id;
+  const activeModularHair: ModularHairStyleId =
+    appearance.modularHairStyle === 'gothic_wavy'
+      ? 'curly'
+      : appearance.modularHairStyle ?? normalizeHairStyle(appearance.hairStyle);
+
+  const hairStyleLabel = (id: ModularHairStyleId): string => {
+    if (id === 'short' || id === 'long') {
+      return language === 'pt-BR' ? 'Clássico' : 'Classic';
+    }
+    if (id === 'braid') return language === 'pt-BR' ? 'Trança' : 'Braid';
+    if (id === 'bun') return language === 'pt-BR' ? 'Coque' : 'Bun';
+    if (id === 'spiky') return language === 'pt-BR' ? 'Espetado' : 'Spiky';
+    return language === 'pt-BR' ? 'Cacheado' : 'Curly';
   };
 
   const hairColorLabel = (id: HairColorId): string => {
@@ -351,66 +362,7 @@ export function CharacterCreatorModal({
                   </div>
                 </div>
 
-                {/* 2. Body Type */}
-                <div
-                  onMouseEnter={() => onFocusRow('bodyType')}
-                  className={rowBoxClass('bodyType')}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-pixel text-[10px] sm:text-xs text-[#D9B45B]">
-                      {t.creatorRowBodyType}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label="Previous body type"
-                        onClick={() => {
-                          onFocusRow('bodyType');
-                          onCycleOption('bodyType', -1);
-                        }}
-                        className="cursor-pointer p-0.5 text-[#EFE4CE]/75 hover:text-[#D9B45B]"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="font-pixel text-[10px] sm:text-xs text-[#EFE4CE] min-w-[64px] text-center">
-                        {bodyLabel(appearance.bodyType)}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Next body type"
-                        onClick={() => {
-                          onFocusRow('bodyType');
-                          onCycleOption('bodyType', 1);
-                        }}
-                        className="cursor-pointer p-0.5 text-[#EFE4CE]/75 hover:text-[#D9B45B]"
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1">
-                    {BODY_TYPE_OPTIONS.map((b) => (
-                      <button
-                        key={b}
-                        type="button"
-                        aria-pressed={normalizeBodyType(appearance.bodyType) === b}
-                        onClick={() => {
-                          onFocusRow('bodyType');
-                          onSetField({ bodyType: b });
-                        }}
-                        className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] transition-colors truncate ${
-                          normalizeBodyType(appearance.bodyType) === b
-                            ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
-                            : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
-                        }`}
-                      >
-                        {bodyLabel(b)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 3. Skin Tone */}
+                {/* 2. Skin Tone */}
                 <div
                   onMouseEnter={() => onFocusRow('skinTone')}
                   className={rowBoxClass('skinTone')}
@@ -572,7 +524,7 @@ export function CharacterCreatorModal({
                         <ChevronLeft className="w-3.5 h-3.5" />
                       </button>
                       <span className="font-pixel text-[10px] sm:text-xs text-[#EFE4CE] min-w-[64px] text-center">
-                        {hairStyleLabel(appearance.hairStyle)}
+                        {hairStyleLabel(activeModularHair)}
                       </span>
                       <button
                         type="button"
@@ -587,31 +539,35 @@ export function CharacterCreatorModal({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    {HAIR_STYLE_OPTIONS.map((styleId) => (
-                      <button
-                        key={styleId}
-                        type="button"
-                        aria-pressed={normalizeHairStyle(appearance.hairStyle) === styleId}
-                        onClick={() => {
-                          onFocusRow('hairStyle');
-                          onSetField({ hairStyle: styleId, modularHairStyle: styleId });
-                        }}
-                        className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] transition-colors truncate ${
-                          normalizeHairStyle(appearance.hairStyle) === styleId
-                            ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
-                            : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
-                        }`}
-                      >
-                        {hairStyleLabel(styleId)}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-5 gap-1">
+                    {CREATOR_HAIRSTYLES.map((styleId) => {
+                      const isSelected =
+                        styleId === 'short'
+                          ? activeModularHair === 'short' || activeModularHair === 'long'
+                          : activeModularHair === styleId;
+                      return (
+                        <button
+                          key={styleId}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            onFocusRow('hairStyle');
+                            onSetField({
+                              hairStyle: normalizeHairStyle(styleId),
+                              modularHairStyle: styleId,
+                            });
+                          }}
+                          className={`cursor-pointer py-0.5 px-1 font-pixel text-[9px] sm:text-[10px] transition-colors truncate ${
+                            isSelected
+                              ? 'bg-[#D9B45B] text-[#241E1C] font-bold'
+                              : 'bg-[#241E1C] text-[#EFE4CE]/80 border border-[#4A3528] hover:border-[#D9B45B]/60'
+                          }`}
+                        >
+                          {hairStyleLabel(styleId)}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <p className="font-ui text-[9px] text-[#EFE4CE]/60 leading-tight">
-                    {language === 'pt-BR'
-                      ? 'Mais penteados (Coque, Trança, Gótico e Repicado) disponíveis no Salão da vila.'
-                      : 'More hairstyles (Bun, Braid, Gothic Wavy & Spiky) available at the village Salon.'}
-                  </p>
                 </div>
 
                 {/* 6. Hair Color */}
@@ -692,16 +648,15 @@ export function CharacterCreatorModal({
                 {previewDisplayName}
               </div>
               <p className="font-pixel text-[9px] sm:text-[10px] text-[#EFE4CE]/65">
-                {genderLabel(appearance.gender)} · {bodyLabel(appearance.bodyType)}
+                {genderLabel(appearance.gender)}
               </p>
             </div>
 
             <div className="relative flex flex-col items-center justify-center gap-2 w-full flex-1">
               <ModularPlayerPreview
                 gender={appearance.gender}
-                bodyType={normalizeBodyType(appearance.bodyType)}
                 skinTone={appearance.skinTone}
-                hairStyle={appearance.modularHairStyle ?? normalizeHairStyle(appearance.hairStyle)}
+                hairStyle={activeModularHair}
                 hairColor={appearance.hairColor}
                 outfitId={appearance.starterOutfitColor ?? 'traje_classico_vale'}
                 theme="default"
@@ -713,7 +668,7 @@ export function CharacterCreatorModal({
                   {skinLabel(appearance.skinTone)}
                 </div>
                 <div className="bg-[#151210] border border-[#4A3528]/80 px-1.5 py-0.5 truncate">
-                  {hairStyleLabel(normalizeHairStyle(appearance.hairStyle))} · {hairColorLabel(appearance.hairColor)}
+                  {hairStyleLabel(activeModularHair)} · {hairColorLabel(appearance.hairColor)}
                 </div>
               </div>
             </div>

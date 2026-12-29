@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE, PlayerAppearance } from '../characterCreator';
+import { getRagnarokAnchors } from '../playerCustomizer';
 import { Direction, PLAYER_CONFIG, Rect, WORLD } from './config';
 import { InputState } from './input';
 
@@ -486,9 +487,10 @@ export class Player {
       const walkRate = Math.max(4.5, (effectiveSpeed / PLAYER_CONFIG.WALK_SPEED) * 10.6);
       this.walkTimer += safeDt * walkRate;
 
-      // Speed-synced 4x4 spritesheet cadence (~5.2 FPS walking, smooth sprinting without frantic feet)
+      // Speed-synced 4x4 spritesheet cadence (~5.2 FPS walking or anchors.json walkAnimRate, smooth sprinting)
       const speedRatio = Math.max(0.7, Math.min(1.42, effectiveSpeed / PLAYER_CONFIG.WALK_SPEED));
-      const animRate = 5.2 * speedRatio;
+      const baseWalkRate = getRagnarokAnchors().walkAnimRate ?? 5.2;
+      const animRate = baseWalkRate * speedRatio;
       this.animTime += safeDt * animRate;
       this.animFrame = ((Math.floor(this.animTime) % 4) + 4) % 4;
 

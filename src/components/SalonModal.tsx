@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Coins, Scissors, Sparkles, Star, X } from 'lucide-react';
 import {
-  BODY_TYPE_LABELS,
-  BODY_TYPE_OPTIONS,
   BodyTypeId,
   HAIR_COLOR_PALETTES,
   HairColorId,
   HairStyleId,
-  normalizeBodyType,
   normalizeHairStyle,
   PlayerAppearance,
 } from '../characterCreator';
@@ -23,11 +20,10 @@ export const SALON_REFRESH_BUFF_COST = 40;
 
 export const SALON_MODULAR_HAIRSTYLES: readonly ModularHairStyleId[] = [
   'short',
-  'long',
-  'bun',
   'braid',
-  'gothic_wavy',
+  'bun',
   'spiky',
+  'curly',
 ];
 
 interface SalonModalProps {
@@ -68,19 +64,22 @@ export function SalonModal({
   onRefreshLook,
 }: SalonModalProps) {
   const isSamira = context === 'samira';
-  const initialModularStyle: ModularHairStyleId =
+  const rawInitialStyle: ModularHairStyleId =
     appearance.modularHairStyle ?? normalizeHairStyle(appearance.hairStyle);
-  const [selectedBody, setSelectedBody] = useState<BodyTypeId>(normalizeBodyType(appearance.bodyType));
+  const initialModularStyle: ModularHairStyleId =
+    rawInitialStyle === 'gothic_wavy'
+      ? 'curly'
+      : rawInitialStyle === 'long'
+      ? 'short'
+      : rawInitialStyle;
   const [selectedStyle, setSelectedStyle] = useState<ModularHairStyleId>(initialModularStyle);
   const [selectedColor, setSelectedColor] = useState<HairColorId>(appearance.hairColor);
-  // Focus row for Gamepad / Keyboard navigation: 0 = Style, 1 = Color, 2 = Body Type
-  const [focusRow, setFocusRow] = useState<0 | 1 | 2>(0);
+  // Focus row for Gamepad / Keyboard navigation: 0 = Style, 1 = Color
+  const [focusRow, setFocusRow] = useState<0 | 1>(0);
 
   const canAffordHair = gold >= SALON_HAIRCUT_COST;
   const hasChanged =
-    selectedStyle !== initialModularStyle ||
-    selectedColor !== appearance.hairColor ||
-    selectedBody !== normalizeBodyType(appearance.bodyType);
+    selectedStyle !== initialModularStyle || selectedColor !== appearance.hairColor;
   const canAffordRefresh = gold >= SALON_REFRESH_BUFF_COST && !salonCharismaBuffActive;
 
   const previewOutfitId =
@@ -95,13 +94,14 @@ export function SalonModal({
       ? equippedCosmeticAccessoryId
       : null;
 
-  const styleLabel = (id: ModularHairStyleId): string =>
-    MODULAR_LAYER_ASSETS.hair[id]?.label?.[language] ?? id;
+  const styleLabel = (id: ModularHairStyleId): string => {
+    if (id === 'short') return language === 'pt-BR' ? 'Clássico' : 'Classic';
+    return MODULAR_LAYER_ASSETS.hair[id]?.label?.[language] ?? id;
+  };
 
   // Keyboard & Gamepad navigation
   const stateRef = useRef({
     focusRow,
-    selectedBody,
     selectedStyle,
     selectedColor,
     canAffordHair,
@@ -111,7 +111,6 @@ export function SalonModal({
   });
   stateRef.current = {
     focusRow,
-    selectedBody,
     selectedStyle,
     selectedColor,
     canAffordHair,
@@ -125,18 +124,15 @@ export function SalonModal({
       const s = stateRef.current;
       if (s.focusRow === 0) {
         const idx = SALON_MODULAR_HAIRSTYLES.indexOf(s.selectedStyle);
+        const safeIdx = idx >= 0 ? idx : 0;
         const next =
-          (idx + delta + SALON_MODULAR_HAIRSTYLES.length) % SALON_MODULAR_HAIRSTYLES.length;
+          (safeIdx + delta + SALON_MODULAR_HAIRSTYLES.length) % SALON_MODULAR_HAIRSTYLES.length;
         setSelectedStyle(SALON_MODULAR_HAIRSTYLES[next]);
-      } else if (s.focusRow === 1) {
+      } else {
         const idx = HAIR_COLOR_PALETTES.findIndex((p) => p.id === s.selectedColor);
         const next =
           (idx + delta + HAIR_COLOR_PALETTES.length) % HAIR_COLOR_PALETTES.length;
         setSelectedColor(HAIR_COLOR_PALETTES[next].id);
-      } else {
-        const idx = BODY_TYPE_OPTIONS.indexOf(s.selectedBody);
-        const next = (idx + delta + BODY_TYPE_OPTIONS.length) % BODY_TYPE_OPTIONS.length;
-        setSelectedBody(BODY_TYPE_OPTIONS[next]);
       }
     };
 
@@ -146,14 +142,16 @@ export function SalonModal({
         onClose();
         return;
       }
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'w' ||
+        e.key === 'W' ||
+        e.key === 'ArrowDown' ||
+        e.key === 's' ||
+        e.key === 'S'
+      ) {
         e.preventDefault();
-        setFocusRow((r) => (r === 0 ? 2 : ((r - 1) as 0 | 1 | 2)));
-        return;
-      }
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-        e.preventDefault();
-        setFocusRow((r) => (r === 2 ? 0 : ((r + 1) as 0 | 1 | 2)));
+        setFocusRow((r) => (r === 0 ? 1 : 0));
         return;
       }
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
@@ -173,7 +171,7 @@ export function SalonModal({
           onConfirm(
             normalizeHairStyle(s.selectedStyle),
             s.selectedColor,
-            s.selectedBody,
+            'standard',
             s.selectedStyle
           );
         } else if (s.isSamira && s.canAffordRefresh && onRefreshLook) {
@@ -213,11 +211,8 @@ export function SalonModal({
         const right = Boolean(pad.buttons[15]?.pressed) || axX > 0.55;
 
         if (now - lastNavAt > 190) {
-          if (up) {
-            setFocusRow((r) => (r === 0 ? 2 : ((r - 1) as 0 | 1 | 2)));
-            lastNavAt = now;
-          } else if (down) {
-            setFocusRow((r) => (r === 2 ? 0 : ((r + 1) as 0 | 1 | 2)));
+          if (up || down) {
+            setFocusRow((r) => (r === 0 ? 1 : 0));
             lastNavAt = now;
           } else if (left) {
             stepHorizontal(-1);
@@ -236,7 +231,7 @@ export function SalonModal({
             onConfirm(
               normalizeHairStyle(s.selectedStyle),
               s.selectedColor,
-              s.selectedBody,
+              'standard',
               s.selectedStyle
             );
           } else if (s.isSamira && s.canAffordRefresh && onRefreshLook) {
@@ -302,11 +297,11 @@ export function SalonModal({
               <p className="font-pixel text-[10px] text-[#EFE4CE]/70">
                 {isSamira
                   ? language === 'pt-BR'
-                    ? 'Com Samira · 6 penteados modulares (50g) ou Visual Renovado +5 Carisma (40g)'
-                    : 'With Samira · 6 modular hairstyles (50g) or Refreshed Look +5 Charisma (40g)'
+                    ? 'Com Samira · 5 penteados HD (50g) ou Visual Renovado +5 Carisma (40g)'
+                    : 'With Samira · 5 HD hairstyles (50g) or Refreshed Look +5 Charisma (40g)'
                   : language === 'pt-BR'
-                  ? 'Ateliê Pincel & Seda · 6 penteados & cores instantâneos (50 Moedas)'
-                  : 'Brush & Silk Atelier · 6 hairstyles & colors instant styling (50 Gold)'}
+                  ? 'Ateliê Pincel & Seda · 5 penteados & cores instantâneos (50 Moedas)'
+                  : 'Brush & Silk Atelier · 5 hairstyles & colors instant styling (50 Gold)'}
               </p>
             </div>
           </div>
@@ -325,7 +320,6 @@ export function SalonModal({
           <div className="flex flex-col items-center gap-1.5 bg-[#1D1816] border border-[#4A3528] p-2">
             <ModularPlayerPreview
               gender={appearance.gender}
-              bodyType={selectedBody}
               skinTone={appearance.skinTone}
               hairStyle={selectedStyle}
               hairColor={selectedColor}
@@ -338,12 +332,9 @@ export function SalonModal({
             <div className="w-full text-center font-pixel text-[9px] text-[#D9B45B] truncate">
               {styleLabel(selectedStyle)}
             </div>
-            <div className="w-full text-center font-pixel text-[9px] text-[#EFE4CE]/65 truncate">
-              {BODY_TYPE_LABELS[selectedBody][language]}
-            </div>
           </div>
 
-          {/* Style + Color + Body Selectors + Samira Glow Service */}
+          {/* Style + Color Selectors + Samira Glow Service */}
           <div className="flex flex-col gap-2">
             <div
               className={`bg-[#1D1816] border p-2 flex flex-col gap-1.5 ${
@@ -351,7 +342,7 @@ export function SalonModal({
               }`}
             >
               <span className="font-pixel text-[11px] text-[#D9B45B]">
-                {language === 'pt-BR' ? 'Penteado (6 Estilos)' : 'Hairstyle (6 Styles)'}
+                {language === 'pt-BR' ? 'Penteado (5 Estilos HD)' : 'Hairstyle (5 HD Styles)'}
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                 {SALON_MODULAR_HAIRSTYLES.map((style) => (
@@ -401,35 +392,6 @@ export function SalonModal({
                       <rect width="10" height="10" fill={pal.base} stroke="#EFE4CE" strokeWidth="1" />
                     </svg>
                     <span className="truncate">{pal.labels[language]}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div
-              className={`bg-[#1D1816] border p-2 flex flex-col gap-1.5 ${
-                focusRow === 2 ? 'border-[#D9B45B]' : 'border-[#4A3528]'
-              }`}
-            >
-              <span className="font-pixel text-[11px] text-[#D9B45B]">
-                {language === 'pt-BR' ? 'Biotipo Corporal' : 'Body Type'}
-              </span>
-              <div className="grid grid-cols-3 gap-1">
-                {BODY_TYPE_OPTIONS.map((bodyId) => (
-                  <button
-                    key={bodyId}
-                    type="button"
-                    onClick={() => {
-                      setFocusRow(2);
-                      setSelectedBody(bodyId);
-                    }}
-                    className={`cursor-pointer py-1 px-1 font-pixel text-[10px] border transition-colors ${
-                      selectedBody === bodyId
-                        ? 'bg-[#D9B45B] text-[#241E1C] font-bold border-[#D9B45B]'
-                        : 'bg-[#241E1C] text-[#EFE4CE]/80 border-[#4A3528] hover:border-[#D9B45B]/70'
-                    }`}
-                  >
-                    {BODY_TYPE_LABELS[bodyId][language]}
                   </button>
                 ))}
               </div>
@@ -492,7 +454,7 @@ export function SalonModal({
                   onConfirm(
                     normalizeHairStyle(selectedStyle),
                     selectedColor,
-                    selectedBody,
+                    'standard',
                     selectedStyle
                   )
                 }

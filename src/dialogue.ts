@@ -7829,3 +7829,545 @@ export function buildMatheusFlagQuizInviteDialogue(): Record<string, DialogueNod
     },
   };
 }
+
+/**
+ * Interactive dialogue for Alistair's Iron-Signet Hatch & Storage Trunk inside `interior_barn`.
+ * Respects lore from Card #001 ("A Semente da Bruma") and Card #011 ("A Carta do Sinete de Ferro").
+ */
+export function buildAncientBarnHatchDialogue(
+  card1Unlocked: boolean,
+  card11Unlocked: boolean
+): Record<string, DialogueNode> {
+  return {
+    start: {
+      id: 'start',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Alçapão & Baú de Alistair',
+        en: "Alistair's Hatch & Trunk",
+      },
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          'Um baú reforçado repousa sobre um alçapão rúnico selado com o sinete de ferro de Alistair Vane. Fios frios de névoa esmeralda escapam pelas frestas da madeira antiga.',
+        en: 'A reinforced trunk rests atop a runic floor hatch stamped with Alistair Vane’s iron signet. Cool threads of emerald mist curl gently through the weathered planks.',
+      },
+      choices: [
+        {
+          archetype: 'pragmatic',
+          text: {
+            'pt-BR': 'Abrir Baú de Armazenamento da Fazenda',
+            en: 'Open Farm Storage Chest',
+          },
+          customActionId: 'open_barn_chest',
+          nextNodeId: 'opened_chest',
+        },
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Inspecionar o Sinete de Ferro e as runas',
+            en: 'Inspect the Iron Signet & runes',
+          },
+          nextNodeId: 'lore',
+        },
+        {
+          archetype: 'sarcastic',
+          text: {
+            'pt-BR': 'Deixar selado por enquanto',
+            en: 'Leave it sealed for now',
+          },
+          nextNodeId: 'close',
+        },
+      ],
+    },
+    opened_chest: {
+      id: 'opened_chest',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Alçapão & Baú de Alistair',
+        en: "Alistair's Hatch & Trunk",
+      },
+      expression: 'happy',
+      text: {
+        'pt-BR': 'As dobradiças rangem suavemente — o baú do celeiro compartilha o mesmo inventário seguro da sua casa.',
+        en: 'The hinges creak softly—the barn trunk connects directly to your farmhouse storage chest.',
+      },
+      nextNodeId: null,
+    },
+    lore: {
+      id: 'lore',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Inscrição de Alistair Vane',
+        en: "Alistair Vane's Inscription",
+      },
+      expression: 'neutral',
+      text: {
+        'pt-BR': card11Unlocked
+          ? 'Você reconhece a marca da Carta #011 (O Sinete de Ferro): estes túneis selados outrora ligavam o celeiro de Alistair às galerias do Andar 5 das Catacumbas Municipais.'
+          : card1Unlocked
+          ? 'Nas vigas acima do alçapão lê-se: "A primeira semente germinou sem sol na fresta deste celeiro. O túnel abaixo foi selado em ferro frio rumo ao Andar 5 das Catacumbas."'
+          : 'Uma placa gasta avisa: "Aqui germinou a primeira Semente da Bruma, sem luz solar. Sob estas tábuas jazem os túneis selados em ferro frio rumo às galerias da cidade."',
+        en: card11Unlocked
+          ? 'You recognize the crest from Card #011 (The Iron Signet): these sealed shafts once connected Alistair’s barn straight to Floor 5 of the Municipal Catacombs.'
+          : card1Unlocked
+          ? 'Carved into the beam above: "The first seed sprouted without sunlight beside this threshold. The shaft beneath was sealed in cold iron toward Floor 5 of the Catacombs."'
+          : 'A weathered plaque reads: "Here sprouted the first Mist Seed, untouched by sunlight. Beneath these boards lie iron-sealed shafts once linking the farm to town vaults."',
+      },
+      nextNodeId: null,
+    },
+    close: {
+      id: 'close',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Celeiro Antigo',
+        en: 'Ancient Barn',
+      },
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'A névoa esmeralda continua pulsando calma e silenciosa sob as tábuas.',
+        en: 'The emerald mist keeps pulsing calmly and quietly beneath the floorboards.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Interactive dialogue for the Emerald-Mist Seed & Compost Bench inside `interior_barn`.
+ */
+export function buildAncientBarnMistBenchDialogue(
+  claimedToday: boolean
+): Record<string, DialogueNode> {
+  return {
+    start: {
+      id: 'start',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Bancada de Sementes & Composteira da Bruma',
+        en: 'Mist-Seed & Compost Bench',
+      },
+      expression: 'neutral',
+      text: {
+        'pt-BR': claimedToday
+          ? 'Os frascos de vidro guardam anotações de Alistair sobre germinação na névoa esmeralda. Você já colheu o composto fértil condensado hoje — volte amanhã!'
+          : 'Sacos de grãos e frascos condensam a névoa esmeralda do celeiro em composto rico e sementes preservadas por Alistair. Há uma porção pronta para recolher hoje!',
+        en: claimedToday
+          ? 'Glass jars hold Alistair’s notes on emerald-mist germination. You already gathered today’s condensed mist compost—check back tomorrow!'
+          : 'Grain sacks and glass vials condense the barn’s emerald mist into fertile compost and heirloom seeds kept by Alistair. A fresh batch is ready to gather today!',
+      },
+      choices: claimedToday
+        ? [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Ler as notas de Alistair sobre a Bruma',
+                en: "Read Alistair's notes on the Mist",
+              },
+              nextNodeId: 'notes',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Fechar',
+                en: 'Close',
+              },
+              nextNodeId: 'close',
+            },
+          ]
+        : [
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Recolher composto da bruma e sementes (+XP)',
+                en: 'Gather mist compost & seeds (+XP)',
+              },
+              customActionId: 'claim_barn_mist_compost',
+              nextNodeId: 'claimed',
+            },
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Ler as notas de Alistair sobre a Bruma',
+                en: "Read Alistair's notes on the Mist",
+              },
+              nextNodeId: 'notes',
+            },
+          ],
+    },
+    claimed: {
+      id: 'claimed',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Bancada da Bruma',
+        en: 'Mist Bench',
+      },
+      expression: 'happy',
+      text: {
+        'pt-BR': 'Você recolhe sementes preservadas na névoa esmeralda e sente o aroma fresco de terra fértil!',
+        en: 'You collect mist-preserved seeds and breathe in the crisp scent of fertile emerald-touched earth!',
+      },
+      nextNodeId: null,
+    },
+    notes: {
+      id: 'notes',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Caderno de Alistair',
+        en: "Alistair's Notebook",
+      },
+      expression: 'neutral',
+      text: {
+        'pt-BR':
+          '"Dia 14: Enquanto a bruma esmeralda respirar pelas frestas do celeiro, a terra de Raiz-Funda jamais morrerá. Misture fibras, cinza de lampião e paciência."',
+        en: '"Day 14: So long as emerald mist breathes through this barn’s seams, Deep-Root soil will never wither. Blend fiber, lantern ash, and patience."',
+      },
+      nextNodeId: null,
+    },
+    close: {
+      id: 'close',
+      speakerId: 'gideon',
+      speakerNameOverride: {
+        'pt-BR': 'Bancada da Bruma',
+        en: 'Mist Bench',
+      },
+      expression: 'neutral',
+      text: {
+        'pt-BR': 'Os frascos brilham suavemente em verde-esmeralda na penumbra do celeiro.',
+        en: 'The vials glimmer softly in emerald green inside the quiet barn.',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+
+/**
+ * Deterministic daily persona-swap check for identical twins Beatriz Goldneedle & Mônica Vasconcelos.
+ * Requires zero save-file schema changes (safe fallback if season is omitted).
+ * Swaps on odd deterministic day hashes (including Day 1 Spring so players can discover it early!).
+ */
+export function isTwinsPersonaSwappedToday(day: number, season?: SeasonId): boolean {
+  const safeDay = Number.isFinite(day) ? Math.max(1, Math.floor(day)) : 1;
+  const seasonSeed =
+    season === 'summer' ? 1 : season === 'autumn' ? 2 : season === 'winter' ? 3 : 0;
+  return (safeDay + seasonSeed * 3) % 2 === 1;
+}
+
+/**
+ * Bilingual persona-swap dialogue for Beatriz Agulha-Dourada & Mônica Vasconcelos.
+ * - On swap days, Beatriz mimics Mônica (antiques, porcelain, refined sarcasm) until caught or spoken to again,
+ *   while Mônica mimics Beatriz (fabrics, stitching, patterns).
+ * - Tailor Shop access is ALWAYS preserved (via both the NPC menu and an inline dialogue choice).
+ */
+export function buildTwinsPersonaSwapDialogue(
+  npcId: 'beatriz' | 'monica_vasconcelos',
+  alreadyRevealedToday: boolean,
+  autoRevealOnRepeat: boolean,
+  isTailorShop: boolean
+): Record<string, DialogueNode> {
+  if (npcId === 'beatriz') {
+    if (alreadyRevealedToday) {
+      return {
+        start: {
+          id: 'start',
+          speakerId: 'beatriz',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Hahaha, você ainda está rindo da nossa troca de casacos, {name}? A Mônica jurou que ninguém ia notar o tom roxo! Pode ficar à vontade — a Alfaiataria funciona a todo vapor!',
+            en: 'Hahaha, still smiling about our coat swap, {name}? Mônica swore nobody would spot the plum tint! Make yourself at home—the Tailor Shop is running at full steam!',
+          },
+          choices: isTailorShop
+            ? [
+                {
+                  archetype: 'pragmatic',
+                  text: {
+                    'pt-BR': 'Quero ver as roupas da Alfaiataria!',
+                    en: 'Let me browse the Tailor Shop!',
+                  },
+                  customActionId: 'open_tailor_shop_from_dialogue',
+                  nextNodeId: 'shop_open',
+                },
+                {
+                  archetype: 'empathetic',
+                  text: {
+                    'pt-BR': 'Vocês duas são impagáveis!',
+                    en: 'You two are priceless!',
+                  },
+                  nextNodeId: 'warm_close',
+                },
+              ]
+            : undefined,
+          nextNodeId: isTailorShop ? undefined : null,
+        },
+        shop_open: {
+          id: 'shop_open',
+          speakerId: 'beatriz',
+          expression: 'happy',
+          text: {
+            'pt-BR': 'É pra já, {name}! Deixe-me abrir o catálogo de trajes da Alfaiataria!',
+            en: 'Right away, {name}! Let me open the Tailor Shop catalog for you!',
+          },
+          nextNodeId: null,
+        },
+        warm_close: {
+          id: 'warm_close',
+          speakerId: 'beatriz',
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Prometemos inventar um disfarce ainda melhor na próxima vez, {name}!',
+            en: 'We promise to invent an even trickier disguise next time, {name}!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+
+    if (autoRevealOnRepeat) {
+      return {
+        start: {
+          id: 'start',
+          speakerId: 'beatriz',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Pffft— HAHAHAHA!! Está bem, está bem, {name}, não aguento mais segurar o riso! Você me pegou — hoje eu e minha irmã gêmea Mônica trocamos de casaco e de papel só pra ver quanto tempo você levava pra notar!',
+            en: 'Pffft— HAHAHAHA!! Alright, alright, {name}, I can’t keep a straight face anymore! You caught us—my identical twin Mônica and I swapped coats and personas today just to see how fast you’d notice!',
+          },
+          choices: [
+            {
+              archetype: 'empathetic',
+              text: {
+                'pt-BR': 'Eu sabia que o casaco roxo era pista!',
+                en: 'I knew the plum coat was a clue!',
+              },
+              customActionId: 'reveal_twins_prank:beatriz',
+              affinityDelta: { npcId: 'beatriz', amount: 10 },
+              nextNodeId: 'confess_end',
+            },
+            {
+              archetype: 'pragmatic',
+              text: {
+                'pt-BR': 'Muito engraçado! Agora posso ver a Alfaiataria?',
+                en: 'Very funny! Now may I browse the Tailor Shop?',
+              },
+              customActionId: 'reveal_and_open_tailor',
+              affinityDelta: { npcId: 'beatriz', amount: 8 },
+              nextNodeId: 'shop_open',
+            },
+          ],
+        },
+        confess_end: {
+          id: 'confess_end',
+          speakerId: 'beatriz',
+          expression: 'happy',
+          text: {
+            'pt-BR':
+              'Olhos de águia, {name}! Se passar pela Praça, dê uma espiada na Mônica tentando dar dicas de costura — e pode comprar na Alfaiataria normalmente, viu?',
+            en: 'Eagle eyes, {name}! If you pass Clock Square, go watch Mônica try giving sewing tips—and don’t worry, the Tailor Shop counter works normally as ever!',
+          },
+          nextNodeId: null,
+        },
+        shop_open: {
+          id: 'shop_open',
+          speakerId: 'beatriz',
+          expression: 'happy',
+          text: {
+            'pt-BR': 'Com todo prazer, {name}! Brincadeiras à parte, minhas agulhas nunca falham!',
+            en: 'With pleasure, {name}! Pranks aside, my golden needles never miss a stitch!',
+          },
+          nextNodeId: null,
+        },
+      };
+    }
+
+    // First encounter on a swap day: Beatriz acts like Mônica (antiques, relics, refined sarcasm)
+    return {
+      start: {
+        id: 'start',
+        speakerId: 'beatriz',
+        expression: 'sarcastic',
+        text: {
+          'pt-BR':
+            'Oh, olá, {name}... Que poeira fascinantemente vitoriana nesta barra de casaco! Eu estava justamente catalogando estas relíquias... quer dizer, estes tecidos raros do século XIX para o Museu— digo, para a vitrine!',
+          en: 'Oh, hello, {name}... What fascinatingly Victorian dust on your hem! I was just cataloging these antiques—ahem, these rare nineteenth-century fabrics for the Museum—I mean, the shop window!',
+        },
+        choices: [
+          {
+            archetype: 'sarcastic',
+            text: {
+              'pt-BR': 'Espera... você é a Mônica?!',
+              en: 'Wait... are you Mônica?!',
+            },
+            customActionId: 'reveal_twins_prank:beatriz',
+            affinityDelta: { npcId: 'beatriz', amount: 12 },
+            nextNodeId: 'caught',
+          },
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR': 'Adoro seu entusiasmo por antiguidades hoje, "Beatriz"!',
+              en: 'Love your enthusiasm for antiques today, "Beatriz"!',
+            },
+            affinityDelta: { npcId: 'beatriz', amount: 6 },
+            nextNodeId: 'play_along',
+          },
+          {
+            archetype: 'pragmatic',
+            text: {
+              'pt-BR': 'Só vim dar uma olhada nas roupas da Alfaiataria.',
+              en: 'I just came to browse the Tailor Shop.',
+            },
+            customActionId: 'open_tailor_shop_from_dialogue',
+            nextNodeId: 'open_shop',
+          },
+        ],
+      },
+      caught: {
+        id: 'caught',
+        speakerId: 'beatriz',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'HAHAHA!! Droga, perdi a aposta pra minha irmã! Sim, {name} — Beatriz e Mônica somos gêmeas idênticas e hoje trocamos de casaco (até o roxo!) e de personalidade só pra te confundir. A Alfaiataria continua funcionando normalmente!',
+          en: 'HAHAHA!! Drat, I owe my sister a pastry! Yes, {name}—Beatriz and Mônica are identical twins, and today we swapped coats (even the plum one!) and personas just to tease you. The Tailor Shop is still wide open as always!',
+        },
+        nextNodeId: null,
+      },
+      play_along: {
+        id: 'play_along',
+        speakerId: 'beatriz',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Hmph, que observação refinadíssima... *abafa uma risadinha* Se alguém perguntar por uma porcelana perdida — ou por um sobretudo sob medida —, pode falar comigo outra vez, {name}!',
+          en: 'Hmph, what a remarkably refined observation... *stifles a giggle* Should you need vintage porcelain—or a tailored overcoat—just speak to me again, {name}!',
+        },
+        nextNodeId: null,
+      },
+      open_shop: {
+        id: 'open_shop',
+        speakerId: 'beatriz',
+        expression: 'neutral',
+        text: {
+          'pt-BR':
+            'Claro, claro! Uma colecionadora— digo, uma Mestra Alfaiate jamais deixa um cliente esperando! Veja só as peças de hoje, {name}!',
+          en: 'Of course, of course! An antiques collector—ahem, a Master Tailor never keeps a patron waiting! Have a look at today’s garments, {name}!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  // ===== MÔNICA VASCONCELOS (acting like Beatriz on swap days!) =====
+  if (alreadyRevealedToday) {
+    return {
+      start: {
+        id: 'start',
+        speakerId: 'monica_vasconcelos',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Hahaha, você desmascarou as gêmeas mais travessas de Cinzaverde, {name}! Até o Vitor se confunde quando eu e a Beatriz trocamos de casaco!',
+          en: 'Hahaha, you unmasked Cinzaverde’s most mischievous twins, {name}! Even Vitor gets mixed up whenever Beatriz and I swap coats!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  if (autoRevealOnRepeat) {
+    return {
+      start: {
+        id: 'start',
+        speakerId: 'monica_vasconcelos',
+        expression: 'happy',
+        text: {
+          'pt-BR':
+            'Hahaha, tá bom, {name}, você venceu! Eu sou a Mônica imitando a minha gêmea Beatriz — não consegui fingir que entendo de alinhavo por mais um segundo! Dá um pulo na Alfaiataria pra ver ela fingindo ser eu!',
+          en: 'Hahaha, alright, {name}, you win! It’s Mônica imitating my twin Beatriz—I couldn’t pretend to understand basting stitches for one more second! Drop by the Tailor Shop to watch her pretend to be me!',
+        },
+        choices: [
+          {
+            archetype: 'empathetic',
+            text: {
+              'pt-BR': 'Vocês duas me pegaram direitinho!',
+              en: 'You two almost had me fooled!',
+            },
+            customActionId: 'reveal_twins_prank:monica_vasconcelos',
+            affinityDelta: { npcId: 'monica_vasconcelos', amount: 10 },
+            nextNodeId: 'confess_end',
+          },
+        ],
+      },
+      confess_end: {
+        id: 'confess_end',
+        speakerId: 'monica_vasconcelos',
+        expression: 'happy',
+        text: {
+          'pt-BR': 'É a nossa tradição secreta de irmãs gêmeas! Obrigada por entrar na brincadeira, {name}!',
+          en: 'It’s our secret twin-sister tradition! Thanks for playing along, {name}!',
+        },
+        nextNodeId: null,
+      },
+    };
+  }
+
+  // First encounter with Mônica on a swap day: mimics Beatriz (fabrics, seams, patterns, golden needle)
+  return {
+    start: {
+      id: 'start',
+      speakerId: 'monica_vasconcelos',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'Que caimento divino nessa sua lapela, {name}! Deixe-me ver essa costura... hmmm, um ponto de agulha dourada deixaria esse molde impecável! ...Opa, quer dizer, bela relíquia de fazenda!',
+        en: 'What divine drape on your lapel, {name}! Let me check that seam... hmmm, a golden-needle stitch would make this pattern flawless! ...Oops, I mean—lovely farm heirloom!',
+      },
+      choices: [
+        {
+          archetype: 'sarcastic',
+          text: {
+            'pt-BR': 'Espera... você é a Beatriz?!',
+            en: 'Wait... are you Beatriz?!',
+          },
+          customActionId: 'reveal_twins_prank:monica_vasconcelos',
+          affinityDelta: { npcId: 'monica_vasconcelos', amount: 12 },
+          nextNodeId: 'caught',
+        },
+        {
+          archetype: 'empathetic',
+          text: {
+            'pt-BR': 'Ótimas dicas de costura hoje, "Mônica"!',
+            en: 'Wonderful tailoring tips today, "Mônica"!',
+          },
+          affinityDelta: { npcId: 'monica_vasconcelos', amount: 6 },
+          nextNodeId: 'play_along',
+        },
+      ],
+    },
+    caught: {
+      id: 'caught',
+      speakerId: 'monica_vasconcelos',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          'HAHAHA!! Olha esse olhar afiado, {name}! Sim, eu e a Beatriz somos irmãs gêmeas idênticas e hoje resolvemos trocar de casaco e de papel pela vila! Se for à Alfaiataria, vai ouvir ela bancando a colecionadora de antiguidades!',
+        en: 'HAHAHA!! Look at those sharp eyes, {name}! Yes, Beatriz and I are identical twins, and today we decided to trade coats and roles around town! Visit the Tailor Shop and you’ll catch her playing antiques collector!',
+      },
+      nextNodeId: null,
+    },
+    play_along: {
+      id: 'play_along',
+      speakerId: 'monica_vasconcelos',
+      expression: 'happy',
+      text: {
+        'pt-BR':
+          '*segura o riso com a mão na boca* Pois é, tecidos— digo, porcelanas exigem corte preciso! Fale comigo de novo se ainda estiver desconfiando de algo, {name}!',
+        en: '*hides a giggle behind her hand* Indeed, fabrics—I mean, porcelain requires precise tailoring! Talk to me again if you still suspect anything, {name}!',
+      },
+      nextNodeId: null,
+    },
+  };
+}
+

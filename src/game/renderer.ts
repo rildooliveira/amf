@@ -26,11 +26,17 @@ import {
   getBodyScaleX,
   getBodyScaleY,
   getCustomizedPlayerSheet,
+  getRagnarokAccessoryAsset,
   getRagnarokAnchors,
   getRagnarokAssetKeys,
+  getRagnarokHeldToolCellIndex,
   getTintedCitizenSheet,
   loadRagnarokAnchors,
+  RAGNAROK_ASSETS_BY_GENDER,
+  RAGNAROK_TOOLS_SHEET_KEY,
+  type RagnarokDirection,
 } from '../playerCustomizer';
+import { SKIN_TONE_PALETTES } from '../characterCreator';
 import { CharacterAgeGroup, NPC_CATALOG } from '../relationships';
 import { TimeSnapshot } from '../time';
 import type { MossGolemEntity, PlacedFarmMachine } from './automation';
@@ -151,6 +157,7 @@ export class Renderer {
   private currentPlayerWorldX = 0;
   private currentPlayerWorldY = 0;
   private currentPentagramKeyUnlocked = false;
+  private currentTwinsSwapped = false;
   private currentValdirAnim: {
     birraFrame: 0 | 1 | 2 | 3 | null;
     bubbleText: string | null;
@@ -181,6 +188,8 @@ export class Renderer {
   private croppedBoundsCache = new Map<string, { sx: number; sy: number; sw: number; sh: number }>();
   private currentPlacedMachines: PlacedFarmMachine[] = [];
   private synthesizedWalkCache = new Map<AssetKey, HTMLCanvasElement[]>();
+  private playerNextBlinkAt = 0;
+  private playerBlinkEndAt = 0;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, assets: AssetManager) {
     this.canvas = canvas;
@@ -1473,6 +1482,7 @@ export class Renderer {
         scale: number;
         stacks: number;
       } | null;
+      twinsSwapped?: boolean;
     }
   ): void {
     const ctx = this.ctx;
@@ -1498,6 +1508,7 @@ export class Renderer {
     this.currentEquippedItemId = stage11b2?.equippedItemId ?? null;
     this.currentLanguage = stage11b2?.language ?? 'pt-BR';
     this.currentPentagramKeyUnlocked = stage11b2?.pentagramKeyUnlocked ?? false;
+    this.currentTwinsSwapped = stage11b2?.twinsSwapped ?? false;
     this.currentValdirAnim = stage11b2?.valdirAnim ?? null;
     this.currentPlacedMachines = stage11b2?.placedMachines ?? [];
 
@@ -1541,16 +1552,29 @@ export class Renderer {
       ? this.getEvolvedInteriorImage(activeInteriorDef.bgAssetKey, interiorUpgradeLevel, map.id)
       : null;
     if (interiorBgImg && interiorBgImg.naturalWidth > 0) {
+      const isBarnInterior = map.id === 'interior_barn';
       const isHdPhotoInterior =
-        interiorBgImg.naturalWidth >= 1000 ||
-        isUpgradedHouse ||
-        map.id === 'interior_museum' ||
-        map.id === 'interior_cult_hall' ||
-        map.id === 'interior_evangelical_church' ||
-        map.id === 'interior_engineer' ||
-        map.id === 'interior_petshop' ||
-        isFamilyInterior(map.id);
-      if (isHdPhotoInterior) {
+        !isBarnInterior &&
+        (interiorBgImg.naturalWidth >= 1000 ||
+          isUpgradedHouse ||
+          map.id === 'interior_museum' ||
+          map.id === 'interior_cult_hall' ||
+          map.id === 'interior_evangelical_church' ||
+          map.id === 'interior_engineer' ||
+          map.id === 'interior_petshop' ||
+          isFamilyInterior(map.id));
+      if (isBarnInterior) {
+        // Fit full 4:3 barn artwork into 640x360 so both the gothic attic windows and bottom double doors stay visible
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(interiorBgImg, -this.camX, -this.camY, SCREEN.WIDTH, SCREEN.HEIGHT);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(-this.camX, -this.camY);
+        this.drawAncientBarnInteriorAtmosphere(ctx, time);
+        ctx.restore();
+      } else if (isHdPhotoInterior) {
         // Aspect-ratio-preserving cover crop at full HD sharpness (zero blur or stretching)
         ctx.save();
         ctx.imageSmoothingEnabled = true;
@@ -5015,9 +5039,21 @@ export class Renderer {
       case 'vitor_vasconcelos':
         this.drawNpcSheetSprite(ctx, 'bartolomeuSheet', 'bartolomeuSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#3B3A4D');
         break;
-      case 'monica_vasconcelos':
-        this.drawNpcSheetSprite(ctx, 'beatrizSheet', 'beatrizSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, '#7D5482');
+      case 'monica_vasconcelos': {
+        // Identical twins prank: on swap days Mônica borrows Beatriz's coat (leaving a subtle plum brooch glint!)
+        const monicaTint = this.currentTwinsSwapped ? undefined : '#7D5482';
+        this.drawNpcSheetSprite(ctx, 'beatrizSheet', 'beatrizSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity, monicaTint);
+        if (this.currentTwinsSwapped) {
+          const glint = 0.55 + 0.35 * Math.sin(time * 3.8 + 1.1);
+          ctx.save();
+          ctx.fillStyle = `rgba(176, 118, 198, ${glint.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(prop.x + 17, prop.y + 18, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         break;
+      }
       case 'isabela_vasconcelos':
         this.drawNpcSheetSprite(ctx, 'citizenIsabelaSheet', 'citizenIsabelaSheet', prop.x, prop.y, time, prop.x * 0.03, npcEntity);
         break;
@@ -10127,6 +10163,8 @@ export class Renderer {
       arthur: { sheet: 'brunoSheet', fallback: 'bruno' },
     };
     const mapped = assetMap[npcId];
+    // On twin-swap days Beatriz borrows Mônica's plum #7D5482 tint with a subtle golden-needle lapel glint
+    const twinTint = npcId === 'beatriz' && this.currentTwinsSwapped ? '#7D5482' : undefined;
     if (
       this.drawNpcSheetSprite(
         ctx,
@@ -10136,11 +10174,20 @@ export class Renderer {
         y,
         time,
         x * 0.04 + y * 0.02,
-        npc
+        npc,
+        twinTint
       )
     ) {
       if (npcId === 'maria_helena') {
         this.drawMariaHelenaAromaWisps(ctx, x + 18, y + 6, time);
+      } else if (npcId === 'beatriz' && this.currentTwinsSwapped) {
+        const glint = 0.6 + 0.35 * Math.sin(time * 4.2);
+        ctx.save();
+        ctx.fillStyle = `rgba(242, 201, 76, ${glint.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(x + 17, y + 18, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
       return;
     }
@@ -10272,7 +10319,7 @@ export class Renderer {
     const px = Math.round(footX - player.spriteWidth * 0.5);
     const py = Math.round(footY - player.spriteHeight);
 
-    // Ragnarok HD (2 layers: 1024x1024 body + 1024x256 directional head, 256x256 frames)
+    // Ragnarok HD v4 (modular layers: cloak + walk/run/outfit body + base/extra head + head accessory)
     const equippedCosmeticOutfitId = this.currentCosmetics?.equipped.traje ?? null;
     const effectiveOutfitId =
       equippedCosmeticOutfitId && equippedCosmeticOutfitId !== 'traje_classico_vale'
@@ -10283,10 +10330,19 @@ export class Renderer {
 
     const ragnarokAnchors = getRagnarokAnchors();
     loadRagnarokAnchors();
-    const baseRagnarokKeys = getRagnarokAssetKeys(player.appearance.gender);
+    const activeHairStyle = player.appearance.modularHairStyle ?? player.appearance.hairStyle;
+    const isSprintingOnFoot = !isMounted && !isSeated && player.isMoving && player.isSprinting;
+    const baseRagnarokKeys = getRagnarokAssetKeys(player.appearance.gender, null, {
+      hairStyle: activeHairStyle,
+      isRunning: false,
+    });
     const outfitRagnarokKeys = getRagnarokAssetKeys(
       player.appearance.gender,
-      equippedCosmeticOutfitId ?? player.appearance.outfitId
+      equippedCosmeticOutfitId ?? player.appearance.outfitId,
+      {
+        hairStyle: activeHairStyle,
+        isRunning: isSprintingOnFoot,
+      }
     );
     const dedicatedBodyImg = outfitRagnarokKeys.isDedicatedOutfitBody
       ? this.assets.getImage(outfitRagnarokKeys.bodyKey)
@@ -10294,10 +10350,40 @@ export class Renderer {
     const usingDedicatedOutfitBody = Boolean(
       dedicatedBodyImg && dedicatedBodyImg.naturalWidth > 0
     );
+    const runBodyImg =
+      !usingDedicatedOutfitBody && outfitRagnarokKeys.isRunBody
+        ? this.assets.getImage(outfitRagnarokKeys.bodyKey)
+        : null;
     const ragnarokBodyImg =
       (usingDedicatedOutfitBody ? dedicatedBodyImg : null) ??
+      (runBodyImg && runBodyImg.naturalWidth > 0 ? runBodyImg : null) ??
       this.assets.getImage(baseRagnarokKeys.bodyKey);
-    const ragnarokHeadImg = this.assets.getImage(baseRagnarokKeys.headKey);
+    const primaryHeadImg = this.assets.getImage(outfitRagnarokKeys.headKey);
+    const ragnarokHeadImg =
+      primaryHeadImg && primaryHeadImg.naturalWidth > 0
+        ? primaryHeadImg
+        : this.assets.getImage(RAGNAROK_ASSETS_BY_GENDER[player.appearance.gender].headKey);
+
+    // Resolve directional HD v4 cloak / head accessory (cosmetic slot or straw/witch helmet fallback)
+    const accIdForHd = this.currentCosmetics?.equipped.acessorio ?? null;
+    const eqHelmetForHd = this.currentEquipment?.helmet ?? null;
+    const hdAccessorySpec =
+      getRagnarokAccessoryAsset(accIdForHd) ??
+      (eqHelmetForHd === 'gear_straw_hat' || eqHelmetForHd === 'gear_witch_hat'
+        ? getRagnarokAccessoryAsset(eqHelmetForHd)
+        : null);
+    const hdAccessoryImg = hdAccessorySpec ? this.assets.getImage(hdAccessorySpec.assetKey) : null;
+    const hdCloakImg =
+      hdAccessorySpec?.layer === 'back_except_down_clasp' &&
+      hdAccessoryImg &&
+      hdAccessoryImg.naturalWidth > 0
+        ? hdAccessoryImg
+        : null;
+    const hdHeadAccImg =
+      hdAccessorySpec?.layer === 'front' && hdAccessoryImg && hdAccessoryImg.naturalWidth > 0
+        ? hdAccessoryImg
+        : null;
+    const hdAccessoryComposedInSheet = Boolean(hdCloakImg || hdHeadAccImg);
 
     let ragnarokSheet: HTMLCanvasElement | null = null;
     if (
@@ -10318,6 +10404,8 @@ export class Renderer {
           starterOutfitColor: player.appearance.starterOutfitColor,
           equippedArmorId: this.currentEquippedArmorId,
           isDedicatedOutfitBody: usingDedicatedOutfitBody,
+          cloakImg: hdCloakImg,
+          headAccessoryImg: hdHeadAccImg,
         }
       );
     }
@@ -10543,9 +10631,10 @@ export class Renderer {
         );
         ctx.restore();
       } else {
-        // Fluid idle breathing; keep walk completely grounded (zero synthetic bounce, squash, or sway)
+        // Fluid idle breathing only; keep walk & run completely grounded (zero synthetic bounce, squash, or sway)
         const idleBreath = !isPerformingAction && !isWalking ? Math.sin(player.idleBreathPhase) : 0;
-        const bodyWalkBobY = 0;
+        const walkBobAmp = 0;
+        const bodyWalkBobY = walkBobAmp;
         const walkScaleX = 1;
         const walkScaleY = 1;
         const walkSwayRad = 0;
@@ -10614,6 +10703,18 @@ export class Renderer {
             finalW,
             finalH
           );
+          if (ragnarokSheet && !isPerformingAction) {
+            this.drawPlayerProceduralBlink(
+              ctx,
+              player,
+              activeFacing,
+              drawX,
+              drawY,
+              finalW,
+              finalH,
+              time
+            );
+          }
         }
         ctx.restore();
       }
@@ -10664,11 +10765,7 @@ export class Renderer {
     // Render equipped wearable cosmetic accessory (Straw Hat, Witch Hat, Winged Boots, Emerald Amulet, Mist Cloak, Emerald Aura, Solar Crown)
     const accId = this.currentCosmetics?.equipped.acessorio ?? null;
     const accDef = accId ? getCosmeticById(accId) : null;
-    const walkBobAmpAcc = (this.currentRenderIsIndoor ? 2.6 : 2.1) * (player.isSprinting ? 1.2 : 1.0);
-    const walkBobY =
-      !isMounted && !player.isSeatedOnBench && player.isMoving
-        ? -Math.round(Math.abs(Math.sin(player.animTime * (Math.PI * 0.5))) * walkBobAmpAcc)
-        : 0;
+    const walkBobY = 0;
     const headOffsetY = isMounted
       ? footY - 62 + gallopBob
       : player.isSeatedOnBench
@@ -10715,7 +10812,7 @@ export class Renderer {
         const orbitY = Math.round(footY - 24 + Math.sin(time * 2.8) * 6);
         ctx.fillRect(orbitX, orbitY, 3, 3);
         ctx.restore();
-      } else if (accDef.accessoryKind === 'straw_hat') {
+      } else if (accDef.accessoryKind === 'straw_hat' && !(ragnarokSheet && hdAccessoryComposedInSheet)) {
         if (!drawHatPng('accChapeuPalha', this.currentRenderIsIndoor ? 34 : 26, this.currentRenderIsIndoor ? -10 : -8)) {
           ctx.save();
           ctx.fillStyle = '#D9B15E';
@@ -10728,7 +10825,7 @@ export class Renderer {
           ctx.fillRect(footX - 7, headOffsetY + 3, 14, 2);
           ctx.restore();
         }
-      } else if (accDef.accessoryKind === 'witch_hat') {
+      } else if (accDef.accessoryKind === 'witch_hat' && !(ragnarokSheet && hdAccessoryComposedInSheet)) {
         if (!drawHatPng('accChapeuBruxo', this.currentRenderIsIndoor ? 36 : 28, this.currentRenderIsIndoor ? -16 : -13)) {
           ctx.save();
           ctx.fillStyle = '#2A2344';
@@ -10755,7 +10852,7 @@ export class Renderer {
         ctx.fillRect(footX - 10, Math.round(footY - 7 + flap), 4, 3);
         ctx.fillRect(footX + 6, Math.round(footY - 7 - flap), 4, 3);
         ctx.restore();
-      } else if (accDef.accessoryKind === 'solar_crown') {
+      } else if (accDef.accessoryKind === 'solar_crown' && !(ragnarokSheet && hdAccessoryComposedInSheet)) {
         ctx.save();
         ctx.fillStyle = '#F2C94C';
         ctx.fillRect(footX - 7, headOffsetY + 2, 14, 3);
@@ -10765,7 +10862,7 @@ export class Renderer {
         ctx.fillStyle = '#3FE0A0';
         ctx.fillRect(footX - 1, headOffsetY + 2, 2, 2);
         ctx.restore();
-      } else if (accDef.accessoryKind === 'mist_cloak') {
+      } else if (accDef.accessoryKind === 'mist_cloak' && !(ragnarokSheet && hdAccessoryComposedInSheet)) {
         ctx.save();
         ctx.fillStyle = 'rgba(42, 74, 96, 0.72)';
         ctx.beginPath();
@@ -10868,7 +10965,13 @@ export class Renderer {
       if (
         eq.helmet &&
         accDef?.accessoryKind !== 'straw_hat' &&
-        accDef?.accessoryKind !== 'witch_hat'
+        accDef?.accessoryKind !== 'witch_hat' &&
+        accDef?.accessoryKind !== 'solar_crown' &&
+        !(
+          ragnarokSheet &&
+          hdHeadAccImg &&
+          (eq.helmet === 'gear_straw_hat' || eq.helmet === 'gear_witch_hat')
+        )
       ) {
         const isIronHelmet = eq.helmet === 'gear_helmet_iron';
         const helmet4DirImg = isIronHelmet ? this.assets.getImage('gearCapacete4Dir') : null;
@@ -11044,9 +11147,75 @@ export class Renderer {
   }
 
   /**
-   * Calibrated protagonist hand-anchor lookup table per facing direction (south, west, east, north)
-   * and per 4-frame walk cycle (0=idle, 1=left stride, 2=passing, 3=right stride), compensating
-   * for vertical walk bob, lateral arm swing, idle breathing, and indoor/outdoor sprite scale.
+   * Lightweight procedural eye blink (3.2s-5.5s random interval, ~120ms duration)
+   * rendered non-destructively over down/left/right Ragnarok HD frames during idle & walking.
+   */
+  private drawPlayerProceduralBlink(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    facing: Direction,
+    drawX: number,
+    drawY: number,
+    drawW: number,
+    drawH: number,
+    time: number
+  ): void {
+    if (facing === 'north') return;
+    if (this.playerNextBlinkAt <= 0 || time > this.playerNextBlinkAt + 12) {
+      this.playerNextBlinkAt = time + 3.2 + Math.random() * 2.3;
+      this.playerBlinkEndAt = 0;
+    }
+    if (time >= this.playerNextBlinkAt) {
+      this.playerBlinkEndAt = time + 0.12;
+      this.playerNextBlinkAt = time + 3.2 + Math.random() * 2.3;
+    }
+    if (time > this.playerBlinkEndAt) return;
+
+    const sx = drawW / 256;
+    const sy = drawH / 256;
+    const skinPal =
+      SKIN_TONE_PALETTES.find((p) => p.id === player.appearance.skinTone) ?? SKIN_TONE_PALETTES[1];
+
+    ctx.save();
+    if (facing === 'south') {
+      // Cover left & right eye bands (256px composite coords: x 110..121 & 135..146, y 76..83)
+      const ey = Math.round(drawY + 76 * sy);
+      const eh = Math.max(2, Math.round(6.5 * sy));
+      const ew = Math.max(2, Math.round(11 * sx));
+      const lx = Math.round(drawX + 110 * sx);
+      const rx = Math.round(drawX + 135 * sx);
+      ctx.fillStyle = skinPal.base;
+      ctx.fillRect(lx, ey, ew, eh);
+      ctx.fillRect(rx, ey, ew, eh);
+      ctx.fillStyle = '#2B2226';
+      ctx.fillRect(lx, ey + eh - 1, ew, 1);
+      ctx.fillRect(rx, ey + eh - 1, ew, 1);
+    } else if (facing === 'west') {
+      const ey = Math.round(drawY + 75 * sy);
+      const eh = Math.max(2, Math.round(6.5 * sy));
+      const ew = Math.max(2, Math.round(10 * sx));
+      const ex = Math.round(drawX + 102 * sx);
+      ctx.fillStyle = skinPal.base;
+      ctx.fillRect(ex, ey, ew, eh);
+      ctx.fillStyle = '#2B2226';
+      ctx.fillRect(ex, ey + eh - 1, ew, 1);
+    } else if (facing === 'east') {
+      const ey = Math.round(drawY + 75 * sy);
+      const eh = Math.max(2, Math.round(6.5 * sy));
+      const ew = Math.max(2, Math.round(10 * sx));
+      const ex = Math.round(drawX + 144 * sx);
+      ctx.fillStyle = skinPal.base;
+      ctx.fillRect(ex, ey, ew, eh);
+      ctx.fillStyle = '#2B2226';
+      ctx.fillRect(ex, ey + eh - 1, ew, 1);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Calibrated protagonist hand-anchor lookup per facing direction (`south`, `west`, `east`, `north`)
+   * using `handAnchors` from `ragnarok_hd/anchors.json` (`down: [156,178]`, `left: [104,172]`,
+   * `right: [152,172]`, `up: [156,170]`) mapped directly to the active 58px/74px sprite scale.
    */
   private getPlayerHandAnchor(
     player: Player,
@@ -11055,37 +11224,31 @@ export class Renderer {
     dir: Direction,
     hand: 'primary' | 'lantern'
   ): { x: number; y: number; flipX: 1 | -1; rotDelta: number } {
+    const baseSize = this.currentRenderIsIndoor ? 74 : 58;
     const scale = this.currentRenderIsIndoor ? 74 / 58 : 1;
     const frame = player.isMoving && !player.isSeatedOnBench ? player.animFrame % 4 : 0;
-    const breathDy = !player.isMoving ? Math.sin(player.idleBreathPhase) * 0.65 : 0;
+    const breathDy = !player.isMoving ? Math.sin(player.idleBreathPhase) * 0.55 : 0;
+    const seatShiftY = player.isSeatedOnBench ? 4 : 0;
 
-    // [dx, dyFromFeet, rotDelta] in 58px base sprite space
-    const primaryTable: Record<Direction, Array<[number, number, number]>> = {
-      south: [
-        [7.5, -16.5, 0.04],
-        [8.4, -15.3, 0.11],
-        [7.5, -16.8, 0.04],
-        [6.8, -17.6, -0.05],
-      ],
-      north: [
-        [6.8, -20.5, -0.1],
-        [7.6, -19.5, -0.04],
-        [6.8, -20.8, -0.1],
-        [6.0, -21.6, -0.16],
-      ],
-      east: [
-        [6.6, -16.5, 0.05],
-        [9.0, -17.4, 0.14],
-        [6.6, -16.8, 0.05],
-        [4.5, -15.6, -0.08],
-      ],
-      west: [
-        [-6.6, -16.5, 0.05],
-        [-9.0, -17.4, 0.14],
-        [-6.6, -16.8, 0.05],
-        [-4.5, -15.6, -0.08],
-      ],
-    };
+    if (hand === 'primary') {
+      const anchors = getRagnarokAnchors();
+      const renderScale = anchors.recommendedRenderScale ?? 1.0;
+      const drawSize = Math.round(baseSize * renderScale);
+      const ragDir: RagnarokDirection =
+        dir === 'west' ? 'left' : dir === 'east' ? 'right' : dir === 'north' ? 'up' : 'down';
+      const handPt = anchors.handAnchors?.[ragDir] ?? [156, 178];
+      const swingRotByFrame = [0.02, 0.08, 0.02, -0.05];
+      const swingDxByFrame = [0, 0.8, 0, -0.8];
+      const ax = footX - drawSize * 0.5 + (handPt[0] / 256) * drawSize;
+      const ay = footY - drawSize + 3 + (handPt[1] / 256) * drawSize;
+      const dirSwingX = dir === 'west' ? -swingDxByFrame[frame] : dir === 'east' ? swingDxByFrame[frame] : 0;
+      return {
+        x: ax + dirSwingX * scale,
+        y: ay + seatShiftY * scale + breathDy,
+        flipX: dir === 'west' ? -1 : 1,
+        rotDelta: swingRotByFrame[frame] ?? 0,
+      };
+    }
 
     const lanternTable: Record<Direction, Array<[number, number, number]>> = {
       south: [
@@ -11114,8 +11277,7 @@ export class Renderer {
       ],
     };
 
-    const [dx, dy, rotDelta] = (hand === 'lantern' ? lanternTable : primaryTable)[dir][frame];
-    const seatShiftY = player.isSeatedOnBench ? 4 : 0;
+    const [dx, dy, rotDelta] = lanternTable[dir][frame];
     return {
       x: footX + dx * scale,
       y: footY + (dy + seatShiftY) * scale + breathDy,
@@ -11206,15 +11368,11 @@ export class Renderer {
       key = 'uiFishingRod';
     }
 
-    if (!key) return;
-    const img = this.assets.getImage(key);
-    if (!img || img.naturalWidth <= 0) return;
-
     const dir = player.facing;
     const isSwingTool =
       item === 'hoe' || item === 'axe' || item === 'iron_pickaxe' || item === 'scythe';
     const isWaterCan = item === 'watering_can';
-    const wSize = this.currentRenderIsIndoor ? (isSwingTool ? 23 : 21) : isSwingTool ? 19 : 17;
+    const wSize = this.currentRenderIsIndoor ? (isSwingTool ? 25 : 23) : isSwingTool ? 20 : 18;
     const anchor = this.getPlayerHandAnchor(player, footX, footY, dir, 'primary');
     const baseRot = isWaterCan
       ? dir === 'north'
@@ -11228,6 +11386,49 @@ export class Renderer {
       ? -0.14
       : 0.14;
     const rot = baseRot + anchor.rotDelta;
+
+    // Prefer Ragnarok HD v4 `tools_held_sheet.png` (4x2 1024x512, gripPivotNormalized: [0.16, 0.84])
+    const hdToolCellIdx = getRagnarokHeldToolCellIndex(item);
+    const hdToolsSheet =
+      hdToolCellIdx >= 0 ? this.assets.getImage(RAGNAROK_TOOLS_SHEET_KEY) : null;
+    if (hdToolCellIdx >= 0 && hdToolsSheet && hdToolsSheet.naturalWidth > 0) {
+      const anchors = getRagnarokAnchors();
+      const gridCols = anchors.toolsSheet?.grid?.[0] ?? 4;
+      const cellW = anchors.toolsSheet?.cellSize?.[0] ?? 256;
+      const cellH = anchors.toolsSheet?.cellSize?.[1] ?? 256;
+      const grip = anchors.toolsSheet?.gripPivotNormalized ?? [0.16, 0.84];
+      const cellCol = hdToolCellIdx % gridCols;
+      const cellRow = Math.floor(hdToolCellIdx / gridCols);
+      const hdDrawable = this.getCachedTintedTool(
+        `${RAGNAROK_TOOLS_SHEET_KEY}` as AssetKey,
+        hdToolsSheet,
+        filter
+      );
+      const drawOffsetX = -Math.round(wSize * grip[0]);
+      const drawOffsetY = -Math.round(wSize * grip[1]);
+      ctx.save();
+      ctx.translate(Math.round(anchor.x), Math.round(anchor.y));
+      if (anchor.flipX === -1) ctx.scale(-1, 1);
+      ctx.rotate(rot);
+      AssetManager.drawCrisp(
+        ctx,
+        hdDrawable,
+        cellCol * cellW,
+        cellRow * cellH,
+        cellW,
+        cellH,
+        drawOffsetX,
+        drawOffsetY,
+        wSize,
+        wSize
+      );
+      ctx.restore();
+      return;
+    }
+
+    if (!key) return;
+    const img = this.assets.getImage(key);
+    if (!img || img.naturalWidth <= 0) return;
 
     const toolDrawable = this.getCachedTintedTool(key, img, filter);
     const drawOffsetX = isSwingTool
@@ -11618,19 +11819,48 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Draw real tool PNG anchored cleanly at handle grip
-    const toolDrawable = this.getCachedTintedTool(resolvedKey, img, materialFilter);
-    ctx.drawImage(
-      toolDrawable,
-      0,
-      0,
-      img.naturalWidth,
-      img.naturalHeight,
-      Math.round(-toolSize * 0.22),
-      Math.round(-toolSize * 0.8),
-      toolSize,
-      toolSize
-    );
+    // Draw real tool PNG anchored cleanly at handle grip (preferring Ragnarok HD v4 tools_held_sheet.png)
+    const hdActionToolCell = getRagnarokHeldToolCellIndex(activeHand);
+    const hdActionToolsSheet =
+      hdActionToolCell >= 0 ? this.assets.getImage(RAGNAROK_TOOLS_SHEET_KEY) : null;
+    if (hdActionToolCell >= 0 && hdActionToolsSheet && hdActionToolsSheet.naturalWidth > 0) {
+      const anchors = getRagnarokAnchors();
+      const gridCols = anchors.toolsSheet?.grid?.[0] ?? 4;
+      const cellW = anchors.toolsSheet?.cellSize?.[0] ?? 256;
+      const cellH = anchors.toolsSheet?.cellSize?.[1] ?? 256;
+      const grip = anchors.toolsSheet?.gripPivotNormalized ?? [0.16, 0.84];
+      const cellCol = hdActionToolCell % gridCols;
+      const cellRow = Math.floor(hdActionToolCell / gridCols);
+      const hdDrawable = this.getCachedTintedTool(
+        `${RAGNAROK_TOOLS_SHEET_KEY}` as AssetKey,
+        hdActionToolsSheet,
+        materialFilter
+      );
+      ctx.drawImage(
+        hdDrawable,
+        cellCol * cellW,
+        cellRow * cellH,
+        cellW,
+        cellH,
+        -Math.round(toolSize * grip[0]),
+        -Math.round(toolSize * grip[1]),
+        toolSize,
+        toolSize
+      );
+    } else {
+      const toolDrawable = this.getCachedTintedTool(resolvedKey, img, materialFilter);
+      ctx.drawImage(
+        toolDrawable,
+        0,
+        0,
+        img.naturalWidth,
+        img.naturalHeight,
+        Math.round(-toolSize * 0.22),
+        Math.round(-toolSize * 0.8),
+        toolSize,
+        toolSize
+      );
+    }
 
     // Crisp impact glint/dust flash right at the tool tip during peak impact window
     if (
@@ -18488,6 +18718,100 @@ export class Renderer {
     ctx.fillStyle = `rgba(232, 62, 74, ${eyeGlow.toFixed(2)})`;
     ctx.fillRect(cx - 2.5 + sway * 0.4, footY - 30, 1.5, 1.5);
     ctx.fillRect(cx + 1.2 + sway * 0.4, footY - 30, 1.5, 1.5);
+    ctx.restore();
+  }
+
+  /** Cozy-gothic emerald-mist lighting, Alistair's runic hatch, seed vials & subtle motes inside interior_barn */
+  private drawAncientBarnInteriorAtmosphere(ctx: CanvasRenderingContext2D, time: number): void {
+    ctx.save();
+
+    // 1. Soft emerald-green shafts pouring from the two upper gothic attic windows
+    const leftRay = ctx.createLinearGradient(118, 34, 186, 186);
+    leftRay.addColorStop(0, 'rgba(63, 224, 160, 0.16)');
+    leftRay.addColorStop(0.55, 'rgba(63, 224, 160, 0.06)');
+    leftRay.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = leftRay;
+    ctx.beginPath();
+    ctx.moveTo(106, 36);
+    ctx.lineTo(132, 36);
+    ctx.lineTo(204, 184);
+    ctx.lineTo(140, 184);
+    ctx.closePath();
+    ctx.fill();
+
+    const rightRay = ctx.createLinearGradient(522, 34, 454, 186);
+    rightRay.addColorStop(0, 'rgba(63, 224, 160, 0.16)');
+    rightRay.addColorStop(0.55, 'rgba(63, 224, 160, 0.06)');
+    rightRay.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = rightRay;
+    ctx.beginPath();
+    ctx.moveTo(508, 36);
+    ctx.lineTo(534, 36);
+    ctx.lineTo(500, 184);
+    ctx.lineTo(436, 184);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Emerald mist light seeping in from the bottom double-door threshold crack
+    const doorPulse = 0.85 + 0.15 * Math.sin(time * 1.9);
+    const doorGlow = ctx.createLinearGradient(320, 356, 320, 266);
+    doorGlow.addColorStop(0, `rgba(63, 224, 160, ${(0.22 * doorPulse).toFixed(3)})`);
+    doorGlow.addColorStop(0.5, `rgba(63, 224, 160, ${(0.08 * doorPulse).toFixed(3)})`);
+    doorGlow.addColorStop(1, 'rgba(63, 224, 160, 0)');
+    ctx.fillStyle = doorGlow;
+    ctx.beginPath();
+    ctx.moveTo(286, 356);
+    ctx.lineTo(354, 356);
+    ctx.lineTo(378, 268);
+    ctx.lineTo(262, 268);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Alistair's Iron-Signet Runic Floor Hatch & Storage Trunk beside upper-left hay bales (254, 118)
+    const hatchPulse = 0.55 + 0.45 * Math.sin(time * 2.2);
+    ctx.fillStyle = '#2B2226';
+    ctx.fillRect(240, 108, 28, 20);
+    ctx.fillStyle = '#4B3629';
+    ctx.fillRect(242, 110, 24, 16);
+    ctx.fillStyle = '#6B584A';
+    ctx.fillRect(242, 117, 24, 2);
+    ctx.strokeStyle = `rgba(63, 224, 160, ${(0.38 + 0.34 * hatchPulse).toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(241.5, 109.5, 25, 17);
+    // Iron signet ring handle
+    ctx.fillStyle = '#D9B45B';
+    ctx.fillRect(252, 115, 4, 4);
+
+    // 4. Emerald-Mist Seed & Compost Jars beside the upper-right grain sacks (386, 112)
+    ctx.fillStyle = '#2B2226';
+    ctx.fillRect(378, 104, 18, 14);
+    ctx.fillStyle = '#3B5C4E';
+    ctx.fillRect(380, 106, 6, 10);
+    ctx.fillStyle = '#2E4C40';
+    ctx.fillRect(388, 107, 6, 9);
+    ctx.fillStyle = `rgba(116, 255, 198, ${(0.55 + 0.35 * Math.sin(time * 2.7 + 0.9)).toFixed(2)})`;
+    ctx.fillRect(381, 109, 4, 5);
+    ctx.fillRect(389, 110, 4, 4);
+    ctx.fillStyle = '#C9A461';
+    ctx.fillRect(381, 105, 4, 2);
+    ctx.fillRect(389, 106, 4, 2);
+
+    // 5. Subtle drifting emerald mist motes across the barn aisle (low alpha, cozy-gothic mood)
+    for (let i = 0; i < 14; i++) {
+      const seed = i * 37.3 + 11.7;
+      const baseX = 128 + ((i * 39) % 384);
+      const driftX = Math.sin(time * (0.45 + (i % 4) * 0.12) + seed) * 14;
+      const cycleY = ((time * (8 + (i % 3) * 3) + i * 29) % 210);
+      const my = 316 - cycleY;
+      const fade = Math.sin((cycleY / 210) * Math.PI);
+      const alpha = Math.max(0, fade * (0.14 + (i % 3) * 0.04));
+      const r = i % 3 === 0 ? 1.8 : 1.2;
+      ctx.fillStyle = `rgba(94, 238, 180, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(baseX + driftX, my, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.restore();
   }
 
