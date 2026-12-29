@@ -1011,6 +1011,7 @@ export function resolveWorldMapRegion(mapId: MapId): WorldMapRegionId {
     case 'farm':
     case 'house':
     case 'interior_greenhouse':
+    case 'interior_barn':
       return 'farm';
     case 'interior_clinic':
       return 'clinic';

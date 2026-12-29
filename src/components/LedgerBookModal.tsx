@@ -39,8 +39,7 @@ import { PLUSHIE_CATALOG } from '../data/plushies';
 import { OUTFIT_CATALOG, OutfitId } from '../data/shops';
 import {
   composeRagnarokSheet,
-  getBodyScaleX,
-  getBodyScaleY,
+  getRagnarokAccessoryAsset,
   getRagnarokAnchors,
   getRagnarokAssetKeys,
   loadRagnarokAnchors,
@@ -134,12 +133,35 @@ function WardrobePreviewCanvas({
   directionRow: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const activeHairStyle =
+    snapshot.playerAppearance.modularHairStyle ?? snapshot.playerAppearance.hairStyle;
   const { bodyKey, headKey, isDedicatedOutfitBody } = getRagnarokAssetKeys(
     snapshot.playerAppearance.gender,
-    previewOutfitId
+    previewOutfitId,
+    { hairStyle: activeHairStyle }
   );
   const bodyUrl = getLoadedAssetUrl(bodyKey) ?? ASSET_MANIFEST[bodyKey]?.path ?? null;
   const headUrl = getLoadedAssetUrl(headKey) ?? ASSET_MANIFEST[headKey]?.path ?? null;
+
+  const previewHdAcc = getRagnarokAccessoryAsset(previewAccessoryId);
+  const helmetHdAcc =
+    previewHdAcc?.layer !== 'front'
+      ? getRagnarokAccessoryAsset(snapshot.equipment.helmet ?? null)
+      : null;
+  const activeCloakKey =
+    previewHdAcc?.layer === 'back_except_down_clasp' ? previewHdAcc.assetKey : null;
+  const activeHeadAccKey =
+    previewHdAcc?.layer === 'front'
+      ? previewHdAcc.assetKey
+      : helmetHdAcc?.layer === 'front'
+      ? helmetHdAcc.assetKey
+      : null;
+  const cloakUrl = activeCloakKey
+    ? getLoadedAssetUrl(activeCloakKey) ?? ASSET_MANIFEST[activeCloakKey]?.path ?? null
+    : null;
+  const headAccUrl = activeHeadAccKey
+    ? getLoadedAssetUrl(activeHeadAccKey) ?? ASSET_MANIFEST[activeHeadAccKey]?.path ?? null
+    : null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -150,13 +172,23 @@ function WardrobePreviewCanvas({
     let cancelled = false;
     let bodyLoaded = false;
     let headLoaded = false;
+    let cloakLoaded = !cloakUrl;
+    let headAccLoaded = !headAccUrl;
     const bodyImg = new Image();
     const headImg = new Image();
+    const cloakImg = cloakUrl ? new Image() : null;
+    const headAccImg = headAccUrl ? new Image() : null;
     bodyImg.crossOrigin = 'anonymous';
     headImg.crossOrigin = 'anonymous';
+    if (cloakImg) cloakImg.crossOrigin = 'anonymous';
+    if (headAccImg) headAccImg.crossOrigin = 'anonymous';
 
     const renderPreview = () => {
-      if (cancelled || !bodyLoaded || !headLoaded) return;
+      if (cancelled || !bodyLoaded || !headLoaded || !cloakLoaded || !headAccLoaded) return;
+      const hasComposedCloak = Boolean(cloakImg && cloakImg.complete && cloakImg.naturalWidth > 0);
+      const hasComposedHeadAcc = Boolean(
+        headAccImg && headAccImg.complete && headAccImg.naturalWidth > 0
+      );
       const custom = composeRagnarokSheet(
         bodyImg,
         headImg,
@@ -169,12 +201,12 @@ function WardrobePreviewCanvas({
           starterOutfitColor: snapshot.playerAppearance.starterOutfitColor,
           equippedArmorId: snapshot.equipment.armor ?? null,
           isDedicatedOutfitBody,
+          cloakImg: hasComposedCloak ? cloakImg : null,
+          headAccessoryImg: hasComposedHeadAcc ? headAccImg : null,
         }
       );
       const fw = Math.floor(custom.width / 4);
       const fh = Math.floor(custom.height / 4);
-      const scaleX = getBodyScaleX(snapshot.playerAppearance.bodyType);
-      const scaleY = getBodyScaleY(snapshot.playerAppearance.bodyType);
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
@@ -182,11 +214,11 @@ function WardrobePreviewCanvas({
       // Ground pedestal shadow
       ctx.fillStyle = 'rgba(12, 18, 26, 0.55)';
       ctx.beginPath();
-      ctx.ellipse(64, 110, 26 * scaleX, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(64, 110, 26, 8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const drawW = Math.round(92 * scaleX);
-      const drawH = Math.round(92 * scaleY);
+      const drawW = 92;
+      const drawH = 92;
       const drawX = Math.round(64 - drawW * 0.5);
       const drawY = Math.round(112 - drawH);
 
@@ -316,7 +348,12 @@ function WardrobePreviewCanvas({
           ctx.restore();
         }
       }
-      if (eq.helmet && acc?.accessoryKind !== 'straw_hat' && acc?.accessoryKind !== 'witch_hat') {
+      if (
+        eq.helmet &&
+        !hasComposedHeadAcc &&
+        acc?.accessoryKind !== 'straw_hat' &&
+        acc?.accessoryKind !== 'witch_hat'
+      ) {
         const drewHat =
           eq.helmet === 'gear_straw_hat'
             ? drawOverlayPng('accChapeuPalha', 37, drawY - 10, 54, 42)
@@ -337,7 +374,7 @@ function WardrobePreviewCanvas({
         }
       }
 
-      // Accessory visual overlay in preview
+      // Accessory visual overlay in preview (skip hats/cloaks already composed natively in HD v4 sheet)
       if (acc?.accessoryKind === 'emerald_aura' || acc?.accessoryKind === 'emerald_shadow_amulet') {
         const grad = ctx.createRadialGradient(64, 68, 6, 64, 68, 46);
         grad.addColorStop(0, 'rgba(63, 224, 160, 0.34)');
@@ -346,7 +383,7 @@ function WardrobePreviewCanvas({
         ctx.beginPath();
         ctx.arc(64, 68, 46, 0, Math.PI * 2);
         ctx.fill();
-      } else if (acc?.accessoryKind === 'straw_hat') {
+      } else if (acc?.accessoryKind === 'straw_hat' && !hasComposedHeadAcc) {
         if (!drawOverlayPng('accChapeuPalha', 37, drawY - 10, 54, 42)) {
           ctx.fillStyle = '#D9B15E';
           ctx.beginPath();
@@ -357,7 +394,7 @@ function WardrobePreviewCanvas({
           ctx.fillStyle = '#A63A32';
           ctx.fillRect(52, drawY + 13, 24, 4);
         }
-      } else if (acc?.accessoryKind === 'witch_hat') {
+      } else if (acc?.accessoryKind === 'witch_hat' && !hasComposedHeadAcc) {
         if (!drawOverlayPng('accChapeuBruxo', 36, drawY - 18, 56, 48)) {
           ctx.fillStyle = '#2A2344';
           ctx.beginPath();
@@ -372,7 +409,7 @@ function WardrobePreviewCanvas({
           ctx.fillStyle = '#3FE0A0';
           ctx.fillRect(53, drawY + 13, 22, 3);
         }
-      } else if (acc?.accessoryKind === 'solar_crown') {
+      } else if (acc?.accessoryKind === 'solar_crown' && !hasComposedHeadAcc) {
         ctx.fillStyle = '#F2C94C';
         ctx.fillRect(52, drawY + 11, 24, 5);
         ctx.fillRect(52, drawY + 4, 4, 7);
@@ -380,7 +417,7 @@ function WardrobePreviewCanvas({
         ctx.fillRect(72, drawY + 4, 4, 7);
         ctx.fillStyle = '#3FE0A0';
         ctx.fillRect(62, drawY + 12, 4, 3);
-      } else if (acc?.accessoryKind === 'mist_cloak') {
+      } else if (acc?.accessoryKind === 'mist_cloak' && !hasComposedCloak) {
         ctx.fillStyle = 'rgba(42, 74, 96, 0.72)';
         ctx.beginPath();
         ctx.moveTo(49, drawY + 38);
@@ -403,6 +440,28 @@ function WardrobePreviewCanvas({
       headLoaded = true;
       renderPreview();
     };
+    if (cloakImg && cloakUrl) {
+      cloakImg.onload = () => {
+        cloakLoaded = true;
+        renderPreview();
+      };
+      cloakImg.onerror = () => {
+        cloakLoaded = true;
+        renderPreview();
+      };
+      cloakImg.src = cloakUrl;
+    }
+    if (headAccImg && headAccUrl) {
+      headAccImg.onload = () => {
+        headAccLoaded = true;
+        renderPreview();
+      };
+      headAccImg.onerror = () => {
+        headAccLoaded = true;
+        renderPreview();
+      };
+      headAccImg.src = headAccUrl;
+    }
     bodyImg.src = bodyUrl;
     headImg.src = headUrl;
 
@@ -413,6 +472,8 @@ function WardrobePreviewCanvas({
   }, [
     bodyUrl,
     headUrl,
+    cloakUrl,
+    headAccUrl,
     isDedicatedOutfitBody,
     snapshot.playerAppearance,
     snapshot.equipment,

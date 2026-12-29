@@ -115,6 +115,7 @@ export type ModularHairStyleId =
   | 'long'
   | 'bun'
   | 'braid'
+  | 'curly'
   | 'gothic_wavy'
   | 'spiky';
 
@@ -135,7 +136,7 @@ export interface ModularLayerCatalog {
 
 /**
  * Layer metadata catalog for bilingual UI labels (Salon / Wardrobe / Shop),
- * backed by active Ragnarok HD and cosmetic AssetKeys.
+ * backed by active Ragnarok HD v4 AssetKeys (3 genders, no bodyType sprite multiplication).
  */
 export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
   bodies: {
@@ -145,7 +146,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_f',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Feminino (Esguio)', en: 'Female (Slim)' },
+      label: { 'pt-BR': 'Feminino', en: 'Female' },
     },
     female_standard: {
       id: 'body_female_standard',
@@ -153,7 +154,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_f',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Feminino (Padrão)', en: 'Female (Standard)' },
+      label: { 'pt-BR': 'Feminino', en: 'Female' },
     },
     female_sturdy: {
       id: 'body_female_sturdy',
@@ -161,7 +162,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_f',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Feminino (Robusto)', en: 'Female (Sturdy)' },
+      label: { 'pt-BR': 'Feminino', en: 'Female' },
     },
     male_slim: {
       id: 'body_male_slim',
@@ -169,7 +170,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_m',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Masculino (Esguio)', en: 'Male (Slim)' },
+      label: { 'pt-BR': 'Masculino', en: 'Male' },
     },
     male_standard: {
       id: 'body_male_standard',
@@ -177,7 +178,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_m',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Masculino (Padrão)', en: 'Male (Standard)' },
+      label: { 'pt-BR': 'Masculino', en: 'Male' },
     },
     male_sturdy: {
       id: 'body_male_sturdy',
@@ -185,7 +186,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_m',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Masculino (Robusto)', en: 'Male (Sturdy)' },
+      label: { 'pt-BR': 'Masculino', en: 'Male' },
     },
     other_slim: {
       id: 'body_other_slim',
@@ -193,7 +194,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_o',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Neutro (Esguio)', en: 'Neutral (Slim)' },
+      label: { 'pt-BR': 'Neutro', en: 'Neutral' },
     },
     other_standard: {
       id: 'body_other_standard',
@@ -201,7 +202,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_o',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Neutro (Padrão)', en: 'Neutral (Standard)' },
+      label: { 'pt-BR': 'Neutro', en: 'Neutral' },
     },
     other_sturdy: {
       id: 'body_other_sturdy',
@@ -209,7 +210,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
       assetKey: 'ragnarokHdBody_classico_vale_o',
       tintable: true,
       origin: 'padrao',
-      label: { 'pt-BR': 'Neutro (Robusto)', en: 'Neutral (Sturdy)' },
+      label: { 'pt-BR': 'Neutro', en: 'Neutral' },
     },
   },
   outfits: {
@@ -224,7 +225,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     traje_couro_explorador: {
       id: 'traje_couro_explorador',
       layer: 'outfit',
-      assetKey: 'outfitTunicaCouro',
+      assetKey: 'ragnarokHdBody_couro_explorador',
       tintable: false,
       origin: 'loja_vila',
       label: { 'pt-BR': 'Traje de Couro do Explorador', en: 'Explorer Leather Outfit' },
@@ -268,7 +269,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     bun: {
       id: 'hair_bun',
       layer: 'hair',
-      assetKey: 'ragnarokHdHead_castanho_f',
+      assetKey: 'ragnarokHdHead_coque',
       tintable: true,
       anchorSlot: 'head',
       origin: 'loja_vila',
@@ -277,16 +278,25 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     braid: {
       id: 'hair_braid',
       layer: 'hair',
-      assetKey: 'ragnarokHdHead_castanho_f',
+      assetKey: 'ragnarokHdHead_tranca',
       tintable: true,
       anchorSlot: 'head',
       origin: 'loja_vila',
       label: { 'pt-BR': 'Trança do Campo', en: 'Meadow Braid' },
     },
+    curly: {
+      id: 'hair_curly',
+      layer: 'hair',
+      assetKey: 'ragnarokHdHead_cacheado',
+      tintable: true,
+      anchorSlot: 'head',
+      origin: 'loja_vila',
+      label: { 'pt-BR': 'Cacheado Volumoso', en: 'Voluminous Curly' },
+    },
     gothic_wavy: {
       id: 'hair_gothic_wavy',
       layer: 'hair',
-      assetKey: 'ragnarokHdHead_castanho_o',
+      assetKey: 'ragnarokHdHead_cacheado',
       tintable: true,
       anchorSlot: 'head',
       origin: 'loja_especial',
@@ -295,7 +305,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     spiky: {
       id: 'hair_spiky',
       layer: 'hair',
-      assetKey: 'ragnarokHdHead_castanho_m',
+      assetKey: 'ragnarokHdHead_espetado',
       tintable: true,
       anchorSlot: 'head',
       origin: 'loja_vila',
@@ -306,7 +316,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     chapeu_palha: {
       id: 'chapeu_palha',
       layer: 'head_accessory',
-      assetKey: 'accChapeuPalha',
+      assetKey: 'ragnarokHdAcc_chapeu_palha',
       tintable: false,
       anchorSlot: 'head',
       origin: 'loja_vila',
@@ -315,7 +325,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     chapeu_bruxo: {
       id: 'chapeu_bruxo',
       layer: 'head_accessory',
-      assetKey: 'accChapeuBruxo',
+      assetKey: 'ragnarokHdAcc_chapeu_bruxo',
       tintable: false,
       anchorSlot: 'head',
       origin: 'loja_vila',
@@ -324,7 +334,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     coroa_solar: {
       id: 'coroa_solar',
       layer: 'head_accessory',
-      assetKey: 'accChapeuPalha',
+      assetKey: 'ragnarokHdAcc_coroa_solar',
       tintable: false,
       anchorSlot: 'head',
       origin: 'loja_especial',
@@ -351,7 +361,7 @@ export const MODULAR_LAYER_ASSETS: ModularLayerCatalog = {
     capa_bruma: {
       id: 'capa_bruma',
       layer: 'back_accessory',
-      assetKey: 'accAmuletoEsmeralda',
+      assetKey: 'ragnarokHdAcc_capa_nevoa',
       tintable: false,
       anchorSlot: 'back',
       origin: 'loja_especial',

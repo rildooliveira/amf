@@ -8,9 +8,9 @@ import {
   DEFAULT_APPEARANCE,
   GENDER_OPTIONS,
   HAIR_COLOR_PALETTES,
-  HAIR_STYLE_OPTIONS,
   HairColorId,
   HairStyleId,
+  normalizeHairStyle,
   PlayerAppearance,
   SKIN_TONE_PALETTES,
   STARTING_OUTFIT_COLOR_OPTIONS,
@@ -114,6 +114,10 @@ import {
   buildReactiveContextDialogue,
   buildBrutoArmWrestleDialogue,
   buildMatheusFlagQuizInviteDialogue,
+  buildAncientBarnHatchDialogue,
+  buildAncientBarnMistBenchDialogue,
+  buildTwinsPersonaSwapDialogue,
+  isTwinsPersonaSwappedToday,
   MARIA_HELENA_PROXIMITY_COMMENTS,
   VALDIR_SQUARE_BARK_LINES,
   VALDIR_PAMPHLET_TEXTS,
@@ -577,6 +581,11 @@ export class GameEngine {
   private animalFriendship: Record<string, number> = {};
   private claimedNpcStoryMilestones = new Set<string>();
   private activeCitizenPortraitOverride: AssetKey | null = null;
+  private barnMistCompostClaimedDay = -1;
+  private barnHayRestDay = -1;
+  private twinsPrankRevealedKeys = new Set<string>();
+  private twinsSwapTalkCounts = new Map<string, number>();
+  private pendingTailorShopAfterDialogue = false;
   private toasts: ActiveToast[] = [];
   private nextToastId = 1;
 
@@ -1005,6 +1014,11 @@ export class GameEngine {
             this.pushToast(this.i18n.t('familyQuestRewardToast'), 'reward');
           }
           this.evaluateAllAchievements();
+        }
+        if (this.pendingTailorShopAfterDialogue) {
+          this.pendingTailorShopAfterDialogue = false;
+          this.openShop('tailor');
+          return;
         }
         if (this.pendingOutdoorDoorNpcId) {
           const pendingNpc = this.pendingOutdoorDoorNpcId;
@@ -2209,11 +2223,20 @@ export class GameEngine {
         ];
       this.setPlayerAppearanceField({ starterOutfitColor: next });
     } else if (row === 'hairStyle') {
-      const idx = HAIR_STYLE_OPTIONS.indexOf(current.hairStyle);
+      const styles: readonly ModularHairStyleId[] = ['short', 'braid', 'bun', 'spiky', 'curly'];
+      const curMod =
+        current.modularHairStyle === 'gothic_wavy'
+          ? 'curly'
+          : current.modularHairStyle === 'long'
+          ? 'short'
+          : current.modularHairStyle ?? 'short';
+      const idx = styles.indexOf(curMod);
       const safeIdx = idx >= 0 ? idx : 0;
-      const next =
-        HAIR_STYLE_OPTIONS[(safeIdx + step + HAIR_STYLE_OPTIONS.length) % HAIR_STYLE_OPTIONS.length];
-      this.setPlayerAppearanceField({ hairStyle: next });
+      const next = styles[(safeIdx + step + styles.length) % styles.length];
+      this.setPlayerAppearanceField({
+        hairStyle: normalizeHairStyle(next),
+        modularHairStyle: next,
+      });
     } else if (row === 'hairColor') {
       const ids = HAIR_COLOR_PALETTES.map((p) => p.id);
       const idx = ids.indexOf(current.hairColor);
@@ -2652,6 +2675,35 @@ export class GameEngine {
       ((isRainingNow && counterVal % 2 === 1) ||
         counterVal % 2 === 1 ||
         (Math.abs(this.morality) >= 25 && counterVal % 3 === 1));
+
+    // Identical Twins Prank (Beatriz Goldneedle & Mônica Vasconcelos): deterministic daily persona swap!
+    // Never blocks Beatriz's Tailor Shop (accessible via both NPC menu and inline dialogue choice).
+    if (
+      (npcId === 'beatriz' || npcId === 'monica_vasconcelos') &&
+      isTwinsPersonaSwappedToday(timeSnap.day, timeSnap.season)
+    ) {
+      const twinKey = `${timeSnap.season}:${timeSnap.day}:${npcId}`;
+      const alreadyRevealed = this.twinsPrankRevealedKeys.has(twinKey);
+      const prevTalks = this.twinsSwapTalkCounts.get(twinKey) ?? 0;
+      this.twinsSwapTalkCounts.set(twinKey, prevTalks + 1);
+      const autoRevealOnRepeat = !alreadyRevealed && prevTalks >= 1;
+      const swapNodes = buildTwinsPersonaSwapDialogue(
+        npcId,
+        alreadyRevealed,
+        autoRevealOnRepeat,
+        npcId === 'beatriz'
+      );
+      this.dialogue.start(
+        `twins_swap_${npcId}`,
+        swapNodes,
+        'start',
+        this.getDialogueCallbacks()
+      );
+      this.refreshFamilyBedroomLocksIfInside();
+      this.playTone(523.25, 0.06, 0.045);
+      this.emitSnapshot(true);
+      return;
+    }
 
     if (shouldTriggerReactive) {
       const reactiveNodes = buildReactiveContextDialogue(
@@ -9541,6 +9593,66 @@ export class GameEngine {
       this.openMinigame('flag_quiz');
       return;
     }
+    if (actionId === 'open_barn_chest') {
+      this.dialogue.cancel();
+      this.openHouseChest();
+      return;
+    }
+    if (actionId === 'claim_barn_mist_compost') {
+      const timeSnap = this.timeManager.getSnapshot();
+      const dayStamp = timeSnap.year * 400 + timeSnap.day;
+      if (this.barnMistCompostClaimedDay !== dayStamp) {
+        this.barnMistCompostClaimedDay = dayStamp;
+        const seedId: ItemId =
+          timeSnap.season === 'summer'
+            ? 'seed_golden_wheat'
+            : timeSnap.season === 'autumn'
+            ? 'seed_ash_fennel'
+            : 'seed_mist_turnip';
+        this.farming.addItemToChestOrInventory(seedId, 2);
+        this.grantSkillXp('farming', 16);
+        const bz = this.map.barnMistBenchZone;
+        if (bz) {
+          this.farming.spawnBurst(bz.x, bz.y - 8, '#3FE0A0', '#D9B45B', 20);
+        }
+        const seedName = ITEM_CATALOG[seedId]?.names[lang] ?? seedId;
+        this.pushToast(
+          lang === 'pt-BR'
+            ? `✨ Composto da Bruma colhido! +2× ${seedName} e +16 XP Agricultura.`
+            : `✨ Mist Compost gathered! +2× ${seedName} & +16 Farming XP.`,
+          'reward'
+        );
+        this.playTone(659.25, 0.08, 0.045);
+        this.emitSnapshot(true);
+      }
+      return;
+    }
+    if (actionId.startsWith('reveal_twins_prank:') || actionId === 'reveal_and_open_tailor') {
+      const timeSnap = this.timeManager.getSnapshot();
+      const targetNpc =
+        actionId === 'reveal_and_open_tailor'
+          ? 'beatriz'
+          : actionId.slice('reveal_twins_prank:'.length);
+      this.twinsPrankRevealedKeys.add(`${timeSnap.season}:${timeSnap.day}:${targetNpc}`);
+      this.farming.spawnBurst(this.player.x, this.player.y - 24, '#D9B45B', '#9B5DE5', 18);
+      this.playTone(587.33, 0.07, 0.045);
+      setTimeout(() => this.playTone(783.99, 0.09, 0.045), 70);
+      this.pushToast(
+        lang === 'pt-BR'
+          ? '🎭 Pegadinha das Gêmeas descoberta! Beatriz & Mônica caíram na gargalhada!'
+          : '🎭 Twin-Swap Prank caught! Beatriz & Mônica burst out laughing!',
+        'reward'
+      );
+      if (actionId === 'reveal_and_open_tailor') {
+        this.pendingTailorShopAfterDialogue = true;
+      }
+      this.emitSnapshot(true);
+      return;
+    }
+    if (actionId === 'open_tailor_shop_from_dialogue') {
+      this.pendingTailorShopAfterDialogue = true;
+      return;
+    }
     if (actionId.startsWith('restore_tomb:')) {
       const tombId = actionId.slice('restore_tomb:'.length);
       this.tryRestoreTombstoneById(tombId);
@@ -14141,6 +14253,73 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
+  private enterAncientBarnInterior(): void {
+    const def = getInteriorDefinition('interior_barn');
+    if (!def) return;
+    if (this.player.isMountedOnHorse) {
+      this.dismountHorse(true);
+      this.pushToast(this.i18n.t('horseNoIndoorsToast'), 'reward');
+    }
+    this.audio.playDoorOpen();
+    this.beginMapTransition('interior_barn', def.spawnX, def.spawnY, 'north', 8.0, false);
+  }
+
+  private interactBarnAlistairHatch(): void {
+    const card1Unlocked = this.cards.isUnlocked(1);
+    const card11Unlocked = this.cards.isUnlocked(11);
+    const nodes = buildAncientBarnHatchDialogue(card1Unlocked, card11Unlocked);
+    this.dialogue.start('barn_alistair_hatch', nodes, 'start', this.getDialogueCallbacks());
+    this.playTone(329.63, 0.09, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  private interactBarnMistBench(): void {
+    const timeSnap = this.timeManager.getSnapshot();
+    const dayStamp = timeSnap.year * 400 + timeSnap.day;
+    const claimedToday = this.barnMistCompostClaimedDay === dayStamp;
+    const nodes = buildAncientBarnMistBenchDialogue(claimedToday);
+    this.dialogue.start('barn_mist_bench', nodes, 'start', this.getDialogueCallbacks());
+    this.playTone(440, 0.07, 0.045);
+    this.emitSnapshot(true);
+  }
+
+  private interactBarnStableRest(): void {
+    const lang = this.i18n.getLanguage();
+    const timeSnap = this.timeManager.getSnapshot();
+    const dayStamp = timeSnap.year * 400 + timeSnap.day;
+    if (this.barnHayRestDay !== dayStamp && this.farming.energy < this.farming.maxEnergy) {
+      this.barnHayRestDay = dayStamp;
+      const before = this.farming.energy;
+      this.farming.energy = Math.min(this.farming.maxEnergy, this.farming.energy + 20);
+      const gained = Math.round(this.farming.energy - before);
+      const rz = this.map.barnStableRestZone;
+      if (rz) {
+        this.farming.spawnBurst(rz.x, rz.y - 10, '#E8C56A', '#3FE0A0', 14);
+      }
+      this.pushToast(
+        lang === 'pt-BR'
+          ? `🌾 Descanso rápido no feno aromático do celeiro! +${gained} Energia.`
+          : `🌾 Quick rest on the warm barn hay! +${gained} Energy.`,
+        'reward'
+      );
+      this.playTone(523.25, 0.08, 0.045);
+      this.emitSnapshot(true);
+      return;
+    }
+    if (this.builtBlueprints.has('barn') || this.builtBlueprints.has('coop')) {
+      this.openShop('livestock');
+      return;
+    }
+    this.pushToast(
+      lang === 'pt-BR'
+        ? '🌾 Baias aconchegantes de feno seco. Construa o Estábulo com o Engenheiro Marcos para adotar vacas, ovelhas e cavalos!'
+        : '🌾 Warm dry hay stalls. Build the Livestock Barn with Engineer Marcos to adopt cows, sheep, and horses!',
+      'affinity'
+    );
+    this.playTone(392, 0.06, 0.04);
+    this.emitSnapshot(true);
+  }
+
   private interactAlistairCrypt(): void {
     const unlockedCount = this.cards.getCount().unlocked;
     if (unlockedCount >= 100) {
@@ -14399,6 +14578,22 @@ export class GameEngine {
     }
     if (checkZone(this.map.greenhouseFountainZone)) {
       this.interactGreenhouseFountain();
+      return true;
+    }
+    if (checkZone(this.map.barnHatchZone)) {
+      this.enterAncientBarnInterior();
+      return true;
+    }
+    if (checkZone(this.map.barnAlistairHatchZone)) {
+      this.interactBarnAlistairHatch();
+      return true;
+    }
+    if (checkZone(this.map.barnMistBenchZone)) {
+      this.interactBarnMistBench();
+      return true;
+    }
+    if (checkZone(this.map.barnStableRestZone)) {
+      this.interactBarnStableRest();
       return true;
     }
     if (checkZone(this.map.coopZone) || checkZone(this.map.barnLivestockZone)) {
@@ -14974,6 +15169,9 @@ export class GameEngine {
       return 'tavern';
     }
     if (this.currentMap === 'interior_greenhouse') return 'farm_day';
+    if (this.currentMap === 'interior_barn') {
+      return phase === 'night' || phase === 'twilight' ? 'night_mines' : 'farm_day';
+    }
     if (isInteriorMap(this.currentMap)) {
       return this.currentMap === 'house' ? 'farm_day' : 'town_church';
     }
@@ -16236,6 +16434,50 @@ export class GameEngine {
             y: this.map.greenhouseFountainZone.y - 28,
             text: `${keyBtn} ${lang === 'pt-BR' ? 'Fonte da Estufa (Regar Tudo)' : 'Greenhouse Spring (Water All)'}`,
           };
+        } else if (inZone(this.map.barnHatchZone) && this.map.barnHatchZone) {
+          worldPrompt = {
+            x: this.map.barnHatchZone.x,
+            y: this.map.barnHatchZone.y - 36,
+            text: isXbox
+              ? this.i18n.t('barnHatchPromptXbox')
+              : this.i18n.t('barnHatchPromptKeyboard'),
+          };
+        } else if (inZone(this.map.barnAlistairHatchZone) && this.map.barnAlistairHatchZone) {
+          worldPrompt = {
+            x: this.map.barnAlistairHatchZone.x,
+            y: this.map.barnAlistairHatchZone.y - 28,
+            text: `${keyBtn} ${
+              lang === 'pt-BR'
+                ? 'Baú & Alçapão de Alistair'
+                : "Alistair's Trunk & Hatch"
+            }`,
+          };
+        } else if (inZone(this.map.barnMistBenchZone) && this.map.barnMistBenchZone) {
+          worldPrompt = {
+            x: this.map.barnMistBenchZone.x,
+            y: this.map.barnMistBenchZone.y - 28,
+            text: `${keyBtn} ${
+              lang === 'pt-BR'
+                ? 'Bancada de Sementes da Bruma'
+                : 'Mist-Seed & Compost Bench'
+            }`,
+          };
+        } else if (inZone(this.map.barnStableRestZone) && this.map.barnStableRestZone) {
+          const hasLivestockBuildings =
+            this.builtBlueprints.has('barn') || this.builtBlueprints.has('coop');
+          worldPrompt = {
+            x: this.map.barnStableRestZone.x,
+            y: this.map.barnStableRestZone.y - 28,
+            text: `${keyBtn} ${
+              hasLivestockBuildings
+                ? lang === 'pt-BR'
+                  ? 'Baias & Feno (Descansar / Animais)'
+                  : 'Hay Stalls (Rest / Livestock)'
+                : lang === 'pt-BR'
+                ? 'Baias de Feno (Descansar)'
+                : 'Cozy Hay Stalls (Rest)'
+            }`,
+          };
         } else if (inZone(this.map.coopZone) && this.map.coopZone) {
           worldPrompt = {
             x: this.map.coopZone.x,
@@ -16906,6 +17148,7 @@ export class GameEngine {
                 stacks: this.timeWarpStacks,
               }
             : null,
+        twinsSwapped: isTwinsPersonaSwappedToday(timeSnap.day, timeSnap.season),
       }
     );
 

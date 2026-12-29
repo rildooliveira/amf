@@ -53,6 +53,7 @@ export type InteriorMapId =
   | 'interior_silas'
   | 'interior_tavern'
   | 'interior_greenhouse'
+  | 'interior_barn'
   | 'interior_atelier'
   | 'interior_salon'
   | 'interior_arcade'

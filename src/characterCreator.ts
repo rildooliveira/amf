@@ -128,7 +128,13 @@ export const HAIR_STYLE_LABELS: Record<HairStyleId, Record<Language, string>> = 
 };
 
 export function normalizeHairStyle(style: unknown): HairStyleId {
-  if (style === 'long' || style === 'braid' || style === 'gothic_wavy' || style === 'bun') {
+  if (
+    style === 'long' ||
+    style === 'braid' ||
+    style === 'curly' ||
+    style === 'gothic_wavy' ||
+    style === 'bun'
+  ) {
     return 'long';
   }
   return 'short';
@@ -273,7 +279,6 @@ export const DEFAULT_APPEARANCE: PlayerAppearance = {
 export const CREATOR_ROWS_ORDER: readonly CreatorRowId[] = [
   'name',
   'gender',
-  'bodyType',
   'skinTone',
   'outfitColor',
   'hairStyle',

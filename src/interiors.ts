@@ -25,7 +25,8 @@ export type InteriorFloorTheme =
   | 'engineer_workshop'
   | 'petshop_wood'
   | 'cult_obsidian'
-  | 'evangelical_wood';
+  | 'evangelical_wood'
+  | 'barn_rustic';
 
 export interface BuildingDoorZone {
   id: string;
@@ -85,6 +86,7 @@ export const ALL_INTERIOR_MAP_IDS: readonly InteriorMapId[] = [
   'interior_silas',
   'interior_tavern',
   'interior_greenhouse',
+  'interior_barn',
   'interior_atelier',
   'interior_salon',
   'interior_arcade',
@@ -491,6 +493,32 @@ export const INTERIOR_DEFINITIONS: Record<InteriorMapId, InteriorDefinition> = {
     ambientG: 56,
     ambientB: 42,
     ambientAlpha: 0.03,
+  },
+  interior_barn: {
+    id: 'interior_barn',
+    names: {
+      'pt-BR': 'Celeiro Antigo de Alistair',
+      en: "Alistair's Ancient Barn",
+    },
+    floorTheme: 'barn_rustic',
+    bgAssetKey: 'interiorBarnNv2',
+    col0: 2,
+    row0: 3,
+    cols: 16,
+    rows: 7,
+    doorCol: 9,
+    spawnX: 320,
+    spawnY: 292,
+    exitMatRect: { x: 280, y: 310, w: 80, h: 48 },
+    returnMap: 'farm',
+    returnX: 4.5 * T,
+    returnY: 7.45 * T,
+    wallMain: '#38271E',
+    wallTrim: '#3FE0A0',
+    ambientR: 26,
+    ambientG: 48,
+    ambientB: 38,
+    ambientAlpha: 0.06,
   },
   interior_atelier: {
     id: 'interior_atelier',
